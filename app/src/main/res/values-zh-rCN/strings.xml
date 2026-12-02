@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MPlayer</string>
+
+    <string name="nav_home">首页</string>
+    <string name="nav_browse">浏览</string>
+    <string name="nav_settings">设置</string>
+    <string name="action_search">搜索</string>
+    <string name="search_empty">暂无搜索结果</string>
+
+    <string name="home_recent">最近播放</string>
+    <string name="home_recent_empty">还没有播放记录</string>
+    <string name="home_recent_empty_summary">播放过的媒体会显示在这里</string>
+    <string name="home_library">媒体库</string>
+    <string name="home_library_empty">本地媒体将在这里展示</string>
+
+    <string name="browse_sources">媒体来源</string>
+    <string name="browse_videos">视频</string>
+    <string name="browse_music">音乐</string>
+    <string name="browse_folders">文件夹</string>
+    <string name="browse_network">网络</string>
+    <string name="browse_network_summary">SMB、WebDAV、HTTP 流媒体</string>
+
+    <string name="settings_appearance">外观</string>
+    <string name="settings_theme">主题</string>
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_playback">播放</string>
+    <string name="settings_resume">记忆播放位置</string>
+    <string name="settings_resume_summary">下次从上次的位置继续播放</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_version">版本</string>
+</resources>
