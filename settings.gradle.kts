@@ -17,6 +17,11 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // Miuix is built from upstream main and published to mavenLocal by scripts/publish-miuix-main.sh.
+        exclusiveContent {
+            forRepository { mavenLocal() }
+            filter { includeGroup("top.yukonga.miuix.kmp") }
+        }
         google()
         mavenCentral()
     }

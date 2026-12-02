@@ -1,7 +1,8 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.4.21"
-miuix = "0.9.5"
+# Built from upstream main by scripts/publish-miuix-main.sh (0.9.5 stable is not on Maven Central yet).
+miuix = "0.9.5-alpha-main"
 androidx-activity = "1.13.0"
 androidx-navigationevent = "1.2.0"
 

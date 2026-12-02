@@ -40,6 +40,25 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      - name: Resolve Miuix main commit
+        id: miuix
+        run: echo "sha=$(git ls-remote https://github.com/compose-miuix-ui/miuix.git refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Miuix (main) build
+        id: miuix-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/top/yukonga
+          key: miuix-main-${{ steps.miuix.outputs.sha }}
+
+      - name: Build Miuix from main source
+        if: steps.miuix-cache.outputs.cache-hit != 'true'
+        env:
+          MIUIX_REF: ${{ steps.miuix.outputs.sha }}
+        run: |
+          chmod +x scripts/publish-miuix-main.sh
+          scripts/publish-miuix-main.sh "$RUNNER_TEMP/miuix-src"
+
       - name: Decode keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
