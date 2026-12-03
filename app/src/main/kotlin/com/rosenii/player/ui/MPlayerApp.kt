@@ -1,14 +1,29 @@
 package com.rosenii.player.ui
 
+import android.Manifest
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.media3.common.C
+import com.rosenii.player.player.playUri
+import com.rosenii.player.player.rememberMediaController
 import androidx.core.view.WindowCompat
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -27,13 +42,54 @@ fun MPlayerApp() {
             },
         )
     }
+    val context = LocalContext.current
+    val player by rememberMediaController()
+    var playerVisible by remember { mutableStateOf(false) }
+    var pendingUri by remember { mutableStateOf<Uri?>(null) }
+
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            pendingUri = uri
+            // Needed on Android 13+ for the media notification; playback works without it.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    // Starts playback once both the picked file and the service connection are available.
+    LaunchedEffect(pendingUri, player) {
+        val uri = pendingUri
+        val p = player
+        if (uri != null && p != null) {
+            p.playUri(context, uri)
+            pendingUri = null
+            playerVisible = true
+        }
+    }
+
+    val closePlayer: () -> Unit = {
+        // Video stops with its screen; audio keeps playing in the background service.
+        player?.let { if (it.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) it.pause() }
+        playerVisible = false
+    }
+
     MiuixTheme(controller = controller) {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-        SystemBarsAppearance(isDark)
-        MainShell(
-            themeMode = themeMode,
-            onThemeModeChange = { themeMode = it },
-        )
+        SystemBarsAppearance(isDark || playerVisible)
+        Box(modifier = Modifier.fillMaxSize()) {
+            MainShell(
+                themeMode = themeMode,
+                onThemeModeChange = { themeMode = it },
+                onOpenFile = { filePicker.launch(arrayOf("video/*", "audio/*")) },
+            )
+            val p = player
+            if (playerVisible && p != null) {
+                BackHandler(onBack = closePlayer)
+                PlayerScreen(player = p, onClose = closePlayer)
+            }
+        }
     }
 }
 

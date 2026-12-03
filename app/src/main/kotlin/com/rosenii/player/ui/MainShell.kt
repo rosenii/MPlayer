@@ -61,6 +61,7 @@ import com.rosenii.player.ui.pages.SettingsPage
 fun MainShell(
     themeMode: Int,
     onThemeModeChange: (Int) -> Unit,
+    onOpenFile: () -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -170,7 +171,7 @@ fun MainShell(
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     when (destination) {
                         Destination.Home -> HomePage(homeList, homeScroll, innerPadding)
-                        Destination.Browse -> BrowsePage(browseList, browseScroll, innerPadding)
+                        Destination.Browse -> BrowsePage(browseList, browseScroll, innerPadding, onOpenFile)
                         Destination.Settings -> SettingsPage(
                             state = settingsList,
                             scrollBehavior = settingsScroll,

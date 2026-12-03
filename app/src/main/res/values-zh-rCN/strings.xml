@@ -20,6 +20,12 @@
     <string name="browse_folders">文件夹</string>
     <string name="browse_network">网络</string>
     <string name="browse_network_summary">SMB、WebDAV、HTTP 流媒体</string>
+    <string name="browse_open_file">打开文件</string>
+    <string name="browse_open_file_summary">选择要播放的视频或音频文件</string>
+
+    <string name="player_back">返回</string>
+    <string name="player_play">播放</string>
+    <string name="player_pause">暂停</string>
 
     <string name="settings_appearance">外观</string>
     <string name="settings_theme">主题</string>

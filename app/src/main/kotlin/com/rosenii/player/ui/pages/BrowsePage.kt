@@ -20,11 +20,17 @@ fun BrowsePage(
     state: LazyListState,
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
+    onOpenFile: () -> Unit,
 ) {
     PageList(state, scrollBehavior, contentPadding) {
         item(key = "sources-title") { SmallTitle(text = stringResource(R.string.browse_sources)) }
         item(key = "sources") {
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                ArrowPreference(
+                    title = stringResource(R.string.browse_open_file),
+                    summary = stringResource(R.string.browse_open_file_summary),
+                    onClick = onOpenFile,
+                )
                 // TODO: open the matching library screens once the media scanner exists.
                 ArrowPreference(title = stringResource(R.string.browse_videos), onClick = {})
                 ArrowPreference(title = stringResource(R.string.browse_music), onClick = {})

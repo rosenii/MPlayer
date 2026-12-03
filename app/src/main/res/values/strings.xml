@@ -20,6 +20,12 @@
     <string name="browse_folders">Folders</string>
     <string name="browse_network">Network</string>
     <string name="browse_network_summary">SMB, WebDAV, HTTP streams</string>
+    <string name="browse_open_file">Open file</string>
+    <string name="browse_open_file_summary">Pick a video or audio file to play</string>
+
+    <string name="player_back">Back</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
 
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
