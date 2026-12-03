@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -58,6 +59,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -115,9 +118,9 @@ private val PlaybackSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 // Control sizing (all circular glass buttons).
 private val ButtonSize = 40.dp
 private val ButtonIconSize = 22.dp
-private val SeekButtonSize = 44.dp
-private val PlayButtonSize = 60.dp
-private val PlayIconSize = 30.dp
+private val SeekButtonSize = 54.dp
+private val PlayButtonSize = 70.dp
+private val PlayIconSize = 36.dp
 private val SliderRowHeight = 40.dp
 
 /**
@@ -169,6 +172,7 @@ private fun PlayerContent(
     var bufferedPosition by remember { mutableLongStateOf(0L) }
     var speed by remember { mutableFloatStateOf(1f) }
     var loopOne by remember { mutableStateOf(false) }
+    var isStream by remember { mutableStateOf(false) }
 
     fun sync(p: Player) {
         isPlaying = p.isPlaying
@@ -183,6 +187,10 @@ private fun PlayerContent(
         bufferedPosition = p.bufferedPosition
         speed = p.playbackParameters.speed
         loopOne = p.repeatMode == Player.REPEAT_MODE_ONE
+        // ExoPlayer pre-loads ahead for local files too, but that is not a "download" the user cares about.
+        val item = p.currentMediaItem
+        val scheme = (item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri)?.scheme?.lowercase()
+        isStream = scheme == "http" || scheme == "https" || scheme == "rtsp" || scheme == "rtmp"
     }
 
     DisposableEffect(player) {
@@ -343,14 +351,22 @@ private fun PlayerContent(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (showSurface) {
-                PlayerSurface(
-                    player = player,
-                    modifier = Modifier.aspectRatio(ratio),
-                    surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
-                )
-            } else {
-                AudioScene(title)
+            // The black must live inside the recorded layer. Outside it the letterbox is transparent
+            // to the glass shader, which blends the video edge with "nothing" and produces
+            // coloured fringes and smudges next to the video.
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (showSurface) {
+                    PlayerSurface(
+                        player = player,
+                        modifier = Modifier.aspectRatio(ratio),
+                        surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
+                    )
+                } else {
+                    AudioScene(title)
+                }
             }
         }
 
@@ -423,7 +439,7 @@ private fun PlayerContent(
                     Row(
                         modifier = Modifier.align(Alignment.Center),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        horizontalArrangement = Arrangement.spacedBy(32.dp),
                     ) {
                         GlassIconButton(
                             onClick = {
@@ -479,7 +495,7 @@ private fun PlayerContent(
                             Text(text = formatTime(shownPosition), color = Color.White, fontSize = 12.sp)
                             GlassSlider(
                                 fraction = dragFraction ?: if (knownDuration) position.toFloat() / duration else 0f,
-                                bufferedFraction = if (knownDuration) bufferedPosition.toFloat() / duration else 0f,
+                                bufferedFraction = if (knownDuration && isStream) bufferedPosition.toFloat() / duration else 0f,
                                 enabled = knownDuration,
                                 backdrop = backdrop,
                                 style = style,
@@ -550,10 +566,7 @@ private fun PlayerContent(
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
-                            ControlButton(
-                                icon = MiuixIcons.Symbol.FullScreen,
-                                description = stringResource(R.string.player_rotate),
-                                backdrop = backdrop,
+                            GlassIconButton(
                                 onClick = {
                                     touch()
                                     activity?.requestedOrientation = if (isLandscape) {
@@ -562,7 +575,22 @@ private fun PlayerContent(
                                         ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                                     }
                                 },
-                            )
+                                backdrop = backdrop,
+                                size = ButtonSize,
+                                style = style,
+                                shadow = GlassShadows.Float,
+                            ) {
+                                if (isLandscape) {
+                                    ExitFullScreenIcon(description = stringResource(R.string.player_exit_fullscreen))
+                                } else {
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.FullScreen.toImageVector(),
+                                        contentDescription = stringResource(R.string.player_rotate),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(ButtonIconSize),
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -679,12 +707,37 @@ private fun ControlButton(
     }
 }
 
+/** "Exit full screen": four corner brackets pointing inwards (Miuix has no such symbol). */
+@Composable
+private fun ExitFullScreenIcon(description: String) {
+    Canvas(
+        modifier = Modifier
+            .size(ButtonIconSize)
+            .semantics { contentDescription = description },
+    ) {
+        val u = size.width / 24f
+        val stroke = Stroke(width = 2.2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun corner(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+            val path = Path().apply {
+                moveTo(x1 * u, y1 * u)
+                lineTo(x2 * u, y2 * u)
+                lineTo(x3 * u, y3 * u)
+            }
+            drawPath(path, Color.White, style = stroke)
+        }
+        corner(3f, 9f, 9f, 9f, 9f, 3f)
+        corner(15f, 3f, 15f, 9f, 21f, 9f)
+        corner(3f, 15f, 9f, 15f, 9f, 21f)
+        corner(15f, 21f, 15f, 15f, 21f, 15f)
+    }
+}
+
 /** Replay-style "10" icon: an open circular arrow with an arrowhead, mirrored for backwards. */
 @Composable
 private fun SeekIcon(forward: Boolean, description: String) {
-    Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = if (forward) 1f else -1f }) {
-            val strokeWidth = 1.6.dp.toPx()
+            val strokeWidth = 2.dp.toPx()
             val inset = strokeWidth + 1.dp.toPx()
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             drawArc(
@@ -702,7 +755,7 @@ private fun SeekIcon(forward: Boolean, description: String) {
             val tip = Offset(center.x - radius * 0.5f, center.y - radius * 0.866f)
             val dir = Offset(0.866f, -0.5f)
             val normal = Offset(0.5f, 0.866f)
-            val head = 3.5.dp.toPx()
+            val head = 4.dp.toPx()
             val path = Path().apply {
                 moveTo(tip.x + dir.x * head, tip.y + dir.y * head)
                 lineTo(tip.x + normal.x * head * 0.9f, tip.y + normal.y * head * 0.9f)
@@ -711,7 +764,7 @@ private fun SeekIcon(forward: Boolean, description: String) {
             }
             drawPath(path, Color.White, style = Fill)
         }
-        Text(text = "10", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Text(text = "10", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 
