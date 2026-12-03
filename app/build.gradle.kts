@@ -5,7 +5,12 @@ plugins {
 
 android {
     namespace = "com.rosenii.player"
-    compileSdk = 37
+    // Miuix main and androidx.compose 1.13 require compiling against Android API 37.2.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.rosenii.player"
