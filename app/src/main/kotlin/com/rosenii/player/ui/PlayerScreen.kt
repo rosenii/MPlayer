@@ -84,6 +84,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
@@ -102,20 +103,47 @@ import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 import kotlin.math.roundToInt
 
 private const val SEEK_STEP_MS = 10_000L
 private const val AUTO_HIDE_MS = 4_000L
 private val PlaybackSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
+// Control sizing (all circular glass buttons).
+private val ButtonSize = 40.dp
+private val ButtonIconSize = 22.dp
+private val SeekButtonSize = 44.dp
+private val PlayButtonSize = 60.dp
+private val PlayIconSize = 30.dp
+private val SliderRowHeight = 40.dp
+
 /**
  * Full-screen player. Every control is a Miuix glass button; the progress and volume bars are
  * hand-drawn [GlassSlider]s. Tap toggles the controls, double-tap seeks 10 s on either half.
+ *
+ * The player always runs in the dark Miuix theme: glass button/popup materials, text colours and
+ * tints are all picked from the theme, and a light theme over a black letterbox renders the menus
+ * as dark-on-black (invisible).
  */
-@OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
+    player: Player,
+    renderMode: Int,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val controller = remember { ThemeController(ColorSchemeMode.Dark) }
+    MiuixTheme(controller = controller) {
+        PlayerContent(player = player, renderMode = renderMode, onClose = onClose, modifier = modifier)
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlayerContent(
     player: Player,
     renderMode: Int,
     onClose: () -> Unit,
@@ -259,6 +287,7 @@ fun PlayerScreen(
     }
 
     // ---- Menus --------------------------------------------------------------------------
+    val popupVisuals = GlassPopupDefaults.visuals(style = style)
     val loopLabel = stringResource(R.string.player_loop)
     val keepOnLabel = stringResource(R.string.player_keep_screen_on)
     val speedEntries = remember(speed) {
@@ -381,7 +410,7 @@ fun PlayerScreen(
                             icon = MiuixIcons.Symbol.More,
                             description = stringResource(R.string.player_more),
                             backdrop = backdrop,
-                            modifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = 24.dp, floating = true),
+                            modifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
                             iconModifier = Modifier.glassPopupAnchorContent(moreAnchor),
                             onClick = {
                                 touch()
@@ -394,7 +423,7 @@ fun PlayerScreen(
                     Row(
                         modifier = Modifier.align(Alignment.Center),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(36.dp),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
                     ) {
                         GlassIconButton(
                             onClick = {
@@ -402,7 +431,7 @@ fun PlayerScreen(
                                 seekBy(-SEEK_STEP_MS)
                             },
                             backdrop = backdrop,
-                            size = 56.dp,
+                            size = SeekButtonSize,
                             style = style,
                             shadow = GlassShadows.Float,
                         ) { SeekIcon(forward = false, description = stringResource(R.string.player_seek_back)) }
@@ -417,7 +446,7 @@ fun PlayerScreen(
                                 }
                             },
                             backdrop = backdrop,
-                            size = 80.dp,
+                            size = PlayButtonSize,
                             style = style,
                             shadow = GlassShadows.Float,
                         ) {
@@ -425,7 +454,7 @@ fun PlayerScreen(
                                 imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
                                 contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
                                 tint = Color.White,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(PlayIconSize),
                             )
                         }
                         GlassIconButton(
@@ -434,7 +463,7 @@ fun PlayerScreen(
                                 seekBy(SEEK_STEP_MS)
                             },
                             backdrop = backdrop,
-                            size = 56.dp,
+                            size = SeekButtonSize,
                             style = style,
                             shadow = GlassShadows.Float,
                         ) { SeekIcon(forward = true, description = stringResource(R.string.player_seek_forward)) }
@@ -447,7 +476,7 @@ fun PlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val shownPosition = dragFraction?.let { (it * duration).toLong() } ?: position
-                            Text(text = formatTime(shownPosition), color = Color.White, fontSize = 13.sp)
+                            Text(text = formatTime(shownPosition), color = Color.White, fontSize = 12.sp)
                             GlassSlider(
                                 fraction = dragFraction ?: if (knownDuration) position.toFloat() / duration else 0f,
                                 bufferedFraction = if (knownDuration) bufferedPosition.toFloat() / duration else 0f,
@@ -463,12 +492,14 @@ fun PlayerScreen(
                                     position = player.currentPosition
                                     dragFraction = null
                                 },
+                                thickness = 8.dp,
+                                draggingThickness = 14.dp,
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                             )
                             Text(
                                 text = if (knownDuration) formatTime(duration) else "--:--",
                                 color = Color.White,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                             )
                         }
                         Row(
@@ -492,15 +523,15 @@ fun PlayerScreen(
                                     showSpeedMenu = !showSpeedMenu
                                 },
                                 backdrop = backdrop,
-                                size = 48.dp,
+                                size = ButtonSize,
                                 style = style,
                                 shadow = GlassShadows.Float,
-                                modifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = 24.dp, floating = true),
+                                modifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
                             ) {
                                 Text(
                                     text = speedLabel(speed),
                                     color = Color.White,
-                                    fontSize = 14.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier.glassPopupAnchorContent(speedAnchor),
                                 )
@@ -540,13 +571,13 @@ fun PlayerScreen(
                         visible = showVolume,
                         enter = fadeIn(),
                         exit = fadeOut(),
-                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 64.dp),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = SliderRowHeight + ButtonSize + 4.dp),
                     ) {
-                        val panelShape = remember { GlassShape(24.dp) }
+                        val panelShape = remember { GlassShape(ButtonSize / 2) }
                         Row(
                             modifier = Modifier
-                                .width(220.dp)
-                                .height(48.dp)
+                                .width(200.dp)
+                                .height(ButtonSize)
                                 .glassPanel(
                                     backdrop = backdrop,
                                     shape = panelShape,
@@ -561,7 +592,7 @@ fun PlayerScreen(
                                 imageVector = (if (volume <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp).toImageVector(),
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(ButtonIconSize),
                             )
                             GlassSlider(
                                 fraction = volume,
@@ -572,6 +603,8 @@ fun PlayerScreen(
                                     audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
                                 },
                                 onFractionChangeFinished = {},
+                                thickness = 6.dp,
+                                draggingThickness = 12.dp,
                                 modifier = Modifier.weight(1f).padding(start = 12.dp),
                             )
                         }
@@ -587,13 +620,13 @@ fun PlayerScreen(
                     Text(
                         text = speedLabel(speed),
                         color = Color.White,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.glassPopupAnchorContent(speedAnchor),
                     )
                 },
                 entries = speedEntries,
                 backdrop = backdrop,
+                visuals = popupVisuals,
                 collapseOnSelection = true,
             )
             GlassIconDropdownMenu(
@@ -605,18 +638,19 @@ fun PlayerScreen(
                         imageVector = MiuixIcons.Symbol.More.toImageVector(),
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(28.dp).glassPopupAnchorContent(moreAnchor),
+                        modifier = Modifier.size(ButtonIconSize),
                     )
                 },
                 entries = moreEntries,
                 backdrop = backdrop,
+                visuals = popupVisuals,
                 collapseOnSelection = false,
             )
         }
     }
 }
 
-/** A 48 dp round glass button holding one Miuix symbol. */
+/** A round glass button holding one Miuix symbol. */
 @Composable
 private fun ControlButton(
     icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
@@ -630,16 +664,17 @@ private fun ControlButton(
     GlassIconButton(
         onClick = onClick,
         backdrop = backdrop,
-        size = 48.dp,
+        size = ButtonSize,
         style = GlassDefaults.style(true),
         shadow = GlassShadows.Float,
         modifier = modifier,
     ) {
+        // Size first, anchor-content marker last (the order Miuix documents).
         Icon(
             imageVector = icon.toImageVector(),
             contentDescription = description,
             tint = tint,
-            modifier = iconModifier.size(28.dp),
+            modifier = Modifier.size(ButtonIconSize).then(iconModifier),
         )
     }
 }
@@ -647,9 +682,9 @@ private fun ControlButton(
 /** Replay-style "10" icon: an open circular arrow with an arrowhead, mirrored for backwards. */
 @Composable
 private fun SeekIcon(forward: Boolean, description: String) {
-    Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = if (forward) 1f else -1f }) {
-            val strokeWidth = 2.dp.toPx()
+            val strokeWidth = 1.6.dp.toPx()
             val inset = strokeWidth + 1.dp.toPx()
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             drawArc(
@@ -667,7 +702,7 @@ private fun SeekIcon(forward: Boolean, description: String) {
             val tip = Offset(center.x - radius * 0.5f, center.y - radius * 0.866f)
             val dir = Offset(0.866f, -0.5f)
             val normal = Offset(0.5f, 0.866f)
-            val head = 4.5.dp.toPx()
+            val head = 3.5.dp.toPx()
             val path = Path().apply {
                 moveTo(tip.x + dir.x * head, tip.y + dir.y * head)
                 lineTo(tip.x + normal.x * head * 0.9f, tip.y + normal.y * head * 0.9f)
@@ -676,7 +711,7 @@ private fun SeekIcon(forward: Boolean, description: String) {
             }
             drawPath(path, Color.White, style = Fill)
         }
-        Text(text = "10", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(text = "10", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
     }
 }
 

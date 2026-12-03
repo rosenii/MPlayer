@@ -43,8 +43,8 @@ fun GlassSlider(
     modifier: Modifier = Modifier,
     bufferedFraction: Float = 0f,
     enabled: Boolean = true,
-    thickness: Dp = 4.dp,
-    draggingThickness: Dp = 8.dp,
+    thickness: Dp = 8.dp,
+    draggingThickness: Dp = 14.dp,
 ) {
     var dragging by remember { mutableStateOf(false) }
     val trackHeight by animateDpAsState(if (dragging) draggingThickness else thickness, label = "glassSliderThickness")
@@ -54,7 +54,7 @@ fun GlassSlider(
 
     Box(
         modifier = modifier
-            .height(40.dp)
+            .height(draggingThickness + 24.dp)
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -102,10 +102,10 @@ fun GlassSlider(
             }
         }
         if (dragging) {
-            Canvas(modifier = Modifier.fillMaxWidth().height(40.dp)) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(draggingThickness + 24.dp)) {
                 drawCircle(
                     color = Color.White,
-                    radius = draggingThickness.toPx() * 0.9f,
+                    radius = draggingThickness.toPx() * 0.75f,
                     center = Offset(size.width * played, size.height / 2),
                 )
             }
