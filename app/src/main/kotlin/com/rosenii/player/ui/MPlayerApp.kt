@@ -1,6 +1,7 @@
 package com.rosenii.player.ui
 
 import android.Manifest
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -43,6 +44,8 @@ fun MPlayerApp() {
         )
     }
     val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    var renderMode by remember { mutableIntStateOf(prefs.getInt("render_mode", RenderMode.Surface)) }
     val player by rememberMediaController()
     var playerVisible by remember { mutableStateOf(false) }
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
@@ -82,12 +85,17 @@ fun MPlayerApp() {
             MainShell(
                 themeMode = themeMode,
                 onThemeModeChange = { themeMode = it },
+                renderMode = renderMode,
+                onRenderModeChange = {
+                    renderMode = it
+                    prefs.edit().putInt("render_mode", it).apply()
+                },
                 onOpenFile = { filePicker.launch(arrayOf("video/*", "audio/*")) },
             )
             val p = player
             if (playerVisible && p != null) {
                 BackHandler(onBack = closePlayer)
-                PlayerScreen(player = p, onClose = closePlayer)
+                PlayerScreen(player = p, renderMode = renderMode, onClose = closePlayer)
             }
         }
     }
@@ -114,4 +122,10 @@ object ThemeMode {
     const val System = 0
     const val Light = 1
     const val Dark = 2
+}
+
+/** Video surface used by the player. Values match the order of the settings dropdown. */
+object RenderMode {
+    const val Surface = 0
+    const val Texture = 1
 }

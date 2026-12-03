@@ -32,11 +32,17 @@ fun SettingsPage(
     backdrop: Backdrop,
     themeMode: Int,
     onThemeModeChange: (Int) -> Unit,
+    renderMode: Int,
+    onRenderModeChange: (Int) -> Unit,
 ) {
     val themeItems = listOf(
         stringResource(R.string.settings_theme_system),
         stringResource(R.string.settings_theme_light),
         stringResource(R.string.settings_theme_dark),
+    )
+    val renderItems = listOf(
+        stringResource(R.string.settings_render_surface),
+        stringResource(R.string.settings_render_texture),
     )
     // TODO: persist with DataStore once there is more than one setting.
     var resume by rememberSaveable { mutableStateOf(true) }
@@ -57,6 +63,14 @@ fun SettingsPage(
         item(key = "playback-title") { SmallTitle(text = stringResource(R.string.settings_playback)) }
         item(key = "playback") {
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_render),
+                    summary = stringResource(R.string.settings_render_summary),
+                    items = renderItems,
+                    selectedIndex = renderMode,
+                    onSelectedIndexChange = onRenderModeChange,
+                    backdrop = backdrop,
+                )
                 SwitchPreference(
                     title = stringResource(R.string.settings_resume),
                     summary = stringResource(R.string.settings_resume_summary),

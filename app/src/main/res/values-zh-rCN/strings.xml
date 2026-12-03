@@ -37,4 +37,18 @@
     <string name="settings_resume_summary">下次从上次的位置继续播放</string>
     <string name="settings_about">关于</string>
     <string name="settings_version">版本</string>
+    <string name="player_audio_only">听视频</string>
+    <string name="player_speed">倍速</string>
+    <string name="player_more">更多</string>
+    <string name="player_pip">画中画</string>
+    <string name="player_rotate">旋转屏幕</string>
+    <string name="player_volume">音量</string>
+    <string name="player_seek_back">后退 10 秒</string>
+    <string name="player_seek_forward">快进 10 秒</string>
+    <string name="player_loop">循环播放</string>
+    <string name="player_keep_screen_on">屏幕常亮</string>
+    <string name="settings_render">视频渲染方式</string>
+    <string name="settings_render_summary">SurfaceView 更省电，支持 HDR 和 DRM；TextureView 可让玻璃控件模糊视频画面。</string>
+    <string name="settings_render_surface">SurfaceView</string>
+    <string name="settings_render_texture">TextureView</string>
 </resources>

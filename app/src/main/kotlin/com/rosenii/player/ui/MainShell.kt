@@ -61,6 +61,8 @@ import com.rosenii.player.ui.pages.SettingsPage
 fun MainShell(
     themeMode: Int,
     onThemeModeChange: (Int) -> Unit,
+    renderMode: Int,
+    onRenderModeChange: (Int) -> Unit,
     onOpenFile: () -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -179,6 +181,8 @@ fun MainShell(
                             backdrop = backdrop,
                             themeMode = themeMode,
                             onThemeModeChange = onThemeModeChange,
+                            renderMode = renderMode,
+                            onRenderModeChange = onRenderModeChange,
                         )
                     }
                 }

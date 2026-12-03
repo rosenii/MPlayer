@@ -1,0 +1,114 @@
+package com.rosenii.player.ui
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassStyle
+
+/**
+ * Thin, hand-drawn slider whose track is a glass capsule. The played part and the optional
+ * buffered part are drawn on top of the glass; the track thickens and shows a thumb while dragged.
+ */
+@Composable
+fun GlassSlider(
+    fraction: Float,
+    onFractionChange: (Float) -> Unit,
+    onFractionChangeFinished: () -> Unit,
+    backdrop: Backdrop?,
+    style: GlassStyle,
+    modifier: Modifier = Modifier,
+    bufferedFraction: Float = 0f,
+    enabled: Boolean = true,
+    thickness: Dp = 4.dp,
+    draggingThickness: Dp = 8.dp,
+) {
+    var dragging by remember { mutableStateOf(false) }
+    val trackHeight by animateDpAsState(if (dragging) draggingThickness else thickness, label = "glassSliderThickness")
+    val shape = remember(trackHeight) { GlassShape(trackHeight / 2) }
+    val played = fraction.coerceIn(0f, 1f)
+    val buffered = bufferedFraction.coerceIn(played, 1f)
+
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    dragging = true
+                    onFractionChange((down.position.x / size.width).coerceIn(0f, 1f))
+                    drag(down.id) { change ->
+                        change.consume()
+                        onFractionChange((change.position.x / size.width).coerceIn(0f, 1f))
+                    }
+                    dragging = false
+                    onFractionChangeFinished()
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(trackHeight)
+                .glassPanel(
+                    backdrop = backdrop,
+                    shape = shape,
+                    style = style,
+                    shadow = null,
+                    fallback = Modifier.clip(shape).background(Color.White.copy(alpha = 0.22f)),
+                ),
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val corner = CornerRadius(size.height / 2)
+                if (buffered > 0f) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.35f),
+                        size = Size(size.width * buffered, size.height),
+                        cornerRadius = corner,
+                    )
+                }
+                if (played > 0f) {
+                    drawRoundRect(
+                        color = Color.White,
+                        size = Size(size.width * played, size.height),
+                        cornerRadius = corner,
+                    )
+                }
+            }
+        }
+        if (dragging) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(40.dp)) {
+                drawCircle(
+                    color = Color.White,
+                    radius = draggingThickness.toPx() * 0.9f,
+                    center = Offset(size.width * played, size.height / 2),
+                )
+            }
+        }
+    }
+}
