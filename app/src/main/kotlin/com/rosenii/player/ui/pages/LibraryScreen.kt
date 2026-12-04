@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -42,11 +43,16 @@ import com.rosenii.player.ui.FolderRowCard
 import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.PageHorizontalPadding
+import com.rosenii.player.ui.PageView
+import com.rosenii.player.ui.PageViewMenu
+import com.rosenii.player.ui.ViewPage
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.ShellHost
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -61,10 +67,18 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -80,6 +94,10 @@ fun LibraryScreen(
     initialFolderPath: String?,
     library: MediaLibrary,
     fileLayout: FileLayout,
+    view: PageView,
+    onViewChange: (PageView) -> Unit,
+    onPlayAll: (List<MediaEntry>) -> Unit,
+    onPlayAllNext: (List<MediaEntry>) -> Unit,
     loading: Boolean,
     hasMediaPermission: Boolean,
     onRequestPermission: () -> Unit,
@@ -98,6 +116,14 @@ fun LibraryScreen(
     var renameText by remember { mutableStateOf("") }
     var deletingEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var managingFolder by remember { mutableStateOf<MediaFolder?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var showAddMenu by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    val sortAnchor = rememberGlassPopupAnchor()
+    val addAnchor = rememberGlassPopupAnchor()
+    val moreAnchor = rememberGlassPopupAnchor()
     val favoriteKeys = remember(favorites) { favorites.mapTo(HashSet()) { it.key } }
     val folder = folderPath?.let { path -> library.folders.firstOrNull { it.path == path } }
     val entries: List<MediaEntry> = when {
@@ -137,7 +163,16 @@ fun LibraryScreen(
     val contentUnderTopBar = remember(listState, scrollBehavior) {
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
     }
-    LaunchedEffect(kind, folderPath) { listState.scrollToItem(0) }
+    LaunchedEffect(kind, folderPath) {
+        selectionMode = false
+        selectedUris = emptySet()
+        showSortMenu = false
+        showAddMenu = false
+        showMoreMenu = false
+        listState.scrollToItem(0)
+    }
+    // The music page gets the same three top-bar buttons as the private space: Sort, Add and More.
+    val musicBar = kind == LibraryKind.Music
 
     // Glass dialogs render in the outermost Scaffold, so they need a host around the page.
     ShellHost(modifier = Modifier.fillMaxSize()) {
@@ -162,21 +197,71 @@ fun LibraryScreen(
                         }
                     },
                     actions = {
-                        GlassIconButton(onClick = onRefreshLibrary) {
-                            if (loading) {
-                                InfiniteProgressIndicator(
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                    size = 22.dp,
-                                    strokeWidth = 2.dp,
-                                    orbitingDotSize = 2.5.dp,
-                                )
-                            } else {
+                        if (musicBar) {
+                            GlassIconButton(
+                                onClick = { showSortMenu = true },
+                                modifier = Modifier.glassPopupAnchor(
+                                    anchor = sortAnchor,
+                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                    floating = true,
+                                ),
+                            ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                    contentDescription = stringResource(R.string.browse_rescan),
+                                    imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                    contentDescription = stringResource(R.string.sort_title),
+                                    modifier = Modifier.size(28.dp).glassPopupAnchorContent(sortAnchor),
                                     tint = MiuixTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(26.dp),
                                 )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            GlassIconButton(
+                                onClick = { showAddMenu = true },
+                                modifier = Modifier.glassPopupAnchor(
+                                    anchor = addAnchor,
+                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                    floating = true,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                                    contentDescription = stringResource(R.string.network_add),
+                                    modifier = Modifier.size(28.dp).glassPopupAnchorContent(addAnchor),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            GlassIconButton(
+                                onClick = { showMoreMenu = true },
+                                modifier = Modifier.glassPopupAnchor(
+                                    anchor = moreAnchor,
+                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                    floating = true,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                                    contentDescription = stringResource(R.string.network_more),
+                                    modifier = Modifier.size(28.dp).glassPopupAnchorContent(moreAnchor),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        } else {
+                            GlassIconButton(onClick = onRefreshLibrary) {
+                                if (loading) {
+                                    InfiniteProgressIndicator(
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        size = 22.dp,
+                                        strokeWidth = 2.dp,
+                                        orbitingDotSize = 2.5.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                                        contentDescription = stringResource(R.string.browse_rescan),
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                }
                             }
                         }
                     },
@@ -271,11 +356,18 @@ fun LibraryScreen(
                                     mediaItems(
                                         entries = entries,
                                         layout = fileLayout,
-                                        onClick = onPlay,
+                                        onClick = { entry ->
+                                            if (selectionMode) {
+                                                selectedUris = if (entry.uri in selectedUris) selectedUris - entry.uri else selectedUris + entry.uri
+                                            } else {
+                                                onPlay(entry)
+                                            }
+                                        },
                                         onLongClick = { entry ->
                                             editingEntry = entry
                                             renameText = entry.fileName
                                         },
+                                        selectedUris = if (selectionMode) selectedUris else null,
                                     )
                                 }
                             }
@@ -283,6 +375,118 @@ fun LibraryScreen(
                     }
                 }
             }
+        }
+
+        if (musicBar) {
+            PageViewMenu(
+                show = showSortMenu,
+                onDismissRequest = { showSortMenu = false },
+                anchor = sortAnchor,
+                backdrop = backdrop,
+                page = ViewPage.Media,
+                effectiveLayout = fileLayout,
+                view = view,
+                onViewChange = onViewChange,
+            )
+
+            val playAllLabel = stringResource(R.string.library_play_all)
+            val playAllNextLabel = stringResource(R.string.library_play_all_next)
+            GlassIconDropdownMenu(
+                show = showAddMenu,
+                onDismissRequest = { showAddMenu = false },
+                anchor = addAnchor,
+                anchorContent = {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(26.dp),
+                    )
+                },
+                entries = listOf(
+                    DropdownEntry(
+                        listOf(
+                            DropdownItem(
+                                text = playAllLabel,
+                                onClick = {
+                                    showAddMenu = false
+                                    onPlayAll(entries)
+                                },
+                            ),
+                            DropdownItem(
+                                text = playAllNextLabel,
+                                onClick = {
+                                    showAddMenu = false
+                                    onPlayAllNext(entries)
+                                },
+                            ),
+                        ),
+                    ),
+                ),
+                backdrop = backdrop,
+                collapseOnSelection = true,
+            )
+
+            val selectLabel = stringResource(R.string.network_select)
+            val refreshLabel = stringResource(R.string.network_refresh)
+            val playNextSelectedLabel = stringResource(R.string.library_play_next_selected, selectedUris.size)
+            val moreEntries = buildList {
+                add(
+                    DropdownEntry(
+                        listOf(
+                            DropdownItem(
+                                text = selectLabel,
+                                selected = selectionMode,
+                                onClick = {
+                                    showMoreMenu = false
+                                    selectionMode = !selectionMode
+                                    if (!selectionMode) selectedUris = emptySet()
+                                },
+                            ),
+                            DropdownItem(
+                                text = refreshLabel,
+                                onClick = {
+                                    showMoreMenu = false
+                                    onRefreshLibrary()
+                                },
+                            ),
+                        ),
+                    ),
+                )
+                if (selectionMode && selectedUris.isNotEmpty()) {
+                    add(
+                        DropdownEntry(
+                            listOf(
+                                DropdownItem(
+                                    text = playNextSelectedLabel,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onPlayAllNext(entries.filter { it.uri in selectedUris })
+                                        selectionMode = false
+                                        selectedUris = emptySet()
+                                    },
+                                ),
+                            ),
+                        ),
+                    )
+                }
+            }
+            GlassIconDropdownMenu(
+                show = showMoreMenu,
+                onDismissRequest = { showMoreMenu = false },
+                anchor = moreAnchor,
+                anchorContent = {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(26.dp),
+                    )
+                },
+                entries = moreEntries,
+                backdrop = backdrop,
+                collapseOnSelection = true,
+            )
         }
 
         val renameEntry = editingEntry

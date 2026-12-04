@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,8 @@ fun LazyListScope.mediaItems(
     onClick: (MediaEntry) -> Unit,
     onLongClick: ((MediaEntry) -> Unit)? = null,
     descriptionOf: ((MediaEntry) -> String)? = null,
+    selectedUris: Set<String>? = null,
+    showPlayNext: Boolean = true,
 ) {
     when (layout) {
         FileLayout.List -> items(entries, key = { it.uri }) { entry ->
@@ -37,6 +40,8 @@ fun LazyListScope.mediaItems(
                 onClick = { onClick(entry) },
                 onLongClick = onLongClick?.let { { it(entry) } },
                 description = descriptionOf?.invoke(entry),
+                selected = selectedUris?.let { entry.uri in it },
+                showPlayNext = showPlayNext,
             )
         }
 
@@ -44,7 +49,14 @@ fun LazyListScope.mediaItems(
             items = entries.chunked(GRID_COLUMNS),
             key = { chunk -> chunk.joinToString("|") { it.uri } },
         ) { chunk ->
-            MediaGridRow(entries = chunk, onClick = onClick, onLongClick = onLongClick, descriptionOf = descriptionOf)
+            MediaGridRow(
+                entries = chunk,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                descriptionOf = descriptionOf,
+                selectedUris = selectedUris,
+                showPlayNext = showPlayNext,
+            )
         }
     }
 }
@@ -55,6 +67,8 @@ fun MediaGridRow(
     onClick: (MediaEntry) -> Unit,
     onLongClick: ((MediaEntry) -> Unit)? = null,
     descriptionOf: ((MediaEntry) -> String)? = null,
+    selectedUris: Set<String>? = null,
+    showPlayNext: Boolean = true,
 ) {
     Row(
         modifier = Modifier
@@ -69,6 +83,8 @@ fun MediaGridRow(
                 onClick = { onClick(entry) },
                 onLongClick = onLongClick?.let { { it(entry) } },
                 description = descriptionOf?.invoke(entry),
+                selected = selectedUris?.let { entry.uri in it },
+                showPlayNext = showPlayNext,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -85,6 +101,8 @@ fun MediaGridCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     description: String? = null,
+    selected: Boolean? = null,
+    showPlayNext: Boolean = true,
 ) {
     Card(modifier = modifier, onClick = onClick, onLongPress = onLongClick) {
         Column(modifier = Modifier.padding(8.dp)) {
@@ -97,22 +115,29 @@ fun MediaGridCard(
                 cornerRadius = 10.dp,
                 iconSize = 32.dp,
             )
-            Text(
-                text = entry.title,
-                color = MiuixTheme.colorScheme.onBackground,
-                fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
                 modifier = Modifier.padding(top = 8.dp),
-            )
-            Text(
-                text = description ?: mediaDescription(entry),
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.title,
+                        color = MiuixTheme.colorScheme.onBackground,
+                        fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = description ?: mediaDescription(entry),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                EntryTrailing(entry, selected, showPlayNext, onToggle = onClick, modifier = Modifier.padding(start = 6.dp))
+            }
         }
     }
 }

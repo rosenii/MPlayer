@@ -87,7 +87,7 @@
     <string name="settings_language_system">Systemeinstellung verwenden</string>
     <string name="settings_theme_light">Hell</string>
     <string name="settings_theme_dark">Dunkel</string>
-    <string name="settings_playback">Wiedergabe</string>
+    <string name="settings_playback">Videowiedergabe</string>
     <string name="settings_resume">Wiedergabe fortsetzen</string>
     <string name="settings_resume_summary">An der zuletzt gespielten Stelle weitermachen</string>
     <string name="settings_about">Info</string>
@@ -359,4 +359,14 @@
     <string name="music_queue">Warteschlange</string>
     <string name="music_previous">Vorheriger Titel</string>
     <string name="music_next">Nächster Titel</string>
+    <string name="favorite_added">Zu Favoriten hinzugefügt</string>
+    <string name="settings_music_playback">Musikwiedergabe</string>
+    <string name="settings_filter_short_audio">Kurze Audiodateien ausblenden</string>
+    <string name="settings_filter_short_audio_summary">Audiodateien unter 60 Sekunden beim Scannen überspringen</string>
+    <string name="library_play_all">Alle abspielen</string>
+    <string name="library_play_all_next">Alle als Nächstes</string>
+    <string name="library_play_next_selected">Als Nächstes (%1$d)</string>
+    <string name="queue_added_next">Als Nächstes hinzugefügt</string>
+    <string name="queue_added_next_count">%1$d Titel als Nächstes hinzugefügt</string>
+    <string name="library_play_next">Als Nächstes abspielen</string>
 </resources>

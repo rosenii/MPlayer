@@ -347,7 +347,7 @@ fun PrivateSpaceScreen(
                             if (localEntries.isEmpty()) {
                                 item(key = "local-empty") { PrivateEmptyCard(stringResource(R.string.library_empty_items)) }
                             } else {
-                                mediaItems(entries = localEntries, layout = fileLayout, onClick = onPlay)
+                                mediaItems(entries = localEntries, layout = fileLayout, onClick = onPlay, showPlayNext = false)
                             }
                         } else {
                             item(key = "private-title") {
@@ -727,6 +727,7 @@ private fun PrivateRowView(
                                 onClick = onClick,
                                 onLongClick = onLongClick,
                                 description = resolved.description,
+                                showPlayNext = false,
                                 modifier = cardModifier,
                             )
                         } else {
@@ -735,6 +736,7 @@ private fun PrivateRowView(
                                 onClick = onClick,
                                 onLongClick = onLongClick,
                                 description = resolved.description,
+                                showPlayNext = false,
                                 modifier = cardModifier,
                             )
                         }

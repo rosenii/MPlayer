@@ -79,7 +79,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.QuotationMarks
-import top.yukonga.miuix.kmp.icon.symbol.Starred
 import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -187,11 +186,11 @@ private fun tuneAccent(base: Color, dark: Boolean): Color {
     android.graphics.Color.colorToHSV(base.toArgb(), hsv)
     val neutral = hsv[1] < 0.1f
     if (dark) {
-        hsv[1] = if (neutral) hsv[1] else hsv[1].coerceIn(0.30f, 0.70f)
-        hsv[2] = 0.20f + 0.22f * hsv[2]
+        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 1.2f).coerceIn(0.42f, 0.85f)
+        hsv[2] = 0.22f + 0.26f * hsv[2]
     } else {
-        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 1.15f).coerceIn(0.40f, 0.80f)
-        hsv[2] = 0.80f + 0.15f * hsv[2]
+        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 1.3f).coerceIn(0.50f, 0.90f)
+        hsv[2] = 0.70f + 0.14f * hsv[2]
     }
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
@@ -225,6 +224,8 @@ internal fun MusicPlayerScreen(
     volume: Float,
     onVolumeChange: (Float) -> Unit,
     onVolumeFinished: () -> Unit,
+    queueSize: Int,
+    onQueueClick: () -> Unit,
     isFavorite: Boolean,
     onToggleFavorite: (() -> Unit)?,
     speedText: String,
@@ -248,7 +249,7 @@ internal fun MusicPlayerScreen(
     }
     // Where the colour wash ends at the bottom: deeper in dark mode, airier in light mode.
     val accentEnd = remember(accent, darkTheme) {
-        if (darkTheme) lerp(accent, Color.Black, 0.45f) else lerp(accent, Color.White, 0.3f)
+        if (darkTheme) lerp(accent, Color.Black, 0.40f) else lerp(accent, Color.White, 0.12f)
     }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val style = GlassDefaults.style(true)
@@ -285,13 +286,20 @@ internal fun MusicPlayerScreen(
             }
             Spacer(Modifier.width(12.dp))
             if (onToggleFavorite != null) {
-                ControlButton(
-                    icon = MiuixIcons.Symbol.Starred,
-                    description = stringResource(R.string.manage_favorite),
-                    backdrop = backdrop,
-                    tint = if (isFavorite) onColor else onColor.copy(alpha = 0.5f),
+                GlassIconButton(
                     onClick = onToggleFavorite,
-                )
+                    backdrop = backdrop,
+                    size = ButtonSize,
+                    style = style,
+                    shadow = GlassShadows.Float,
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) StarFillIcon else StarOutlineIcon,
+                        contentDescription = stringResource(R.string.manage_favorite),
+                        tint = if (isFavorite) onColor else onColor.copy(alpha = 0.7f),
+                        modifier = Modifier.size(ButtonIconSize),
+                    )
+                }
                 Spacer(Modifier.width(10.dp))
             }
             ControlButton(
@@ -318,13 +326,18 @@ internal fun MusicPlayerScreen(
         Spacer(Modifier.weight(1f))
 
         // Seek bar with elapsed / remaining time.
-        Slider(
-            value = dragFraction ?: if (knownDuration) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
-            onValueChange = onSeekDrag,
-            onValueChangeFinished = onSeekFinished,
+        GlassSlider(
+            fraction = dragFraction ?: if (knownDuration) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+            onFractionChange = onSeekDrag,
+            onFractionChangeFinished = onSeekFinished,
+            backdrop = backdrop,
+            style = style,
             enabled = knownDuration,
-            height = SliderHeight,
-            colors = sliderColors,
+            thickness = SliderHeight,
+            draggingThickness = SliderHeight + 6.dp,
+            playedColor = accentLight,
+            bufferedColor = accentLight.copy(alpha = 0.35f),
+            fallbackColor = onColor.copy(alpha = if (darkTheme) 0.22f else 0.14f),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(6.dp))
@@ -340,8 +353,11 @@ internal fun MusicPlayerScreen(
         Spacer(Modifier.weight(1f))
 
         // Transport: previous, play / pause, next. All glass, icons at the Demibold weight.
-        val sideSize = if (compact) 56.dp else 68.dp
-        val playSize = if (compact) 68.dp else 84.dp
+        // Smaller glass circles; the glyphs keep the size they had inside the old, larger circles.
+        val sideSize = if (compact) 48.dp else 56.dp
+        val playSize = if (compact) 58.dp else 70.dp
+        val sideIconSize = if (compact) 26.dp else 31.dp
+        val playIconSize = if (compact) 31.dp else 39.dp
         val symbolWeight = SymbolWeights.Demibold
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -360,7 +376,7 @@ internal fun MusicPlayerScreen(
                     imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = symbolWeight),
                     contentDescription = stringResource(R.string.music_previous),
                     tint = onColor,
-                    modifier = Modifier.size(sideSize * 0.46f).graphicsLayer(scaleX = -1f),
+                    modifier = Modifier.size(sideIconSize).graphicsLayer(scaleX = -1f),
                 )
             }
             GlassIconButton(
@@ -375,7 +391,7 @@ internal fun MusicPlayerScreen(
                         .toImageVector(weight = symbolWeight),
                     contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
                     tint = onColor,
-                    modifier = Modifier.size(playSize * 0.46f),
+                    modifier = Modifier.size(playIconSize),
                 )
             }
             GlassIconButton(
@@ -389,7 +405,7 @@ internal fun MusicPlayerScreen(
                     imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = symbolWeight),
                     contentDescription = stringResource(R.string.music_next),
                     tint = onColor.copy(alpha = if (hasNext) 1f else 0.35f),
-                    modifier = Modifier.size(sideSize * 0.46f),
+                    modifier = Modifier.size(sideIconSize),
                 )
             }
         }
@@ -422,7 +438,7 @@ internal fun MusicPlayerScreen(
 
         Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
 
-        // Extra actions. Lyrics and the queue are reserved for the next step, so they are dimmed.
+        // Extra actions. Lyrics are reserved for the next step, so they are dimmed; the queue opens the play queue sheet.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -459,7 +475,7 @@ internal fun MusicPlayerScreen(
                 )
             }
             GlassIconButton(
-                onClick = {},
+                onClick = onQueueClick,
                 backdrop = backdrop,
                 size = 40.dp,
                 style = style,
@@ -468,7 +484,7 @@ internal fun MusicPlayerScreen(
                 Icon(
                     imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
                     contentDescription = stringResource(R.string.music_queue),
-                    tint = onColor.copy(alpha = 0.4f),
+                    tint = onColor.copy(alpha = if (queueSize > 1) 1f else 0.4f),
                     modifier = Modifier.size(22.dp),
                 )
             }

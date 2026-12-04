@@ -91,7 +91,7 @@
     <string name="settings_language_system">Suivre le système</string>
     <string name="settings_theme_light">Clair</string>
     <string name="settings_theme_dark">Sombre</string>
-    <string name="settings_playback">Lecture</string>
+    <string name="settings_playback">Lecture vidéo</string>
     <string name="settings_resume">Reprendre la lecture</string>
     <string name="settings_resume_summary">Reprendre à la dernière position</string>
     <string name="settings_about">À propos</string>
@@ -363,4 +363,14 @@
     <string name="music_queue">File d\'attente</string>
     <string name="music_previous">Précédent</string>
     <string name="music_next">Suivant</string>
+    <string name="favorite_added">Ajouté aux favoris</string>
+    <string name="settings_music_playback">Lecture musicale</string>
+    <string name="settings_filter_short_audio">Masquer les audios courts</string>
+    <string name="settings_filter_short_audio_summary">Ignorer les fichiers audio de moins de 60 secondes lors de l’analyse</string>
+    <string name="library_play_all">Tout lire</string>
+    <string name="library_play_all_next">Tout lire ensuite</string>
+    <string name="library_play_next_selected">Lire ensuite (%1$d)</string>
+    <string name="queue_added_next">Ajouté pour la lecture suivante</string>
+    <string name="queue_added_next_count">%1$d titres ajoutés pour la lecture suivante</string>
+    <string name="library_play_next">Lire ensuite</string>
 </resources>

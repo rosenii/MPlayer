@@ -1,6 +1,21 @@
 package com.rosenii.player.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.state.ToggleableState
+import com.rosenii.player.R
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +36,50 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 val MediaRowHeight = 60.dp
 private val MediaRowThumbnail = 44.dp
 
+/** Queues a song as the next one to play; provided by the app root, null where there is no player. */
+val LocalPlayNext = compositionLocalOf<((MediaEntry) -> Unit)?> { null }
+
+/** The small "+" at the end of a music card: play this song next. */
+@Composable
+fun PlayNextButton(entry: MediaEntry, modifier: Modifier = Modifier) {
+    val playNext = LocalPlayNext.current ?: return
+    Box(
+        modifier = modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            .clickable { playNext(entry) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+            contentDescription = stringResource(R.string.library_play_next),
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** What ends a card: a check box while selecting, the "+" for music otherwise. */
+@Composable
+fun EntryTrailing(
+    entry: MediaEntry,
+    selected: Boolean?,
+    showPlayNext: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (selected != null) {
+        Checkbox(
+            state = if (selected) ToggleableState.On else ToggleableState.Off,
+            onClick = onToggle,
+            modifier = modifier,
+        )
+    } else if (showPlayNext && !entry.isVideo && LocalPlayNext.current != null) {
+        PlayNextButton(entry, modifier)
+    }
+}
+
 /**
  * One media file row: artwork, title and summary. The title and summary are single-line with
  * ellipsis and the card has a fixed height, so rows stay aligned regardless of name length.
@@ -32,6 +91,8 @@ fun MediaRowCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     description: String? = null,
+    selected: Boolean? = null,
+    showPlayNext: Boolean = true,
 ) {
     Card(
         modifier = modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
@@ -72,6 +133,7 @@ fun MediaRowCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            EntryTrailing(entry, selected, showPlayNext, onToggle = onClick, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

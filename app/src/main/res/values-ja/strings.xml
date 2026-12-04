@@ -83,7 +83,7 @@
     <string name="settings_language_system">システムに従う</string>
     <string name="settings_theme_light">ライト</string>
     <string name="settings_theme_dark">ダーク</string>
-    <string name="settings_playback">再生</string>
+    <string name="settings_playback">動画再生</string>
     <string name="settings_resume">再生位置を記憶</string>
     <string name="settings_resume_summary">前回の位置から再開します</string>
     <string name="settings_about">このアプリについて</string>
@@ -355,4 +355,14 @@
     <string name="music_queue">キュー</string>
     <string name="music_previous">前の曲</string>
     <string name="music_next">次の曲</string>
+    <string name="favorite_added">お気に入りに追加しました</string>
+    <string name="settings_music_playback">音楽再生</string>
+    <string name="settings_filter_short_audio">短い音声を除外</string>
+    <string name="settings_filter_short_audio_summary">スキャン時に 60 秒未満の音声ファイルを除外します</string>
+    <string name="library_play_all">すべて再生</string>
+    <string name="library_play_all_next">すべて次に再生</string>
+    <string name="library_play_next_selected">次に再生 (%1$d)</string>
+    <string name="queue_added_next">次に再生に追加しました</string>
+    <string name="queue_added_next_count">%1$d 曲を次に再生に追加しました</string>
+    <string name="library_play_next">次に再生</string>
 </resources>

@@ -87,7 +87,7 @@
     <string name="settings_language_system">Follow system</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
-    <string name="settings_playback">Playback</string>
+    <string name="settings_playback">Video playback</string>
     <string name="settings_resume">Resume playback</string>
     <string name="settings_resume_summary">Continue from the last position</string>
     <string name="settings_about">About</string>
@@ -359,4 +359,14 @@
     <string name="music_queue">Queue</string>
     <string name="music_previous">Previous</string>
     <string name="music_next">Next</string>
+    <string name="favorite_added">Added to favorites</string>
+    <string name="settings_music_playback">Music playback</string>
+    <string name="settings_filter_short_audio">Hide short audio</string>
+    <string name="settings_filter_short_audio_summary">Skip audio files shorter than 60 seconds when scanning the library</string>
+    <string name="library_play_all">Play all</string>
+    <string name="library_play_all_next">Play all next</string>
+    <string name="library_play_next_selected">Play next (%1$d)</string>
+    <string name="queue_added_next">Added to play next</string>
+    <string name="queue_added_next_count">Added %1$d songs to play next</string>
+    <string name="library_play_next">Play next</string>
 </resources>

@@ -422,6 +422,7 @@ fun RemoteBrowserScreen(
                                         onClick = playEntry,
                                         onLongClick = manageFile,
                                         descriptionOf = describe,
+                                        showPlayNext = false,
                                     )
                                 }
                             }

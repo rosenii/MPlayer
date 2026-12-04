@@ -95,7 +95,7 @@
     <string name="settings_language_system">Как в системе</string>
     <string name="settings_theme_light">Светлая</string>
     <string name="settings_theme_dark">Тёмная</string>
-    <string name="settings_playback">Воспроизведение</string>
+    <string name="settings_playback">Воспроизведение видео</string>
     <string name="settings_resume">Запоминать позицию</string>
     <string name="settings_resume_summary">Продолжать с того места, где остановились</string>
     <string name="settings_about">О приложении</string>
@@ -367,4 +367,14 @@
     <string name="music_queue">Очередь</string>
     <string name="music_previous">Предыдущий</string>
     <string name="music_next">Следующий</string>
+    <string name="favorite_added">Добавлено в избранное</string>
+    <string name="settings_music_playback">Воспроизведение музыки</string>
+    <string name="settings_filter_short_audio">Скрывать короткие аудио</string>
+    <string name="settings_filter_short_audio_summary">Пропускать аудиофайлы короче 60 секунд при сканировании</string>
+    <string name="library_play_all">Воспроизвести всё</string>
+    <string name="library_play_all_next">Всё следующим</string>
+    <string name="library_play_next_selected">Следующим (%1$d)</string>
+    <string name="queue_added_next">Добавлено следующим</string>
+    <string name="queue_added_next_count">Добавлено треков: %1$d</string>
+    <string name="library_play_next">Воспроизвести следующим</string>
 </resources>

@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Rational
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
@@ -262,6 +263,9 @@ private fun PlayerContent(
     var hasVideoTrack by remember { mutableStateOf(false) }
     var hasAudioTrack by remember { mutableStateOf(false) }
     var hasNext by remember { mutableStateOf(false) }
+    var queueIndex by remember { mutableIntStateOf(0) }
+    var queueSize by remember { mutableIntStateOf(0) }
+    var showQueue by remember { mutableStateOf(false) }
     var audioOnly by remember { mutableStateOf(false) }
     var videoWidth by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
@@ -281,6 +285,8 @@ private fun PlayerContent(
         hasVideoTrack = p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)
         hasAudioTrack = p.currentTracks.containsType(C.TRACK_TYPE_AUDIO)
         hasNext = p.hasNextMediaItem()
+        queueIndex = p.currentMediaItemIndex
+        queueSize = p.mediaItemCount
         audioOnly = p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
         videoWidth = p.videoSize.width
         videoHeight = p.videoSize.height
@@ -685,9 +691,16 @@ private fun PlayerContent(
                         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
                     },
                     onVolumeFinished = { volumeDragging = false },
+                    queueSize = queueSize,
+                    onQueueClick = { showQueue = true },
                     isFavorite = isFavoriteNow,
                     onToggleFavorite = if (favoriteUri != null && onSetFavorite != null) {
-                        { onSetFavorite(favoriteUri, musicTitle, !isFavoriteNow) }
+                        {
+                            onSetFavorite(favoriteUri, musicTitle, !isFavoriteNow)
+                            if (!isFavoriteNow) {
+                                Toast.makeText(context, R.string.favorite_added, Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     } else {
                         null
                     },
@@ -702,6 +715,14 @@ private fun PlayerContent(
                     backdropModifier = Modifier.layerBackdrop(backdrop),
                     darkTheme = appDark,
                     onClose = onClose,
+                )
+                MusicQueueSheet(
+                    show = showQueue,
+                    player = player,
+                    currentIndex = queueIndex,
+                    queueSize = queueSize,
+                    onDismiss = { showQueue = false },
+                    backdrop = backdrop,
                 )
                 GlassIconDropdownMenu(
                     show = showSpeedMenu,

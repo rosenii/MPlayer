@@ -45,6 +45,9 @@ fun GlassSlider(
     enabled: Boolean = true,
     thickness: Dp = 8.dp,
     draggingThickness: Dp = 14.dp,
+    playedColor: Color = Color.White,
+    bufferedColor: Color = Color.White.copy(alpha = 0.35f),
+    fallbackColor: Color = Color.White.copy(alpha = 0.22f),
 ) {
     var dragging by remember { mutableStateOf(false) }
     val trackHeight by animateDpAsState(if (dragging) draggingThickness else thickness, label = "glassSliderThickness")
@@ -80,21 +83,21 @@ fun GlassSlider(
                     shape = shape,
                     style = style,
                     shadow = null,
-                    fallback = Modifier.clip(shape).background(Color.White.copy(alpha = 0.22f)),
+                    fallback = Modifier.clip(shape).background(fallbackColor),
                 ),
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 val corner = CornerRadius(size.height / 2)
                 if (buffered > 0f) {
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.35f),
+                        color = bufferedColor,
                         size = Size(size.width * buffered, size.height),
                         cornerRadius = corner,
                     )
                 }
                 if (played > 0f) {
                     drawRoundRect(
-                        color = Color.White,
+                        color = playedColor,
                         size = Size(size.width * played, size.height),
                         cornerRadius = corner,
                     )
@@ -104,7 +107,7 @@ fun GlassSlider(
         if (dragging) {
             Canvas(modifier = Modifier.fillMaxWidth().height(draggingThickness + 24.dp)) {
                 drawCircle(
-                    color = Color.White,
+                    color = playedColor,
                     radius = draggingThickness.toPx() * 0.75f,
                     center = Offset(size.width * played, size.height / 2),
                 )

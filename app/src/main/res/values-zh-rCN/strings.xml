@@ -83,7 +83,7 @@
     <string name="settings_language_system">跟随系统</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_dark">深色</string>
-    <string name="settings_playback">播放</string>
+    <string name="settings_playback">视频播放</string>
     <string name="settings_resume">记忆播放位置</string>
     <string name="settings_resume_summary">下次从上次的位置继续播放</string>
     <string name="settings_about">关于</string>
@@ -355,4 +355,14 @@
     <string name="music_queue">播放队列</string>
     <string name="music_previous">上一曲</string>
     <string name="music_next">下一曲</string>
+    <string name="favorite_added">已添加至收藏</string>
+    <string name="settings_music_playback">音乐播放</string>
+    <string name="settings_filter_short_audio">过滤低时长音频</string>
+    <string name="settings_filter_short_audio_summary">扫描时过滤掉时长低于 60 秒的音频文件</string>
+    <string name="library_play_all">播放全部</string>
+    <string name="library_play_all_next">全部下一首播放</string>
+    <string name="library_play_next_selected">下一首播放（%1$d）</string>
+    <string name="queue_added_next">已添加至下一首播放</string>
+    <string name="queue_added_next_count">已添加 %1$d 首至下一首播放</string>
+    <string name="library_play_next">下一首播放</string>
 </resources>

@@ -91,7 +91,7 @@
     <string name="settings_language_system">Seguir el sistema</string>
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_dark">Oscuro</string>
-    <string name="settings_playback">Reproducción</string>
+    <string name="settings_playback">Reproducción de vídeo</string>
     <string name="settings_resume">Reanudar reproducción</string>
     <string name="settings_resume_summary">Continuar desde la última posición</string>
     <string name="settings_about">Acerca de</string>
@@ -363,4 +363,14 @@
     <string name="music_queue">Cola</string>
     <string name="music_previous">Anterior</string>
     <string name="music_next">Siguiente</string>
+    <string name="favorite_added">Añadido a favoritos</string>
+    <string name="settings_music_playback">Reproducción de música</string>
+    <string name="settings_filter_short_audio">Ocultar audios cortos</string>
+    <string name="settings_filter_short_audio_summary">Omitir los archivos de audio de menos de 60 segundos al escanear</string>
+    <string name="library_play_all">Reproducir todo</string>
+    <string name="library_play_all_next">Todo a continuación</string>
+    <string name="library_play_next_selected">Reproducir a continuación (%1$d)</string>
+    <string name="queue_added_next">Añadido para reproducir a continuación</string>
+    <string name="queue_added_next_count">%1$d canciones añadidas a continuación</string>
+    <string name="library_play_next">Reproducir a continuación</string>
 </resources>

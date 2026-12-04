@@ -131,6 +131,9 @@ private fun Context.isGranted(permission: String): Boolean =
  */
 @Stable
 class MediaLibraryController internal constructor(private val context: Context) {
+    /** Audio shorter than this is left out of the library; 0 keeps everything. */
+    internal var minAudioDurationMs: Long = 0L
+
     var library by mutableStateOf(MediaLibrary())
         private set
 
@@ -146,7 +149,7 @@ class MediaLibraryController internal constructor(private val context: Context) 
 
     internal suspend fun load() {
         loading = true
-        library = withContext(Dispatchers.IO) { readLibrary(context) }
+        library = withContext(Dispatchers.IO) { readLibrary(context, minAudioDurationMs) }
         loading = false
     }
 
@@ -157,10 +160,11 @@ class MediaLibraryController internal constructor(private val context: Context) 
 }
 
 @Composable
-fun rememberMediaLibrary(permissionGranted: Boolean): MediaLibraryController {
+fun rememberMediaLibrary(permissionGranted: Boolean, filterShortAudio: Boolean = false): MediaLibraryController {
     val context = LocalContext.current
     val controller = remember(context) { MediaLibraryController(context) }
-    LaunchedEffect(permissionGranted, controller.generation) {
+    LaunchedEffect(permissionGranted, controller.generation, filterShortAudio) {
+        controller.minAudioDurationMs = if (filterShortAudio) SHORT_AUDIO_LIMIT_MS else 0L
         if (permissionGranted) {
             controller.load()
         } else {
@@ -170,9 +174,9 @@ fun rememberMediaLibrary(permissionGranted: Boolean): MediaLibraryController {
     return controller
 }
 
-private fun readLibrary(context: Context): MediaLibrary {
+private fun readLibrary(context: Context, minAudioDurationMs: Long): MediaLibrary {
     val videos = if (context.canReadVideos()) queryMedia(context, isVideo = true) else emptyList()
-    val music = if (context.canReadAudio()) queryMedia(context, isVideo = false) else emptyList()
+    val music = if (context.canReadAudio()) queryMedia(context, isVideo = false, minDurationMs = minAudioDurationMs) else emptyList()
     val items = (videos + music).sortedByDescending { it.dateAddedMs }
     val folders = items
         .groupBy { it.folderPath }
@@ -186,7 +190,7 @@ private fun readLibrary(context: Context): MediaLibrary {
     )
 }
 
-private fun queryMedia(context: Context, isVideo: Boolean): List<MediaEntry> {
+private fun queryMedia(context: Context, isVideo: Boolean, minDurationMs: Long = 0L): List<MediaEntry> {
     val collection: Uri = if (isVideo) {
         MediaStore.Video.Media.EXTERNAL_CONTENT_URI
     } else {
@@ -243,6 +247,9 @@ private fun queryMedia(context: Context, isVideo: Boolean): List<MediaEntry> {
                     ?: displayName?.substringBeforeLast('.')
                     ?: continue
                 val fileName = displayName ?: title
+                val durationMs = if (c.isNull(durationIndex)) 0L else c.getLong(durationIndex)
+                // An unknown duration (0) is kept: only files known to be short are filtered out.
+                if (minDurationMs > 0L && durationMs in 1 until minDurationMs) continue
                 val path = if (folderIndex >= 0) {
                     c.getString(folderIndex).toFolderPath(isRelativePath = relativePath)
                 } else {
@@ -257,7 +264,7 @@ private fun queryMedia(context: Context, isVideo: Boolean): List<MediaEntry> {
                         title = title,
                         artist = if (artistIndex >= 0) c.getString(artistIndex)?.takeUnless { it.isBlank() || it == UNKNOWN } else null,
                         album = if (albumIndex >= 0) c.getString(albumIndex)?.takeUnless { it.isBlank() || it == UNKNOWN } else null,
-                        durationMs = if (c.isNull(durationIndex)) 0L else c.getLong(durationIndex),
+                        durationMs = durationMs,
                         dateAddedMs = if (c.isNull(dateIndex)) 0L else c.getLong(dateIndex) * 1_000L,
                         sizeBytes = if (c.isNull(sizeIndex)) 0L else c.getLong(sizeIndex),
                         mimeType = c.getString(mimeIndex),
@@ -278,6 +285,9 @@ private fun String?.toFolderPath(isRelativePath: Boolean): String {
     val withoutStorage = directory.substringAfter("emulated/0/", directory)
     return withoutStorage.trimStart('/').trimEnd('/')
 }
+
+/** Audio shorter than this is hidden when the "filter short audio" setting is on. */
+const val SHORT_AUDIO_LIMIT_MS = 60_000L
 
 private const val ROOT_FOLDER_PATH = ""
 private const val UNKNOWN = "<unknown>"

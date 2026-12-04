@@ -49,6 +49,8 @@ fun SettingsPage(
     onRenderModeChange: (Int) -> Unit,
     resumePlayback: Boolean,
     onResumePlaybackChange: (Boolean) -> Unit,
+    filterShortAudio: Boolean,
+    onFilterShortAudioChange: (Boolean) -> Unit,
     onOpenGestureSettings: () -> Unit,
     media3Enabled: Boolean,
     onOpenMedia3Settings: () -> Unit,
@@ -155,6 +157,17 @@ fun SettingsPage(
                     title = stringResource(R.string.gesture_title),
                     summary = stringResource(R.string.gesture_entry_summary),
                     onClick = onOpenGestureSettings,
+                )
+            }
+        }
+        item(key = "music-title") { SmallTitle(text = stringResource(R.string.settings_music_playback)) }
+        item(key = "music") {
+            Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_filter_short_audio),
+                    summary = stringResource(R.string.settings_filter_short_audio_summary),
+                    checked = filterShortAudio,
+                    onCheckedChange = onFilterShortAudioChange,
                 )
             }
         }

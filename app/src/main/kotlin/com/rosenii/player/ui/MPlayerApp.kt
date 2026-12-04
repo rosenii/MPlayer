@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +48,7 @@ import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.FavoritesStore
 import com.rosenii.player.library.favoriteKey
 import com.rosenii.player.library.LibraryKind
+import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.PrivateSpaceStore
 import com.rosenii.player.library.RecentPlay
@@ -57,6 +59,10 @@ import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.createRemoteProvider
+import com.rosenii.player.player.QueueItem
+import com.rosenii.player.player.playNext
+import com.rosenii.player.player.playNextAll
+import com.rosenii.player.player.playQueue
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.GestureSettingsScreen
@@ -84,6 +90,8 @@ private data class PlayRequest(
     val uri: Uri,
     val title: String?,
     val startPositionMs: Long,
+    /** An explicit queue (play all); null = the song's folder when it comes from the library. */
+    val queue: List<MediaEntry>? = null,
 )
 
 /** A MediaStore write that waits for the system consent request on Android 11+. */
@@ -112,6 +120,7 @@ fun MPlayerApp() {
     val prefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var renderMode by remember { mutableIntStateOf(prefs.getInt("render_mode", RenderMode.Surface)) }
     var resumePlayback by remember { mutableStateOf(prefs.getBoolean("resume_playback", true)) }
+    var filterShortAudio by remember { mutableStateOf(prefs.getBoolean("filter_short_audio", false)) }
     var layoutSettings by remember { mutableStateOf(LayoutSettings.read(prefs)) }
     var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
     var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
@@ -129,7 +138,7 @@ fun MPlayerApp() {
     val popRoute: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
     var hasMediaPermission by remember { mutableStateOf(context.hasMediaPermission()) }
-    val mediaLibrary = rememberMediaLibrary(hasMediaPermission)
+    val mediaLibrary = rememberMediaLibrary(hasMediaPermission, filterShortAudio)
     val history = remember(context) { PlaybackHistory(context) }
     val favoritesStore = remember(context) { FavoritesStore(context) }
     // A deleted network source takes its favorites with it.
@@ -291,7 +300,23 @@ fun MPlayerApp() {
         // Pick up changed Media3 settings first: the service swaps its player while nothing is on screen.
         p.applyMedia3Settings()
         runCatching {
-            p.playUri(context, request.uri, request.title, request.startPositionMs)
+            // A library song plays with the other audio files of its folder as the queue.
+            val current = request.uri.toString()
+            val folder = request.queue ?: publicLibrary.music.firstOrNull { it.uri == current }?.let { e ->
+                publicLibrary.music
+                    .filter { it.folderPath == e.folderPath }
+                    .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.fileName })
+            }
+            if (folder != null && folder.size > 1) {
+                p.playQueue(
+                    context = context,
+                    items = folder.map { QueueItem(Uri.parse(it.uri), it.title, it.artist) },
+                    startIndex = folder.indexOfFirst { it.uri == current }.coerceAtLeast(0),
+                    startPositionMs = request.startPositionMs,
+                )
+            } else {
+                p.playUri(context, request.uri, request.title, request.startPositionMs)
+            }
         }
         pendingPlay = null
         playerVisible = true
@@ -427,6 +452,33 @@ fun MPlayerApp() {
         }
     }
 
+    // The "+" of a music card: queue the song right after the playing one, or just play it when nothing is queued.
+    val queuedNextText = stringResource(R.string.queue_added_next)
+    val playNext: (MediaEntry) -> Unit = { entry ->
+        val p = player
+        if (p != null && p.playNext(QueueItem(Uri.parse(entry.uri), entry.title, entry.artist))) {
+            Toast.makeText(context, queuedNextText, Toast.LENGTH_SHORT).show()
+        } else {
+            startMedia(entry.uri, entry.title, 0L, entry.durationMs)
+        }
+    }
+    val playAll: (List<MediaEntry>) -> Unit = { list ->
+        list.firstOrNull()?.let { first ->
+            pendingPlay = PlayRequest(Uri.parse(first.uri), first.title, 0L, queue = list)
+            requestNotificationPermission()
+        }
+    }
+    val playAllNext: (List<MediaEntry>) -> Unit = { list ->
+        val p = player
+        if (list.isNotEmpty()) {
+            if (p != null && p.playNextAll(list.map { QueueItem(Uri.parse(it.uri), it.title, it.artist) })) {
+                Toast.makeText(context, context.getString(R.string.queue_added_next_count, list.size), Toast.LENGTH_SHORT).show()
+            } else {
+                playAll(list)
+            }
+        }
+    }
+
     val closePlayer: () -> Unit = {
         // Video stops with its screen; audio keeps playing in the background service.
         player?.let { if (it.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) it.pause() }
@@ -436,6 +488,7 @@ fun MPlayerApp() {
     MiuixTheme(controller = controller) {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         SystemBarsAppearance(isDark || playerVisible)
+        CompositionLocalProvider(LocalPlayNext provides playNext) {
         Box(modifier = Modifier.fillMaxSize()) {
             NavDisplay(
                 backStack = backStack,
@@ -466,6 +519,11 @@ fun MPlayerApp() {
                         onResumePlaybackChange = {
                             resumePlayback = it
                             prefs.edit().putBoolean("resume_playback", it).apply()
+                        },
+                        filterShortAudio = filterShortAudio,
+                        onFilterShortAudioChange = {
+                            filterShortAudio = it
+                            prefs.edit().putBoolean("filter_short_audio", it).apply()
                         },
                         onOpenGestureSettings = { openRoute(Route.PlayerGestures) },
                         media3Enabled = media3Settings.enabled,
@@ -545,6 +603,14 @@ fun MPlayerApp() {
                         initialFolderPath = route.folderPath,
                         library = sortedLibrary,
                         fileLayout = layoutSettings.layoutFor(ViewPage.Media),
+                        view = mediaView,
+                        onViewChange = { view ->
+                            val updated = layoutSettings.withView(ViewPage.Media, view)
+                            layoutSettings = updated
+                            LayoutSettings.write(prefs, updated)
+                        },
+                        onPlayAll = playAll,
+                        onPlayAllNext = playAllNext,
                         loading = mediaLibrary.loading,
                         hasMediaPermission = hasMediaPermission,
                         onRequestPermission = requestMediaPermission,
@@ -649,6 +715,7 @@ fun MPlayerApp() {
                     },
                 )
             }
+        }
         }
     }
 }

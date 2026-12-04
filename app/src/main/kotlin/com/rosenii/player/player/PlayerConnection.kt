@@ -71,6 +71,61 @@ fun Player.playUri(
     play()
 }
 
+/** One entry of a queue handed to [playQueue]. */
+data class QueueItem(val uri: Uri, val title: String, val artist: String? = null)
+
+private fun QueueItem.toMediaItem(): MediaItem = MediaItem.Builder()
+    .setUri(uri)
+    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+    .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build())
+    .build()
+
+private fun MediaItem.uriString(): String? =
+    (localConfiguration?.uri ?: requestMetadata.mediaUri)?.toString()
+
+/**
+ * Puts [item] right after the playing one. An item already in the queue is moved there instead of being
+ * duplicated. Returns false when nothing is queued (or playback is over), so the caller can just play it.
+ */
+fun Player.playNext(item: QueueItem): Boolean {
+    if (mediaItemCount == 0 || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) return false
+    val current = currentMediaItemIndex
+    val target = item.uri.toString()
+    if (getMediaItemAt(current).uriString() == target) return true
+    val existing = (0 until mediaItemCount).firstOrNull { it != current && getMediaItemAt(it).uriString() == target }
+    if (existing != null) {
+        moveMediaItem(existing, if (existing < current) current else current + 1)
+    } else {
+        addMediaItem(current + 1, item.toMediaItem())
+    }
+    return true
+}
+
+/** [playNext] for several songs, keeping their order. Returns false when nothing is queued. */
+fun Player.playNextAll(items: List<QueueItem>): Boolean {
+    if (mediaItemCount == 0 || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) return false
+    items.asReversed().forEach { playNext(it) }
+    return true
+}
+
+/** Replaces the queue with [items], starts at [startIndex] and optionally resumes at [startPositionMs]. */
+fun Player.playQueue(
+    context: Context,
+    items: List<QueueItem>,
+    startIndex: Int,
+    startPositionMs: Long = 0L,
+) {
+    items.getOrNull(startIndex)?.let { first ->
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(first.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+    val mediaItems = items.map { it.toMediaItem() }
+    setMediaItems(mediaItems, startIndex.coerceIn(0, mediaItems.lastIndex), startPositionMs.coerceAtLeast(0L))
+    prepare()
+    play()
+}
+
 private fun displayName(context: Context, uri: Uri): String? =
     runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
