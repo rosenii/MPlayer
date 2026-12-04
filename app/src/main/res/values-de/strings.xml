@@ -9,6 +9,7 @@
     <string name="action_search">Suchen</string>
     <string name="action_cancel">Abbrechen</string>
     <string name="search_label">Lokale Medien durchsuchen</string>
+    <string name="search_label_home">Startseite durchsuchen</string>
     <string name="search_empty">Noch keine Ergebnisse</string>
     <string name="search_permission">Medienzugriff erlauben, um dieses Gerät zu durchsuchen</string>
 

@@ -1,16 +1,22 @@
 package com.rosenii.player.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +31,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val FOLDER_GRID_COLUMNS = 2
+private val FolderArtworkHeight = 96.dp
 
 /** A folder in a list; [key] must be unique within the list. */
 @Immutable
@@ -109,6 +116,10 @@ fun FolderRowCard(
     }
 }
 
+/**
+ * Same outer metrics as [MediaGridCard] (8 dp padding, 96 dp artwork slot, headline + summary lines),
+ * so folders and media files have identical heights when they share a grid row.
+ */
 @Composable
 fun FolderGridCard(
     name: String,
@@ -118,13 +129,22 @@ fun FolderGridCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     Card(modifier = modifier, onClick = onClick, onLongPress = onLongClick) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Icon(
-                imageVector = MiuixIcons.Symbol.Folder.toImageVector(),
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(34.dp),
-            )
+        Column(modifier = Modifier.padding(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(FolderArtworkHeight)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Folder.toImageVector(),
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.size(40.dp),
+                )
+            }
             Text(
                 text = name,
                 color = MiuixTheme.colorScheme.onBackground,
@@ -132,17 +152,16 @@ fun FolderGridCard(
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 10.dp),
+                modifier = Modifier.padding(top = 8.dp),
             )
-            if (summary != null) {
-                Text(
-                    text = summary,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            // Always one summary line (blank if none) so the height matches a media card.
+            Text(
+                text = summary ?: " ",
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

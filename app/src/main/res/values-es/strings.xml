@@ -9,6 +9,7 @@
     <string name="action_search">Buscar</string>
     <string name="action_cancel">Cancelar</string>
     <string name="search_label">Buscar archivos multimedia locales</string>
+    <string name="search_label_home">Buscar en el inicio</string>
     <string name="search_empty">Aún no hay resultados</string>
     <string name="search_permission">Permite el acceso a los archivos multimedia para buscar en este dispositivo</string>
 

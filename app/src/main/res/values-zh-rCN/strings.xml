@@ -9,6 +9,7 @@
     <string name="action_search">搜索</string>
     <string name="action_cancel">取消</string>
     <string name="search_label">搜索本地媒体</string>
+    <string name="search_label_home">搜索首页内容</string>
     <string name="search_empty">暂无搜索结果</string>
     <string name="search_permission">允许访问媒体后可搜索本机文件</string>
 

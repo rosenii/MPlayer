@@ -54,6 +54,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -77,6 +78,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -140,6 +142,10 @@ private val PlaybackSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f)
 
 // Gesture tuning.
 private const val MIN_BRIGHTNESS = 0.01f
+
+/** Vertical band (fraction of the screen height) where the brightness / volume swipe is active. */
+private const val LEVEL_ZONE_TOP = 0.25f
+private const val LEVEL_ZONE_BOTTOM = 0.75f
 private const val MAX_ZOOM = 4f
 
 // Control sizing (all circular glass buttons).
@@ -153,7 +159,7 @@ private val SliderRowHeight = 40.dp
 /**
  * Full-screen player. Every control is a Miuix glass button; the progress and volume bars are
  * hand-drawn [GlassSlider]s. Tap toggles the controls, double-tap seeks 10 s on either half.
- * Gestures on the video: vertical swipe on the left half = brightness, on the right half = volume,
+ * Gestures on the video: vertical swipe on the left half = brightness, on the right half = volume (both only in the middle band, away from the top/bottom bars),
  * horizontal swipe = seek, long press = temporary speed-up; everything is configurable through [GestureSettings].
  *
  * The player always runs in the dark Miuix theme: glass button/popup materials, text colours and
@@ -619,6 +625,7 @@ private fun PlayerContent(
                 .pointerInput(player) {
                     var mode = DragMode.Ignored
                     var startX = 0f
+                    var startY = 0f
                     var totalX = 0f
                     var totalY = 0f
                     var startPosition = 0L
@@ -656,6 +663,7 @@ private fun PlayerContent(
                             totalX = 0f
                             totalY = 0f
                             startX = offset.x
+                            startY = offset.y
                             lastTickSecond = -1L
                             mode = if (boostRestoreSpeed != null) DragMode.Ignored else DragMode.Undecided
                         },
@@ -686,7 +694,12 @@ private fun PlayerContent(
                                     } else {
                                         if (fraction < 0.5f) 0 else 2
                                     }
+                                    // Brightness / volume only respond in the vertical middle of the screen,
+                                    // so swipes that start near the top or bottom bar are ignored.
+                                    val yFraction = startY / size.height
+                                    val inLevelZone = yFraction in LEVEL_ZONE_TOP..LEVEL_ZONE_BOTTOM
                                     when {
+                                        region != 1 && !inLevelZone -> mode = DragMode.Ignored
                                         region == 0 && gs.leftBrightness -> {
                                             mode = DragMode.Brightness
                                             startLevel = currentBrightness()
@@ -1379,11 +1392,16 @@ private fun AudioScene(title: String) {
             .background(Brush.linearGradient(listOf(Color(0xFF22345F), Color(0xFF0A0E1A)))),
         contentAlignment = Alignment.Center,
     ) {
+        // Sits in the upper half so the centred play / seek controls never cover it.
         Text(
             text = title,
             color = Color.White,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 48.dp),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(BiasAlignment(0f, -0.5f))
+                .padding(horizontal = 48.dp),
         )
     }
 }

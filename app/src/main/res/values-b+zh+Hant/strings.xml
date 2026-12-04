@@ -9,6 +9,7 @@
     <string name="action_search">搜尋</string>
     <string name="action_cancel">取消</string>
     <string name="search_label">搜尋本機媒體</string>
+    <string name="search_label_home">搜尋首頁內容</string>
     <string name="search_empty">尚無搜尋結果</string>
     <string name="search_permission">允許存取媒體後即可搜尋本機檔案</string>
 

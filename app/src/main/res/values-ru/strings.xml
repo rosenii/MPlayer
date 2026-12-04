@@ -9,6 +9,7 @@
     <string name="action_search">Поиск</string>
     <string name="action_cancel">Отмена</string>
     <string name="search_label">Поиск локальных медиафайлов</string>
+    <string name="search_label_home">Поиск на главной</string>
     <string name="search_empty">Пока ничего не найдено</string>
     <string name="search_permission">Разрешите доступ к медиафайлам, чтобы искать по устройству</string>
 

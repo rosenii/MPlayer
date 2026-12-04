@@ -63,7 +63,7 @@ fun SearchResults(
 }
 
 @Composable
-private fun SearchHint(text: String, topPadding: Dp) {
+internal fun SearchHint(text: String, topPadding: Dp) {
     Box(
         modifier = Modifier.fillMaxSize().padding(top = topPadding + 24.dp),
         contentAlignment = Alignment.TopCenter,

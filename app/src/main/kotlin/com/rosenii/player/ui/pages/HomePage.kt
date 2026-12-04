@@ -7,6 +7,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import com.rosenii.player.ui.mediaItems
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -605,4 +614,143 @@ private fun LibraryArrow(
         },
         onClick = onClick,
     )
+}
+
+/**
+ * Search inside the glass overlay while the Home tab is selected: only the three Home sections
+ * (recently played, favorites, recently added) are searched, and results are grouped the same way,
+ * in the list or grid layout chosen in Settings.
+ * A section hidden in Settings is not searched.
+ */
+@Composable
+fun HomeSearchResults(
+    query: String,
+    state: LazyListState,
+    layout: LayoutSettings,
+    library: MediaLibrary,
+    recent: List<RecentPlay>,
+    favorites: List<FavoriteItem>,
+    hasMediaPermission: Boolean,
+    onPlayRecent: (RecentPlay) -> Unit,
+    onRemoveRecent: (RecentPlay) -> Unit,
+    onOpenFavorite: (FavoriteItem) -> Unit,
+    onPlayMedia: (MediaEntry) -> Unit,
+) {
+    if (query.isBlank()) return
+    val text = query.trim()
+    val recentLimit = layout.homeRecentLimit
+    val favoritesLimit = layout.homeFavoritesLimit
+    val addedLimit = layout.homeAddedLimit
+
+    val recentHits = remember(text, recent, recentLimit) {
+        if (recentLimit > 0) recent.filter { it.title.contains(text, ignoreCase = true) } else emptyList()
+    }
+    val favoriteHits = remember(text, favorites, favoritesLimit) {
+        if (favoritesLimit > 0) favorites.filter { it.name.contains(text, ignoreCase = true) } else emptyList()
+    }
+    val addedHits = remember(text, library, addedLimit, hasMediaPermission) {
+        if (addedLimit > 0 && hasMediaPermission) {
+            MediaLibrary(items = library.items.take(addedLimit * HOME_MAX_PAGES)).search(text)
+        } else {
+            emptyList()
+        }
+    }
+
+    val contentTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SearchResultsTopGap
+    if (recentHits.isEmpty() && favoriteHits.isEmpty() && addedHits.isEmpty()) {
+        SearchHint(stringResource(R.string.search_empty), contentTop)
+        return
+    }
+
+    LaunchedEffect(query) { state.scrollToItem(0) }
+    LazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = contentTop, bottom = 24.dp),
+    ) {
+        val grid = layout.fileLayout == FileLayout.Grid
+        if (recentHits.isNotEmpty()) {
+            item(key = "search-recent-title") { SmallTitle(text = stringResource(R.string.home_recent)) }
+            if (grid) {
+                items(
+                    items = recentHits.chunked(2),
+                    key = { chunk -> "search-recent-${chunk.joinToString("|") { it.uri }}" },
+                ) { chunk ->
+                    RecentGridRow(entries = chunk, onPlay = onPlayRecent, onRemove = onRemoveRecent)
+                }
+            } else {
+                item(key = "search-recent") {
+                    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                        recentHits.forEach { entry ->
+                            RecentRow(
+                                entry = entry,
+                                onPlay = { onPlayRecent(entry) },
+                                onRemove = { onRemoveRecent(entry) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (favoriteHits.isNotEmpty()) {
+            item(key = "search-favorites-title") { SmallTitle(text = stringResource(R.string.home_favorites)) }
+            if (grid) {
+                items(
+                    items = favoriteHits.chunked(2),
+                    key = { chunk -> "search-fav-${chunk.joinToString("|") { it.key }}" },
+                ) { chunk ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = PageHorizontalPadding)
+                            .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        chunk.forEach { item ->
+                            val favorite = resolveFavorite(item, library)
+                            val media = favorite.media
+                            if (item.isFolder) {
+                                FolderGridCard(
+                                    name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                                    summary = favorite.folderSummary,
+                                    onClick = { onOpenFavorite(item) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            } else if (media != null) {
+                                MediaGridCard(
+                                    entry = media,
+                                    onClick = { onOpenFavorite(item) },
+                                    description = favorite.description,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        if (chunk.size < 2) Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            } else {
+                items(favoriteHits, key = { "search-fav-${it.key}" }) { item ->
+                    val favorite = resolveFavorite(item, library)
+                    val media = favorite.media
+                    if (item.isFolder) {
+                        FolderRowCard(
+                            name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                            summary = favorite.folderSummary,
+                            onClick = { onOpenFavorite(item) },
+                        )
+                    } else if (media != null) {
+                        MediaRowCard(
+                            entry = media,
+                            onClick = { onOpenFavorite(item) },
+                            description = favorite.description,
+                        )
+                    }
+                }
+            }
+        }
+        if (addedHits.isNotEmpty()) {
+            item(key = "search-added-title") { SmallTitle(text = stringResource(R.string.home_recent_added)) }
+            mediaItems(entries = addedHits, layout = layout.fileLayout, onClick = onPlayMedia)
+        }
+    }
 }

@@ -46,6 +46,7 @@ import com.rosenii.player.ui.pages.HomePage
 import com.rosenii.player.ui.pages.NetworkPage
 import com.rosenii.player.ui.pages.NetworkPageOverlays
 import com.rosenii.player.ui.pages.rememberNetworkPageState
+import com.rosenii.player.ui.pages.HomeSearchResults
 import com.rosenii.player.ui.pages.SearchResults
 import com.rosenii.player.ui.pages.SearchResultsTopGap
 import com.rosenii.player.ui.pages.SettingsPage
@@ -138,7 +139,8 @@ fun MainShell(
     }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
-    val openSearch: () -> Unit = remember { { searchExpanded = true } }
+    // The search overlay searches whatever the tab it was opened from shows.
+    var searchTarget by rememberSaveable { mutableIntStateOf(Destination.Home.ordinal) }
 
     // One scroll behavior + list state per tab so scroll position survives tab switches.
     val homeScroll = MiuixScrollBehavior()
@@ -152,6 +154,12 @@ fun MainShell(
     val networkState = rememberNetworkPageState()
 
     val destination = Destination.entries[selected]
+    // Search only exists on Home (its three sections) and Media (the device library).
+    val searchAvailable = destination == Destination.Home || destination == Destination.Browse
+    val openSearch: () -> Unit = {
+        searchTarget = selected
+        searchExpanded = true
+    }
     val networkScroll = MiuixScrollBehavior()
     val scrollBehavior = when (destination) {
         Destination.Home -> homeScroll
@@ -235,15 +243,6 @@ fun MainShell(
                                     tint = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
-                        } else {
-                            GlassIconButton(onClick = openSearch) {
-                                Icon(
-                                    imageVector = searchIcon,
-                                    contentDescription = searchDescription,
-                                    modifier = Modifier.size(28.dp),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
                         }
                     },
                 )
@@ -263,7 +262,8 @@ fun MainShell(
                         backdrop = backdrop,
                         modifier = Modifier.fillMaxWidth(),
                         style = style,
-                        trailingAction = {
+                        // null removes the round search button from the bar (Network / Settings).
+                        trailingAction = if (!searchAvailable) null else ({
                             GlassIconButton(
                                 onClick = openSearch,
                                 backdrop = backdrop,
@@ -278,7 +278,7 @@ fun MainShell(
                                     tint = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
-                        },
+                        }),
                     )
                 }
             },
@@ -384,7 +384,9 @@ fun MainShell(
         GlassSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
-            label = stringResource(R.string.search_label),
+            label = stringResource(
+                if (searchTarget == Destination.Home.ordinal) R.string.search_label_home else R.string.search_label,
+            ),
             scrollMaterialThreshold = SearchResultsTopGap,
             scrollOffset = {
                 if (searchList.firstVisibleItemIndex > 0) {
@@ -398,15 +400,40 @@ fun MainShell(
             searchIcon = searchIcon,
             closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
         ) { query ->
-            SearchResults(
-                query = query,
-                state = searchList,
-                layout = layout.fileLayout,
-                library = library,
-                hasMediaPermission = hasMediaPermission,
-            ) { entry ->
-                searchExpanded = false
-                onPlayMedia(entry)
+            if (searchTarget == Destination.Home.ordinal) {
+                HomeSearchResults(
+                    query = query,
+                    state = searchList,
+                    layout = layout,
+                    library = library,
+                    recent = recent,
+                    favorites = favorites,
+                    hasMediaPermission = hasMediaPermission,
+                    onPlayRecent = {
+                        searchExpanded = false
+                        onPlayRecent(it)
+                    },
+                    onRemoveRecent = onRemoveRecent,
+                    onOpenFavorite = {
+                        searchExpanded = false
+                        onOpenFavorite(it)
+                    },
+                    onPlayMedia = {
+                        searchExpanded = false
+                        onPlayMedia(it)
+                    },
+                )
+            } else {
+                SearchResults(
+                    query = query,
+                    state = searchList,
+                    layout = layout.fileLayout,
+                    library = library,
+                    hasMediaPermission = hasMediaPermission,
+                ) { entry ->
+                    searchExpanded = false
+                    onPlayMedia(entry)
+                }
             }
         }
     }

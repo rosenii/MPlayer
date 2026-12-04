@@ -9,6 +9,7 @@
     <string name="action_search">検索</string>
     <string name="action_cancel">キャンセル</string>
     <string name="search_label">ローカルメディアを検索</string>
+    <string name="search_label_home">ホームを検索</string>
     <string name="search_empty">検索結果はありません</string>
     <string name="search_permission">メディアへのアクセスを許可すると、この端末内を検索できます</string>
 

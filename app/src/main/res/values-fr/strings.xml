@@ -9,6 +9,7 @@
     <string name="action_search">Rechercher</string>
     <string name="action_cancel">Annuler</string>
     <string name="search_label">Rechercher dans les médias locaux</string>
+    <string name="search_label_home">Rechercher dans l\'accueil</string>
     <string name="search_empty">Aucun résultat pour le moment</string>
     <string name="search_permission">Autorisez l\'accès aux médias pour effectuer une recherche sur cet appareil</string>
 
