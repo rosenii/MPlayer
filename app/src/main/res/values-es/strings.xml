@@ -358,4 +358,7 @@
     <string name="private_empty_summary">Toca Añadir para importar contenido o crear una carpeta</string>
     <string name="private_remove_selected">Quitar del espacio privado (%1$d)</string>
     <string name="manage_private">Añadir al espacio privado</string>
+    <string name="music_now_playing">Reproduciendo</string>
+    <string name="music_lyrics">Letra</string>
+    <string name="music_queue">Cola</string>
 </resources>

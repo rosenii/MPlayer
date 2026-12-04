@@ -354,4 +354,7 @@
     <string name="private_empty_summary">Tap Add to import media or create a folder</string>
     <string name="private_remove_selected">Remove from private space (%1$d)</string>
     <string name="manage_private">Add to private space</string>
+    <string name="music_now_playing">Now playing</string>
+    <string name="music_lyrics">Lyrics</string>
+    <string name="music_queue">Queue</string>
 </resources>

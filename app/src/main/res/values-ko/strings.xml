@@ -350,4 +350,7 @@
     <string name="private_empty_summary">오른쪽 위의 추가를 눌러 미디어를 가져오거나 폴더를 만드세요</string>
     <string name="private_remove_selected">비공개 공간에서 제거(%1$d)</string>
     <string name="manage_private">비공개 공간에 추가</string>
+    <string name="music_now_playing">재생 중</string>
+    <string name="music_lyrics">가사</string>
+    <string name="music_queue">대기열</string>
 </resources>

@@ -350,4 +350,7 @@
     <string name="private_empty_summary">右上の「追加」からメディアをインポートするかフォルダを作成します</string>
     <string name="private_remove_selected">プライベートスペースから外す（%1$d）</string>
     <string name="manage_private">プライベートスペースに追加</string>
+    <string name="music_now_playing">再生中</string>
+    <string name="music_lyrics">歌詞</string>
+    <string name="music_queue">キュー</string>
 </resources>

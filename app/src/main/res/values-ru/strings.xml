@@ -362,4 +362,7 @@
     <string name="private_empty_summary">Нажмите «Добавить», чтобы импортировать медиа или создать папку</string>
     <string name="private_remove_selected">Убрать из личного пространства (%1$d)</string>
     <string name="manage_private">Добавить в личное пространство</string>
+    <string name="music_now_playing">Сейчас играет</string>
+    <string name="music_lyrics">Текст</string>
+    <string name="music_queue">Очередь</string>
 </resources>

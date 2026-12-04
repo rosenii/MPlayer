@@ -638,6 +638,14 @@ fun MPlayerApp() {
                     gestures = gestureSettings,
                     media3 = media3Settings,
                     onClose = closePlayer,
+                    // The music screen's star: only for local files, which are what the Home favorites hold.
+                    isFavorite = { uri -> favoritesStore.isFavorite(favoriteKey(FavoriteKind.LocalMedia, 0L, uri)) },
+                    onSetFavorite = { uri, name, favorite ->
+                        favoritesStore.setFavorite(
+                            FavoriteItem(kind = FavoriteKind.LocalMedia, name = name, target = uri, isVideo = false),
+                            favorite,
+                        )
+                    },
                 )
             }
         }

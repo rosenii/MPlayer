@@ -354,4 +354,7 @@
     <string name="private_empty_summary">Tippe auf „Hinzufügen“, um Medien zu importieren oder einen Ordner zu erstellen</string>
     <string name="private_remove_selected">Aus privatem Bereich entfernen (%1$d)</string>
     <string name="manage_private">Zum privaten Bereich hinzufügen</string>
+    <string name="music_now_playing">Wiedergabe läuft</string>
+    <string name="music_lyrics">Songtext</string>
+    <string name="music_queue">Warteschlange</string>
 </resources>

@@ -358,4 +358,7 @@
     <string name="private_empty_summary">Touchez Ajouter pour importer des médias ou créer un dossier</string>
     <string name="private_remove_selected">Retirer de l\'espace privé (%1$d)</string>
     <string name="manage_private">Ajouter à l\'espace privé</string>
+    <string name="music_now_playing">Lecture en cours</string>
+    <string name="music_lyrics">Paroles</string>
+    <string name="music_queue">File d\'attente</string>
 </resources>

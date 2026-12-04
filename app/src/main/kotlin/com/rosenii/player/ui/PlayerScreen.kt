@@ -149,8 +149,8 @@ private const val LEVEL_ZONE_BOTTOM = 0.75f
 private const val MAX_ZOOM = 4f
 
 // Control sizing (all circular glass buttons).
-private val ButtonSize = 40.dp
-private val ButtonIconSize = 22.dp
+internal val ButtonSize = 40.dp
+internal val ButtonIconSize = 22.dp
 private val SeekButtonSize = 54.dp
 private val PlayButtonSize = 70.dp
 private val PlayIconSize = 36.dp
@@ -174,6 +174,8 @@ fun PlayerScreen(
     media3: Media3Settings,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    isFavorite: (String) -> Boolean = { false },
+    onSetFavorite: ((uri: String, title: String, favorite: Boolean) -> Unit)? = null,
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
@@ -183,6 +185,8 @@ fun PlayerScreen(
             gestures = gestures,
             media3 = media3,
             onClose = onClose,
+            isFavorite = isFavorite,
+            onSetFavorite = onSetFavorite,
             modifier = modifier,
         )
     }
@@ -235,6 +239,8 @@ private fun PlayerContent(
     gestures: GestureSettings,
     media3: Media3Settings,
     onClose: () -> Unit,
+    isFavorite: (String) -> Boolean,
+    onSetFavorite: ((uri: String, title: String, favorite: Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     // While the master switch is off the Media3 options do nothing.
@@ -250,6 +256,7 @@ private fun PlayerContent(
     // ---- Player state -------------------------------------------------------------------
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
     var hasVideoTrack by remember { mutableStateOf(false) }
+    var hasAudioTrack by remember { mutableStateOf(false) }
     var audioOnly by remember { mutableStateOf(false) }
     var videoWidth by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
@@ -267,6 +274,7 @@ private fun PlayerContent(
     fun sync(p: Player) {
         isPlaying = p.isPlaying
         hasVideoTrack = p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)
+        hasAudioTrack = p.currentTracks.containsType(C.TRACK_TYPE_AUDIO)
         audioOnly = p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
         videoWidth = p.videoSize.width
         videoHeight = p.videoSize.height
@@ -333,6 +341,8 @@ private fun PlayerContent(
 
     val knownDuration = duration > 0 && duration != C.TIME_UNSET
     val showSurface = hasVideoTrack && !audioOnly
+    // Audio files get the dedicated music screen; anything with a video track keeps the video controls.
+    val musicMode = hasAudioTrack && !hasVideoTrack
     val ratio = if (videoWidth > 0 && videoHeight > 0) videoWidth * pixelRatio / videoHeight else 16f / 9f
     val barsVisible = controlsVisible || !isPlaying || !showSurface
     val previewTimeMs = dragFraction?.takeIf { knownDuration }?.let { (it * duration).toLong() }
@@ -423,6 +433,15 @@ private fun PlayerContent(
         }
     }
 
+    // The music screen shows the volume permanently, so follow the hardware keys while it is open.
+    var volumeDragging by remember { mutableStateOf(false) }
+    LaunchedEffect(musicMode, volumeDragging) {
+        while (musicMode && !volumeDragging) {
+            volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+            delay(400)
+        }
+    }
+
     // The gesture overlay lingers briefly after the finger lifts.
     LaunchedEffect(hud, hudActive) {
         if (hud != null && !hudActive) {
@@ -462,11 +481,12 @@ private fun PlayerContent(
     }
 
     // ---- Window integration -------------------------------------------------------------
-    DisposableEffect(activity, view) {
+    DisposableEffect(activity, view, musicMode) {
         val window = activity?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        // The music screen draws under the status bar like a normal page; video goes fully immersive.
+        if (musicMode) controller?.show(WindowInsetsCompat.Type.systemBars()) else controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose {
             controller?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -511,6 +531,40 @@ private fun PlayerContent(
         if (pipSupported && activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             activity.setPictureInPictureParams(pipParams(ratio, autoEnter = showSurface && isPlaying))
         }
+    }
+
+    val trackInfo = rememberTrackInfo(mediaUri.takeIf { musicMode })
+    val musicTitle = title.ifBlank { mediaUri?.lastPathSegment.orEmpty() }
+    val favoriteUri = mediaUri?.takeIf { it.scheme == "content" || it.scheme == "file" }?.toString()
+    val isFavoriteNow = favoriteUri?.let(isFavorite) ?: false
+
+    fun onSeekDrag(fraction: Float) {
+        val starting = dragFraction == null
+        dragFraction = fraction
+        touch()
+        if (knownDuration) {
+            if (starting && m3.dragSeek == DragSeek.LiveScrubbing) player.setScrubbingMode(true)
+            if (m3.dragSeek != DragSeek.OnRelease) {
+                val now = SystemClock.uptimeMillis()
+                if (now - lastLiveSeek >= LIVE_SEEK_INTERVAL_MS) {
+                    lastLiveSeek = now
+                    player.seekTo((fraction * duration).toLong())
+                }
+            }
+            val second = (fraction * duration / 1000).toLong()
+            if (second != lastSliderSecond) {
+                lastSliderSecond = second
+                tick(gs.hapticSliderDrag)
+            }
+        }
+    }
+
+    fun onSeekFinished() {
+        // Leave scrubbing mode first so the final seek honours the seek-precision setting.
+        if (m3.dragSeek == DragSeek.LiveScrubbing) player.setScrubbingMode(false)
+        dragFraction?.let { f -> player.seekTo((f * duration).toLong()) }
+        position = player.currentPosition
+        dragFraction = null
     }
 
     // ---- Menus --------------------------------------------------------------------------
@@ -581,562 +635,45 @@ private fun PlayerContent(
     }
 
     // ---- Layout -------------------------------------------------------------------------
-    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        // The scene the glass controls sample.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .pointerInput(player) {
-                    detectTapGestures(
-                        onPress = {
-                            // Returns on release or cancel; if a long press boosted the speed, undo it.
-                            tryAwaitRelease()
-                            boostRestoreSpeed?.let {
-                                player.setPlaybackSpeed(it)
-                                boostRestoreSpeed = null
-                                hudActive = false
-                                hud = null
-                            }
-                        },
-                        onLongPress = { offset ->
-                            if (boostRestoreSpeed == null && player.isPlaying) {
-                                val target = if (offset.x < size.width / 2f) gs.leftSpeed else gs.rightSpeed
-                                boostRestoreSpeed = player.playbackParameters.speed
-                                player.setPlaybackSpeed(target)
-                                if (gs.hapticLongPress) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                hud = GestureHud.Speed(target)
-                                hudActive = true
-                            }
-                        },
-                        onTap = { offset ->
-                            val fraction = offset.x / size.width
-                            val center = fraction in (1f / 3f)..(2f / 3f)
-                            runAction(if (center) gs.tapCenter else gs.tapSides, left = fraction < 0.5f)
-                        },
-                        onDoubleTap = { offset ->
-                            val fraction = offset.x / size.width
-                            val center = fraction in (1f / 3f)..(2f / 3f)
-                            runAction(if (center) gs.doubleTapCenter else gs.doubleTapSides, left = fraction < 0.5f)
-                        },
-                    )
-                }
-                // Declared after the tap detector, so it sees the events first and can claim a drag.
-                .pointerInput(player) {
-                    var mode = DragMode.Ignored
-                    var startX = 0f
-                    var startY = 0f
-                    var totalX = 0f
-                    var totalY = 0f
-                    var startPosition = 0L
-                    var startLevel = 0f
-                    var seekTarget = 0L
-                    var lastTickSecond = -1L
-
-                    fun reset() {
-                        mode = DragMode.Ignored
-                        if (hud is GestureHud.Seek) hud = null
-                        hudActive = false
-                    }
-
-                    fun finish() {
-                        when (mode) {
-                            DragMode.Seek -> {
-                                player.seekTo(seekTarget)
-                                position = seekTarget
-                            }
-                            DragMode.Switch -> {
-                                val threshold = 72.dp.toPx()
-                                if (totalY < -threshold && player.hasNextMediaItem()) {
-                                    player.seekToNextMediaItem()
-                                } else if (totalY > threshold && player.hasPreviousMediaItem()) {
-                                    player.seekToPreviousMediaItem()
-                                }
-                            }
-                            else -> Unit
-                        }
-                        reset()
-                    }
-
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            totalX = 0f
-                            totalY = 0f
-                            startX = offset.x
-                            startY = offset.y
-                            lastTickSecond = -1L
-                            mode = if (boostRestoreSpeed != null) DragMode.Ignored else DragMode.Undecided
-                        },
-                        onDragEnd = { finish() },
-                        onDragCancel = { reset() },
-                        onDrag = { change, amount ->
-                            if (mode == DragMode.Ignored) return@detectDragGestures
-                            change.consume()
-                            totalX += amount.x
-                            totalY += amount.y
-                            if (mode == DragMode.Undecided) {
-                                val fraction = startX / size.width
-                                if (abs(totalX) > abs(totalY)) {
-                                    val end = player.duration
-                                    if (gs.horizontalSeek && end > 0 && end != C.TIME_UNSET) {
-                                        mode = DragMode.Seek
-                                        startPosition = player.currentPosition
-                                    } else {
-                                        mode = DragMode.Ignored
-                                    }
-                                } else {
-                                    val region = if (gs.centerSwitchMedia) {
-                                        when {
-                                            fraction < 1f / 3f -> 0
-                                            fraction > 2f / 3f -> 2
-                                            else -> 1
-                                        }
-                                    } else {
-                                        if (fraction < 0.5f) 0 else 2
-                                    }
-                                    // Brightness / volume only respond in the vertical middle of the screen,
-                                    // so swipes that start near the top or bottom bar are ignored.
-                                    val yFraction = startY / size.height
-                                    val inLevelZone = yFraction in LEVEL_ZONE_TOP..LEVEL_ZONE_BOTTOM
-                                    when {
-                                        region != 1 && !inLevelZone -> mode = DragMode.Ignored
-                                        region == 0 && gs.leftBrightness -> {
-                                            mode = DragMode.Brightness
-                                            startLevel = currentBrightness()
-                                        }
-                                        region == 2 && gs.rightVolume -> {
-                                            mode = DragMode.Volume
-                                            startLevel = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
-                                        }
-                                        region == 1 -> mode = DragMode.Switch
-                                        else -> mode = DragMode.Ignored
-                                    }
-                                }
-                                if (mode == DragMode.Ignored) return@detectDragGestures
-                                hudActive = true
-                            }
-                            val levelHeight = size.height * when (gs.verticalSensitivity) {
-                                Sensitivity.Low -> 0.9f
-                                Sensitivity.Medium -> 0.6f
-                                Sensitivity.High -> 0.4f
-                            }
-                            when (mode) {
-                                DragMode.Seek -> {
-                                    val end = player.duration
-                                    val full = when (gs.horizontalSensitivity) {
-                                        Sensitivity.Low -> 60_000L
-                                        Sensitivity.Medium -> 120_000L
-                                        Sensitivity.High -> 240_000L
-                                    }
-                                    val delta = (totalX / size.width * minOf(full, end)).toLong()
-                                    seekTarget = (startPosition + delta).coerceIn(0L, end)
-                                    hud = GestureHud.Seek(seekTarget, seekTarget - startPosition, end)
-                                    if (seekTarget / 1000 != lastTickSecond) {
-                                        lastTickSecond = seekTarget / 1000
-                                        tick(gs.hapticSwipeSeek)
-                                    }
-                                    touch()
-                                }
-                                DragMode.Brightness -> {
-                                    val level = (startLevel - totalY / levelHeight).coerceIn(MIN_BRIGHTNESS, 1f)
-                                    applyBrightness(level)
-                                    hud = GestureHud.Brightness(level)
-                                }
-                                DragMode.Volume -> {
-                                    val level = (startLevel - totalY / levelHeight).coerceIn(0f, 1f)
-                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (level * maxVolume).roundToInt(), 0)
-                                    volume = level
-                                    hud = GestureHud.Volume(level)
-                                }
-                                else -> Unit
-                            }
-                        },
-                    )
-                }
-                // Innermost: two-finger gestures (zoom, move, tap-to-reset). Single-finger input is left alone.
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        var multiTouch = false
-                        var maxPointers = 1
-                        var panDistance = 0f
-                        var zoomDrift = 0f
-                        var lastUptime = down.uptimeMillis
-                        do {
-                            val event = awaitPointerEvent()
-                            val pressed = event.changes.count { it.pressed }
-                            lastUptime = event.changes.first().uptimeMillis
-                            if (pressed >= 2) {
-                                multiTouch = true
-                                maxPointers = maxOf(maxPointers, pressed)
-                                val zoomChange = event.calculateZoom()
-                                val pan = event.calculatePan()
-                                panDistance += pan.getDistance()
-                                zoomDrift += abs(zoomChange - 1f)
-                                if (gs.pinchZoom) zoom = (zoom * zoomChange).coerceIn(1f, MAX_ZOOM)
-                                if (gs.twoFingerPan) {
-                                    panX += pan.x
-                                    panY += pan.y
-                                }
-                                if (gs.pinchZoom || gs.twoFingerPan) clampPan(size.width.toFloat(), size.height.toFloat())
-                                event.changes.forEach { it.consume() }
-                            }
-                        } while (event.changes.any { it.pressed })
-                        val quick = lastUptime - down.uptimeMillis < 400L
-                        if (multiTouch && maxPointers == 2 && quick && gs.twoFingerTapReset &&
-                            panDistance < viewConfiguration.touchSlop * 2 && zoomDrift < 0.1f
-                        ) {
-                            zoom = 1f
-                            panX = 0f
-                            panY = 0f
-                        }
-                    }
+    if (musicMode) {
+        Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+            MusicPlayerScreen(
+                title = musicTitle,
+                info = trackInfo,
+                isPlaying = isPlaying,
+                positionMs = position,
+                durationMs = duration,
+                knownDuration = knownDuration,
+                dragFraction = dragFraction,
+                onSeekDrag = { onSeekDrag(it) },
+                onSeekFinished = { onSeekFinished() },
+                onTogglePlay = { togglePlayPause() },
+                onRewind = { seekBy(-SEEK_STEP_MS) },
+                onForward = { seekBy(SEEK_STEP_MS) },
+                volume = volume,
+                onVolumeChange = {
+                    volumeDragging = true
+                    volume = it
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
                 },
-            contentAlignment = Alignment.Center,
-        ) {
-            // The black must live inside the recorded layer. Outside it the letterbox is transparent
-            // to the glass shader, which blends the video edge with "nothing" and produces
-            // coloured fringes and smudges next to the video.
-            Box(
-                modifier = Modifier.fillMaxSize().background(Color.Black),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (showSurface) {
-                    PlayerSurface(
-                        player = player,
-                        modifier = Modifier
-                            .videoFrame(aspectMode, ratio)
-                            .graphicsLayer {
-                                scaleX = zoom
-                                scaleY = zoom
-                                translationX = panX
-                                translationY = panY
-                            },
-                        surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
-                    )
+                onVolumeFinished = { volumeDragging = false },
+                isFavorite = isFavoriteNow,
+                onToggleFavorite = if (favoriteUri != null && onSetFavorite != null) {
+                    { onSetFavorite(favoriteUri, musicTitle, !isFavoriteNow) }
                 } else {
-                    AudioScene(title)
-                }
-            }
-        }
-
-        if (!inPip) {
-            AnimatedVisibility(
-                visible = barsVisible,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.5f),
-                                0.3f to Color.Transparent,
-                                0.7f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.55f),
-                            ),
-                        )
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    // Top row
-                    Row(
-                        modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ControlButton(
-                            icon = MiuixIcons.Symbol.Back,
-                            description = stringResource(R.string.player_back),
-                            backdrop = backdrop,
-                            onClick = onClose,
-                        )
-                        Text(
-                            text = title,
-                            color = Color.White,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                        )
-                        if (showSurface) {
-                            ControlButton(
-                                icon = MiuixIcons.Symbol.FitToScreen,
-                                description = stringResource(R.string.player_aspect_ratio),
-                                backdrop = backdrop,
-                                modifier = Modifier.glassPopupAnchor(aspectAnchor, cornerRadius = ButtonSize / 2, floating = true),
-                                iconModifier = Modifier.glassPopupAnchorContent(aspectAnchor),
-                                onClick = {
-                                    touch()
-                                    showAspectMenu = !showAspectMenu
-                                },
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        // "Listen only" only makes sense while a video track exists; audio files
-                        // have nothing to disable.
-                        if (hasVideoTrack) {
-                            ControlButton(
-                                icon = MiuixIcons.Symbol.Earphones,
-                                description = stringResource(R.string.player_audio_only),
-                                backdrop = backdrop,
-                                tint = if (audioOnly) MiuixTheme.colorScheme.primary else Color.White,
-                                onClick = {
-                                    touch()
-                                    player.trackSelectionParameters = player.trackSelectionParameters
-                                        .buildUpon()
-                                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !audioOnly)
-                                        .build()
-                                },
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        ControlButton(
-                            icon = MiuixIcons.Symbol.More,
-                            description = stringResource(R.string.player_more),
-                            backdrop = backdrop,
-                            modifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
-                            iconModifier = Modifier.glassPopupAnchorContent(moreAnchor),
-                            onClick = {
-                                touch()
-                                showMoreMenu = !showMoreMenu
-                            },
-                        )
-                    }
-
-                    // Centre transport row
-                    Row(
-                        modifier = Modifier.align(Alignment.Center),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(32.dp),
-                    ) {
-                        GlassIconButton(
-                            onClick = {
-                                touch()
-                                seekBy(-SEEK_STEP_MS)
-                            },
-                            backdrop = backdrop,
-                            size = SeekButtonSize,
-                            style = style,
-                            shadow = GlassShadows.Float,
-                        ) { SeekIcon(forward = false, description = stringResource(R.string.player_seek_back)) }
-                        GlassIconButton(
-                            onClick = { togglePlayPause() },
-                            backdrop = backdrop,
-                            size = PlayButtonSize,
-                            style = style,
-                            shadow = GlassShadows.Float,
-                        ) {
-                            Icon(
-                                imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
-                                contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
-                                tint = Color.White,
-                                modifier = Modifier.size(PlayIconSize),
-                            )
-                        }
-                        GlassIconButton(
-                            onClick = {
-                                touch()
-                                seekBy(SEEK_STEP_MS)
-                            },
-                            backdrop = backdrop,
-                            size = SeekButtonSize,
-                            style = style,
-                            shadow = GlassShadows.Float,
-                        ) { SeekIcon(forward = true, description = stringResource(R.string.player_seek_forward)) }
-                    }
-
-                    // Bottom: progress + buttons
-                    Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                        if (previewTimeMs != null && m3.dragPreview != DragPreview.Off) {
-                            ScrubPreviewBubble(
-                                timeMs = previewTimeMs,
-                                thumbnail = if (m3.dragPreview == DragPreview.Thumbnail) thumbnail else null,
-                                aspect = ratio,
-                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val shownPosition = dragFraction?.let { (it * duration).toLong() } ?: position
-                            Text(text = formatTime(shownPosition), color = Color.White, fontSize = 12.sp)
-                            GlassSlider(
-                                fraction = dragFraction ?: if (knownDuration) position.toFloat() / duration else 0f,
-                                bufferedFraction = if (knownDuration && isStream) bufferedPosition.toFloat() / duration else 0f,
-                                enabled = knownDuration,
-                                backdrop = backdrop,
-                                style = style,
-                                onFractionChange = {
-                                    val starting = dragFraction == null
-                                    dragFraction = it
-                                    touch()
-                                    if (knownDuration) {
-                                        if (starting && m3.dragSeek == DragSeek.LiveScrubbing) player.setScrubbingMode(true)
-                                        if (m3.dragSeek != DragSeek.OnRelease) {
-                                            val now = SystemClock.uptimeMillis()
-                                            if (now - lastLiveSeek >= LIVE_SEEK_INTERVAL_MS) {
-                                                lastLiveSeek = now
-                                                player.seekTo((it * duration).toLong())
-                                            }
-                                        }
-                                        val second = (it * duration / 1000).toLong()
-                                        if (second != lastSliderSecond) {
-                                            lastSliderSecond = second
-                                            tick(gs.hapticSliderDrag)
-                                        }
-                                    }
-                                },
-                                onFractionChangeFinished = {
-                                    // Leave scrubbing mode first so the final seek honours the seek-precision setting.
-                                    if (m3.dragSeek == DragSeek.LiveScrubbing) player.setScrubbingMode(false)
-                                    dragFraction?.let { f -> player.seekTo((f * duration).toLong()) }
-                                    position = player.currentPosition
-                                    dragFraction = null
-                                },
-                                thickness = 8.dp,
-                                draggingThickness = 14.dp,
-                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                            )
-                            Text(
-                                text = if (knownDuration) formatTime(duration) else "--:--",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ControlButton(
-                                icon = if (volume <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp,
-                                description = stringResource(R.string.player_volume),
-                                backdrop = backdrop,
-                                onClick = {
-                                    touch()
-                                    volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
-                                    showVolume = !showVolume
-                                },
-                            )
-                            Spacer(Modifier.weight(1f))
-                            GlassIconButton(
-                                onClick = {
-                                    touch()
-                                    showSpeedMenu = !showSpeedMenu
-                                },
-                                backdrop = backdrop,
-                                size = ButtonSize,
-                                style = style,
-                                shadow = GlassShadows.Float,
-                                modifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
-                            ) {
-                                Text(
-                                    text = speedLabel(speed),
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.glassPopupAnchorContent(speedAnchor),
-                                )
-                            }
-                            if (pipSupported && showSurface) {
-                                Spacer(Modifier.width(8.dp))
-                                ControlButton(
-                                    icon = MiuixIcons.Symbol.SmallWindow,
-                                    description = stringResource(R.string.player_pip),
-                                    backdrop = backdrop,
-                                    onClick = {
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                            activity?.enterPictureInPictureMode(pipParams(ratio, autoEnter = false))
-                                        }
-                                    },
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            GlassIconButton(
-                                onClick = {
-                                    touch()
-                                    activity?.requestedOrientation = if (isLandscape) {
-                                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                    } else {
-                                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                                    }
-                                },
-                                backdrop = backdrop,
-                                size = ButtonSize,
-                                style = style,
-                                shadow = GlassShadows.Float,
-                            ) {
-                                if (isLandscape) {
-                                    ExitFullScreenIcon(description = stringResource(R.string.player_exit_fullscreen))
-                                } else {
-                                    Icon(
-                                        imageVector = MiuixIcons.Symbol.FullScreen.toImageVector(),
-                                        contentDescription = stringResource(R.string.player_rotate),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(ButtonIconSize),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Volume panel above the volume button
-                    AnimatedVisibility(
-                        visible = showVolume,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = SliderRowHeight + ButtonSize + 4.dp),
-                    ) {
-                        val panelShape = remember { GlassShape(ButtonSize / 2) }
-                        Row(
-                            modifier = Modifier
-                                .width(200.dp)
-                                .height(ButtonSize)
-                                .glassPanel(
-                                    backdrop = backdrop,
-                                    shape = panelShape,
-                                    style = style,
-                                    shadow = GlassShadows.Float,
-                                    fallback = Modifier.background(Color.White.copy(alpha = 0.16f), panelShape),
-                                )
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = (if (volume <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp).toImageVector(),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(ButtonIconSize),
-                            )
-                            GlassSlider(
-                                fraction = volume,
-                                backdrop = backdrop,
-                                style = style,
-                                onFractionChange = {
-                                    volume = it
-                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
-                                },
-                                onFractionChangeFinished = {},
-                                thickness = 6.dp,
-                                draggingThickness = 12.dp,
-                                modifier = Modifier.weight(1f).padding(start = 12.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            hud?.let { current ->
-                GestureHudPill(
-                    hud = current,
-                    backdrop = backdrop,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(top = 72.dp),
-                )
-            }
-
+                    null
+                },
+                speedText = speedLabel(speed),
+                onSpeedClick = { showSpeedMenu = !showSpeedMenu },
+                speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                speedContentModifier = Modifier.glassPopupAnchorContent(speedAnchor),
+                onMoreClick = { showMoreMenu = !showMoreMenu },
+                moreButtonModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
+                backdrop = backdrop,
+                backdropModifier = Modifier.layerBackdrop(backdrop),
+                onClose = onClose,
+            )
             GlassIconDropdownMenu(
                 show = showSpeedMenu,
                 onDismissRequest = { showSpeedMenu = false },
@@ -1150,23 +687,6 @@ private fun PlayerContent(
                     )
                 },
                 entries = speedEntries,
-                backdrop = backdrop,
-                visuals = popupVisuals,
-                collapseOnSelection = true,
-            )
-            GlassIconDropdownMenu(
-                show = showAspectMenu,
-                onDismissRequest = { showAspectMenu = false },
-                anchor = aspectAnchor,
-                anchorContent = {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.FitToScreen.toImageVector(),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(ButtonIconSize),
-                    )
-                },
-                entries = aspectEntries,
                 backdrop = backdrop,
                 visuals = popupVisuals,
                 collapseOnSelection = true,
@@ -1188,6 +708,591 @@ private fun PlayerContent(
                 visuals = popupVisuals,
                 collapseOnSelection = false,
             )
+        }
+    } else {
+        Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+            // The scene the glass controls sample.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop)
+                    .pointerInput(player) {
+                        detectTapGestures(
+                            onPress = {
+                                // Returns on release or cancel; if a long press boosted the speed, undo it.
+                                tryAwaitRelease()
+                                boostRestoreSpeed?.let {
+                                    player.setPlaybackSpeed(it)
+                                    boostRestoreSpeed = null
+                                    hudActive = false
+                                    hud = null
+                                }
+                            },
+                            onLongPress = { offset ->
+                                if (boostRestoreSpeed == null && player.isPlaying) {
+                                    val target = if (offset.x < size.width / 2f) gs.leftSpeed else gs.rightSpeed
+                                    boostRestoreSpeed = player.playbackParameters.speed
+                                    player.setPlaybackSpeed(target)
+                                    if (gs.hapticLongPress) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    hud = GestureHud.Speed(target)
+                                    hudActive = true
+                                }
+                            },
+                            onTap = { offset ->
+                                val fraction = offset.x / size.width
+                                val center = fraction in (1f / 3f)..(2f / 3f)
+                                runAction(if (center) gs.tapCenter else gs.tapSides, left = fraction < 0.5f)
+                            },
+                            onDoubleTap = { offset ->
+                                val fraction = offset.x / size.width
+                                val center = fraction in (1f / 3f)..(2f / 3f)
+                                runAction(if (center) gs.doubleTapCenter else gs.doubleTapSides, left = fraction < 0.5f)
+                            },
+                        )
+                    }
+                    // Declared after the tap detector, so it sees the events first and can claim a drag.
+                    .pointerInput(player) {
+                        var mode = DragMode.Ignored
+                        var startX = 0f
+                        var startY = 0f
+                        var totalX = 0f
+                        var totalY = 0f
+                        var startPosition = 0L
+                        var startLevel = 0f
+                        var seekTarget = 0L
+                        var lastTickSecond = -1L
+
+                        fun reset() {
+                            mode = DragMode.Ignored
+                            if (hud is GestureHud.Seek) hud = null
+                            hudActive = false
+                        }
+
+                        fun finish() {
+                            when (mode) {
+                                DragMode.Seek -> {
+                                    player.seekTo(seekTarget)
+                                    position = seekTarget
+                                }
+                                DragMode.Switch -> {
+                                    val threshold = 72.dp.toPx()
+                                    if (totalY < -threshold && player.hasNextMediaItem()) {
+                                        player.seekToNextMediaItem()
+                                    } else if (totalY > threshold && player.hasPreviousMediaItem()) {
+                                        player.seekToPreviousMediaItem()
+                                    }
+                                }
+                                else -> Unit
+                            }
+                            reset()
+                        }
+
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                totalX = 0f
+                                totalY = 0f
+                                startX = offset.x
+                                startY = offset.y
+                                lastTickSecond = -1L
+                                mode = if (boostRestoreSpeed != null) DragMode.Ignored else DragMode.Undecided
+                            },
+                            onDragEnd = { finish() },
+                            onDragCancel = { reset() },
+                            onDrag = { change, amount ->
+                                if (mode == DragMode.Ignored) return@detectDragGestures
+                                change.consume()
+                                totalX += amount.x
+                                totalY += amount.y
+                                if (mode == DragMode.Undecided) {
+                                    val fraction = startX / size.width
+                                    if (abs(totalX) > abs(totalY)) {
+                                        val end = player.duration
+                                        if (gs.horizontalSeek && end > 0 && end != C.TIME_UNSET) {
+                                            mode = DragMode.Seek
+                                            startPosition = player.currentPosition
+                                        } else {
+                                            mode = DragMode.Ignored
+                                        }
+                                    } else {
+                                        val region = if (gs.centerSwitchMedia) {
+                                            when {
+                                                fraction < 1f / 3f -> 0
+                                                fraction > 2f / 3f -> 2
+                                                else -> 1
+                                            }
+                                        } else {
+                                            if (fraction < 0.5f) 0 else 2
+                                        }
+                                        // Brightness / volume only respond in the vertical middle of the screen,
+                                        // so swipes that start near the top or bottom bar are ignored.
+                                        val yFraction = startY / size.height
+                                        val inLevelZone = yFraction in LEVEL_ZONE_TOP..LEVEL_ZONE_BOTTOM
+                                        when {
+                                            region != 1 && !inLevelZone -> mode = DragMode.Ignored
+                                            region == 0 && gs.leftBrightness -> {
+                                                mode = DragMode.Brightness
+                                                startLevel = currentBrightness()
+                                            }
+                                            region == 2 && gs.rightVolume -> {
+                                                mode = DragMode.Volume
+                                                startLevel = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+                                            }
+                                            region == 1 -> mode = DragMode.Switch
+                                            else -> mode = DragMode.Ignored
+                                        }
+                                    }
+                                    if (mode == DragMode.Ignored) return@detectDragGestures
+                                    hudActive = true
+                                }
+                                val levelHeight = size.height * when (gs.verticalSensitivity) {
+                                    Sensitivity.Low -> 0.9f
+                                    Sensitivity.Medium -> 0.6f
+                                    Sensitivity.High -> 0.4f
+                                }
+                                when (mode) {
+                                    DragMode.Seek -> {
+                                        val end = player.duration
+                                        val full = when (gs.horizontalSensitivity) {
+                                            Sensitivity.Low -> 60_000L
+                                            Sensitivity.Medium -> 120_000L
+                                            Sensitivity.High -> 240_000L
+                                        }
+                                        val delta = (totalX / size.width * minOf(full, end)).toLong()
+                                        seekTarget = (startPosition + delta).coerceIn(0L, end)
+                                        hud = GestureHud.Seek(seekTarget, seekTarget - startPosition, end)
+                                        if (seekTarget / 1000 != lastTickSecond) {
+                                            lastTickSecond = seekTarget / 1000
+                                            tick(gs.hapticSwipeSeek)
+                                        }
+                                        touch()
+                                    }
+                                    DragMode.Brightness -> {
+                                        val level = (startLevel - totalY / levelHeight).coerceIn(MIN_BRIGHTNESS, 1f)
+                                        applyBrightness(level)
+                                        hud = GestureHud.Brightness(level)
+                                    }
+                                    DragMode.Volume -> {
+                                        val level = (startLevel - totalY / levelHeight).coerceIn(0f, 1f)
+                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (level * maxVolume).roundToInt(), 0)
+                                        volume = level
+                                        hud = GestureHud.Volume(level)
+                                    }
+                                    else -> Unit
+                                }
+                            },
+                        )
+                    }
+                    // Innermost: two-finger gestures (zoom, move, tap-to-reset). Single-finger input is left alone.
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var multiTouch = false
+                            var maxPointers = 1
+                            var panDistance = 0f
+                            var zoomDrift = 0f
+                            var lastUptime = down.uptimeMillis
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.count { it.pressed }
+                                lastUptime = event.changes.first().uptimeMillis
+                                if (pressed >= 2) {
+                                    multiTouch = true
+                                    maxPointers = maxOf(maxPointers, pressed)
+                                    val zoomChange = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    panDistance += pan.getDistance()
+                                    zoomDrift += abs(zoomChange - 1f)
+                                    if (gs.pinchZoom) zoom = (zoom * zoomChange).coerceIn(1f, MAX_ZOOM)
+                                    if (gs.twoFingerPan) {
+                                        panX += pan.x
+                                        panY += pan.y
+                                    }
+                                    if (gs.pinchZoom || gs.twoFingerPan) clampPan(size.width.toFloat(), size.height.toFloat())
+                                    event.changes.forEach { it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                            val quick = lastUptime - down.uptimeMillis < 400L
+                            if (multiTouch && maxPointers == 2 && quick && gs.twoFingerTapReset &&
+                                panDistance < viewConfiguration.touchSlop * 2 && zoomDrift < 0.1f
+                            ) {
+                                zoom = 1f
+                                panX = 0f
+                                panY = 0f
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                // The black must live inside the recorded layer. Outside it the letterbox is transparent
+                // to the glass shader, which blends the video edge with "nothing" and produces
+                // coloured fringes and smudges next to the video.
+                Box(
+                    modifier = Modifier.fillMaxSize().background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (showSurface) {
+                        PlayerSurface(
+                            player = player,
+                            modifier = Modifier
+                                .videoFrame(aspectMode, ratio)
+                                .graphicsLayer {
+                                    scaleX = zoom
+                                    scaleY = zoom
+                                    translationX = panX
+                                    translationY = panY
+                                },
+                            surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
+                        )
+                    } else {
+                        AudioScene(title)
+                    }
+                }
+            }
+
+            if (!inPip) {
+                AnimatedVisibility(
+                    visible = barsVisible,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.5f),
+                                    0.3f to Color.Transparent,
+                                    0.7f to Color.Transparent,
+                                    1f to Color.Black.copy(alpha = 0.55f),
+                                ),
+                            )
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        // Top row
+                        Row(
+                            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ControlButton(
+                                icon = MiuixIcons.Symbol.Back,
+                                description = stringResource(R.string.player_back),
+                                backdrop = backdrop,
+                                onClick = onClose,
+                            )
+                            Text(
+                                text = title,
+                                color = Color.White,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                            )
+                            if (showSurface) {
+                                ControlButton(
+                                    icon = MiuixIcons.Symbol.FitToScreen,
+                                    description = stringResource(R.string.player_aspect_ratio),
+                                    backdrop = backdrop,
+                                    modifier = Modifier.glassPopupAnchor(aspectAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                                    iconModifier = Modifier.glassPopupAnchorContent(aspectAnchor),
+                                    onClick = {
+                                        touch()
+                                        showAspectMenu = !showAspectMenu
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            // "Listen only" only makes sense while a video track exists; audio files
+                            // have nothing to disable.
+                            if (hasVideoTrack) {
+                                ControlButton(
+                                    icon = MiuixIcons.Symbol.Earphones,
+                                    description = stringResource(R.string.player_audio_only),
+                                    backdrop = backdrop,
+                                    tint = if (audioOnly) MiuixTheme.colorScheme.primary else Color.White,
+                                    onClick = {
+                                        touch()
+                                        player.trackSelectionParameters = player.trackSelectionParameters
+                                            .buildUpon()
+                                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !audioOnly)
+                                            .build()
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            ControlButton(
+                                icon = MiuixIcons.Symbol.More,
+                                description = stringResource(R.string.player_more),
+                                backdrop = backdrop,
+                                modifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                                iconModifier = Modifier.glassPopupAnchorContent(moreAnchor),
+                                onClick = {
+                                    touch()
+                                    showMoreMenu = !showMoreMenu
+                                },
+                            )
+                        }
+
+                        // Centre transport row
+                        Row(
+                            modifier = Modifier.align(Alignment.Center),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(32.dp),
+                        ) {
+                            GlassIconButton(
+                                onClick = {
+                                    touch()
+                                    seekBy(-SEEK_STEP_MS)
+                                },
+                                backdrop = backdrop,
+                                size = SeekButtonSize,
+                                style = style,
+                                shadow = GlassShadows.Float,
+                            ) { SeekIcon(forward = false, description = stringResource(R.string.player_seek_back)) }
+                            GlassIconButton(
+                                onClick = { togglePlayPause() },
+                                backdrop = backdrop,
+                                size = PlayButtonSize,
+                                style = style,
+                                shadow = GlassShadows.Float,
+                            ) {
+                                Icon(
+                                    imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
+                                    contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(PlayIconSize),
+                                )
+                            }
+                            GlassIconButton(
+                                onClick = {
+                                    touch()
+                                    seekBy(SEEK_STEP_MS)
+                                },
+                                backdrop = backdrop,
+                                size = SeekButtonSize,
+                                style = style,
+                                shadow = GlassShadows.Float,
+                            ) { SeekIcon(forward = true, description = stringResource(R.string.player_seek_forward)) }
+                        }
+
+                        // Bottom: progress + buttons
+                        Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                            if (previewTimeMs != null && m3.dragPreview != DragPreview.Off) {
+                                ScrubPreviewBubble(
+                                    timeMs = previewTimeMs,
+                                    thumbnail = if (m3.dragPreview == DragPreview.Thumbnail) thumbnail else null,
+                                    aspect = ratio,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val shownPosition = dragFraction?.let { (it * duration).toLong() } ?: position
+                                Text(text = formatTime(shownPosition), color = Color.White, fontSize = 12.sp)
+                                GlassSlider(
+                                    fraction = dragFraction ?: if (knownDuration) position.toFloat() / duration else 0f,
+                                    bufferedFraction = if (knownDuration && isStream) bufferedPosition.toFloat() / duration else 0f,
+                                    enabled = knownDuration,
+                                    backdrop = backdrop,
+                                    style = style,
+                                    onFractionChange = { onSeekDrag(it) },
+                                    onFractionChangeFinished = { onSeekFinished() },
+                                    thickness = 8.dp,
+                                    draggingThickness = 14.dp,
+                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                )
+                                Text(
+                                    text = if (knownDuration) formatTime(duration) else "--:--",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ControlButton(
+                                    icon = if (volume <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp,
+                                    description = stringResource(R.string.player_volume),
+                                    backdrop = backdrop,
+                                    onClick = {
+                                        touch()
+                                        volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+                                        showVolume = !showVolume
+                                    },
+                                )
+                                Spacer(Modifier.weight(1f))
+                                GlassIconButton(
+                                    onClick = {
+                                        touch()
+                                        showSpeedMenu = !showSpeedMenu
+                                    },
+                                    backdrop = backdrop,
+                                    size = ButtonSize,
+                                    style = style,
+                                    shadow = GlassShadows.Float,
+                                    modifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                                ) {
+                                    Text(
+                                        text = speedLabel(speed),
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.glassPopupAnchorContent(speedAnchor),
+                                    )
+                                }
+                                if (pipSupported && showSurface) {
+                                    Spacer(Modifier.width(8.dp))
+                                    ControlButton(
+                                        icon = MiuixIcons.Symbol.SmallWindow,
+                                        description = stringResource(R.string.player_pip),
+                                        backdrop = backdrop,
+                                        onClick = {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                activity?.enterPictureInPictureMode(pipParams(ratio, autoEnter = false))
+                                            }
+                                        },
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                GlassIconButton(
+                                    onClick = {
+                                        touch()
+                                        activity?.requestedOrientation = if (isLandscape) {
+                                            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                        } else {
+                                            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                                        }
+                                    },
+                                    backdrop = backdrop,
+                                    size = ButtonSize,
+                                    style = style,
+                                    shadow = GlassShadows.Float,
+                                ) {
+                                    if (isLandscape) {
+                                        ExitFullScreenIcon(description = stringResource(R.string.player_exit_fullscreen))
+                                    } else {
+                                        Icon(
+                                            imageVector = MiuixIcons.Symbol.FullScreen.toImageVector(),
+                                            contentDescription = stringResource(R.string.player_rotate),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(ButtonIconSize),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Volume panel above the volume button
+                        AnimatedVisibility(
+                            visible = showVolume,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = SliderRowHeight + ButtonSize + 4.dp),
+                        ) {
+                            val panelShape = remember { GlassShape(ButtonSize / 2) }
+                            Row(
+                                modifier = Modifier
+                                    .width(200.dp)
+                                    .height(ButtonSize)
+                                    .glassPanel(
+                                        backdrop = backdrop,
+                                        shape = panelShape,
+                                        style = style,
+                                        shadow = GlassShadows.Float,
+                                        fallback = Modifier.background(Color.White.copy(alpha = 0.16f), panelShape),
+                                    )
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = (if (volume <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp).toImageVector(),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(ButtonIconSize),
+                                )
+                                GlassSlider(
+                                    fraction = volume,
+                                    backdrop = backdrop,
+                                    style = style,
+                                    onFractionChange = {
+                                        volume = it
+                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
+                                    },
+                                    onFractionChangeFinished = {},
+                                    thickness = 6.dp,
+                                    draggingThickness = 12.dp,
+                                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                hud?.let { current ->
+                    GestureHudPill(
+                        hud = current,
+                        backdrop = backdrop,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(top = 72.dp),
+                    )
+                }
+
+                GlassIconDropdownMenu(
+                    show = showSpeedMenu,
+                    onDismissRequest = { showSpeedMenu = false },
+                    anchor = speedAnchor,
+                    anchorContent = {
+                        Text(
+                            text = speedLabel(speed),
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    },
+                    entries = speedEntries,
+                    backdrop = backdrop,
+                    visuals = popupVisuals,
+                    collapseOnSelection = true,
+                )
+                GlassIconDropdownMenu(
+                    show = showAspectMenu,
+                    onDismissRequest = { showAspectMenu = false },
+                    anchor = aspectAnchor,
+                    anchorContent = {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.FitToScreen.toImageVector(),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(ButtonIconSize),
+                        )
+                    },
+                    entries = aspectEntries,
+                    backdrop = backdrop,
+                    visuals = popupVisuals,
+                    collapseOnSelection = true,
+                )
+                GlassIconDropdownMenu(
+                    show = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                    anchor = moreAnchor,
+                    anchorContent = {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(ButtonIconSize),
+                        )
+                    },
+                    entries = moreEntries,
+                    backdrop = backdrop,
+                    visuals = popupVisuals,
+                    collapseOnSelection = false,
+                )
+            }
         }
     }
 }
@@ -1295,7 +1400,7 @@ private fun BrightnessIcon() {
 
 /** A round glass button holding one Miuix symbol. */
 @Composable
-private fun ControlButton(
+internal fun ControlButton(
     icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
     description: String,
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
@@ -1349,7 +1454,7 @@ private fun ExitFullScreenIcon(description: String) {
 
 /** Replay-style "10" icon: an open circular arrow with an arrowhead, mirrored for backwards. */
 @Composable
-private fun SeekIcon(forward: Boolean, description: String) {
+internal fun SeekIcon(forward: Boolean, description: String) {
     Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = if (forward) 1f else -1f }) {
             val strokeWidth = 2.dp.toPx()

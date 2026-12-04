@@ -350,4 +350,7 @@
     <string name="private_empty_summary">点击右上角「添加」导入媒体或新建文件夹</string>
     <string name="private_remove_selected">移出隐私空间（%1$d）</string>
     <string name="manage_private">加入隐私空间</string>
+    <string name="music_now_playing">正在播放</string>
+    <string name="music_lyrics">歌词</string>
+    <string name="music_queue">播放队列</string>
 </resources>
