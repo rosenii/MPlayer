@@ -123,6 +123,9 @@
     <string name="settings_show_count">顯示 %1$d 筆</string>
     <string name="settings_hidden">隱藏</string>
     <string name="settings_shown">顯示</string>
+    <string name="home_pull_private">下拉進入隱私空間</string>
+    <string name="settings_on">開啟</string>
+    <string name="settings_off">關閉</string>
     <string name="action_done">完成</string>
 
     <string name="network_title">網路來源</string>

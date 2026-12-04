@@ -123,6 +123,9 @@
     <string name="settings_show_count">%1$d개 표시</string>
     <string name="settings_hidden">숨김</string>
     <string name="settings_shown">표시</string>
+    <string name="home_pull_private">아래로 당겨 비공개 공간 열기</string>
+    <string name="settings_on">켜기</string>
+    <string name="settings_off">끄기</string>
     <string name="action_done">완료</string>
 
     <string name="network_title">네트워크 소스</string>

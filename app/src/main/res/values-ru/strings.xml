@@ -135,6 +135,9 @@
     <string name="settings_show_count">Показывать %1$d</string>
     <string name="settings_hidden">Скрыто</string>
     <string name="settings_shown">Показано</string>
+    <string name="home_pull_private">Потянуть вниз для личного пространства</string>
+    <string name="settings_on">Вкл.</string>
+    <string name="settings_off">Выкл.</string>
     <string name="action_done">Готово</string>
 
     <string name="network_title">Сетевые источники</string>

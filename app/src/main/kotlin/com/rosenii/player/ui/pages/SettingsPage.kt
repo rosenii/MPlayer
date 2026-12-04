@@ -205,6 +205,10 @@ private fun HomeContentSheet(
         stringResource(R.string.settings_shown),
         stringResource(R.string.settings_hidden),
     )
+    val switchLabels = listOf(
+        stringResource(R.string.settings_on),
+        stringResource(R.string.settings_off),
+    )
     val recentIndex = limits.indexOf(layout.homeRecentLimit).takeIf { it >= 0 } ?: limits.indexOf(LayoutSettings.DEFAULT_LIMIT)
     val favoritesIndex = limits.indexOf(layout.homeFavoritesLimit).takeIf { it >= 0 } ?: limits.indexOf(LayoutSettings.DEFAULT_LIMIT)
     val addedIndex = limits.indexOf(layout.homeAddedLimit).takeIf { it >= 0 } ?: limits.indexOf(LayoutSettings.DEFAULT_LIMIT)
@@ -248,6 +252,13 @@ private fun HomeContentSheet(
                     items = visibilityLabels,
                     selectedIndex = if (layout.homeLibraryVisible) 0 else 1,
                     onSelectedIndexChange = { onLayoutChange(layout.copy(homeLibraryVisible = it == 0)) },
+                    backdrop = backdrop,
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.home_pull_private),
+                    items = switchLabels,
+                    selectedIndex = if (layout.homePullPrivate) 0 else 1,
+                    onSelectedIndexChange = { onLayoutChange(layout.copy(homePullPrivate = it == 0)) },
                     backdrop = backdrop,
                 )
             }

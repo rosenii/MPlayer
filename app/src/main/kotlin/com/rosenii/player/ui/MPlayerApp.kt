@@ -507,7 +507,7 @@ fun MPlayerApp() {
                         onSetFavorite = favoritesStore::setFavorite,
                         privateKeys = privateKeys,
                         onSetPrivate = privateStore::setPrivate,
-                        onPullDownHome = requestPrivateSpace,
+                        onPullDownHome = if (layoutSettings.homePullPrivate) requestPrivateSpace else null,
                     )
                 }
 

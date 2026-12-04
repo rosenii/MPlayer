@@ -123,6 +123,9 @@
     <string name="settings_show_count">%1$d 件表示</string>
     <string name="settings_hidden">非表示</string>
     <string name="settings_shown">表示</string>
+    <string name="home_pull_private">下に引いてプライベートスペースを開く</string>
+    <string name="settings_on">オン</string>
+    <string name="settings_off">オフ</string>
     <string name="action_done">完了</string>
 
     <string name="network_title">ネットワークソース</string>

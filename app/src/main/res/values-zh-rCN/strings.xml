@@ -123,6 +123,9 @@
     <string name="settings_show_count">展示 %1$d 条</string>
     <string name="settings_hidden">隐藏</string>
     <string name="settings_shown">显示</string>
+    <string name="home_pull_private">下拉进入隐私空间</string>
+    <string name="settings_on">开启</string>
+    <string name="settings_off">关闭</string>
     <string name="action_done">完成</string>
 
     <string name="network_title">网络源</string>

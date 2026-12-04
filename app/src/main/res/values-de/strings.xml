@@ -127,6 +127,9 @@
     <string name="settings_show_count">%1$d anzeigen</string>
     <string name="settings_hidden">Ausgeblendet</string>
     <string name="settings_shown">Angezeigt</string>
+    <string name="home_pull_private">Nach unten ziehen für privaten Bereich</string>
+    <string name="settings_on">Ein</string>
+    <string name="settings_off">Aus</string>
     <string name="action_done">Fertig</string>
 
     <string name="network_title">Netzwerkquellen</string>

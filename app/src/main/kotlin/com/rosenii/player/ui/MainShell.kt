@@ -119,7 +119,7 @@ fun MainShell(
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     privateKeys: Set<String>,
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
-    onPullDownHome: () -> Unit,
+    onPullDownHome: (() -> Unit)?,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)

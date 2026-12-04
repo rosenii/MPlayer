@@ -131,6 +131,9 @@
     <string name="settings_show_count">Mostrar %1$d</string>
     <string name="settings_hidden">Oculto</string>
     <string name="settings_shown">Visible</string>
+    <string name="home_pull_private">Deslizar hacia abajo para abrir el espacio privado</string>
+    <string name="settings_on">Activado</string>
+    <string name="settings_off">Desactivado</string>
     <string name="action_done">Hecho</string>
 
     <string name="network_title">Fuentes de red</string>
