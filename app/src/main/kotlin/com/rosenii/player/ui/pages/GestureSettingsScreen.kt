@@ -68,13 +68,15 @@ fun GestureSettingsScreen(
         stringResource(R.string.gesture_sens_high),
     )
     val speedItems = GestureSpeeds.map { "%.2f X".format(it) }
-    fun actionLabel(action: GestureAction): String = when (action) {
-        GestureAction.None -> stringResource(R.string.gesture_action_none)
-        GestureAction.ToggleControls -> stringResource(R.string.gesture_action_toggle_controls)
-        GestureAction.PlayPause -> stringResource(R.string.gesture_action_play_pause)
-        GestureAction.SeekStep -> stringResource(R.string.gesture_action_seek)
-        GestureAction.Speed -> stringResource(R.string.gesture_action_speed)
-    }
+    // stringResource is composable, so resolve every label up front; the lookup itself is plain.
+    val actionLabels = mapOf(
+        GestureAction.None to stringResource(R.string.gesture_action_none),
+        GestureAction.ToggleControls to stringResource(R.string.gesture_action_toggle_controls),
+        GestureAction.PlayPause to stringResource(R.string.gesture_action_play_pause),
+        GestureAction.SeekStep to stringResource(R.string.gesture_action_seek),
+        GestureAction.Speed to stringResource(R.string.gesture_action_speed),
+    )
+    fun actionLabel(action: GestureAction): String = actionLabels.getValue(action)
     val cardModifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)
 
     ShellHost(modifier = Modifier.fillMaxSize()) {

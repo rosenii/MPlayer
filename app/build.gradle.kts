@@ -20,6 +20,13 @@ android {
         versionName = "0.1.0"
     }
 
+    // Miuix main (and androidx.compose 1.13) ship JVM 21 bytecode; inline functions such as miuix-nav's
+    // entry<T>() cannot be inlined into a lower target. Kotlin follows compileOptions with AGP's built-in Kotlin.
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
     buildFeatures {
         buildConfig = true
     }
