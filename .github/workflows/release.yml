@@ -2,6 +2,8 @@ name: Release
 
 on:
   push:
+    # Every push to main builds the signed APKs and uploads them as a workflow artifact; only a v* tag publishes a release.
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
