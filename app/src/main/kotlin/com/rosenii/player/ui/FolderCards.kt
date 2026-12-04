@@ -39,10 +39,16 @@ fun LazyListScope.folderItems(
     folders: List<FolderItem>,
     layout: FileLayout,
     onClick: (FolderItem) -> Unit,
+    onLongClick: ((FolderItem) -> Unit)? = null,
 ) {
     when (layout) {
         FileLayout.List -> items(folders, key = { "folder-${it.key}" }) { folder ->
-            FolderRowCard(name = folder.name, summary = folder.summary, onClick = { onClick(folder) })
+            FolderRowCard(
+                name = folder.name,
+                summary = folder.summary,
+                onClick = { onClick(folder) },
+                onLongClick = onLongClick?.let { { it(folder) } },
+            )
         }
 
         FileLayout.Grid -> items(
@@ -61,6 +67,7 @@ fun LazyListScope.folderItems(
                         name = folder.name,
                         summary = folder.summary,
                         onClick = { onClick(folder) },
+                        onLongClick = onLongClick?.let { { it(folder) } },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -78,8 +85,13 @@ fun FolderRowCard(
     summary: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
-    Card(modifier = modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+    Card(
+        modifier = modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
+        onClick = onClick,
+        onLongPress = onLongClick,
+    ) {
         ArrowPreference(
             title = name,
             summary = summary,
@@ -91,7 +103,8 @@ fun FolderRowCard(
                     modifier = Modifier.padding(end = 16.dp),
                 )
             },
-            onClick = onClick,
+            // The card owns tap and long-press, so both gestures come from one detector.
+            onClick = null,
         )
     }
 }
@@ -102,8 +115,9 @@ fun FolderGridCard(
     summary: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
-    Card(modifier = modifier, onClick = onClick) {
+    Card(modifier = modifier, onClick = onClick, onLongPress = onLongClick) {
         Column(modifier = Modifier.padding(12.dp)) {
             Icon(
                 imageVector = MiuixIcons.Symbol.Folder.toImageVector(),

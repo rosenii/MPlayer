@@ -27,13 +27,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.LayoutSettings
+import com.rosenii.player.ui.FolderGridCard
+import com.rosenii.player.ui.FolderRowCard
 import com.rosenii.player.ui.MediaArtwork
+import com.rosenii.player.ui.MediaGridCard
 import com.rosenii.player.ui.MediaGridRow
 import com.rosenii.player.ui.MediaRowCard
 import com.rosenii.player.ui.MediaThumbnail
@@ -75,8 +80,12 @@ fun HomePage(
     onPlayRecent: (RecentPlay) -> Unit,
     onRemoveRecent: (RecentPlay) -> Unit,
     onPlayMedia: (MediaEntry) -> Unit,
+    favorites: List<FavoriteItem>,
+    onOpenFavorite: (FavoriteItem) -> Unit,
+    onManageFavorite: (FavoriteItem) -> Unit,
 ) {
     val allHidden = layout.homeRecentLimit == 0 &&
+        layout.homeFavoritesLimit == 0 &&
         layout.homeAddedLimit == 0 &&
         !layout.homeLibraryVisible
 
@@ -122,6 +131,35 @@ fun HomePage(
                     }
                 }
             }
+        }
+
+        // Shown (with a hint when empty) unless hidden in Settings, so the long-press → "Add to favorites" flow is discoverable.
+        if (layout.homeFavoritesLimit > 0) {
+        item(key = "favorites-title") { SmallTitle(text = stringResource(R.string.home_favorites)) }
+        if (favorites.isEmpty()) {
+            item(key = "favorites-empty") {
+                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                    BasicComponent(
+                        title = stringResource(R.string.home_favorites_empty),
+                        summary = stringResource(R.string.home_favorites_empty_summary),
+                    )
+                }
+            }
+        } else {
+            val favoritesLimit = layout.homeFavoritesLimit
+            val favoritePages = favorites.chunked(favoritesLimit)
+            item(key = "favorites") {
+                HomePager(pageCount = favoritePages.size, resetKey = favoritesLimit) { page ->
+                    FavoritesPageContent(
+                        items = favoritePages.getOrNull(page).orEmpty(),
+                        layout = layout.fileLayout,
+                        library = library,
+                        onOpen = onOpenFavorite,
+                        onManage = onManageFavorite,
+                    )
+                }
+            }
+        }
         }
 
         if (layout.homeAddedLimit > 0 && hasMediaPermission && library.items.isNotEmpty()) {
@@ -251,6 +289,136 @@ private fun MediaPageContent(
 
             FileLayout.Grid -> entries.chunked(2).forEach { chunk ->
                 MediaGridRow(entries = chunk, onClick = onClick)
+            }
+        }
+    }
+}
+
+/** A favorite resolved against the current library, so local files show their real duration/artist. */
+private data class ResolvedFavorite(
+    val item: FavoriteItem,
+    val media: MediaEntry?,
+    val description: String?,
+    val folderSummary: String?,
+)
+
+@Composable
+private fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): ResolvedFavorite = when (item.kind) {
+    FavoriteKind.LocalFolder -> {
+        val folder = library.folders.firstOrNull { it.path == item.target }
+        ResolvedFavorite(
+            item = item,
+            media = null,
+            description = null,
+            folderSummary = folder?.let {
+                pluralStringResource(R.plurals.media_count_items, it.items.size, it.items.size)
+            },
+        )
+    }
+
+    FavoriteKind.RemoteFolder -> ResolvedFavorite(
+        item = item,
+        media = null,
+        description = null,
+        folderSummary = stringResource(R.string.home_favorite_network_folder),
+    )
+
+    FavoriteKind.LocalMedia -> {
+        val entry = library.items.firstOrNull { it.uri == item.target } ?: favoriteMediaEntry(item, item.target)
+        ResolvedFavorite(item = item, media = entry, description = null, folderSummary = null)
+    }
+
+    FavoriteKind.RemoteFile -> ResolvedFavorite(
+        item = item,
+        media = favoriteMediaEntry(item, item.thumbnailUri ?: item.target),
+        description = stringResource(if (item.isVideo) R.string.media_type_video else R.string.media_type_music),
+        folderSummary = null,
+    )
+}
+
+/** Placeholder entry for a favorite the library does not currently list (offline, deleted or no permission). */
+private fun favoriteMediaEntry(item: FavoriteItem, uri: String) = MediaEntry(
+    id = 0L,
+    uri = uri,
+    fileName = item.name,
+    title = item.name.substringBeforeLast('.', item.name),
+    artist = null,
+    album = null,
+    durationMs = 0L,
+    dateAddedMs = 0L,
+    sizeBytes = 0L,
+    mimeType = null,
+    folderPath = "",
+    folderName = "",
+    isVideo = item.isVideo,
+)
+
+/** One page of favorites (folders and files mixed) in the layout chosen in Settings. */
+@Composable
+private fun FavoritesPageContent(
+    items: List<FavoriteItem>,
+    layout: FileLayout,
+    library: MediaLibrary,
+    onOpen: (FavoriteItem) -> Unit,
+    onManage: (FavoriteItem) -> Unit,
+) {
+    val resolved = items.map { resolveFavorite(it, library) }
+    Column {
+        when (layout) {
+            FileLayout.List -> resolved.forEach { favorite ->
+                val item = favorite.item
+                if (item.isFolder) {
+                    FolderRowCard(
+                        name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                        summary = favorite.folderSummary,
+                        onClick = { onOpen(item) },
+                        onLongClick = { onManage(item) },
+                    )
+                } else {
+                    favorite.media?.let { media ->
+                        MediaRowCard(
+                            entry = media,
+                            onClick = { onOpen(item) },
+                            onLongClick = { onManage(item) },
+                            description = favorite.description,
+                        )
+                    }
+                }
+            }
+
+            FileLayout.Grid -> resolved.chunked(2).forEach { chunk ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PageHorizontalPadding)
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    chunk.forEach { favorite ->
+                        val item = favorite.item
+                        val media = favorite.media
+                        if (item.isFolder) {
+                            FolderGridCard(
+                                name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                                summary = favorite.folderSummary,
+                                onClick = { onOpen(item) },
+                                onLongClick = { onManage(item) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else if (media != null) {
+                            MediaGridCard(
+                                entry = media,
+                                onClick = { onOpen(item) },
+                                onLongClick = { onManage(item) },
+                                description = favorite.description,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    if (chunk.size < 2) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
         }
     }

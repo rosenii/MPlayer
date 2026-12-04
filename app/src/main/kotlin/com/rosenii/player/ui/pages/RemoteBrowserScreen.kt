@@ -38,6 +38,8 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.rosenii.player.R
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.network.NaturalNameComparator
 import com.rosenii.player.network.RemoteEntry
@@ -49,6 +51,7 @@ import com.rosenii.player.network.ServerCertificate
 import com.rosenii.player.network.mediaKind
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.FolderItem
+import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.ShellHost
@@ -97,6 +100,9 @@ private sealed interface RemoteLoadState {
  * knows nothing about protocols, so supporting a new source type only needs a new provider.
  *
  * @param title shown at the root of the source (normally the source name)
+ * @param initialPath directory to open first (a favorite folder), relative to the source root
+ * @param favorites / [onSetFavorite] the shared favorites; a long press on a folder or file opens the
+ *   "Manage" dialog where it can be added or removed
  * @param onPlay called with the playable URL and a display title
  * @param certificateTrusted whether the user already trusted a certificate for this source, so a
  *   certificate failure now means the server's certificate changed
@@ -106,10 +112,14 @@ private sealed interface RemoteLoadState {
 @Composable
 fun RemoteBrowserScreen(
     title: String,
+    sourceId: Long,
     provider: RemoteProvider,
     fileLayout: FileLayout,
     onBack: () -> Unit,
     onPlay: (url: String, title: String) -> Unit,
+    favorites: List<FavoriteItem>,
+    onSetFavorite: (FavoriteItem, Boolean) -> Unit,
+    initialPath: String = "",
     certificateTrusted: Boolean = false,
     onTrustCertificate: (sha256: String) -> Unit = {},
 ) {
@@ -117,7 +127,7 @@ fun RemoteBrowserScreen(
     val scope = rememberCoroutineScope()
 
     // Path relative to the source root; "" is the root.
-    var path by rememberSaveable { mutableStateOf("") }
+    var path by rememberSaveable { mutableStateOf(initialPath) }
     var reload by remember { mutableIntStateOf(0) }
     var loadState by remember { mutableStateOf<RemoteLoadState>(RemoteLoadState.Loading) }
     // Directories already listed, so going back is instant. Refresh drops the current one.
@@ -236,6 +246,31 @@ fun RemoteBrowserScreen(
                     Toast.makeText(context, playFailed, Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+    }
+
+    // Item whose "Manage" dialog is open (a folder or a media file of this source).
+    var managing by remember { mutableStateOf<FavoriteItem?>(null) }
+    val favoriteKeys = remember(favorites) { favorites.mapTo(HashSet()) { it.key } }
+    val manageFolder: (FolderItem) -> Unit = { folder ->
+        managing = FavoriteItem(
+            kind = FavoriteKind.RemoteFolder,
+            name = folder.name,
+            target = folder.key,
+            sourceId = sourceId,
+        )
+    }
+    val manageFile: (MediaEntry) -> Unit = { entry ->
+        val remote = filesByKey[entry.uri]
+        if (remote != null) {
+            managing = FavoriteItem(
+                kind = FavoriteKind.RemoteFile,
+                name = remote.name,
+                target = remote.path,
+                sourceId = sourceId,
+                isVideo = remote.mediaKind == RemoteMediaKind.Video,
+                thumbnailUri = remote.url ?: remote.path,
+            )
         }
     }
 
@@ -366,6 +401,7 @@ fun RemoteBrowserScreen(
                                         folders = folderRows,
                                         layout = fileLayout,
                                         onClick = { folder -> path = folder.key },
+                                        onLongClick = manageFolder,
                                     )
                                 }
                                 if (mediaEntries.isNotEmpty()) {
@@ -376,6 +412,7 @@ fun RemoteBrowserScreen(
                                         entries = mediaEntries,
                                         layout = fileLayout,
                                         onClick = playEntry,
+                                        onLongClick = manageFile,
                                         descriptionOf = describe,
                                     )
                                 }
@@ -384,6 +421,17 @@ fun RemoteBrowserScreen(
                     }
                 }
             }
+            val manageItem = managing
+            ManageDialog(
+                show = manageItem != null,
+                onDismissRequest = { managing = null },
+                backdrop = backdrop,
+                name = manageItem?.name,
+                favorite = manageItem != null && manageItem.key in favoriteKeys,
+                onFavoriteChange = { checked ->
+                    if (manageItem != null) onSetFavorite(manageItem, checked)
+                },
+            )
             val certificate = pendingCertificate
             GlassDialog(
                 show = certificate != null,

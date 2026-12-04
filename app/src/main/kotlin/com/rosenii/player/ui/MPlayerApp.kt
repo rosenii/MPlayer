@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -41,12 +42,18 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import com.rosenii.player.AppLocale
 import com.rosenii.player.R
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.library.FavoritesStore
+import com.rosenii.player.library.favoriteKey
+import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.hasMediaPermission
 import com.rosenii.player.library.rememberMediaLibrary
 import com.rosenii.player.library.requiredMediaPermissions
 import com.rosenii.player.network.NetworkSource
+import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.player.playUri
@@ -118,6 +125,17 @@ fun MPlayerApp() {
     var hasMediaPermission by remember { mutableStateOf(context.hasMediaPermission()) }
     val mediaLibrary = rememberMediaLibrary(hasMediaPermission)
     val history = remember(context) { PlaybackHistory(context) }
+    val favoritesStore = remember(context) { FavoritesStore(context) }
+    // A deleted network source takes its favorites with it.
+    val sourceRevision = NetworkSourceStore.revision
+    LaunchedEffect(sourceRevision) {
+        val ids = withContext(Dispatchers.IO) { NetworkSourceStore(context).load().map { it.id }.toSet() }
+        favoritesStore.items
+            .filter { (it.kind == FavoriteKind.RemoteFolder || it.kind == FavoriteKind.RemoteFile) && it.sourceId !in ids }
+            .map { it.sourceId }
+            .distinct()
+            .forEach(favoritesStore::removeSource)
+    }
     val scope = rememberCoroutineScope()
     var pendingMediaWrite by remember { mutableStateOf<MediaWriteRequest?>(null) }
     val mediaWriteLauncher = rememberLauncherForActivityResult(
@@ -258,6 +276,51 @@ fun MPlayerApp() {
         requestNotificationPermission()
     }
 
+
+    val sourceMissing = stringResource(R.string.favorite_source_missing)
+    val remotePlayFailed = stringResource(R.string.remote_play_failed)
+    // Opens a favorite: local files play, local folders open the library at that folder, network
+    // folders open the source at that directory and network files are resolved through their provider.
+    val openFavorite: (FavoriteItem) -> Unit = { item ->
+        when (item.kind) {
+            FavoriteKind.LocalMedia -> startMedia(
+                uri = item.target,
+                title = item.name,
+                startPositionMs = history.positionFor(item.target),
+                durationMs = mediaLibrary.library.items.firstOrNull { it.uri == item.target }?.durationMs ?: 0L,
+            )
+
+            FavoriteKind.LocalFolder -> openRoute(Route.Library(LibraryKind.Folders, item.target))
+
+            FavoriteKind.RemoteFolder, FavoriteKind.RemoteFile -> scope.launch {
+                val source = withContext(Dispatchers.IO) {
+                    NetworkSourceStore(context).load().firstOrNull { it.id == item.sourceId }
+                }
+                if (source == null) {
+                    Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                if (item.kind == FavoriteKind.RemoteFolder) {
+                    remoteSources[source.id] = source
+                    openRoute(Route.Remote(source.id, item.target))
+                } else {
+                    try {
+                        val provider = createRemoteProvider(source)
+                        val parent = item.target.substringBeforeLast('/', "")
+                        val file = provider.list(parent).firstOrNull { it.path == item.target }
+                            ?: throw RemoteException(RemoteException.Reason.NotFound)
+                        val url = provider.playbackUrl(file)
+                        startMedia(url, item.name, history.positionFor(url))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
     val closePlayer: () -> Unit = {
         // Video stops with its screen; audio keeps playing in the background service.
         player?.let { if (it.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) it.pause() }
@@ -331,6 +394,9 @@ fun MPlayerApp() {
                             remoteSources[source.id] = source
                             openRoute(Route.Remote(source.id))
                         },
+                        favorites = favoritesStore.items,
+                        onOpenFavorite = openFavorite,
+                        onSetFavorite = favoritesStore::setFavorite,
                     )
                 }
 
@@ -348,6 +414,7 @@ fun MPlayerApp() {
                 entry<Route.Library> { route ->
                     LibraryScreen(
                         kind = route.kind,
+                        initialFolderPath = route.folderPath,
                         library = mediaLibrary.library,
                         fileLayout = layoutSettings.fileLayout,
                         loading = mediaLibrary.loading,
@@ -369,8 +436,11 @@ fun MPlayerApp() {
                             )
                         },
                         onDeleteMedia = { entry ->
+                            favoritesStore.remove(favoriteKey(FavoriteKind.LocalMedia, 0L, entry.uri))
                             requestMediaWrite(MediaWriteRequest.Delete(Uri.parse(entry.uri)))
                         },
+                        favorites = favoritesStore.items,
+                        onSetFavorite = favoritesStore::setFavorite,
                     )
                 }
 
@@ -380,6 +450,10 @@ fun MPlayerApp() {
                     if (source != null && provider != null) {
                         RemoteBrowserScreen(
                             title = source.name,
+                            sourceId = source.id,
+                            initialPath = route.path,
+                            favorites = favoritesStore.items,
+                            onSetFavorite = favoritesStore::setFavorite,
                             provider = provider,
                             fileLayout = layoutSettings.fileLayout,
                             onBack = popRoute,

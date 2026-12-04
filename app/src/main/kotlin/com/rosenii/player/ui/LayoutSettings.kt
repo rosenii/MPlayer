@@ -22,6 +22,7 @@ data class LayoutSettings(
     val homeRecentLimit: Int = DEFAULT_LIMIT,
     val homeAddedLimit: Int = DEFAULT_LIMIT,
     val homeLibraryVisible: Boolean = true,
+    val homeFavoritesLimit: Int = DEFAULT_LIMIT,
 ) {
     companion object {
         const val DEFAULT_LIMIT = 4
@@ -30,6 +31,7 @@ data class LayoutSettings(
         private const val KEY_HOME_RECENT = "home_recent_limit"
         private const val KEY_HOME_ADDED = "home_added_limit"
         private const val KEY_HOME_LIBRARY = "home_library_visible"
+        private const val KEY_HOME_FAVORITES = "home_favorites_limit"
 
         private fun validLimit(value: Int): Int =
             if (value == 0 || value in HomeContentLimits) value else DEFAULT_LIMIT
@@ -41,6 +43,7 @@ data class LayoutSettings(
             homeRecentLimit = validLimit(prefs.getInt(KEY_HOME_RECENT, DEFAULT_LIMIT)),
             homeAddedLimit = validLimit(prefs.getInt(KEY_HOME_ADDED, DEFAULT_LIMIT)),
             homeLibraryVisible = prefs.getBoolean(KEY_HOME_LIBRARY, true),
+            homeFavoritesLimit = validLimit(prefs.getInt(KEY_HOME_FAVORITES, DEFAULT_LIMIT)),
         )
 
         fun write(prefs: SharedPreferences, settings: LayoutSettings) {
@@ -49,6 +52,7 @@ data class LayoutSettings(
                 .putInt(KEY_HOME_RECENT, settings.homeRecentLimit)
                 .putInt(KEY_HOME_ADDED, settings.homeAddedLimit)
                 .putBoolean(KEY_HOME_LIBRARY, settings.homeLibraryVisible)
+                .putInt(KEY_HOME_FAVORITES, settings.homeFavoritesLimit)
                 .apply()
         }
     }

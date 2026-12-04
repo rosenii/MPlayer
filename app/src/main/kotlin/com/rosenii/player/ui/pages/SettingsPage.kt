@@ -77,12 +77,18 @@ fun SettingsPage(
     } else {
         stringResource(R.string.settings_show_count, layout.homeAddedLimit)
     }
+    val favoritesValue = if (layout.homeFavoritesLimit == 0) {
+        stringResource(R.string.settings_hidden)
+    } else {
+        stringResource(R.string.settings_show_count, layout.homeFavoritesLimit)
+    }
     val libraryValue = stringResource(
         if (layout.homeLibraryVisible) R.string.settings_shown else R.string.settings_hidden,
     )
     val homeContentSummary = stringResource(
         R.string.settings_home_content_summary,
         stringResource(R.string.settings_home_recent_value, recentValue),
+        stringResource(R.string.settings_home_favorites_value, favoritesValue),
         stringResource(R.string.settings_home_added_value, addedValue),
         stringResource(R.string.settings_home_library_value, libraryValue),
     )
@@ -188,6 +194,7 @@ private fun HomeContentSheet(
         stringResource(R.string.settings_hidden),
     )
     val recentIndex = limits.indexOf(layout.homeRecentLimit).takeIf { it >= 0 } ?: limits.indexOf(LayoutSettings.DEFAULT_LIMIT)
+    val favoritesIndex = limits.indexOf(layout.homeFavoritesLimit).takeIf { it >= 0 } ?: limits.indexOf(LayoutSettings.DEFAULT_LIMIT)
     val addedIndex = limits.indexOf(layout.homeAddedLimit).takeIf { it >= 0 } ?: limits.indexOf(LayoutSettings.DEFAULT_LIMIT)
 
     GlassBottomSheet(
@@ -208,6 +215,13 @@ private fun HomeContentSheet(
                     items = limitLabels,
                     selectedIndex = recentIndex,
                     onSelectedIndexChange = { onLayoutChange(layout.copy(homeRecentLimit = limits[it])) },
+                    backdrop = backdrop,
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.home_favorites),
+                    items = limitLabels,
+                    selectedIndex = favoritesIndex,
+                    onSelectedIndexChange = { onLayoutChange(layout.copy(homeFavoritesLimit = limits[it])) },
                     backdrop = backdrop,
                 )
                 GlassDropdownPreference(

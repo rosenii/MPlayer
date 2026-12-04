@@ -107,7 +107,7 @@
     <string name="settings_file_list">清單</string>
     <string name="settings_file_grid">格狀</string>
     <string name="settings_home_content">首頁顯示內容</string>
-    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s · %4$s</string>
     <string name="settings_home_recent_value">最近播放 %1$s</string>
     <string name="settings_home_added_value">最近新增 %1$s</string>
     <string name="settings_home_library_value">媒體庫 %1$s</string>
@@ -224,4 +224,12 @@
     <string name="gesture_action_play_pause">播放/暫停</string>
     <string name="gesture_action_seek">快退快進</string>
     <string name="gesture_action_speed">倍速播放</string>
+    <string name="manage_title">管理</string>
+    <string name="manage_favorite">加入收藏</string>
+    <string name="home_favorites">收藏</string>
+    <string name="home_favorites_empty">尚無收藏</string>
+    <string name="home_favorites_empty_summary">長按資料夾或媒體檔案，勾選「加入收藏」</string>
+    <string name="home_favorite_network_folder">網路資料夾</string>
+    <string name="favorite_source_missing">該網路來源已不存在</string>
+    <string name="settings_home_favorites_value">收藏 %1$s</string>
 </resources>

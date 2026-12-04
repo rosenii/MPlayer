@@ -111,7 +111,7 @@
     <string name="settings_file_list">List</string>
     <string name="settings_file_grid">Grid</string>
     <string name="settings_home_content">Home content</string>
-    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s · %4$s</string>
     <string name="settings_home_recent_value">Recently played %1$s</string>
     <string name="settings_home_added_value">Recently added %1$s</string>
     <string name="settings_home_library_value">Library %1$s</string>
@@ -228,4 +228,12 @@
     <string name="gesture_action_play_pause">Play / pause</string>
     <string name="gesture_action_seek">Rewind / fast-forward</string>
     <string name="gesture_action_speed">Speed up</string>
+    <string name="manage_title">Manage</string>
+    <string name="manage_favorite">Add to favorites</string>
+    <string name="home_favorites">Favorites</string>
+    <string name="home_favorites_empty">No favorites yet</string>
+    <string name="home_favorites_empty_summary">Long-press a folder or file and tick “Add to favorites”</string>
+    <string name="home_favorite_network_folder">Network folder</string>
+    <string name="favorite_source_missing">This network source no longer exists</string>
+    <string name="settings_home_favorites_value">Favorites %1$s</string>
 </resources>

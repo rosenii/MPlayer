@@ -107,7 +107,7 @@
     <string name="settings_file_list">列表</string>
     <string name="settings_file_grid">网格</string>
     <string name="settings_home_content">首页展示内容</string>
-    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s · %4$s</string>
     <string name="settings_home_recent_value">最近播放 %1$s</string>
     <string name="settings_home_added_value">最近添加 %1$s</string>
     <string name="settings_home_library_value">媒体库 %1$s</string>
@@ -224,4 +224,12 @@
     <string name="gesture_action_play_pause">播放/暂停</string>
     <string name="gesture_action_seek">快退快进</string>
     <string name="gesture_action_speed">倍速播放</string>
+    <string name="manage_title">管理</string>
+    <string name="manage_favorite">加入收藏</string>
+    <string name="home_favorites">收藏</string>
+    <string name="home_favorites_empty">还没有收藏</string>
+    <string name="home_favorites_empty_summary">长按文件夹或媒体文件，勾选「加入收藏」</string>
+    <string name="home_favorite_network_folder">网络文件夹</string>
+    <string name="favorite_source_missing">该网络源已不存在</string>
+    <string name="settings_home_favorites_value">收藏 %1$s</string>
 </resources>

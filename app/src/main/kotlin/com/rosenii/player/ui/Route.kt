@@ -12,11 +12,17 @@ import top.yukonga.miuix.kmp.nav.core.NavKey
 sealed interface Route : NavKey {
     data object Main : Route
 
-    /** Second-level library page opened from Home or Browse. */
-    data class Library(val kind: LibraryKind) : Route
+    /**
+     * Second-level library page opened from Home or Browse. A favorite folder opens it directly inside
+     * [folderPath] (a MediaStore folder path); null shows the normal top level.
+     */
+    data class Library(val kind: LibraryKind, val folderPath: String? = null) : Route
 
-    /** A network source listing. Only the id travels in the route; the source itself lives in MPlayerApp. */
-    data class Remote(val sourceId: Long) : Route
+    /**
+     * A network source listing, opened at [path] (relative to the source root, "" for the root; a favorite
+     * folder opens deeper). Only the id travels in the route; the source itself lives in MPlayerApp.
+     */
+    data class Remote(val sourceId: Long, val path: String = "") : Route
 
     /** Player gesture configuration, opened from Settings → Playback. */
     data object PlayerGestures : Route

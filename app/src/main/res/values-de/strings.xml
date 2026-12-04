@@ -111,7 +111,7 @@
     <string name="settings_file_list">Liste</string>
     <string name="settings_file_grid">Raster</string>
     <string name="settings_home_content">Startseiteninhalt</string>
-    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s · %4$s</string>
     <string name="settings_home_recent_value">Zuletzt wiedergegeben: %1$s</string>
     <string name="settings_home_added_value">Zuletzt hinzugefügt: %1$s</string>
     <string name="settings_home_library_value">Mediathek: %1$s</string>
@@ -228,4 +228,12 @@
     <string name="gesture_action_play_pause">Wiedergabe / Pause</string>
     <string name="gesture_action_seek">Zurück- / Vorspulen</string>
     <string name="gesture_action_speed">Beschleunigen</string>
+    <string name="manage_title">Verwalten</string>
+    <string name="manage_favorite">Zu Favoriten hinzufügen</string>
+    <string name="home_favorites">Favoriten</string>
+    <string name="home_favorites_empty">Noch keine Favoriten</string>
+    <string name="home_favorites_empty_summary">Ordner oder Datei lange drücken und „Zu Favoriten hinzufügen“ ankreuzen</string>
+    <string name="home_favorite_network_folder">Netzwerkordner</string>
+    <string name="favorite_source_missing">Diese Netzwerkquelle existiert nicht mehr</string>
+    <string name="settings_home_favorites_value">Favoriten %1$s</string>
 </resources>

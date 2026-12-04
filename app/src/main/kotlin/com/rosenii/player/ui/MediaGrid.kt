@@ -79,7 +79,7 @@ fun MediaGridRow(
 }
 
 @Composable
-private fun MediaGridCard(
+fun MediaGridCard(
     entry: MediaEntry,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

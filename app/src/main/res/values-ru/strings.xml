@@ -119,7 +119,7 @@
     <string name="settings_file_list">Список</string>
     <string name="settings_file_grid">Сетка</string>
     <string name="settings_home_content">Содержимое главной</string>
-    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s · %4$s</string>
     <string name="settings_home_recent_value">Недавно воспроизведённые: %1$s</string>
     <string name="settings_home_added_value">Недавно добавленные: %1$s</string>
     <string name="settings_home_library_value">Медиатека: %1$s</string>
@@ -236,4 +236,12 @@
     <string name="gesture_action_play_pause">Воспроизведение / пауза</string>
     <string name="gesture_action_seek">Назад / вперёд</string>
     <string name="gesture_action_speed">Ускорение</string>
+    <string name="manage_title">Управление</string>
+    <string name="manage_favorite">Добавить в избранное</string>
+    <string name="home_favorites">Избранное</string>
+    <string name="home_favorites_empty">Избранного пока нет</string>
+    <string name="home_favorites_empty_summary">Удерживайте папку или файл и отметьте «Добавить в избранное»</string>
+    <string name="home_favorite_network_folder">Сетевая папка</string>
+    <string name="favorite_source_missing">Этот сетевой источник больше не существует</string>
+    <string name="settings_home_favorites_value">Избранное %1$s</string>
 </resources>

@@ -30,12 +30,16 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.rosenii.player.R
+import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.library.MediaFolder
 import com.rosenii.player.library.MediaLibrary
+import com.rosenii.player.library.toFavorite
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.FolderGridCard
 import com.rosenii.player.ui.FolderRowCard
+import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -73,6 +77,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun LibraryScreen(
     kind: LibraryKind,
+    initialFolderPath: String?,
     library: MediaLibrary,
     fileLayout: FileLayout,
     loading: Boolean,
@@ -83,11 +88,15 @@ fun LibraryScreen(
     onPlay: (MediaEntry) -> Unit,
     onRenameMedia: (MediaEntry, String) -> Unit,
     onDeleteMedia: (MediaEntry) -> Unit,
+    favorites: List<FavoriteItem>,
+    onSetFavorite: (FavoriteItem, Boolean) -> Unit,
 ) {
-    var folderPath by rememberSaveable(kind) { mutableStateOf<String?>(null) }
+    var folderPath by rememberSaveable(kind) { mutableStateOf(initialFolderPath) }
     var editingEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deletingEntry by remember { mutableStateOf<MediaEntry?>(null) }
+    var managingFolder by remember { mutableStateOf<MediaFolder?>(null) }
+    val favoriteKeys = remember(favorites) { favorites.mapTo(HashSet()) { it.key } }
     val folder = folderPath?.let { path -> library.folders.firstOrNull { it.path == path } }
     val entries: List<MediaEntry> = when {
         kind == LibraryKind.Folders && folder != null -> folder.items
@@ -106,12 +115,14 @@ fun LibraryScreen(
         ?: folderPath?.substringAfterLast('/')?.ifBlank { stringResource(R.string.media_unknown_folder) }
     val title = if (folderPath != null) folderTitle ?: kindTitle else kindTitle
 
-    val closeOrGoUp: () -> Unit = { if (folderPath != null) folderPath = null else onBack() }
+    // Opened straight into a favorite folder: back leaves the page instead of showing the folder list.
+    val canGoUp = folderPath != null && initialFolderPath == null
+    val closeOrGoUp: () -> Unit = { if (canGoUp) folderPath = null else onBack() }
     // Only enabled inside a folder: at the top level the back gesture falls through to NavDisplay, which
     // plays the predictive slide-out for the whole page.
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = folderPath != null,
+        isBackEnabled = canGoUp,
         onBackCompleted = { folderPath = null },
     )
 
@@ -212,6 +223,7 @@ fun LibraryScreen(
                                                     name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
                                                     summary = pluralStringResource(R.plurals.media_count_items, item.items.size, item.items.size),
                                                     onClick = { folderPath = item.path },
+                                                    onLongClick = { managingFolder = item },
                                                     modifier = Modifier.weight(1f),
                                                 )
                                             }
@@ -226,6 +238,7 @@ fun LibraryScreen(
                                             name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
                                             summary = pluralStringResource(R.plurals.media_count_items, item.items.size, item.items.size),
                                             onClick = { folderPath = item.path },
+                                            onLongClick = { managingFolder = item },
                                         )
                                     }
                                 }
@@ -271,60 +284,76 @@ fun LibraryScreen(
         }
 
         val renameEntry = editingEntry
-        GlassDialog(
+        val renameFavorite = renameEntry?.toFavorite()
+        ManageDialog(
             show = renameEntry != null,
             onDismissRequest = { editingEntry = null },
             backdrop = backdrop,
-            title = stringResource(R.string.media_rename_title),
-            summary = renameEntry?.fileName,
+            name = renameEntry?.fileName,
+            favorite = renameFavorite != null && renameFavorite.key in favoriteKeys,
+            onFavoriteChange = { checked ->
+                if (renameFavorite != null) onSetFavorite(renameFavorite, checked)
+            },
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                TextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    label = stringResource(R.string.media_rename_label),
-                    singleLine = true,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+            TextField(
+                value = renameText,
+                onValueChange = { renameText = it },
+                label = stringResource(R.string.media_rename_label),
+                singleLine = true,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassDialogButton(
+                    onClick = {
+                        deletingEntry = renameEntry
+                        editingEntry = null
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Destructive,
                 ) {
-                    GlassDialogButton(
-                        onClick = {
-                            deletingEntry = renameEntry
+                    Text(
+                        text = stringResource(R.string.media_delete),
+                        style = MiuixTheme.textStyles.button,
+                    )
+                }
+                GlassDialogButton(
+                    onClick = {
+                        val entry = renameEntry
+                        val newName = renameText.trim()
+                        if (entry != null && newName.isNotEmpty()) {
+                            // Only touch the file when the name actually changed.
+                            if (newName != entry.fileName) onRenameMedia(entry, newName)
                             editingEntry = null
-                        },
-                        modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Destructive,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.media_delete),
-                            style = MiuixTheme.textStyles.button,
-                        )
-                    }
-                    GlassDialogButton(
-                        onClick = {
-                            val entry = renameEntry
-                            val newName = renameText.trim()
-                            if (entry != null && newName.isNotEmpty()) {
-                                onRenameMedia(entry, newName)
-                                editingEntry = null
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Primary,
-                        enabled = renameText.isNotBlank(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.media_save),
-                            style = MiuixTheme.textStyles.button,
-                        )
-                    }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                    enabled = renameText.isNotBlank(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.media_save),
+                        style = MiuixTheme.textStyles.button,
+                    )
                 }
             }
         }
+
+        val manageFolder = managingFolder
+        val folderFavorite = manageFolder?.toFavorite()
+        ManageDialog(
+            show = manageFolder != null,
+            onDismissRequest = { managingFolder = null },
+            backdrop = backdrop,
+            name = manageFolder?.name?.ifBlank { stringResource(R.string.media_unknown_folder) },
+            favorite = folderFavorite != null && folderFavorite.key in favoriteKeys,
+            onFavoriteChange = { checked ->
+                if (folderFavorite != null) onSetFavorite(folderFavorite, checked)
+            },
+        )
 
         val deleteEntry = deletingEntry
         GlassDialog(

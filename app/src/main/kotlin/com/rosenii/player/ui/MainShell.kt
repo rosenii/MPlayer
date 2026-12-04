@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.AppLanguage
 import com.rosenii.player.R
+import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
@@ -108,6 +109,9 @@ fun MainShell(
     onOpenFile: () -> Unit,
     onPlayStream: (String) -> Unit,
     onOpenNetworkSource: (NetworkSource) -> Unit,
+    favorites: List<FavoriteItem>,
+    onOpenFavorite: (FavoriteItem) -> Unit,
+    onSetFavorite: (FavoriteItem, Boolean) -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -115,6 +119,9 @@ fun MainShell(
 
     // Records the page content so the glass bars can sample it.
     val backdrop = rememberLayerBackdrop()
+
+    // Favorite long-pressed on Home; its "Manage" dialog lets the user remove it again.
+    var managingFavorite by remember { mutableStateOf<FavoriteItem?>(null) }
 
     var selected by rememberSaveable { mutableIntStateOf(Destination.Home.ordinal) }
     // Tabs are pages of a pager so a bottom-bar switch slides left/right with miuix's pager spring.
@@ -303,6 +310,9 @@ fun MainShell(
                                 onPlayRecent = onPlayRecent,
                                 onRemoveRecent = onRemoveRecent,
                                 onPlayMedia = onPlayMedia,
+                                favorites = favorites,
+                                onOpenFavorite = onOpenFavorite,
+                                onManageFavorite = { managingFavorite = it },
                             )
 
                             Destination.Browse -> BrowsePage(
@@ -354,6 +364,18 @@ fun MainShell(
         if (destination == Destination.Network) {
             NetworkPageOverlays(state = networkState, backdrop = backdrop)
         }
+
+        val manageFavorite = managingFavorite
+        ManageDialog(
+            show = manageFavorite != null,
+            onDismissRequest = { managingFavorite = null },
+            backdrop = backdrop,
+            name = manageFavorite?.name,
+            favorite = manageFavorite != null && favorites.any { it.key == manageFavorite.key },
+            onFavoriteChange = { checked ->
+                if (manageFavorite != null) onSetFavorite(manageFavorite, checked)
+            },
+        )
 
         GlassSearchOverlay(
             expanded = searchExpanded,
