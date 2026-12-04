@@ -2,53 +2,175 @@ package com.rosenii.player
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.rosenii.player.network.HttpClients
+import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetworkDataSourceFactory
 import com.rosenii.player.network.SourceCallFactory
+import com.rosenii.player.player.DecoderMode
+import com.rosenii.player.player.Media3Commands
+import com.rosenii.player.player.Media3Settings
+import com.rosenii.player.player.SeekPrecision
+import com.rosenii.player.player.TriState
+import okhttp3.Call
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /**
  * Owns the ExoPlayer instance and exposes it through a [MediaSession], so playback survives the
  * activity and gets the system media notification, lock-screen and Bluetooth controls.
+ *
+ * The player is built from [Media3Settings] (Settings → Advanced → Media3). Changed settings are picked up
+ * when the UI sends [Media3Commands.ACTION_APPLY] right before a new item starts; the player is then
+ * rebuilt and swapped into the session.
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var exoPlayer: ExoPlayer? = null
+    private var appliedKey: Media3Settings? = null
+
+    private val prefs by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppLocale.wrap(base))
     }
 
-    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        val settings = Media3Settings.read(prefs)
+        val player = buildPlayer(settings)
+        exoPlayer = player
+        appliedKey = settings.engineKey()
+        session = MediaSession.Builder(this, player).setCallback(ServiceCallback()).build()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun buildPlayer(settings: Media3Settings): ExoPlayer {
+        val s = settings.effective()
+        val custom = settings.enabled
+
         // OkHttp (not HttpURLConnection): its client trusts a source's pinned self-signed certificate and
         // answers Basic/Digest challenges for configured network sources (WebDAV, ...), exactly like the
         // file browser does. It follows redirects across http/https by default.
-        val http = OkHttpDataSource.Factory(SourceCallFactory)
+        val callFactory: Call.Factory = if (custom) TimeoutCallFactory(s.connectTimeoutMs, s.readTimeoutMs) else SourceCallFactory
+        val http = OkHttpDataSource.Factory(callFactory)
         // smb:// goes to the SMB data source, ftp(es|s):// to the FTP one; every other scheme to ExoPlayer's default one.
         val dataSources = NetworkDataSourceFactory(DefaultDataSource.Factory(this, http))
-        val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSources)
+        if (custom) mediaSourceFactory.setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(s.loadRetries))
+
+        val builder = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                     .build(),
-                /* handleAudioFocus = */ true,
+                /* handleAudioFocus = */ s.audioFocus,
             )
-            .setHandleAudioBecomingNoisy(true)
-            .build()
-        session = MediaSession.Builder(this, player).setCallback(ResolveUriCallback()).build()
+            .setHandleAudioBecomingNoisy(s.pauseOnNoisy)
+
+        if (custom) {
+            // Decoding.
+            val renderers = DefaultRenderersFactory(this)
+                .setEnableDecoderFallback(s.decoderFallback)
+                .setEnableAudioFloatOutput(s.audioFloatOutput)
+                .experimentalSetSynchronizeCodecInteractionsWithQueueingEnabled(s.syncCodecInteractions)
+            if (s.decoderMode != DecoderMode.Auto) renderers.setMediaCodecSelector(codecSelector(s.decoderMode))
+            when (s.asyncQueue) {
+                TriState.On -> renderers.forceEnableMediaCodecAsynchronousQueueing()
+                TriState.Off -> renderers.forceDisableMediaCodecAsynchronousQueueing()
+                TriState.Auto -> Unit
+            }
+            builder.setRenderersFactory(renderers)
+
+            if (s.tunneling) {
+                val selector = DefaultTrackSelector(this)
+                selector.setParameters(selector.buildUponParameters().setTunnelingEnabled(true))
+                builder.setTrackSelector(selector)
+            }
+
+            // Buffering. DefaultLoadControl requires max >= min >= both playback thresholds.
+            val max = s.maxBufferMs
+            val start = minOf(s.startBufferMs, max)
+            val rebuffer = minOf(s.rebufferMs, max)
+            val min = maxOf(minOf(DEFAULT_MIN_BUFFER_MS, max), start, rebuffer)
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(min, max, start, rebuffer)
+                .setBackBuffer(s.backBufferMs, /* retainBackBufferFromKeyframe = */ true)
+                .setPrioritizeTimeOverSizeThresholds(s.prioritizeTime)
+                .also { if (s.bufferMegabytes > 0) it.setTargetBufferBytes(s.bufferMegabytes * BYTES_PER_MEGABYTE) }
+                .build()
+            builder.setLoadControl(loadControl)
+
+            // Experimental / stuck detection.
+            builder.experimentalSetDynamicSchedulingEnabled(s.dynamicScheduling)
+            if (s.stuckTimeoutMs > 0) {
+                builder.setStuckBufferingDetectionTimeoutMs(s.stuckTimeoutMs.toLong())
+                builder.setStuckPlayingDetectionTimeoutMs(s.stuckTimeoutMs.toLong())
+            }
+        }
+
+        val player = builder.build()
+        if (custom) {
+            player.setSeekParameters(
+                when (s.seekPrecision) {
+                    SeekPrecision.Exact -> SeekParameters.EXACT
+                    SeekPrecision.ClosestSync -> SeekParameters.CLOSEST_SYNC
+                    SeekPrecision.PreviousSync -> SeekParameters.PREVIOUS_SYNC
+                    SeekPrecision.NextSync -> SeekParameters.NEXT_SYNC
+                },
+            )
+            if (s.stuckRecover) player.addListener(StuckRecovery(player))
+        }
+        return player
+    }
+
+    /** Reorders MediaCodec's decoder list so hardware (or software) decoders are tried first. Nothing is removed. */
+    @OptIn(UnstableApi::class)
+    private fun codecSelector(mode: DecoderMode): MediaCodecSelector = MediaCodecSelector { mimeType, secure, tunneling ->
+        val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
+        when (mode) {
+            DecoderMode.HardwareFirst -> all.sortedByDescending { it.hardwareAccelerated }
+            DecoderMode.SoftwareFirst -> all.sortedBy { it.hardwareAccelerated }
+            DecoderMode.Auto -> all
+        }
+    }
+
+    /** Rebuilds the player when the saved engine settings changed since it was built. Nothing is on screen at this point. */
+    private fun applyIfChanged() {
+        val current = session ?: return
+        val latest = Media3Settings.read(prefs)
+        if (latest.engineKey() == appliedKey) return
+        val old = exoPlayer
+        val player = buildPlayer(latest)
+        exoPlayer = player
+        appliedKey = latest.engineKey()
+        current.player = player
+        old?.release()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -65,11 +187,40 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         session = null
+        exoPlayer = null
         super.onDestroy()
     }
 
     /** Controllers send items with only `requestMetadata.mediaUri`; turn them into playable items. */
-    private class ResolveUriCallback : MediaSession.Callback {
+    private inner class ServiceCallback : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(Media3Commands.Apply)
+                .add(Media3Commands.Scrubbing)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .build()
+        }
+
+        @OptIn(UnstableApi::class)
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                Media3Commands.ACTION_APPLY -> applyIfChanged()
+                Media3Commands.ACTION_SCRUBBING ->
+                    exoPlayer?.setScrubbingModeEnabled(args.getBoolean(Media3Commands.KEY_ENABLED, false))
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -81,5 +232,49 @@ class PlaybackService : MediaSessionService() {
             }.toMutableList()
             return Futures.immediateFuture(resolved)
         }
+    }
+
+    /**
+     * Media3's stuck-player detection reports a stalled player as [PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK].
+     * Re-preparing resumes from the same position; gives up after [MAX_RECOVERY_ATTEMPTS] tries close to one spot.
+     */
+    private class StuckRecovery(private val player: ExoPlayer) : Player.Listener {
+        private var attempts = 0
+        private var lastErrorPositionMs = C.TIME_UNSET
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            attempts = 0
+            lastErrorPositionMs = C.TIME_UNSET
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (error.errorCode != PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK) return
+            val position = player.currentPosition
+            if (lastErrorPositionMs == C.TIME_UNSET || abs(position - lastErrorPositionMs) > RECOVERY_RESET_DISTANCE_MS) {
+                attempts = 0
+            }
+            lastErrorPositionMs = position
+            if (attempts >= MAX_RECOVERY_ATTEMPTS) return
+            attempts++
+            player.prepare()
+        }
+    }
+
+    /** Same client choice as [SourceCallFactory] (pinned certificates, auth) with the user's timeouts on top. */
+    private class TimeoutCallFactory(private val connectMs: Int, private val readMs: Int) : Call.Factory {
+        override fun newCall(request: Request): Call =
+            HttpClients.forPin(NetworkAuthRegistry.trustedCertFor(request.url))
+                .newBuilder()
+                .connectTimeout(connectMs.toLong(), TimeUnit.MILLISECONDS)
+                .readTimeout(readMs.toLong(), TimeUnit.MILLISECONDS)
+                .build()
+                .newCall(request)
+    }
+
+    private companion object {
+        const val DEFAULT_MIN_BUFFER_MS = 50_000
+        const val BYTES_PER_MEGABYTE = 1024 * 1024
+        const val MAX_RECOVERY_ATTEMPTS = 2
+        const val RECOVERY_RESET_DISTANCE_MS = 10_000L
     }
 }

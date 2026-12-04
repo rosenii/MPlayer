@@ -1,0 +1,59 @@
+package com.rosenii.player.player
+
+import android.os.Bundle
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+
+/**
+ * Custom session commands between the UI (a [MediaController]) and the ExoPlayer that lives in
+ * [com.rosenii.player.PlaybackService]. ExoPlayer-only features cannot be reached through the plain
+ * [Player] interface of a controller.
+ */
+object Media3Commands {
+    /** Rebuild the ExoPlayer if the saved Media3 settings differ from the ones it was built with. */
+    const val ACTION_APPLY = "com.rosenii.player.APPLY_MEDIA3_SETTINGS"
+
+    /** Turn Media3 scrubbing mode on or off (argument [KEY_ENABLED]). */
+    const val ACTION_SCRUBBING = "com.rosenii.player.SCRUBBING_MODE"
+    const val KEY_ENABLED = "enabled"
+
+    val Apply = SessionCommand(ACTION_APPLY, Bundle.EMPTY)
+    val Scrubbing = SessionCommand(ACTION_SCRUBBING, Bundle.EMPTY)
+}
+
+/**
+ * Asks the playback service to pick up changed Media3 settings. Call it right before starting a new
+ * item: the player is swapped while nothing is on screen, so no video surface is lost. Never blocks
+ * playback for long if the service does not answer.
+ */
+suspend fun Player.applyMedia3Settings() {
+    val controller = this as? MediaController ?: return
+    try {
+        withTimeoutOrNull(APPLY_TIMEOUT_MS) {
+            suspendCancellableCoroutine<Unit> { cont ->
+                val future = controller.sendCustomCommand(Media3Commands.Apply, Bundle.EMPTY)
+                future.addListener({ if (cont.isActive) cont.resume(Unit) }, MoreExecutors.directExecutor())
+                cont.invokeOnCancellation { future.cancel(false) }
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // Playback must still start with whatever engine is running.
+    }
+}
+
+/** Enables or disables Media3 scrubbing mode (faster, coarser seeks while the progress bar is dragged). */
+fun Player.setScrubbingMode(enabled: Boolean) {
+    val controller = this as? MediaController ?: return
+    val args = Bundle().apply { putBoolean(Media3Commands.KEY_ENABLED, enabled) }
+    controller.sendCustomCommand(Media3Commands.Scrubbing, args)
+}
+
+private const val APPLY_TIMEOUT_MS = 3_000L

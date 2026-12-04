@@ -26,4 +26,7 @@ sealed interface Route : NavKey {
 
     /** Player gesture configuration, opened from Settings → Playback. */
     data object PlayerGestures : Route
+
+    /** Media3 engine configuration, opened from Settings → Advanced. */
+    data object Media3Config : Route
 }

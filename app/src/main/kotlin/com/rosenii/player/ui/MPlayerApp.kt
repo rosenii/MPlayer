@@ -59,6 +59,9 @@ import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.GestureSettingsScreen
+import com.rosenii.player.ui.pages.Media3SettingsScreen
+import com.rosenii.player.player.Media3Settings
+import com.rosenii.player.player.applyMedia3Settings
 import com.rosenii.player.ui.pages.LibraryScreen
 import com.rosenii.player.ui.pages.RemoteBrowserScreen
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +112,7 @@ fun MPlayerApp() {
     var resumePlayback by remember { mutableStateOf(prefs.getBoolean("resume_playback", true)) }
     var layoutSettings by remember { mutableStateOf(LayoutSettings.read(prefs)) }
     var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
+    var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
     val player by rememberMediaController()
     var playerVisible by remember { mutableStateOf(false) }
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
@@ -224,6 +228,8 @@ fun MPlayerApp() {
     LaunchedEffect(pendingPlay, player) {
         val request = pendingPlay ?: return@LaunchedEffect
         val p = player ?: return@LaunchedEffect
+        // Pick up changed Media3 settings first: the service swaps its player while nothing is on screen.
+        p.applyMedia3Settings()
         runCatching {
             p.playUri(context, request.uri, request.title, request.startPositionMs)
         }
@@ -362,6 +368,8 @@ fun MPlayerApp() {
                             prefs.edit().putBoolean("resume_playback", it).apply()
                         },
                         onOpenGestureSettings = { openRoute(Route.PlayerGestures) },
+                        media3Enabled = media3Settings.enabled,
+                        onOpenMedia3Settings = { openRoute(Route.Media3Config) },
                         library = mediaLibrary.library,
                         recent = history.entries,
                         libraryLoading = mediaLibrary.loading,
@@ -406,6 +414,17 @@ fun MPlayerApp() {
                         onChange = {
                             gestureSettings = it
                             GestureSettings.write(prefs, it)
+                        },
+                        onBack = popRoute,
+                    )
+                }
+
+                entry<Route.Media3Config> {
+                    Media3SettingsScreen(
+                        settings = media3Settings,
+                        onChange = {
+                            media3Settings = it
+                            Media3Settings.write(prefs, it)
                         },
                         onBack = popRoute,
                     )
@@ -472,7 +491,13 @@ fun MPlayerApp() {
             val p = player
             if (playerVisible && p != null) {
                 BackHandler(onBack = closePlayer)
-                PlayerScreen(player = p, renderMode = renderMode, gestures = gestureSettings, onClose = closePlayer)
+                PlayerScreen(
+                    player = p,
+                    renderMode = renderMode,
+                    gestures = gestureSettings,
+                    media3 = media3Settings,
+                    onClose = closePlayer,
+                )
             }
         }
     }

@@ -8,7 +8,9 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Rational
 import androidx.activity.ComponentActivity
@@ -84,6 +86,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
+import com.rosenii.player.player.DragPreview
+import com.rosenii.player.player.DragSeek
+import com.rosenii.player.player.HdrStrategy
+import com.rosenii.player.player.Media3Settings
+import com.rosenii.player.player.setScrubbingMode
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
@@ -127,6 +134,8 @@ import kotlin.math.roundToInt
 
 private const val SEEK_STEP_MS = 10_000L
 private const val AUTO_HIDE_MS = 4_000L
+// Minimum gap between two live seeks while the progress bar is dragged.
+private const val LIVE_SEEK_INTERVAL_MS = 120L
 private val PlaybackSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f)
 
 // Gesture tuning.
@@ -156,12 +165,20 @@ fun PlayerScreen(
     player: Player,
     renderMode: Int,
     gestures: GestureSettings,
+    media3: Media3Settings,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
-        PlayerContent(player = player, renderMode = renderMode, gestures = gestures, onClose = onClose, modifier = modifier)
+        PlayerContent(
+            player = player,
+            renderMode = renderMode,
+            gestures = gestures,
+            media3 = media3,
+            onClose = onClose,
+            modifier = modifier,
+        )
     }
 }
 
@@ -210,9 +227,12 @@ private fun PlayerContent(
     player: Player,
     renderMode: Int,
     gestures: GestureSettings,
+    media3: Media3Settings,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // While the master switch is off the Media3 options do nothing.
+    val m3 = media3.effective()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val view = LocalView.current
@@ -235,6 +255,8 @@ private fun PlayerContent(
     var speed by remember { mutableFloatStateOf(1f) }
     var loopOne by remember { mutableStateOf(false) }
     var isStream by remember { mutableStateOf(false) }
+    var isHdr by remember { mutableStateOf(false) }
+    var mediaUri by remember { mutableStateOf<Uri?>(null) }
 
     fun sync(p: Player) {
         isPlaying = p.isPlaying
@@ -251,7 +273,14 @@ private fun PlayerContent(
         loopOne = p.repeatMode == Player.REPEAT_MODE_ONE
         // ExoPlayer pre-loads ahead for local files too, but that is not a "download" the user cares about.
         val item = p.currentMediaItem
-        val scheme = (item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri)?.scheme?.lowercase()
+        mediaUri = item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri
+        isHdr = p.currentTracks.groups.any { group ->
+            group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { i ->
+                val transfer = group.getTrackFormat(i).colorInfo?.colorTransfer
+                group.isTrackSelected(i) && (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG)
+            }
+        }
+        val scheme = mediaUri?.scheme?.lowercase()
         isStream = scheme == "http" || scheme == "https" || scheme == "rtsp" || scheme == "rtmp" || scheme == "smb" ||
             scheme == "ftp" || scheme == "ftpes" || scheme == "ftps"
     }
@@ -283,6 +312,7 @@ private fun PlayerContent(
     // Speed to return to when a "speed up" double-tap is toggled off again.
     var speedToggleRestore by remember { mutableStateOf<Float?>(null) }
     var lastSliderSecond by remember { mutableLongStateOf(-1L) }
+    var lastLiveSeek by remember { mutableLongStateOf(0L) }
     // Pinch-zoom / two-finger-move transform of the video surface.
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
@@ -299,6 +329,13 @@ private fun PlayerContent(
     val showSurface = hasVideoTrack && !audioOnly
     val ratio = if (videoWidth > 0 && videoHeight > 0) videoWidth * pixelRatio / videoHeight else 16f / 9f
     val barsVisible = controlsVisible || !isPlaying || !showSurface
+    val previewTimeMs = dragFraction?.takeIf { knownDuration }?.let { (it * duration).toLong() }
+    val thumbnail by rememberScrubThumbnail(
+        uri = mediaUri,
+        enabled = m3.dragPreview == DragPreview.Thumbnail && showSurface && knownDuration,
+        positionMs = previewTimeMs,
+        aspect = ratio,
+    )
 
     fun seekBy(deltaMs: Long) {
         val target = (player.currentPosition + deltaMs).coerceAtLeast(0L)
@@ -432,6 +469,22 @@ private fun PlayerContent(
     DisposableEffect(view, keepScreenOn, isPlaying, showSurface) {
         view.keepScreenOn = keepScreenOn && isPlaying && showSurface
         onDispose { view.keepScreenOn = false }
+    }
+    // HDR strategy: Auto leaves the window alone; Hdr asks for the HDR colour mode while an HDR video plays;
+    // Sdr pins the default colour mode so the system tone-maps HDR content.
+    DisposableEffect(activity, m3.hdrStrategy, isHdr) {
+        val window = activity?.window
+        val managed = window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && m3.hdrStrategy != HdrStrategy.Auto
+        if (managed && window != null) {
+            window.colorMode = if (m3.hdrStrategy == HdrStrategy.Hdr && isHdr) {
+                ActivityInfo.COLOR_MODE_HDR
+            } else {
+                ActivityInfo.COLOR_MODE_DEFAULT
+            }
+        }
+        onDispose {
+            if (managed && window != null) window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT
+        }
     }
     val pipSupported = remember(context) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -881,6 +934,14 @@ private fun PlayerContent(
 
                     // Bottom: progress + buttons
                     Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                        if (previewTimeMs != null && m3.dragPreview != DragPreview.Off) {
+                            ScrubPreviewBubble(
+                                timeMs = previewTimeMs,
+                                thumbnail = if (m3.dragPreview == DragPreview.Thumbnail) thumbnail else null,
+                                aspect = ratio,
+                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -894,9 +955,18 @@ private fun PlayerContent(
                                 backdrop = backdrop,
                                 style = style,
                                 onFractionChange = {
+                                    val starting = dragFraction == null
                                     dragFraction = it
                                     touch()
                                     if (knownDuration) {
+                                        if (starting && m3.dragSeek == DragSeek.LiveScrubbing) player.setScrubbingMode(true)
+                                        if (m3.dragSeek != DragSeek.OnRelease) {
+                                            val now = SystemClock.uptimeMillis()
+                                            if (now - lastLiveSeek >= LIVE_SEEK_INTERVAL_MS) {
+                                                lastLiveSeek = now
+                                                player.seekTo((it * duration).toLong())
+                                            }
+                                        }
                                         val second = (it * duration / 1000).toLong()
                                         if (second != lastSliderSecond) {
                                             lastSliderSecond = second
@@ -905,6 +975,8 @@ private fun PlayerContent(
                                     }
                                 },
                                 onFractionChangeFinished = {
+                                    // Leave scrubbing mode first so the final seek honours the seek-precision setting.
+                                    if (m3.dragSeek == DragSeek.LiveScrubbing) player.setScrubbingMode(false)
                                     dragFraction?.let { f -> player.seekTo((f * duration).toLong()) }
                                     position = player.currentPosition
                                     dragFraction = null
@@ -1319,7 +1391,7 @@ private fun AudioScene(title: String) {
 private fun speedLabel(speed: Float): String =
     if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
 
-private fun formatTime(ms: Long): String {
+internal fun formatTime(ms: Long): String {
     val totalSeconds = (ms / 1000).coerceAtLeast(0)
     val h = totalSeconds / 3600
     val m = (totalSeconds % 3600) / 60

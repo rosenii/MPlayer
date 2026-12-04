@@ -96,6 +96,8 @@ fun MainShell(
     resumePlayback: Boolean,
     onResumePlaybackChange: (Boolean) -> Unit,
     onOpenGestureSettings: () -> Unit,
+    media3Enabled: Boolean,
+    onOpenMedia3Settings: () -> Unit,
     library: MediaLibrary,
     recent: List<RecentPlay>,
     libraryLoading: Boolean,
@@ -354,6 +356,8 @@ fun MainShell(
                                 resumePlayback = resumePlayback,
                                 onResumePlaybackChange = onResumePlaybackChange,
                                 onOpenGestureSettings = onOpenGestureSettings,
+                                media3Enabled = media3Enabled,
+                                onOpenMedia3Settings = onOpenMedia3Settings,
                             )
                         }
                     }

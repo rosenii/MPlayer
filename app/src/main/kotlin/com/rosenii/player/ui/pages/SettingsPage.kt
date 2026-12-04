@@ -50,6 +50,8 @@ fun SettingsPage(
     resumePlayback: Boolean,
     onResumePlaybackChange: (Boolean) -> Unit,
     onOpenGestureSettings: () -> Unit,
+    media3Enabled: Boolean,
+    onOpenMedia3Settings: () -> Unit,
 ) {
     val themeItems = listOf(
         stringResource(R.string.settings_theme_system),
@@ -153,6 +155,16 @@ fun SettingsPage(
                     title = stringResource(R.string.gesture_title),
                     summary = stringResource(R.string.gesture_entry_summary),
                     onClick = onOpenGestureSettings,
+                )
+            }
+        }
+        item(key = "advanced-title") { SmallTitle(text = stringResource(R.string.settings_advanced)) }
+        item(key = "advanced") {
+            Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                ArrowPreference(
+                    title = stringResource(R.string.media3_title),
+                    summary = stringResource(if (media3Enabled) R.string.media3_entry_summary_on else R.string.media3_entry_summary_off),
+                    onClick = onOpenMedia3Settings,
                 )
             }
         }
