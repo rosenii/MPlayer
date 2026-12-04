@@ -184,6 +184,9 @@ fun PlayerScreen(
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
         PlayerContent(
+            // A hit target over the whole screen: without one, touches on empty areas fall through this overlay
+            // to the page underneath (a Box with only a background is not hit-tested).
+            modifier = modifier.pointerInput(Unit) { detectTapGestures { } },
             player = player,
             renderMode = renderMode,
             gestures = gestures,
@@ -192,7 +195,6 @@ fun PlayerScreen(
             isFavorite = isFavorite,
             onSetFavorite = onSetFavorite,
             appDark = appDark,
-            modifier = modifier,
         )
     }
 }
@@ -404,6 +406,21 @@ private fun PlayerContent(
     val modeUnknown = confirmedMusic == null && !settleTimedOut
     val ratio = if (videoWidth > 0 && videoHeight > 0) videoWidth * pixelRatio / videoHeight else 16f / 9f
     val barsVisible = controlsVisible || !isPlaying || !showSurface
+    // The music screen shares nothing with the video gestures: drop any state they left behind.
+    LaunchedEffect(musicMode) {
+        if (musicMode) {
+            boostRestoreSpeed?.let { player.setPlaybackSpeed(it) }
+            boostRestoreSpeed = null
+            speedToggleRestore = null
+            hud = null
+            hudActive = false
+            zoom = 1f
+            panX = 0f
+            panY = 0f
+            showAspectMenu = false
+            controlsVisible = true
+        }
+    }
     LaunchedEffect(modeUnknown) {
         if (modeUnknown) {
             delay(3_000L)

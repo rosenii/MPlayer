@@ -299,6 +299,15 @@ fun MPlayerApp() {
         val p = player ?: return@LaunchedEffect
         // Pick up changed Media3 settings first: the service swaps its player while nothing is on screen.
         p.applyMedia3Settings()
+        // Whatever the previous item left on the player (video gesture speed, listen-only mode) must not
+        // carry over to the next one: music and video share this player but not their settings.
+        if (p.playbackParameters.speed != 1f) p.setPlaybackSpeed(1f)
+        if (p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)) {
+            p.trackSelectionParameters = p.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                .build()
+        }
         runCatching {
             // A library song plays with the other audio files of its folder as the queue.
             val current = request.uri.toString()
