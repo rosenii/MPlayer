@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Languages listed in Android 13+ system Settings → Apps → MPlayer → Language.
+     Keep in sync with AppLanguage.kt and the values-* resource folders. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="zh-CN" />
+    <locale android:name="zh-TW" />
+    <locale android:name="ja" />
+    <locale android:name="ko" />
+    <locale android:name="ru" />
+    <locale android:name="es" />
+    <locale android:name="fr" />
+    <locale android:name="de" />
+</locale-config>

@@ -41,10 +41,22 @@
     <string name="media_permission_title">Access local media</string>
     <string name="media_permission_summary">Scan videos, music and folders stored on this device</string>
     <string name="media_permission_grant">Allow</string>
-    <string name="media_count_videos">%1$d videos</string>
-    <string name="media_count_music">%1$d songs</string>
-    <string name="media_count_folders">%1$d folders</string>
-    <string name="media_count_items">%1$d items</string>
+    <plurals name="media_count_videos">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="media_count_music">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <plurals name="media_count_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <plurals name="media_count_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="media_type_video">Video</string>
     <string name="media_type_music">Music</string>
     <string name="media_unknown_artist">Unknown artist</string>
@@ -62,6 +74,8 @@
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">Follow system</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">Follow system</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_playback">Playback</string>

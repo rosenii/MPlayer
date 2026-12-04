@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.rosenii.player.AppLanguage
 import com.rosenii.player.BuildConfig
 import com.rosenii.player.R
 import com.rosenii.player.ui.FileLayout
@@ -42,6 +43,8 @@ fun SettingsPage(
     onLayoutChange: (LayoutSettings) -> Unit,
     themeMode: Int,
     onThemeModeChange: (Int) -> Unit,
+    language: AppLanguage,
+    onLanguageChange: (AppLanguage) -> Unit,
     renderMode: Int,
     onRenderModeChange: (Int) -> Unit,
     resumePlayback: Boolean,
@@ -52,6 +55,7 @@ fun SettingsPage(
         stringResource(R.string.settings_theme_light),
         stringResource(R.string.settings_theme_dark),
     )
+    val languageItems = AppLanguage.entries.map { it.nativeName ?: stringResource(R.string.settings_language_system) }
     val renderItems = listOf(
         stringResource(R.string.settings_render_surface),
         stringResource(R.string.settings_render_texture),
@@ -91,6 +95,13 @@ fun SettingsPage(
                     items = themeItems,
                     selectedIndex = themeMode,
                     onSelectedIndexChange = onThemeModeChange,
+                    backdrop = backdrop,
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_language),
+                    items = languageItems,
+                    selectedIndex = language.ordinal,
+                    onSelectedIndexChange = { onLanguageChange(AppLanguage.entries[it]) },
                     backdrop = backdrop,
                 )
             }

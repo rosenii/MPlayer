@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MPlayer</string>
+
+    <string name="nav_home">首頁</string>
+    <string name="nav_media">媒體</string>
+    <string name="nav_network">網路</string>
+    <string name="nav_settings">設定</string>
+    <string name="action_search">搜尋</string>
+    <string name="action_cancel">取消</string>
+    <string name="search_label">搜尋本機媒體</string>
+    <string name="search_empty">尚無搜尋結果</string>
+    <string name="search_permission">允許存取媒體後即可搜尋本機檔案</string>
+
+    <string name="home_recent">最近播放</string>
+    <string name="home_recent_empty">尚無播放記錄</string>
+    <string name="home_recent_empty_summary">播放過的媒體會顯示在這裡</string>
+    <string name="home_recent_remove">從播放記錄中移除</string>
+    <string name="home_recent_added">最近新增</string>
+    <string name="home_library">媒體庫</string>
+    <string name="home_library_empty">找不到本機媒體</string>
+    <string name="home_library_empty_summary">手機上現有的影片和音樂會顯示在這裡</string>
+    <string name="home_library_scanning">正在掃描媒體庫…</string>
+
+    <string name="browse_sources">媒體來源</string>
+    <string name="browse_media_library">媒體庫</string>
+    <string name="browse_videos">影片</string>
+    <string name="browse_music">音樂</string>
+    <string name="browse_folders">資料夾</string>
+    <string name="browse_rescan">重新掃描媒體庫</string>
+    <string name="browse_rescan_summary">更新影片、音樂和資料夾清單</string>
+    <string name="browse_network">網路串流</string>
+    <string name="browse_network_summary">播放 HTTP、HLS 或 DASH 網路串流</string>
+    <string name="browse_network_dialog">開啟網路串流</string>
+    <string name="browse_network_url">串流網址</string>
+    <string name="browse_network_play">播放</string>
+    <string name="browse_network_invalid">請輸入以 http:// 或 https:// 開頭的有效網址</string>
+    <string name="browse_open_file">開啟檔案</string>
+    <string name="browse_open_file_summary">選擇要播放的影片或音訊檔案</string>
+
+    <string name="media_permission_title">允許存取本機媒體</string>
+    <string name="media_permission_summary">掃描本機上的影片、音樂和資料夾</string>
+    <string name="media_permission_grant">授權</string>
+    <plurals name="media_count_videos">
+        <item quantity="other">%1$d 部影片</item>
+    </plurals>
+    <plurals name="media_count_music">
+        <item quantity="other">%1$d 首音樂</item>
+    </plurals>
+    <plurals name="media_count_folders">
+        <item quantity="other">%1$d 個資料夾</item>
+    </plurals>
+    <plurals name="media_count_items">
+        <item quantity="other">%1$d 個項目</item>
+    </plurals>
+    <string name="media_type_video">影片</string>
+    <string name="media_type_music">音樂</string>
+    <string name="media_unknown_artist">未知演出者</string>
+    <string name="media_unknown_folder">內部儲存空間</string>
+
+    <string name="library_empty_videos">找不到影片</string>
+    <string name="library_empty_music">找不到音樂</string>
+    <string name="library_empty_folders">找不到資料夾</string>
+    <string name="library_empty_items">這個資料夾是空的</string>
+
+    <string name="player_back">返回</string>
+    <string name="player_play">播放</string>
+    <string name="player_pause">暫停</string>
+
+    <string name="settings_appearance">外觀</string>
+    <string name="settings_theme">主題</string>
+    <string name="settings_theme_system">跟隨系統</string>
+    <string name="settings_language">語言</string>
+    <string name="settings_language_system">跟隨系統</string>
+    <string name="settings_theme_light">淺色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_playback">播放</string>
+    <string name="settings_resume">記住播放位置</string>
+    <string name="settings_resume_summary">下次從上次的位置繼續播放</string>
+    <string name="settings_about">關於</string>
+    <string name="settings_version">版本</string>
+    <string name="player_audio_only">僅聽音訊</string>
+    <string name="player_speed">倍速</string>
+    <string name="player_more">更多</string>
+    <string name="player_pip">子母畫面</string>
+    <string name="player_rotate">旋轉螢幕</string>
+    <string name="player_volume">音量</string>
+    <string name="player_seek_back">倒退 10 秒</string>
+    <string name="player_seek_forward">快轉 10 秒</string>
+    <string name="player_loop">循環播放</string>
+    <string name="player_keep_screen_on">螢幕保持開啟</string>
+    <string name="settings_render">影片轉譯方式</string>
+    <string name="settings_render_summary">SurfaceView 更省電，支援 HDR 和 DRM；TextureView 可讓玻璃控制項模糊影片畫面。</string>
+    <string name="settings_render_surface">SurfaceView</string>
+    <string name="settings_render_texture">TextureView</string>
+    <string name="player_exit_fullscreen">結束全螢幕</string>
+
+    <string name="home_all_hidden">首頁內容已隱藏</string>
+    <string name="home_all_hidden_summary">可在「設定 → 版面配置」中調整</string>
+
+    <string name="settings_layout">版面配置</string>
+    <string name="settings_file_style">內容顯示樣式</string>
+    <string name="settings_file_list">清單</string>
+    <string name="settings_file_grid">格狀</string>
+    <string name="settings_home_content">首頁顯示內容</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_recent_value">最近播放 %1$s</string>
+    <string name="settings_home_added_value">最近新增 %1$s</string>
+    <string name="settings_home_library_value">媒體庫 %1$s</string>
+    <string name="settings_show_count">顯示 %1$d 筆</string>
+    <string name="settings_hidden">隱藏</string>
+    <string name="settings_shown">顯示</string>
+    <string name="action_done">完成</string>
+
+    <string name="network_title">網路來源</string>
+    <string name="network_empty">尚無網路來源</string>
+    <string name="network_empty_summary">點選右上角「新增」，設定 OpenList、WebDAV、SMB、FTP 或 Emby</string>
+    <string name="network_add">新增</string>
+    <string name="network_more">更多</string>
+    <string name="network_select">選取</string>
+    <string name="network_refresh">重新整理</string>
+    <string name="network_add_title">新增 %1$s</string>
+    <string name="network_name">名稱</string>
+    <string name="network_address">位址</string>
+    <string name="network_username">使用者名稱</string>
+    <string name="network_password">密碼</string>
+    <string name="network_save">儲存</string>
+    <string name="network_demo_note">此類型尚不支援瀏覽，設定僅會儲存</string>
+    <string name="network_status_unsupported">尚不支援</string>
+    <string name="network_count">%1$d 個網路來源</string>
+    <string name="network_summary">%1$s · %2$s</string>
+
+    <string name="network_refreshing">正在重新整理…</string>
+    <string name="settings_home_content_hint">變更會立即套用到首頁</string>
+    <string name="network_delete_title">刪除這個網路來源？</string>
+    <string name="network_delete_summary">將從清單中移除「%1$s」。</string>
+    <string name="network_edit_title">編輯 %1$s</string>
+    <string name="media_rename_title">重新命名</string>
+    <string name="media_rename_label">檔案名稱</string>
+    <string name="media_delete">刪除</string>
+    <string name="media_save">儲存</string>
+    <string name="media_delete_title">刪除這個檔案？</string>
+    <string name="media_delete_summary">將永久刪除「%1$s」。</string>
+    <string name="media_action_failed">無法修改該檔案</string>
+    <string name="network_unsupported">此類型尚不支援瀏覽</string>
+    <string name="remote_loading">載入中…</string>
+    <string name="remote_retry">重試</string>
+    <string name="remote_play_failed">無法播放該檔案</string>
+    <string name="remote_error_invalid_address">伺服器位址無效</string>
+    <string name="remote_error_unauthorized">使用者名稱或密碼錯誤</string>
+    <string name="remote_error_forbidden">沒有存取權限</string>
+    <string name="remote_error_not_found">找不到該目錄</string>
+    <string name="remote_error_network">無法連線到伺服器</string>
+    <string name="remote_error_server">伺服器回傳錯誤</string>
+    <string name="remote_error_response">無法解析伺服器回應</string>
+    <string name="remote_error_certificate">無法驗證伺服器憑證</string>
+    <string name="remote_trust_certificate">信任此憑證</string>
+    <string name="remote_cert_title">信任此憑證？</string>
+    <string name="remote_cert_summary">此伺服器的憑證不是由受信任的機構簽發，NAS 上的自簽憑證常有這種情況。請確認下方指紋與您的伺服器相符後再信任。</string>
+    <string name="remote_cert_changed_summary">此憑證與您之前信任的不一致。只有在您自行更換過憑證時，才應信任新憑證。</string>
+    <string name="remote_cert_subject">核發對象</string>
+    <string name="remote_cert_issuer">核發者</string>
+    <string name="remote_cert_valid_until">有效期限至</string>
+    <string name="remote_cert_fingerprint">SHA-256 指紋</string>
+    <string name="remote_cert_trust">信任</string>
+    <string name="remote_cert_read_failed">無法讀取伺服器憑證</string>
+    <string name="network_cert_trusted">已信任的憑證</string>
+    <string name="network_cert_remove">取消信任</string>
+    <string name="network_root">根目錄</string>
+    <string name="network_hint_openlist">填寫 OpenList 網站位址，例如 http://192.168.1.2:5244。根目錄是 OpenList 內的資料夾。使用者名稱留空則以訪客身分瀏覽。</string>
+    <string name="network_hint_smb">位址格式為 smb://192.168.1.2/共用名稱。伺服器後的第一層目錄即共用名稱，根目錄可指定共用內的資料夾。使用者名稱留空為訪客存取，網域帳號請填 DOMAIN\\使用者名稱。</string>
+    <string name="network_hint_ftp">位址格式為 ftp://192.168.1.2。明確 TLS 加密請用 ftpes://，隱含 TLS（990 連接埠）請用 ftps://，連接埠可寫成 :2121。根目錄可指定伺服器上的資料夾。使用者名稱留空為匿名存取。</string>
+    <string name="network_status_connected">已連線</string>
+    <string name="network_status_failed">連線失敗</string>
+    <string name="action_confirm">確定</string>
+    <string name="remote_error_otp_required">此帳號需要雙重驗證碼</string>
+    <string name="remote_error_password_required">此資料夾受密碼保護</string>
+    <string name="remote_enter_code">輸入驗證碼</string>
+    <string name="remote_enter_password">輸入密碼</string>
+    <string name="remote_otp_title">雙重驗證</string>
+    <string name="remote_otp_summary">請輸入驗證器應用程式中目前顯示的驗證碼。</string>
+    <string name="remote_otp_label">驗證碼</string>
+    <string name="remote_folder_password_title">資料夾密碼</string>
+    <string name="remote_folder_password_summary">請輸入此資料夾的密碼，離開此網路來源前會一直保留。</string>
+</resources>

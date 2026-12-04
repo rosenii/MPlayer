@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MPlayer</string>
+
+    <string name="nav_home">Inicio</string>
+    <string name="nav_media">Multimedia</string>
+    <string name="nav_network">Red</string>
+    <string name="nav_settings">Ajustes</string>
+    <string name="action_search">Buscar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="search_label">Buscar archivos multimedia locales</string>
+    <string name="search_empty">Aún no hay resultados</string>
+    <string name="search_permission">Permite el acceso a los archivos multimedia para buscar en este dispositivo</string>
+
+    <string name="home_recent">Reproducido recientemente</string>
+    <string name="home_recent_empty">Aún no se ha reproducido nada</string>
+    <string name="home_recent_empty_summary">Los archivos que reproduzcas aparecerán aquí</string>
+    <string name="home_recent_remove">Quitar del historial</string>
+    <string name="home_recent_added">Añadido recientemente</string>
+    <string name="home_library">Biblioteca</string>
+    <string name="home_library_empty">No se encontraron archivos multimedia locales</string>
+    <string name="home_library_empty_summary">Los vídeos y la música guardados en este dispositivo aparecerán aquí</string>
+    <string name="home_library_scanning">Analizando la biblioteca multimedia…</string>
+
+    <string name="browse_sources">Fuentes</string>
+    <string name="browse_media_library">Biblioteca multimedia</string>
+    <string name="browse_videos">Vídeos</string>
+    <string name="browse_music">Música</string>
+    <string name="browse_folders">Carpetas</string>
+    <string name="browse_rescan">Volver a analizar la biblioteca</string>
+    <string name="browse_rescan_summary">Actualiza las listas de vídeos, música y carpetas</string>
+    <string name="browse_network">Transmisión de red</string>
+    <string name="browse_network_summary">Reproduce una transmisión HTTP, HLS o DASH</string>
+    <string name="browse_network_dialog">Abrir transmisión de red</string>
+    <string name="browse_network_url">URL de la transmisión</string>
+    <string name="browse_network_play">Reproducir</string>
+    <string name="browse_network_invalid">Introduce una URL válida que empiece por http:// o https://</string>
+    <string name="browse_open_file">Abrir archivo</string>
+    <string name="browse_open_file_summary">Elige un archivo de vídeo o audio para reproducir</string>
+
+    <string name="media_permission_title">Acceso a archivos multimedia locales</string>
+    <string name="media_permission_summary">Analiza los vídeos, la música y las carpetas de este dispositivo</string>
+    <string name="media_permission_grant">Permitir</string>
+    <plurals name="media_count_videos">
+        <item quantity="one">%1$d vídeo</item>
+        <item quantity="many">%1$d de vídeos</item>
+        <item quantity="other">%1$d vídeos</item>
+    </plurals>
+    <plurals name="media_count_music">
+        <item quantity="one">%1$d canción</item>
+        <item quantity="many">%1$d de canciones</item>
+        <item quantity="other">%1$d canciones</item>
+    </plurals>
+    <plurals name="media_count_folders">
+        <item quantity="one">%1$d carpeta</item>
+        <item quantity="many">%1$d de carpetas</item>
+        <item quantity="other">%1$d carpetas</item>
+    </plurals>
+    <plurals name="media_count_items">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d de elementos</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
+    <string name="media_type_video">Vídeo</string>
+    <string name="media_type_music">Música</string>
+    <string name="media_unknown_artist">Artista desconocido</string>
+    <string name="media_unknown_folder">Almacenamiento interno</string>
+
+    <string name="library_empty_videos">No se encontraron vídeos</string>
+    <string name="library_empty_music">No se encontró música</string>
+    <string name="library_empty_folders">No se encontraron carpetas</string>
+    <string name="library_empty_items">Esta carpeta está vacía</string>
+
+    <string name="player_back">Atrás</string>
+    <string name="player_play">Reproducir</string>
+    <string name="player_pause">Pausar</string>
+
+    <string name="settings_appearance">Apariencia</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Seguir el sistema</string>
+    <string name="settings_language">Idioma</string>
+    <string name="settings_language_system">Seguir el sistema</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Oscuro</string>
+    <string name="settings_playback">Reproducción</string>
+    <string name="settings_resume">Reanudar reproducción</string>
+    <string name="settings_resume_summary">Continuar desde la última posición</string>
+    <string name="settings_about">Acerca de</string>
+    <string name="settings_version">Versión</string>
+    <string name="player_audio_only">Solo audio</string>
+    <string name="player_speed">Velocidad de reproducción</string>
+    <string name="player_more">Más</string>
+    <string name="player_pip">Imagen en imagen</string>
+    <string name="player_rotate">Girar pantalla</string>
+    <string name="player_volume">Volumen</string>
+    <string name="player_seek_back">Retroceder 10 segundos</string>
+    <string name="player_seek_forward">Avanzar 10 segundos</string>
+    <string name="player_loop">Repetir</string>
+    <string name="player_keep_screen_on">Mantener la pantalla encendida</string>
+    <string name="settings_render">Renderizado de vídeo</string>
+    <string name="settings_render_summary">SurfaceView es más eficiente y admite HDR y DRM. TextureView permite que los controles de cristal difuminen el vídeo.</string>
+    <string name="settings_render_surface">SurfaceView</string>
+    <string name="settings_render_texture">TextureView</string>
+    <string name="player_exit_fullscreen">Salir de pantalla completa</string>
+
+    <string name="home_all_hidden">Contenido de inicio oculto</string>
+    <string name="home_all_hidden_summary">Elige qué mostrar en Ajustes → Diseño</string>
+
+    <string name="settings_layout">Diseño</string>
+    <string name="settings_file_style">Visualización del contenido</string>
+    <string name="settings_file_list">Lista</string>
+    <string name="settings_file_grid">Cuadrícula</string>
+    <string name="settings_home_content">Contenido de inicio</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_recent_value">Reproducido recientemente: %1$s</string>
+    <string name="settings_home_added_value">Añadido recientemente: %1$s</string>
+    <string name="settings_home_library_value">Biblioteca: %1$s</string>
+    <string name="settings_show_count">Mostrar %1$d</string>
+    <string name="settings_hidden">Oculto</string>
+    <string name="settings_shown">Visible</string>
+    <string name="action_done">Hecho</string>
+
+    <string name="network_title">Fuentes de red</string>
+    <string name="network_empty">No hay fuentes de red</string>
+    <string name="network_empty_summary">Toca Añadir para configurar OpenList, WebDAV, SMB, FTP o Emby</string>
+    <string name="network_add">Añadir</string>
+    <string name="network_more">Más</string>
+    <string name="network_select">Seleccionar</string>
+    <string name="network_refresh">Actualizar</string>
+    <string name="network_add_title">Añadir %1$s</string>
+    <string name="network_name">Nombre</string>
+    <string name="network_address">Dirección</string>
+    <string name="network_username">Usuario</string>
+    <string name="network_password">Contraseña</string>
+    <string name="network_save">Guardar</string>
+    <string name="network_demo_note">Aún no se puede explorar este tipo; la configuración solo se guarda</string>
+    <string name="network_status_unsupported">No compatible</string>
+    <string name="network_count">%1$d fuentes</string>
+    <string name="network_summary">%1$s · %2$s</string>
+
+    <string name="network_refreshing">Actualizando…</string>
+    <string name="settings_home_content_hint">Los cambios se aplican al inicio de inmediato</string>
+    <string name="network_delete_title">¿Eliminar esta fuente de red?</string>
+    <string name="network_delete_summary">%1$s se quitará de la lista.</string>
+    <string name="network_edit_title">Editar %1$s</string>
+    <string name="media_rename_title">Cambiar nombre</string>
+    <string name="media_rename_label">Nombre del archivo</string>
+    <string name="media_delete">Eliminar</string>
+    <string name="media_save">Guardar</string>
+    <string name="media_delete_title">¿Eliminar este archivo?</string>
+    <string name="media_delete_summary">%1$s se eliminará de forma permanente.</string>
+    <string name="media_action_failed">No se pudo modificar este archivo</string>
+    <string name="network_unsupported">Aún no se puede explorar este tipo</string>
+    <string name="remote_loading">Cargando…</string>
+    <string name="remote_retry">Reintentar</string>
+    <string name="remote_play_failed">No se puede reproducir este archivo</string>
+    <string name="remote_error_invalid_address">La dirección del servidor no es válida</string>
+    <string name="remote_error_unauthorized">Usuario o contraseña incorrectos</string>
+    <string name="remote_error_forbidden">Acceso denegado</string>
+    <string name="remote_error_not_found">No se encontró la carpeta</string>
+    <string name="remote_error_network">No se puede conectar con el servidor</string>
+    <string name="remote_error_server">El servidor devolvió un error</string>
+    <string name="remote_error_response">No se puede leer la respuesta del servidor</string>
+    <string name="remote_error_certificate">No se puede verificar el certificado del servidor</string>
+    <string name="remote_trust_certificate">Confiar en este certificado</string>
+    <string name="remote_cert_title">¿Confiar en este certificado?</string>
+    <string name="remote_cert_summary">El certificado de este servidor no lo ha emitido una autoridad de confianza, algo habitual en los certificados autofirmados de un NAS. Confía en él solo si la huella de abajo coincide con la de tu servidor.</string>
+    <string name="remote_cert_changed_summary">El certificado ya no coincide con el que aceptaste antes. Confía en el nuevo solo si has cambiado tú el certificado.</string>
+    <string name="remote_cert_subject">Emitido para</string>
+    <string name="remote_cert_issuer">Emitido por</string>
+    <string name="remote_cert_valid_until">Válido hasta</string>
+    <string name="remote_cert_fingerprint">Huella SHA-256</string>
+    <string name="remote_cert_trust">Confiar</string>
+    <string name="remote_cert_read_failed">No se puede leer el certificado del servidor</string>
+    <string name="network_cert_trusted">Certificado de confianza</string>
+    <string name="network_cert_remove">Dejar de confiar</string>
+    <string name="network_root">Directorio raíz</string>
+    <string name="network_hint_openlist">Dirección del sitio de OpenList, por ejemplo http://192.168.1.2:5244. El directorio raíz es una carpeta dentro de OpenList. Deja el usuario vacío para explorar como invitado.</string>
+    <string name="network_hint_smb">Dirección con el formato smb://192.168.1.2/recurso. La primera carpeta tras el servidor es el recurso compartido; con el directorio raíz puedes elegir una carpeta dentro de él. Deja el usuario vacío para acceder como invitado, o usa DOMINIO\\usuario para una cuenta de dominio.</string>
+    <string name="network_hint_ftp">Dirección con el formato ftp://192.168.1.2. Usa ftpes:// para FTP con TLS explícito o ftps:// para TLS implícito (puerto 990); el puerto se puede añadir como :2121. Con el directorio raíz puedes elegir una carpeta del servidor. Deja el usuario vacío para el acceso anónimo.</string>
+    <string name="network_status_connected">Conectado</string>
+    <string name="network_status_failed">Error de conexión</string>
+    <string name="action_confirm">Aceptar</string>
+    <string name="remote_error_otp_required">Esta cuenta necesita un código de verificación en dos pasos</string>
+    <string name="remote_error_password_required">Esta carpeta está protegida con contraseña</string>
+    <string name="remote_enter_code">Introducir código</string>
+    <string name="remote_enter_password">Introducir contraseña</string>
+    <string name="remote_otp_title">Verificación en dos pasos</string>
+    <string name="remote_otp_summary">Introduce el código actual de tu aplicación de autenticación.</string>
+    <string name="remote_otp_label">Código de verificación</string>
+    <string name="remote_folder_password_title">Contraseña de la carpeta</string>
+    <string name="remote_folder_password_summary">Introduce la contraseña de esta carpeta. Se conserva hasta que salgas de esta fuente.</string>
+</resources>

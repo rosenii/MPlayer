@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -203,7 +205,8 @@ fun RemoteBrowserScreen(
         }
     }
     val filesByKey = remember(files) { files.associateBy { it.url ?: it.path } }
-    val dateFormat = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
+    val locale = LocalConfiguration.current.locales[0]
+    val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM, locale) }
     val describe: (MediaEntry) -> String = remember(context, dateFormat) {
         { entry ->
             listOfNotNull(
@@ -350,7 +353,7 @@ fun RemoteBrowserScreen(
                                 }
                                 if (folderRows.isNotEmpty()) {
                                     item(key = "folders-title") {
-                                        SmallTitle(text = stringResource(R.string.media_count_folders, folderRows.size))
+                                        SmallTitle(text = pluralStringResource(R.plurals.media_count_folders, folderRows.size, folderRows.size))
                                     }
                                     folderItems(
                                         folders = folderRows,
@@ -360,7 +363,7 @@ fun RemoteBrowserScreen(
                                 }
                                 if (mediaEntries.isNotEmpty()) {
                                     item(key = "items-title") {
-                                        SmallTitle(text = stringResource(R.string.media_count_items, mediaEntries.size))
+                                        SmallTitle(text = pluralStringResource(R.plurals.media_count_items, mediaEntries.size, mediaEntries.size))
                                     }
                                     mediaItems(
                                         entries = mediaEntries,
@@ -392,7 +395,7 @@ fun RemoteBrowserScreen(
                         }
                         CertificateField(
                             stringResource(R.string.remote_cert_valid_until),
-                            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(certificate.notAfterMs)),
+                            DateFormat.getDateInstance(DateFormat.MEDIUM, LocalConfiguration.current.locales[0]).format(Date(certificate.notAfterMs)),
                         )
                         CertificateField(
                             stringResource(R.string.remote_cert_fingerprint),

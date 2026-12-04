@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MPlayer</string>
+
+    <string name="nav_home">홈</string>
+    <string name="nav_media">미디어</string>
+    <string name="nav_network">네트워크</string>
+    <string name="nav_settings">설정</string>
+    <string name="action_search">검색</string>
+    <string name="action_cancel">취소</string>
+    <string name="search_label">로컬 미디어 검색</string>
+    <string name="search_empty">검색 결과가 없습니다</string>
+    <string name="search_permission">미디어 접근을 허용하면 이 기기에서 검색할 수 있습니다</string>
+
+    <string name="home_recent">최근 재생</string>
+    <string name="home_recent_empty">재생 기록이 없습니다</string>
+    <string name="home_recent_empty_summary">재생한 미디어가 여기에 표시됩니다</string>
+    <string name="home_recent_remove">기록에서 삭제</string>
+    <string name="home_recent_added">최근 추가</string>
+    <string name="home_library">라이브러리</string>
+    <string name="home_library_empty">로컬 미디어를 찾을 수 없습니다</string>
+    <string name="home_library_empty_summary">이 기기에 저장된 동영상과 음악이 여기에 표시됩니다</string>
+    <string name="home_library_scanning">미디어 라이브러리 검색 중…</string>
+
+    <string name="browse_sources">소스</string>
+    <string name="browse_media_library">미디어 라이브러리</string>
+    <string name="browse_videos">동영상</string>
+    <string name="browse_music">음악</string>
+    <string name="browse_folders">폴더</string>
+    <string name="browse_rescan">미디어 라이브러리 다시 검색</string>
+    <string name="browse_rescan_summary">동영상, 음악, 폴더 목록을 새로 고칩니다</string>
+    <string name="browse_network">네트워크 스트림</string>
+    <string name="browse_network_summary">HTTP, HLS 또는 DASH 스트림 재생</string>
+    <string name="browse_network_dialog">네트워크 스트림 열기</string>
+    <string name="browse_network_url">스트림 URL</string>
+    <string name="browse_network_play">재생</string>
+    <string name="browse_network_invalid">http:// 또는 https://로 시작하는 올바른 URL을 입력하세요</string>
+    <string name="browse_open_file">파일 열기</string>
+    <string name="browse_open_file_summary">재생할 동영상 또는 오디오 파일 선택</string>
+
+    <string name="media_permission_title">로컬 미디어 접근</string>
+    <string name="media_permission_summary">이 기기에 저장된 동영상, 음악, 폴더를 검색합니다</string>
+    <string name="media_permission_grant">허용</string>
+    <plurals name="media_count_videos">
+        <item quantity="other">동영상 %1$d개</item>
+    </plurals>
+    <plurals name="media_count_music">
+        <item quantity="other">음악 %1$d곡</item>
+    </plurals>
+    <plurals name="media_count_folders">
+        <item quantity="other">폴더 %1$d개</item>
+    </plurals>
+    <plurals name="media_count_items">
+        <item quantity="other">항목 %1$d개</item>
+    </plurals>
+    <string name="media_type_video">동영상</string>
+    <string name="media_type_music">음악</string>
+    <string name="media_unknown_artist">알 수 없는 아티스트</string>
+    <string name="media_unknown_folder">내부 저장소</string>
+
+    <string name="library_empty_videos">동영상을 찾을 수 없습니다</string>
+    <string name="library_empty_music">음악을 찾을 수 없습니다</string>
+    <string name="library_empty_folders">폴더를 찾을 수 없습니다</string>
+    <string name="library_empty_items">이 폴더는 비어 있습니다</string>
+
+    <string name="player_back">뒤로</string>
+    <string name="player_play">재생</string>
+    <string name="player_pause">일시정지</string>
+
+    <string name="settings_appearance">화면 모양</string>
+    <string name="settings_theme">테마</string>
+    <string name="settings_theme_system">시스템 설정 따르기</string>
+    <string name="settings_language">언어</string>
+    <string name="settings_language_system">시스템 설정 따르기</string>
+    <string name="settings_theme_light">라이트</string>
+    <string name="settings_theme_dark">다크</string>
+    <string name="settings_playback">재생</string>
+    <string name="settings_resume">재생 위치 기억</string>
+    <string name="settings_resume_summary">마지막 위치부터 이어서 재생합니다</string>
+    <string name="settings_about">정보</string>
+    <string name="settings_version">버전</string>
+    <string name="player_audio_only">소리만 듣기</string>
+    <string name="player_speed">재생 속도</string>
+    <string name="player_more">더보기</string>
+    <string name="player_pip">화면 속 화면</string>
+    <string name="player_rotate">화면 회전</string>
+    <string name="player_volume">볼륨</string>
+    <string name="player_seek_back">10초 뒤로</string>
+    <string name="player_seek_forward">10초 앞으로</string>
+    <string name="player_loop">반복 재생</string>
+    <string name="player_keep_screen_on">화면 켜짐 유지</string>
+    <string name="settings_render">동영상 렌더링</string>
+    <string name="settings_render_summary">SurfaceView는 효율적이며 HDR과 DRM을 지원합니다. TextureView를 사용하면 글라스 컨트롤이 동영상을 흐리게 표시할 수 있습니다.</string>
+    <string name="settings_render_surface">SurfaceView</string>
+    <string name="settings_render_texture">TextureView</string>
+    <string name="player_exit_fullscreen">전체 화면 종료</string>
+
+    <string name="home_all_hidden">홈 콘텐츠가 숨겨져 있습니다</string>
+    <string name="home_all_hidden_summary">설정 → 레이아웃에서 표시할 항목을 선택하세요</string>
+
+    <string name="settings_layout">레이아웃</string>
+    <string name="settings_file_style">콘텐츠 표시 방식</string>
+    <string name="settings_file_list">목록</string>
+    <string name="settings_file_grid">격자</string>
+    <string name="settings_home_content">홈 콘텐츠</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_recent_value">최근 재생 %1$s</string>
+    <string name="settings_home_added_value">최근 추가 %1$s</string>
+    <string name="settings_home_library_value">라이브러리 %1$s</string>
+    <string name="settings_show_count">%1$d개 표시</string>
+    <string name="settings_hidden">숨김</string>
+    <string name="settings_shown">표시</string>
+    <string name="action_done">완료</string>
+
+    <string name="network_title">네트워크 소스</string>
+    <string name="network_empty">네트워크 소스가 없습니다</string>
+    <string name="network_empty_summary">추가를 눌러 OpenList, WebDAV, SMB, FTP 또는 Emby를 설정하세요</string>
+    <string name="network_add">추가</string>
+    <string name="network_more">더보기</string>
+    <string name="network_select">선택</string>
+    <string name="network_refresh">새로 고침</string>
+    <string name="network_add_title">%1$s 추가</string>
+    <string name="network_name">이름</string>
+    <string name="network_address">주소</string>
+    <string name="network_username">사용자 이름</string>
+    <string name="network_password">비밀번호</string>
+    <string name="network_save">저장</string>
+    <string name="network_demo_note">이 유형은 아직 탐색을 지원하지 않으며 설정만 저장됩니다</string>
+    <string name="network_status_unsupported">지원되지 않음</string>
+    <string name="network_count">네트워크 소스 %1$d개</string>
+    <string name="network_summary">%1$s · %2$s</string>
+
+    <string name="network_refreshing">새로 고치는 중…</string>
+    <string name="settings_home_content_hint">변경 사항은 홈에 바로 적용됩니다</string>
+    <string name="network_delete_title">이 네트워크 소스를 삭제할까요?</string>
+    <string name="network_delete_summary">%1$s이(가) 목록에서 삭제됩니다.</string>
+    <string name="network_edit_title">%1$s 편집</string>
+    <string name="media_rename_title">이름 바꾸기</string>
+    <string name="media_rename_label">파일 이름</string>
+    <string name="media_delete">삭제</string>
+    <string name="media_save">저장</string>
+    <string name="media_delete_title">이 파일을 삭제할까요?</string>
+    <string name="media_delete_summary">%1$s이(가) 영구적으로 삭제됩니다.</string>
+    <string name="media_action_failed">이 파일을 수정할 수 없습니다</string>
+    <string name="network_unsupported">이 유형은 아직 탐색을 지원하지 않습니다</string>
+    <string name="remote_loading">불러오는 중…</string>
+    <string name="remote_retry">다시 시도</string>
+    <string name="remote_play_failed">이 파일을 재생할 수 없습니다</string>
+    <string name="remote_error_invalid_address">서버 주소가 올바르지 않습니다</string>
+    <string name="remote_error_unauthorized">사용자 이름 또는 비밀번호가 올바르지 않습니다</string>
+    <string name="remote_error_forbidden">접근이 거부되었습니다</string>
+    <string name="remote_error_not_found">폴더를 찾을 수 없습니다</string>
+    <string name="remote_error_network">서버에 연결할 수 없습니다</string>
+    <string name="remote_error_server">서버에서 오류를 반환했습니다</string>
+    <string name="remote_error_response">서버 응답을 읽을 수 없습니다</string>
+    <string name="remote_error_certificate">서버 인증서를 확인할 수 없습니다</string>
+    <string name="remote_trust_certificate">이 인증서 신뢰</string>
+    <string name="remote_cert_title">이 인증서를 신뢰할까요?</string>
+    <string name="remote_cert_summary">이 서버의 인증서는 신뢰할 수 있는 인증 기관에서 발급한 것이 아닙니다. NAS의 자체 서명 인증서에서는 흔한 일입니다. 아래 지문이 사용 중인 서버와 일치할 때만 신뢰하세요.</string>
+    <string name="remote_cert_changed_summary">이 인증서는 이전에 신뢰한 인증서와 다릅니다. 직접 인증서를 교체한 경우에만 새 인증서를 신뢰하세요.</string>
+    <string name="remote_cert_subject">발급 대상</string>
+    <string name="remote_cert_issuer">발급자</string>
+    <string name="remote_cert_valid_until">유효 기간</string>
+    <string name="remote_cert_fingerprint">SHA-256 지문</string>
+    <string name="remote_cert_trust">신뢰</string>
+    <string name="remote_cert_read_failed">서버 인증서를 읽을 수 없습니다</string>
+    <string name="network_cert_trusted">신뢰한 인증서</string>
+    <string name="network_cert_remove">신뢰 해제</string>
+    <string name="network_root">루트 디렉터리</string>
+    <string name="network_hint_openlist">OpenList 사이트 주소를 입력하세요. 예: http://192.168.1.2:5244. 루트 디렉터리는 OpenList 안의 폴더입니다. 사용자 이름을 비워 두면 게스트로 탐색합니다.</string>
+    <string name="network_hint_smb">주소는 smb://192.168.1.2/공유이름 형식입니다. 서버 다음의 첫 번째 폴더가 공유 이름이며, 루트 디렉터리로 공유 안의 폴더를 지정할 수 있습니다. 사용자 이름을 비워 두면 게스트 접근이며, 도메인 계정은 DOMAIN\\사용자 형식으로 입력하세요.</string>
+    <string name="network_hint_ftp">주소는 ftp://192.168.1.2 형식입니다. 명시적 TLS는 ftpes://, 암시적 TLS(990번 포트)는 ftps://를 사용하며, 포트는 :2121처럼 덧붙일 수 있습니다. 루트 디렉터리로 서버의 폴더를 지정할 수 있습니다. 사용자 이름을 비워 두면 익명 접근입니다.</string>
+    <string name="network_status_connected">연결됨</string>
+    <string name="network_status_failed">연결 실패</string>
+    <string name="action_confirm">확인</string>
+    <string name="remote_error_otp_required">이 계정은 2단계 인증 코드가 필요합니다</string>
+    <string name="remote_error_password_required">이 폴더는 비밀번호로 보호되어 있습니다</string>
+    <string name="remote_enter_code">코드 입력</string>
+    <string name="remote_enter_password">비밀번호 입력</string>
+    <string name="remote_otp_title">2단계 인증</string>
+    <string name="remote_otp_summary">인증 앱에 표시된 현재 코드를 입력하세요.</string>
+    <string name="remote_otp_label">인증 코드</string>
+    <string name="remote_folder_password_title">폴더 비밀번호</string>
+    <string name="remote_folder_password_summary">이 폴더의 비밀번호를 입력하세요. 이 소스를 나갈 때까지 유지됩니다.</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.rosenii.player
 
+import android.content.Context
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -22,6 +23,10 @@ import com.rosenii.player.network.SourceCallFactory
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLocale.wrap(base))
+    }
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {

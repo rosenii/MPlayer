@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MPlayer</string>
+
+    <string name="nav_home">Start</string>
+    <string name="nav_media">Medien</string>
+    <string name="nav_network">Netzwerk</string>
+    <string name="nav_settings">Einstellungen</string>
+    <string name="action_search">Suchen</string>
+    <string name="action_cancel">Abbrechen</string>
+    <string name="search_label">Lokale Medien durchsuchen</string>
+    <string name="search_empty">Noch keine Ergebnisse</string>
+    <string name="search_permission">Medienzugriff erlauben, um dieses Gerät zu durchsuchen</string>
+
+    <string name="home_recent">Zuletzt wiedergegeben</string>
+    <string name="home_recent_empty">Noch nichts wiedergegeben</string>
+    <string name="home_recent_empty_summary">Wiedergegebene Medien erscheinen hier</string>
+    <string name="home_recent_remove">Aus dem Verlauf entfernen</string>
+    <string name="home_recent_added">Zuletzt hinzugefügt</string>
+    <string name="home_library">Mediathek</string>
+    <string name="home_library_empty">Keine lokalen Medien gefunden</string>
+    <string name="home_library_empty_summary">Auf diesem Gerät gespeicherte Videos und Musik erscheinen hier</string>
+    <string name="home_library_scanning">Mediathek wird durchsucht…</string>
+
+    <string name="browse_sources">Quellen</string>
+    <string name="browse_media_library">Mediathek</string>
+    <string name="browse_videos">Videos</string>
+    <string name="browse_music">Musik</string>
+    <string name="browse_folders">Ordner</string>
+    <string name="browse_rescan">Mediathek neu einlesen</string>
+    <string name="browse_rescan_summary">Listen mit Videos, Musik und Ordnern aktualisieren</string>
+    <string name="browse_network">Netzwerk-Stream</string>
+    <string name="browse_network_summary">HTTP-, HLS- oder DASH-Stream wiedergeben</string>
+    <string name="browse_network_dialog">Netzwerk-Stream öffnen</string>
+    <string name="browse_network_url">Stream-URL</string>
+    <string name="browse_network_play">Wiedergeben</string>
+    <string name="browse_network_invalid">Gib eine gültige URL ein, die mit http:// oder https:// beginnt</string>
+    <string name="browse_open_file">Datei öffnen</string>
+    <string name="browse_open_file_summary">Video- oder Audiodatei zur Wiedergabe auswählen</string>
+
+    <string name="media_permission_title">Zugriff auf lokale Medien</string>
+    <string name="media_permission_summary">Videos, Musik und Ordner auf diesem Gerät durchsuchen</string>
+    <string name="media_permission_grant">Erlauben</string>
+    <plurals name="media_count_videos">
+        <item quantity="one">%1$d Video</item>
+        <item quantity="other">%1$d Videos</item>
+    </plurals>
+    <plurals name="media_count_music">
+        <item quantity="one">%1$d Titel</item>
+        <item quantity="other">%1$d Titel</item>
+    </plurals>
+    <plurals name="media_count_folders">
+        <item quantity="one">%1$d Ordner</item>
+        <item quantity="other">%1$d Ordner</item>
+    </plurals>
+    <plurals name="media_count_items">
+        <item quantity="one">%1$d Element</item>
+        <item quantity="other">%1$d Elemente</item>
+    </plurals>
+    <string name="media_type_video">Video</string>
+    <string name="media_type_music">Musik</string>
+    <string name="media_unknown_artist">Unbekannter Interpret</string>
+    <string name="media_unknown_folder">Interner Speicher</string>
+
+    <string name="library_empty_videos">Keine Videos gefunden</string>
+    <string name="library_empty_music">Keine Musik gefunden</string>
+    <string name="library_empty_folders">Keine Ordner gefunden</string>
+    <string name="library_empty_items">Dieser Ordner ist leer</string>
+
+    <string name="player_back">Zurück</string>
+    <string name="player_play">Wiedergeben</string>
+    <string name="player_pause">Pause</string>
+
+    <string name="settings_appearance">Darstellung</string>
+    <string name="settings_theme">Design</string>
+    <string name="settings_theme_system">Systemeinstellung verwenden</string>
+    <string name="settings_language">Sprache</string>
+    <string name="settings_language_system">Systemeinstellung verwenden</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_theme_dark">Dunkel</string>
+    <string name="settings_playback">Wiedergabe</string>
+    <string name="settings_resume">Wiedergabe fortsetzen</string>
+    <string name="settings_resume_summary">An der zuletzt gespielten Stelle weitermachen</string>
+    <string name="settings_about">Info</string>
+    <string name="settings_version">Version</string>
+    <string name="player_audio_only">Nur Audio</string>
+    <string name="player_speed">Wiedergabegeschwindigkeit</string>
+    <string name="player_more">Mehr</string>
+    <string name="player_pip">Bild-im-Bild</string>
+    <string name="player_rotate">Bildschirm drehen</string>
+    <string name="player_volume">Lautstärke</string>
+    <string name="player_seek_back">10 Sekunden zurück</string>
+    <string name="player_seek_forward">10 Sekunden vor</string>
+    <string name="player_loop">Wiederholen</string>
+    <string name="player_keep_screen_on">Bildschirm anlassen</string>
+    <string name="settings_render">Videodarstellung</string>
+    <string name="settings_render_summary">SurfaceView ist effizienter und unterstützt HDR und DRM. Mit TextureView können die Glas-Bedienelemente das Video weichzeichnen.</string>
+    <string name="settings_render_surface">SurfaceView</string>
+    <string name="settings_render_texture">TextureView</string>
+    <string name="player_exit_fullscreen">Vollbild beenden</string>
+
+    <string name="home_all_hidden">Startseiteninhalt ausgeblendet</string>
+    <string name="home_all_hidden_summary">Unter Einstellungen → Layout auswählen, was angezeigt wird</string>
+
+    <string name="settings_layout">Layout</string>
+    <string name="settings_file_style">Inhaltsdarstellung</string>
+    <string name="settings_file_list">Liste</string>
+    <string name="settings_file_grid">Raster</string>
+    <string name="settings_home_content">Startseiteninhalt</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_recent_value">Zuletzt wiedergegeben: %1$s</string>
+    <string name="settings_home_added_value">Zuletzt hinzugefügt: %1$s</string>
+    <string name="settings_home_library_value">Mediathek: %1$s</string>
+    <string name="settings_show_count">%1$d anzeigen</string>
+    <string name="settings_hidden">Ausgeblendet</string>
+    <string name="settings_shown">Angezeigt</string>
+    <string name="action_done">Fertig</string>
+
+    <string name="network_title">Netzwerkquellen</string>
+    <string name="network_empty">Keine Netzwerkquellen</string>
+    <string name="network_empty_summary">Auf „Hinzufügen“ tippen, um OpenList, WebDAV, SMB, FTP oder Emby einzurichten</string>
+    <string name="network_add">Hinzufügen</string>
+    <string name="network_more">Mehr</string>
+    <string name="network_select">Auswählen</string>
+    <string name="network_refresh">Aktualisieren</string>
+    <string name="network_add_title">%1$s hinzufügen</string>
+    <string name="network_name">Name</string>
+    <string name="network_address">Adresse</string>
+    <string name="network_username">Benutzername</string>
+    <string name="network_password">Passwort</string>
+    <string name="network_save">Speichern</string>
+    <string name="network_demo_note">Dieser Typ kann noch nicht durchsucht werden; die Konfiguration wird nur gespeichert</string>
+    <string name="network_status_unsupported">Nicht unterstützt</string>
+    <string name="network_count">%1$d Quellen</string>
+    <string name="network_summary">%1$s · %2$s</string>
+
+    <string name="network_refreshing">Wird aktualisiert…</string>
+    <string name="settings_home_content_hint">Änderungen gelten sofort für die Startseite</string>
+    <string name="network_delete_title">Diese Netzwerkquelle löschen?</string>
+    <string name="network_delete_summary">%1$s wird aus der Liste entfernt.</string>
+    <string name="network_edit_title">%1$s bearbeiten</string>
+    <string name="media_rename_title">Umbenennen</string>
+    <string name="media_rename_label">Dateiname</string>
+    <string name="media_delete">Löschen</string>
+    <string name="media_save">Speichern</string>
+    <string name="media_delete_title">Diese Datei löschen?</string>
+    <string name="media_delete_summary">%1$s wird dauerhaft gelöscht.</string>
+    <string name="media_action_failed">Diese Datei konnte nicht geändert werden</string>
+    <string name="network_unsupported">Dieser Typ kann noch nicht durchsucht werden</string>
+    <string name="remote_loading">Wird geladen…</string>
+    <string name="remote_retry">Erneut versuchen</string>
+    <string name="remote_play_failed">Diese Datei kann nicht wiedergegeben werden</string>
+    <string name="remote_error_invalid_address">Die Serveradresse ist ungültig</string>
+    <string name="remote_error_unauthorized">Benutzername oder Passwort falsch</string>
+    <string name="remote_error_forbidden">Zugriff verweigert</string>
+    <string name="remote_error_not_found">Ordner nicht gefunden</string>
+    <string name="remote_error_network">Server nicht erreichbar</string>
+    <string name="remote_error_server">Der Server hat einen Fehler zurückgegeben</string>
+    <string name="remote_error_response">Die Serverantwort kann nicht gelesen werden</string>
+    <string name="remote_error_certificate">Das Zertifikat des Servers kann nicht überprüft werden</string>
+    <string name="remote_trust_certificate">Diesem Zertifikat vertrauen</string>
+    <string name="remote_cert_title">Diesem Zertifikat vertrauen?</string>
+    <string name="remote_cert_summary">Das Zertifikat dieses Servers stammt nicht von einer vertrauenswürdigen Zertifizierungsstelle, was bei selbstsignierten Zertifikaten auf einem NAS üblich ist. Vertraue ihm nur, wenn der Fingerabdruck unten mit dem deines Servers übereinstimmt.</string>
+    <string name="remote_cert_changed_summary">Das Zertifikat stimmt nicht mehr mit dem überein, dem du zuvor vertraut hast. Vertraue dem neuen nur, wenn du das Zertifikat selbst ausgetauscht hast.</string>
+    <string name="remote_cert_subject">Ausgestellt für</string>
+    <string name="remote_cert_issuer">Ausgestellt von</string>
+    <string name="remote_cert_valid_until">Gültig bis</string>
+    <string name="remote_cert_fingerprint">SHA-256-Fingerabdruck</string>
+    <string name="remote_cert_trust">Vertrauen</string>
+    <string name="remote_cert_read_failed">Das Zertifikat des Servers kann nicht gelesen werden</string>
+    <string name="network_cert_trusted">Vertrauenswürdiges Zertifikat</string>
+    <string name="network_cert_remove">Vertrauen entziehen</string>
+    <string name="network_root">Stammverzeichnis</string>
+    <string name="network_hint_openlist">Adresse der OpenList-Website, zum Beispiel http://192.168.1.2:5244. Das Stammverzeichnis ist ein Ordner innerhalb von OpenList. Lass den Benutzernamen leer, um als Gast zu stöbern.</string>
+    <string name="network_hint_smb">Adresse im Format smb://192.168.1.2/freigabe. Der erste Ordner nach dem Server ist die Freigabe; mit dem Stammverzeichnis kannst du einen Ordner darin auswählen. Lass den Benutzernamen für den Gastzugang leer oder verwende DOMAIN\\Benutzer für ein Domänenkonto.</string>
+    <string name="network_hint_ftp">Adresse im Format ftp://192.168.1.2. Verwende ftpes:// für FTP mit explizitem TLS oder ftps:// für implizites TLS (Port 990); den Port kannst du als :2121 anhängen. Mit dem Stammverzeichnis kannst du einen Ordner auf dem Server auswählen. Lass den Benutzernamen für anonymen Zugriff leer.</string>
+    <string name="network_status_connected">Verbunden</string>
+    <string name="network_status_failed">Verbindung fehlgeschlagen</string>
+    <string name="action_confirm">OK</string>
+    <string name="remote_error_otp_required">Für dieses Konto ist ein Zwei-Faktor-Code erforderlich</string>
+    <string name="remote_error_password_required">Dieser Ordner ist passwortgeschützt</string>
+    <string name="remote_enter_code">Code eingeben</string>
+    <string name="remote_enter_password">Passwort eingeben</string>
+    <string name="remote_otp_title">Zwei-Faktor-Authentifizierung</string>
+    <string name="remote_otp_summary">Gib den aktuellen Code aus deiner Authenticator-App ein.</string>
+    <string name="remote_otp_label">Bestätigungscode</string>
+    <string name="remote_folder_password_title">Ordnerpasswort</string>
+    <string name="remote_folder_password_summary">Gib das Passwort dieses Ordners ein. Es wird gespeichert, bis du diese Quelle verlässt.</string>
+</resources>

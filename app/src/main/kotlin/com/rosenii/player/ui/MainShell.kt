@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import com.rosenii.player.AppLanguage
 import com.rosenii.player.R
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
@@ -78,6 +79,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun MainShell(
     themeMode: Int,
     onThemeModeChange: (Int) -> Unit,
+    language: AppLanguage,
+    onLanguageChange: (AppLanguage) -> Unit,
     renderMode: Int,
     onRenderModeChange: (Int) -> Unit,
     layout: LayoutSettings,
@@ -304,6 +307,8 @@ fun MainShell(
                             onLayoutChange = onLayoutChange,
                             themeMode = themeMode,
                             onThemeModeChange = onThemeModeChange,
+                            language = language,
+                            onLanguageChange = onLanguageChange,
                             renderMode = renderMode,
                             onRenderModeChange = onRenderModeChange,
                             resumePlayback = resumePlayback,

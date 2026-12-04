@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
@@ -180,7 +181,7 @@ fun LibraryScreen(
 
                             kind == LibraryKind.Folders && folder == null -> {
                                 item(key = "folders-title") {
-                                    SmallTitle(text = stringResource(R.string.media_count_folders, library.folders.size))
+                                    SmallTitle(text = pluralStringResource(R.plurals.media_count_folders, library.folders.size, library.folders.size))
                                 }
                                 if (library.folders.isEmpty()) {
                                     item(key = "folders-empty") {
@@ -201,7 +202,7 @@ fun LibraryScreen(
                                             chunk.forEach { item ->
                                                 FolderGridCard(
                                                     name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
-                                                    summary = stringResource(R.string.media_count_items, item.items.size),
+                                                    summary = pluralStringResource(R.plurals.media_count_items, item.items.size, item.items.size),
                                                     onClick = { folderPath = item.path },
                                                     modifier = Modifier.weight(1f),
                                                 )
@@ -215,7 +216,7 @@ fun LibraryScreen(
                                     items(library.folders, key = { "folder-${it.path}" }) { item ->
                                         FolderRowCard(
                                             name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
-                                            summary = stringResource(R.string.media_count_items, item.items.size),
+                                            summary = pluralStringResource(R.plurals.media_count_items, item.items.size, item.items.size),
                                             onClick = { folderPath = item.path },
                                         )
                                     }
@@ -225,9 +226,9 @@ fun LibraryScreen(
                             else -> {
                                 item(key = "items-title") {
                                     val count = when (kind) {
-                                        LibraryKind.Videos -> stringResource(R.string.media_count_videos, entries.size)
-                                        LibraryKind.Music -> stringResource(R.string.media_count_music, entries.size)
-                                        LibraryKind.Folders -> stringResource(R.string.media_count_items, entries.size)
+                                        LibraryKind.Videos -> pluralStringResource(R.plurals.media_count_videos, entries.size, entries.size)
+                                        LibraryKind.Music -> pluralStringResource(R.plurals.media_count_music, entries.size, entries.size)
+                                        LibraryKind.Folders -> pluralStringResource(R.plurals.media_count_items, entries.size, entries.size)
                                     }
                                     SmallTitle(text = count)
                                 }

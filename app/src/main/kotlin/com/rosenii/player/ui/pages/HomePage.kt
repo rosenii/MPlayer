@@ -21,6 +21,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -177,19 +178,19 @@ fun HomePage(
                         else -> {
                             LibraryArrow(
                                 title = stringResource(R.string.browse_videos),
-                                summary = stringResource(R.string.media_count_videos, library.videos.size),
+                                summary = pluralStringResource(R.plurals.media_count_videos, library.videos.size, library.videos.size),
                                 icon = MiuixIcons.Symbol.Video,
                                 onClick = { onOpenLibrary(LibraryKind.Videos) },
                             )
                             LibraryArrow(
                                 title = stringResource(R.string.browse_music),
-                                summary = stringResource(R.string.media_count_music, library.music.size),
+                                summary = pluralStringResource(R.plurals.media_count_music, library.music.size, library.music.size),
                                 icon = MiuixIcons.Symbol.Music1,
                                 onClick = { onOpenLibrary(LibraryKind.Music) },
                             )
                             LibraryArrow(
                                 title = stringResource(R.string.browse_folders),
-                                summary = stringResource(R.string.media_count_folders, library.folders.size),
+                                summary = pluralStringResource(R.plurals.media_count_folders, library.folders.size, library.folders.size),
                                 icon = MiuixIcons.Symbol.Folder,
                                 onClick = { onOpenLibrary(LibraryKind.Folders) },
                             )

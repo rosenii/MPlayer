@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MPlayer</string>
+
+    <string name="nav_home">Главная</string>
+    <string name="nav_media">Медиа</string>
+    <string name="nav_network">Сеть</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="action_search">Поиск</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="search_label">Поиск локальных медиафайлов</string>
+    <string name="search_empty">Пока ничего не найдено</string>
+    <string name="search_permission">Разрешите доступ к медиафайлам, чтобы искать по устройству</string>
+
+    <string name="home_recent">Недавно воспроизведённые</string>
+    <string name="home_recent_empty">Пока ничего не воспроизводилось</string>
+    <string name="home_recent_empty_summary">Здесь появятся воспроизведённые медиафайлы</string>
+    <string name="home_recent_remove">Удалить из истории</string>
+    <string name="home_recent_added">Недавно добавленные</string>
+    <string name="home_library">Медиатека</string>
+    <string name="home_library_empty">Локальные медиафайлы не найдены</string>
+    <string name="home_library_empty_summary">Здесь появятся видео и музыка, хранящиеся на устройстве</string>
+    <string name="home_library_scanning">Сканирование медиатеки…</string>
+
+    <string name="browse_sources">Источники</string>
+    <string name="browse_media_library">Медиатека</string>
+    <string name="browse_videos">Видео</string>
+    <string name="browse_music">Музыка</string>
+    <string name="browse_folders">Папки</string>
+    <string name="browse_rescan">Пересканировать медиатеку</string>
+    <string name="browse_rescan_summary">Обновить списки видео, музыки и папок</string>
+    <string name="browse_network">Сетевой поток</string>
+    <string name="browse_network_summary">Воспроизвести поток HTTP, HLS или DASH</string>
+    <string name="browse_network_dialog">Открыть сетевой поток</string>
+    <string name="browse_network_url">Адрес потока</string>
+    <string name="browse_network_play">Воспроизвести</string>
+    <string name="browse_network_invalid">Введите корректный адрес, начинающийся с http:// или https://</string>
+    <string name="browse_open_file">Открыть файл</string>
+    <string name="browse_open_file_summary">Выберите видео- или аудиофайл для воспроизведения</string>
+
+    <string name="media_permission_title">Доступ к локальным медиафайлам</string>
+    <string name="media_permission_summary">Сканировать видео, музыку и папки на этом устройстве</string>
+    <string name="media_permission_grant">Разрешить</string>
+    <plurals name="media_count_videos">
+        <item quantity="one">%1$d видео</item>
+        <item quantity="few">%1$d видео</item>
+        <item quantity="many">%1$d видео</item>
+        <item quantity="other">%1$d видео</item>
+    </plurals>
+    <plurals name="media_count_music">
+        <item quantity="one">%1$d композиция</item>
+        <item quantity="few">%1$d композиции</item>
+        <item quantity="many">%1$d композиций</item>
+        <item quantity="other">%1$d композиции</item>
+    </plurals>
+    <plurals name="media_count_folders">
+        <item quantity="one">%1$d папка</item>
+        <item quantity="few">%1$d папки</item>
+        <item quantity="many">%1$d папок</item>
+        <item quantity="other">%1$d папки</item>
+    </plurals>
+    <plurals name="media_count_items">
+        <item quantity="one">%1$d элемент</item>
+        <item quantity="few">%1$d элемента</item>
+        <item quantity="many">%1$d элементов</item>
+        <item quantity="other">%1$d элемента</item>
+    </plurals>
+    <string name="media_type_video">Видео</string>
+    <string name="media_type_music">Музыка</string>
+    <string name="media_unknown_artist">Неизвестный исполнитель</string>
+    <string name="media_unknown_folder">Внутренняя память</string>
+
+    <string name="library_empty_videos">Видео не найдено</string>
+    <string name="library_empty_music">Музыка не найдена</string>
+    <string name="library_empty_folders">Папки не найдены</string>
+    <string name="library_empty_items">Эта папка пуста</string>
+
+    <string name="player_back">Назад</string>
+    <string name="player_play">Воспроизвести</string>
+    <string name="player_pause">Пауза</string>
+
+    <string name="settings_appearance">Оформление</string>
+    <string name="settings_theme">Тема</string>
+    <string name="settings_theme_system">Как в системе</string>
+    <string name="settings_language">Язык</string>
+    <string name="settings_language_system">Как в системе</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_playback">Воспроизведение</string>
+    <string name="settings_resume">Запоминать позицию</string>
+    <string name="settings_resume_summary">Продолжать с того места, где остановились</string>
+    <string name="settings_about">О приложении</string>
+    <string name="settings_version">Версия</string>
+    <string name="player_audio_only">Только звук</string>
+    <string name="player_speed">Скорость воспроизведения</string>
+    <string name="player_more">Ещё</string>
+    <string name="player_pip">Картинка в картинке</string>
+    <string name="player_rotate">Повернуть экран</string>
+    <string name="player_volume">Громкость</string>
+    <string name="player_seek_back">Назад на 10 секунд</string>
+    <string name="player_seek_forward">Вперёд на 10 секунд</string>
+    <string name="player_loop">Повтор</string>
+    <string name="player_keep_screen_on">Не выключать экран</string>
+    <string name="settings_render">Отрисовка видео</string>
+    <string name="settings_render_summary">SurfaceView эффективнее и поддерживает HDR и DRM. TextureView позволяет стеклянным элементам управления размывать видео.</string>
+    <string name="settings_render_surface">SurfaceView</string>
+    <string name="settings_render_texture">TextureView</string>
+    <string name="player_exit_fullscreen">Выйти из полноэкранного режима</string>
+
+    <string name="home_all_hidden">Содержимое главной скрыто</string>
+    <string name="home_all_hidden_summary">Выберите, что показывать, в разделе «Настройки → Макет»</string>
+
+    <string name="settings_layout">Макет</string>
+    <string name="settings_file_style">Отображение содержимого</string>
+    <string name="settings_file_list">Список</string>
+    <string name="settings_file_grid">Сетка</string>
+    <string name="settings_home_content">Содержимое главной</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_recent_value">Недавно воспроизведённые: %1$s</string>
+    <string name="settings_home_added_value">Недавно добавленные: %1$s</string>
+    <string name="settings_home_library_value">Медиатека: %1$s</string>
+    <string name="settings_show_count">Показывать %1$d</string>
+    <string name="settings_hidden">Скрыто</string>
+    <string name="settings_shown">Показано</string>
+    <string name="action_done">Готово</string>
+
+    <string name="network_title">Сетевые источники</string>
+    <string name="network_empty">Нет сетевых источников</string>
+    <string name="network_empty_summary">Нажмите «Добавить», чтобы настроить OpenList, WebDAV, SMB, FTP или Emby</string>
+    <string name="network_add">Добавить</string>
+    <string name="network_more">Ещё</string>
+    <string name="network_select">Выбрать</string>
+    <string name="network_refresh">Обновить</string>
+    <string name="network_add_title">Добавить %1$s</string>
+    <string name="network_name">Название</string>
+    <string name="network_address">Адрес</string>
+    <string name="network_username">Имя пользователя</string>
+    <string name="network_password">Пароль</string>
+    <string name="network_save">Сохранить</string>
+    <string name="network_demo_note">Просмотр этого типа пока не поддерживается, настройки только сохраняются</string>
+    <string name="network_status_unsupported">Не поддерживается</string>
+    <string name="network_count">Источников: %1$d</string>
+    <string name="network_summary">%1$s · %2$s</string>
+
+    <string name="network_refreshing">Обновление…</string>
+    <string name="settings_home_content_hint">Изменения сразу применяются на главной</string>
+    <string name="network_delete_title">Удалить этот сетевой источник?</string>
+    <string name="network_delete_summary">«%1$s» будет удалён из списка.</string>
+    <string name="network_edit_title">Изменить %1$s</string>
+    <string name="media_rename_title">Переименовать</string>
+    <string name="media_rename_label">Имя файла</string>
+    <string name="media_delete">Удалить</string>
+    <string name="media_save">Сохранить</string>
+    <string name="media_delete_title">Удалить этот файл?</string>
+    <string name="media_delete_summary">«%1$s» будет удалён навсегда.</string>
+    <string name="media_action_failed">Не удалось изменить файл</string>
+    <string name="network_unsupported">Просмотр этого типа пока не поддерживается</string>
+    <string name="remote_loading">Загрузка…</string>
+    <string name="remote_retry">Повторить</string>
+    <string name="remote_play_failed">Не удаётся воспроизвести этот файл</string>
+    <string name="remote_error_invalid_address">Неверный адрес сервера</string>
+    <string name="remote_error_unauthorized">Неверное имя пользователя или пароль</string>
+    <string name="remote_error_forbidden">Доступ запрещён</string>
+    <string name="remote_error_not_found">Папка не найдена</string>
+    <string name="remote_error_network">Не удаётся подключиться к серверу</string>
+    <string name="remote_error_server">Сервер вернул ошибку</string>
+    <string name="remote_error_response">Не удаётся прочитать ответ сервера</string>
+    <string name="remote_error_certificate">Не удаётся проверить сертификат сервера</string>
+    <string name="remote_trust_certificate">Доверять этому сертификату</string>
+    <string name="remote_cert_title">Доверять этому сертификату?</string>
+    <string name="remote_cert_summary">Сертификат этого сервера выдан не доверенным центром сертификации — для самоподписанных сертификатов на NAS это обычное дело. Доверяйте ему, только если отпечаток ниже совпадает с отпечатком вашего сервера.</string>
+    <string name="remote_cert_changed_summary">Сертификат не совпадает с тем, которому вы доверяли раньше. Доверяйте новому, только если вы сами заменили сертификат.</string>
+    <string name="remote_cert_subject">Кому выдан</string>
+    <string name="remote_cert_issuer">Кем выдан</string>
+    <string name="remote_cert_valid_until">Действителен до</string>
+    <string name="remote_cert_fingerprint">Отпечаток SHA-256</string>
+    <string name="remote_cert_trust">Доверять</string>
+    <string name="remote_cert_read_failed">Не удаётся прочитать сертификат сервера</string>
+    <string name="network_cert_trusted">Доверенный сертификат</string>
+    <string name="network_cert_remove">Отозвать доверие</string>
+    <string name="network_root">Корневая папка</string>
+    <string name="network_hint_openlist">Адрес сайта OpenList, например http://192.168.1.2:5244. Корневая папка — это папка внутри OpenList. Оставьте имя пользователя пустым, чтобы войти как гость.</string>
+    <string name="network_hint_smb">Адрес в формате smb://192.168.1.2/ресурс. Первая папка после адреса сервера — это общий ресурс; корневая папка позволяет выбрать папку внутри него. Оставьте имя пустым для гостевого доступа или укажите DOMAIN\\пользователь для доменной учётной записи.</string>
+    <string name="network_hint_ftp">Адрес в формате ftp://192.168.1.2. Для FTP с явным TLS используйте ftpes://, для неявного TLS (порт 990) — ftps://; порт можно указать как :2121. Корневая папка позволяет выбрать папку на сервере. Оставьте имя пользователя пустым для анонимного доступа.</string>
+    <string name="network_status_connected">Подключено</string>
+    <string name="network_status_failed">Не удалось подключиться</string>
+    <string name="action_confirm">ОК</string>
+    <string name="remote_error_otp_required">Для этой учётной записи нужен код двухфакторной аутентификации</string>
+    <string name="remote_error_password_required">Эта папка защищена паролем</string>
+    <string name="remote_enter_code">Введите код</string>
+    <string name="remote_enter_password">Введите пароль</string>
+    <string name="remote_otp_title">Двухфакторная аутентификация</string>
+    <string name="remote_otp_summary">Введите текущий код из приложения-аутентификатора.</string>
+    <string name="remote_otp_label">Код подтверждения</string>
+    <string name="remote_folder_password_title">Пароль папки</string>
+    <string name="remote_folder_password_summary">Введите пароль этой папки. Он сохраняется, пока вы не покинете этот источник.</string>
+</resources>

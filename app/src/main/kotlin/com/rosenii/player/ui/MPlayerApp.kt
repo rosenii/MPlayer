@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
@@ -37,6 +38,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import com.rosenii.player.AppLocale
 import com.rosenii.player.R
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.PlaybackHistory
@@ -78,6 +80,9 @@ private sealed interface MediaWriteRequest {
 fun MPlayerApp() {
     val context = LocalContext.current
     var themeMode by rememberSaveable { mutableIntStateOf(ThemeMode.System) }
+    // Re-read on every configuration change so a language picked in system Settings is reflected here too.
+    val configuration = LocalConfiguration.current
+    var language by remember(configuration) { mutableStateOf(AppLocale.current(context)) }
     val controller = remember(themeMode) {
         ThemeController(
             when (themeMode) {
@@ -253,6 +258,11 @@ fun MPlayerApp() {
             MainShell(
                 themeMode = themeMode,
                 onThemeModeChange = { themeMode = it },
+                language = language,
+                onLanguageChange = {
+                    language = it
+                    AppLocale.apply(context, it)
+                },
                 renderMode = renderMode,
                 onRenderModeChange = {
                     renderMode = it
