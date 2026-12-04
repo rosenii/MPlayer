@@ -717,12 +717,56 @@ internal fun MusicPlayerScreen(
 
         Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
 
-        // Extra actions: queue on the left, playback speed in the middle, lyrics at the bottom right.
+        // Extra actions: lyrics stay at the bottom left, playback speed in the middle, queue at the bottom right.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Bottom-left: folds the artwork up to the header and shows the lyrics.
+            GlassIconButton(
+                onClick = {
+                    if (queueMode) onQueueClick()
+                    lyricsMode = true
+                },
+                backdrop = backdrop,
+                size = 40.dp,
+                style = style,
+                shadow = GlassShadows.Float,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
+                    contentDescription = stringResource(R.string.music_lyrics),
+                    tint = onColor.copy(alpha = 0.85f),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            if (queueMode) {
+                PlayModePill(
+                    mode = playMode,
+                    onModeChange = onPlayModeChange,
+                    onColor = onColor,
+                    backdrop = backdrop,
+                    style = style,
+                )
+            } else {
+                GlassIconButton(
+                    onClick = onSpeedClick,
+                    backdrop = backdrop,
+                    size = 40.dp,
+                    style = style,
+                    shadow = GlassShadows.Float,
+                    modifier = speedButtonModifier,
+                ) {
+                    Text(
+                        text = speedText,
+                        color = onColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = speedContentModifier,
+                    )
+                }
+            }
             if (queueMode) {
                 // Queue is open: the button turns into a filled tile; tap it to go back to the artwork.
                 Box(
@@ -755,50 +799,6 @@ internal fun MusicPlayerScreen(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-            }
-            if (queueMode) {
-                PlayModePill(
-                    mode = playMode,
-                    onModeChange = onPlayModeChange,
-                    onColor = onColor,
-                    backdrop = backdrop,
-                    style = style,
-                )
-            } else {
-                GlassIconButton(
-                    onClick = onSpeedClick,
-                    backdrop = backdrop,
-                    size = 40.dp,
-                    style = style,
-                    shadow = GlassShadows.Float,
-                    modifier = speedButtonModifier,
-                ) {
-                    Text(
-                        text = speedText,
-                        color = onColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = speedContentModifier,
-                    )
-                }
-            }
-            // Bottom-right: folds the artwork up to the header and shows the lyrics.
-            GlassIconButton(
-                onClick = {
-                    if (queueMode) onQueueClick()
-                    lyricsMode = true
-                },
-                backdrop = backdrop,
-                size = 40.dp,
-                style = style,
-                shadow = GlassShadows.Float,
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
-                    contentDescription = stringResource(R.string.music_lyrics),
-                    tint = onColor.copy(alpha = 0.85f),
-                    modifier = Modifier.size(22.dp),
-                )
             }
         }
     }
@@ -856,7 +856,7 @@ internal fun MusicPlayerScreen(
             }
         }
         if (lyricsMode) {
-            // The same bottom-right button keeps the lyrics one tap away from closing.
+            // The same bottom-left button keeps the lyrics one tap away from closing.
             GlassIconButton(
                 onClick = { lyricsMode = false },
                 backdrop = backdrop,
@@ -864,9 +864,9 @@ internal fun MusicPlayerScreen(
                 style = style,
                 shadow = GlassShadows.Float,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(Alignment.BottomStart)
                     .navigationBarsPadding()
-                    .padding(end = 28.dp, bottom = 18.dp),
+                    .padding(start = 28.dp, bottom = 18.dp),
             ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
