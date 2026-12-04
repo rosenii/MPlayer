@@ -441,6 +441,8 @@ internal fun MusicPlayerScreen(
                 ) { controls(false) }
             }
         } else {
+            // Read here: inside the Row lambda the scope's maxHeight is not reachable (DSL scope rule).
+            val coverSide = maxHeight
             Row(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
                 MusicCover(
                     artwork = info?.artwork,
@@ -451,7 +453,7 @@ internal fun MusicPlayerScreen(
                 )
             }
             Row(modifier = Modifier.fillMaxSize()) {
-                Spacer(Modifier.width(maxHeight))
+                Spacer(Modifier.width(coverSide))
                 Column(
                     modifier = Modifier
                         .weight(1f)
