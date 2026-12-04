@@ -14,6 +14,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -745,24 +754,43 @@ fun MPlayerApp() {
             }
 
             val p = player
-            if (playerVisible && p != null) {
-                BackHandler(onBack = closePlayer)
-                PlayerScreen(
-                    player = p,
-                    renderMode = renderMode,
-                    gestures = gestureSettings,
-                    media3 = media3Settings,
-                    onClose = closePlayer,
-                    appDark = isDark,
-                    // The music screen's star: only for local files, which are what the Home favorites hold.
-                    isFavorite = { uri -> favoritesStore.isFavorite(favoriteKey(FavoriteKind.LocalMedia, 0L, uri)) },
-                    onSetFavorite = { uri, name, favorite ->
-                        favoritesStore.setFavorite(
-                            FavoriteItem(kind = FavoriteKind.LocalMedia, name = name, target = uri, isVideo = false),
-                            favorite,
-                        )
-                    },
-                )
+            BackHandler(enabled = playerVisible && p != null, onBack = closePlayer)
+            // Miuix-style page presentation: the player rises from the bottom edge on a soft spring and sinks
+            // back down on close (button, swipe-down on the cover, or the back gesture).
+            AnimatedVisibility(
+                visible = playerVisible && p != null,
+                modifier = Modifier.fillMaxSize(),
+                enter = slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.92f,
+                        stiffness = 420f,
+                        visibilityThreshold = IntOffset.VisibilityThreshold,
+                    ),
+                    initialOffsetY = { it },
+                ) + fadeIn(tween(160, easing = FastOutSlowInEasing)),
+                exit = slideOutVertically(
+                    animationSpec = tween(260, easing = FastOutSlowInEasing),
+                    targetOffsetY = { it },
+                ) + fadeOut(tween(220, delayMillis = 40, easing = FastOutSlowInEasing)),
+            ) {
+                if (p != null) {
+                    PlayerScreen(
+                        player = p,
+                        renderMode = renderMode,
+                        gestures = gestureSettings,
+                        media3 = media3Settings,
+                        onClose = closePlayer,
+                        appDark = isDark,
+                        // The music screen's star: only for local files, which are what the Home favorites hold.
+                        isFavorite = { uri -> favoritesStore.isFavorite(favoriteKey(FavoriteKind.LocalMedia, 0L, uri)) },
+                        onSetFavorite = { uri, name, favorite ->
+                            favoritesStore.setFavorite(
+                                FavoriteItem(kind = FavoriteKind.LocalMedia, name = name, target = uri, isVideo = false),
+                                favorite,
+                            )
+                        },
+                    )
+                }
             }
         }
         }
