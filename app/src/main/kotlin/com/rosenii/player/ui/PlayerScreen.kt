@@ -283,6 +283,13 @@ private fun PlayerContent(
     var isStream by remember { mutableStateOf(false) }
     var isHdr by remember { mutableStateOf(false) }
     var mediaUri by remember { mutableStateOf<Uri?>(null) }
+    // The controller keeps the previous item's tracks until the new item has loaded (and reports empty tracks
+    // while switching). Deciding music/video from those makes the wrong layout flash, or stack, on top of the
+    // right one. So the mode is only taken from tracks that belong to the current item; until then the last
+    // confirmed mode stays (null = nothing confirmed yet: a plain black screen is shown).
+    var tracksStale by remember { mutableStateOf(false) }
+    var confirmedMusic by remember { mutableStateOf<Boolean?>(null) }
+    var settleTimedOut by remember { mutableStateOf(false) }
 
     fun sync(p: Player) {
         isPlaying = p.isPlaying
@@ -319,12 +326,29 @@ private fun PlayerContent(
         val scheme = mediaUri?.scheme?.lowercase()
         isStream = scheme == "http" || scheme == "https" || scheme == "rtsp" || scheme == "rtmp" || scheme == "smb" ||
             scheme == "ftp" || scheme == "ftpes" || scheme == "ftps"
+        val tracks = p.currentTracks
+        val settled = !tracksStale && (
+            p.playbackState == Player.STATE_IDLE ||
+                ((p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_ENDED) && !tracks.isEmpty())
+            )
+        if (settled) {
+            val music = tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.containsType(C.TRACK_TYPE_VIDEO)
+            if (confirmedMusic != music) confirmedMusic = music
+        }
     }
 
     DisposableEffect(player) {
         sync(player)
         val listener = object : Player.Listener {
             override fun onEvents(source: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
+                    tracksStale = true
+                }
+                if (events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED) &&
+                    source.playbackState == Player.STATE_READY && !source.currentTracks.isEmpty()
+                ) {
+                    tracksStale = false
+                }
                 sync(source)
                 if (events.containsAny(
                         Player.EVENT_TIMELINE_CHANGED,
@@ -374,9 +398,18 @@ private fun PlayerContent(
     val knownDuration = duration > 0 && duration != C.TIME_UNSET
     val showSurface = hasVideoTrack && !audioOnly
     // Audio files get the dedicated music screen; anything with a video track keeps the video controls.
-    val musicMode = hasAudioTrack && !hasVideoTrack
+    val musicMode = confirmedMusic ?: (hasAudioTrack && !hasVideoTrack)
+    // Nothing confirmed for the current item yet (e.g. music opened right after a video): show nothing rather
+    // than the stale video layout. The timeout is a safety net so a failed load never leaves a dead screen.
+    val modeUnknown = confirmedMusic == null && !settleTimedOut
     val ratio = if (videoWidth > 0 && videoHeight > 0) videoWidth * pixelRatio / videoHeight else 16f / 9f
     val barsVisible = controlsVisible || !isPlaying || !showSurface
+    LaunchedEffect(modeUnknown) {
+        if (modeUnknown) {
+            delay(3_000L)
+            settleTimedOut = true
+        }
+    }
     val previewTimeMs = dragFraction?.takeIf { knownDuration }?.let { (it * duration).toLong() }
     val thumbnail by rememberScrubThumbnail(
         uri = mediaUri,
@@ -674,7 +707,9 @@ private fun PlayerContent(
     }
 
     // ---- Layout -------------------------------------------------------------------------
-    if (musicMode) {
+    if (modeUnknown) {
+        Box(modifier = modifier.fillMaxSize().background(Color.Black))
+    } else if (musicMode) {
         // Own theme: the music screen follows the app's light / dark mode instead of the forced dark of video.
         val musicController = remember(appDark) {
             ThemeController(if (appDark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
