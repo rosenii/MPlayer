@@ -107,7 +107,7 @@ private object OpenListSessions {
         tokens.remove(key)
     }
 
-    fun isWaitingForOtp(key: String): Boolean = key in needsOtp && key !in otpCodes
+    fun isWaitingForOtp(key: String): Boolean = key in needsOtp && !otpCodes.containsKey(key)
     fun markNeedsOtp(key: String) {
         needsOtp.add(key)
     }
