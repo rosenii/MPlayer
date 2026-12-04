@@ -48,6 +48,7 @@ import com.rosenii.player.library.FavoritesStore
 import com.rosenii.player.library.favoriteKey
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.PlaybackHistory
+import com.rosenii.player.library.PrivateSpaceStore
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.hasMediaPermission
 import com.rosenii.player.library.rememberMediaLibrary
@@ -63,6 +64,7 @@ import com.rosenii.player.ui.pages.Media3SettingsScreen
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.applyMedia3Settings
 import com.rosenii.player.ui.pages.LibraryScreen
+import com.rosenii.player.ui.pages.PrivateSpaceScreen
 import com.rosenii.player.ui.pages.RemoteBrowserScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -140,6 +142,58 @@ fun MPlayerApp() {
             .distinct()
             .forEach(favoritesStore::removeSource)
     }
+    val privateStore = remember(context) { PrivateSpaceStore(context) }
+    // Network sources that were deleted take what was imported from them out of the private space too.
+    LaunchedEffect(sourceRevision) {
+        val ids = withContext(Dispatchers.IO) { NetworkSourceStore(context).load().map { it.id }.toSet() }
+        privateStore.items
+            .filter {
+                (it.item.kind == FavoriteKind.RemoteFolder || it.item.kind == FavoriteKind.RemoteFile) &&
+                    it.item.sourceId !in ids
+            }
+            .map { it.item.sourceId }
+            .distinct()
+            .forEach(privateStore::removeSource)
+    }
+
+    // Everything in the private space is hidden from Home, Media, search, favorites and recents.
+    val privateItems = privateStore.items
+    val privateKeys = remember(privateItems) { privateItems.mapTo(HashSet()) { it.item.key } }
+    val hiddenFolderPaths = remember(privateItems) {
+        privateItems.filter { it.item.kind == FavoriteKind.LocalFolder }.mapTo(HashSet()) { it.item.target }
+    }
+    val hiddenUris = remember(privateItems, mediaLibrary.library) {
+        HashSet<String>().apply {
+            privateItems.forEach { if (it.item.kind == FavoriteKind.LocalMedia) add(it.item.target) }
+            mediaLibrary.library.items.forEach { if (it.folderPath in hiddenFolderPaths) add(it.uri) }
+        }
+    }
+    val publicLibrary = remember(mediaLibrary.library, hiddenUris, hiddenFolderPaths) {
+        val full = mediaLibrary.library
+        if (hiddenUris.isEmpty() && hiddenFolderPaths.isEmpty()) {
+            full
+        } else {
+            full.copy(
+                items = full.items.filter { it.uri !in hiddenUris },
+                videos = full.videos.filter { it.uri !in hiddenUris },
+                music = full.music.filter { it.uri !in hiddenUris },
+                folders = full.folders
+                    .filter { it.path !in hiddenFolderPaths }
+                    .map { folder -> folder.copy(items = folder.items.filter { it.uri !in hiddenUris }) }
+                    .filter { it.items.isNotEmpty() },
+            )
+        }
+    }
+    val publicFavorites = remember(favoritesStore.items, privateKeys, hiddenUris, hiddenFolderPaths) {
+        favoritesStore.items.filter {
+            it.key !in privateKeys &&
+                !(it.kind == FavoriteKind.LocalMedia && it.target in hiddenUris) &&
+                !(it.kind == FavoriteKind.LocalFolder && it.target in hiddenFolderPaths)
+        }
+    }
+    val publicRecent = remember(history.entries, hiddenUris) {
+        history.entries.filter { it.uri !in hiddenUris }
+    }
     val scope = rememberCoroutineScope()
     var pendingMediaWrite by remember { mutableStateOf<MediaWriteRequest?>(null) }
     val mediaWriteLauncher = rememberLauncherForActivityResult(
@@ -200,6 +254,12 @@ fun MPlayerApp() {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasMediaPermission = context.hasMediaPermission()
+            } else if (event == Lifecycle.Event.ON_STOP) {
+                // The private space locks again whenever the app leaves the foreground.
+                val index = backStack.indexOf(Route.Private)
+                if (index >= 0) {
+                    while (backStack.size > index) backStack.removeAt(backStack.lastIndex)
+                }
             }
         }
         activity?.lifecycle?.addObserver(observer)
@@ -282,6 +342,45 @@ fun MPlayerApp() {
         requestNotificationPermission()
     }
 
+
+    // Pulling Home down asks for a fingerprint / face / screen lock before the private space opens.
+    val authTitle = stringResource(R.string.private_auth_title)
+    val authSubtitle = stringResource(R.string.private_auth_subtitle)
+    val authCancel = stringResource(R.string.action_cancel)
+    val authUnavailable = stringResource(R.string.private_auth_unavailable)
+    var authenticating by remember { mutableStateOf(false) }
+    val legacyAuthLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        authenticating = false
+        if (result.resultCode == Activity.RESULT_OK) openRoute(Route.Private)
+    }
+    val requestPrivateSpace: () -> Unit = request@{
+        if (authenticating || Route.Private in backStack) return@request
+        authenticating = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PrivateAuth.prompt(context, authTitle, authSubtitle, authCancel) { result ->
+                authenticating = false
+                when (result) {
+                    PrivateAuthResult.Success -> openRoute(Route.Private)
+                    PrivateAuthResult.Cancelled -> Unit
+                    PrivateAuthResult.Unavailable ->
+                        Toast.makeText(context, authUnavailable, Toast.LENGTH_LONG).show()
+
+                    is PrivateAuthResult.Failed ->
+                        Toast.makeText(context, result.message ?: authUnavailable, Toast.LENGTH_LONG).show()
+                }
+            }
+        } else {
+            val intent = PrivateAuth.legacyCredentialIntent(context, authTitle, authSubtitle)
+            if (intent == null) {
+                authenticating = false
+                Toast.makeText(context, authUnavailable, Toast.LENGTH_LONG).show()
+            } else {
+                legacyAuthLauncher.launch(intent)
+            }
+        }
+    }
 
     val sourceMissing = stringResource(R.string.favorite_source_missing)
     val remotePlayFailed = stringResource(R.string.remote_play_failed)
@@ -371,8 +470,8 @@ fun MPlayerApp() {
                         onOpenGestureSettings = { openRoute(Route.PlayerGestures) },
                         media3Enabled = media3Settings.enabled,
                         onOpenMedia3Settings = { openRoute(Route.Media3Config) },
-                        library = mediaLibrary.library,
-                        recent = history.entries,
+                        library = publicLibrary,
+                        recent = publicRecent,
                         libraryLoading = mediaLibrary.loading,
                         hasMediaPermission = hasMediaPermission,
                         onRequestMediaPermission = requestMediaPermission,
@@ -403,9 +502,12 @@ fun MPlayerApp() {
                             remoteSources[source.id] = source
                             openRoute(Route.Remote(source.id))
                         },
-                        favorites = favoritesStore.items,
+                        favorites = publicFavorites,
                         onOpenFavorite = openFavorite,
                         onSetFavorite = favoritesStore::setFavorite,
+                        privateKeys = privateKeys,
+                        onSetPrivate = privateStore::setPrivate,
+                        onPullDownHome = requestPrivateSpace,
                     )
                 }
 
@@ -435,8 +537,8 @@ fun MPlayerApp() {
                     // The Media page's own sort / list-grid choice applies to the lists it opens.
                     val mediaView = layoutSettings.mediaView
                     val openedAt = remember(history.entries) { history.entries.associate { it.uri to it.updatedAt } }
-                    val sortedLibrary = remember(mediaLibrary.library, mediaView, openedAt) {
-                        mediaLibrary.library.sortedFor(mediaView, openedAt)
+                    val sortedLibrary = remember(publicLibrary, mediaView, openedAt) {
+                        publicLibrary.sortedFor(mediaView, openedAt)
                     }
                     LibraryScreen(
                         kind = route.kind,
@@ -467,6 +569,36 @@ fun MPlayerApp() {
                         },
                         favorites = favoritesStore.items,
                         onSetFavorite = favoritesStore::setFavorite,
+                        privateKeys = privateKeys,
+                        onSetPrivate = privateStore::setPrivate,
+                    )
+                }
+
+                entry<Route.Private> {
+                    PrivateSpaceScreen(
+                        store = privateStore,
+                        library = mediaLibrary.library,
+                        fileLayout = layoutSettings.layoutFor(ViewPage.Private),
+                        view = layoutSettings.privateView,
+                        onViewChange = { view ->
+                            val updated = layoutSettings.withView(ViewPage.Private, view)
+                            layoutSettings = updated
+                            LayoutSettings.write(prefs, updated)
+                        },
+                        hasMediaPermission = hasMediaPermission,
+                        onRefreshLibrary = mediaLibrary::refresh,
+                        onBack = popRoute,
+                        onPlay = { entry ->
+                            startMedia(
+                                uri = entry.uri,
+                                title = entry.title,
+                                startPositionMs = history.positionFor(entry.uri),
+                                durationMs = entry.durationMs,
+                            )
+                        },
+                        onOpenItem = openFavorite,
+                        favorites = favoritesStore.items,
+                        onSetFavorite = favoritesStore::setFavorite,
                     )
                 }
 
@@ -480,6 +612,8 @@ fun MPlayerApp() {
                             initialPath = route.path,
                             favorites = favoritesStore.items,
                             onSetFavorite = favoritesStore::setFavorite,
+                            privateKeys = privateKeys,
+                            onSetPrivate = privateStore::setPrivate,
                             provider = provider,
                             fileLayout = layoutSettings.layoutFor(ViewPage.Network),
                             onBack = popRoute,

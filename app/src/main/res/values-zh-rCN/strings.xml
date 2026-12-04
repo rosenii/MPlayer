@@ -330,4 +330,21 @@
     <string name="media3_unit_sec_decimal">%1$.1f 秒</string>
     <string name="media3_unit_min">%1$d 分钟</string>
     <string name="media3_unit_mb">%1$d MB</string>
+
+    <!-- Private space -->
+    <string name="private_title">隐私空间</string>
+    <string name="private_auth_title">解锁隐私空间</string>
+    <string name="private_auth_subtitle">验证身份以继续</string>
+    <string name="private_auth_unavailable">请先在系统设置中设置锁屏密码或生物识别</string>
+    <string name="private_import">导入</string>
+    <string name="private_new_folder">新建文件夹</string>
+    <string name="private_import_title">导入到隐私空间</string>
+    <string name="private_import_confirm">导入（%1$d）</string>
+    <string name="private_import_empty">没有可导入的内容</string>
+    <string name="private_folder_name">文件夹名称</string>
+    <string name="private_folder_create">创建</string>
+    <string name="private_empty">这里还是空的</string>
+    <string name="private_empty_summary">点击右上角「添加」导入媒体或新建文件夹</string>
+    <string name="private_remove_selected">移出隐私空间（%1$d）</string>
+    <string name="manage_private">加入隐私空间</string>
 </resources>

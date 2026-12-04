@@ -330,4 +330,21 @@
     <string name="media3_unit_sec_decimal">%1$.1f초</string>
     <string name="media3_unit_min">%1$d분</string>
     <string name="media3_unit_mb">%1$d MB</string>
+
+    <!-- Private space -->
+    <string name="private_title">비공개 공간</string>
+    <string name="private_auth_title">비공개 공간 잠금 해제</string>
+    <string name="private_auth_subtitle">본인 확인 후 계속하세요</string>
+    <string name="private_auth_unavailable">먼저 시스템 설정에서 화면 잠금 또는 생체 인식을 설정해 주세요</string>
+    <string name="private_import">가져오기</string>
+    <string name="private_new_folder">새 폴더</string>
+    <string name="private_import_title">비공개 공간으로 가져오기</string>
+    <string name="private_import_confirm">가져오기(%1$d)</string>
+    <string name="private_import_empty">가져올 항목이 없습니다</string>
+    <string name="private_folder_name">폴더 이름</string>
+    <string name="private_folder_create">만들기</string>
+    <string name="private_empty">아직 아무것도 없습니다</string>
+    <string name="private_empty_summary">오른쪽 위의 추가를 눌러 미디어를 가져오거나 폴더를 만드세요</string>
+    <string name="private_remove_selected">비공개 공간에서 제거(%1$d)</string>
+    <string name="manage_private">비공개 공간에 추가</string>
 </resources>

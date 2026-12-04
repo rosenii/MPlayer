@@ -44,8 +44,8 @@ fun BoxScope.PageViewMenu(
         SortKey.AddedDate to stringResource(R.string.sort_added),
         SortKey.Name to stringResource(R.string.sort_name),
     )
-    // Network sources have no "opened" time, so that option is not offered there.
-    val keys = if (page == ViewPage.Network) {
+    // Network sources and private items have no "opened" time, so that option is not offered there.
+    val keys = if (page == ViewPage.Network || page == ViewPage.Private) {
         listOf(SortKey.Default, SortKey.AddedDate, SortKey.Name)
     } else {
         SortKey.entries

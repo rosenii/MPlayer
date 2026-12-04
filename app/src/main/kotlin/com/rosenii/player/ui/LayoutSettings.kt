@@ -26,17 +26,20 @@ data class LayoutSettings(
     val homeView: PageView = PageView(),
     val mediaView: PageView = PageView(),
     val networkView: PageView = PageView(),
+    val privateView: PageView = PageView(),
 ) {
     fun view(page: ViewPage): PageView = when (page) {
         ViewPage.Home -> homeView
         ViewPage.Media -> mediaView
         ViewPage.Network -> networkView
+        ViewPage.Private -> privateView
     }
 
     fun withView(page: ViewPage, view: PageView): LayoutSettings = when (page) {
         ViewPage.Home -> copy(homeView = view)
         ViewPage.Media -> copy(mediaView = view)
         ViewPage.Network -> copy(networkView = view)
+        ViewPage.Private -> copy(privateView = view)
     }
 
     /** The list / grid style a page shows: its own choice from the top-bar menu, else the Settings one. */
@@ -48,6 +51,7 @@ data class LayoutSettings(
         homeView = homeView.copy(layout = null),
         mediaView = mediaView.copy(layout = null),
         networkView = networkView.copy(layout = null),
+        privateView = privateView.copy(layout = null),
     )
 
     companion object {
@@ -61,6 +65,7 @@ data class LayoutSettings(
         private const val KEY_VIEW_HOME = "view_home"
         private const val KEY_VIEW_MEDIA = "view_media"
         private const val KEY_VIEW_NETWORK = "view_network"
+        private const val KEY_VIEW_PRIVATE = "view_private"
 
         private fun validLimit(value: Int): Int =
             if (value == 0 || value in HomeContentLimits) value else DEFAULT_LIMIT
@@ -76,6 +81,7 @@ data class LayoutSettings(
             homeView = PageView.decode(prefs.getString(KEY_VIEW_HOME, null)),
             mediaView = PageView.decode(prefs.getString(KEY_VIEW_MEDIA, null)),
             networkView = PageView.decode(prefs.getString(KEY_VIEW_NETWORK, null)),
+            privateView = PageView.decode(prefs.getString(KEY_VIEW_PRIVATE, null)),
         )
 
         fun write(prefs: SharedPreferences, settings: LayoutSettings) {
@@ -88,6 +94,7 @@ data class LayoutSettings(
                 .putString(KEY_VIEW_HOME, settings.homeView.encode())
                 .putString(KEY_VIEW_MEDIA, settings.mediaView.encode())
                 .putString(KEY_VIEW_NETWORK, settings.networkView.encode())
+                .putString(KEY_VIEW_PRIVATE, settings.privateView.encode())
                 .apply()
         }
     }

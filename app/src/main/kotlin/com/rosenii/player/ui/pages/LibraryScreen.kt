@@ -90,6 +90,8 @@ fun LibraryScreen(
     onDeleteMedia: (MediaEntry) -> Unit,
     favorites: List<FavoriteItem>,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
+    privateKeys: Set<String>,
+    onSetPrivate: (FavoriteItem, Boolean) -> Unit,
 ) {
     var folderPath by rememberSaveable(kind) { mutableStateOf(initialFolderPath) }
     var editingEntry by remember { mutableStateOf<MediaEntry?>(null) }
@@ -294,6 +296,10 @@ fun LibraryScreen(
             onFavoriteChange = { checked ->
                 if (renameFavorite != null) onSetFavorite(renameFavorite, checked)
             },
+            privateSpace = renameFavorite != null && renameFavorite.key in privateKeys,
+            onPrivateChange = { checked ->
+                if (renameFavorite != null) onSetPrivate(renameFavorite, checked)
+            },
         ) {
             TextField(
                 value = renameText,
@@ -352,6 +358,10 @@ fun LibraryScreen(
             favorite = folderFavorite != null && folderFavorite.key in favoriteKeys,
             onFavoriteChange = { checked ->
                 if (folderFavorite != null) onSetFavorite(folderFavorite, checked)
+            },
+            privateSpace = folderFavorite != null && folderFavorite.key in privateKeys,
+            onPrivateChange = { checked ->
+                if (folderFavorite != null) onSetPrivate(folderFavorite, checked)
             },
         )
 

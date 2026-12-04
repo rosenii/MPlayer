@@ -334,4 +334,21 @@
     <string name="media3_unit_sec_decimal">%1$.1f s</string>
     <string name="media3_unit_min">%1$d min</string>
     <string name="media3_unit_mb">%1$d MB</string>
+
+    <!-- Private space -->
+    <string name="private_title">Private space</string>
+    <string name="private_auth_title">Unlock private space</string>
+    <string name="private_auth_subtitle">Verify it\'s you to continue</string>
+    <string name="private_auth_unavailable">Set up a screen lock or biometrics in system settings first</string>
+    <string name="private_import">Import</string>
+    <string name="private_new_folder">New folder</string>
+    <string name="private_import_title">Import to private space</string>
+    <string name="private_import_confirm">Import (%1$d)</string>
+    <string name="private_import_empty">Nothing to import</string>
+    <string name="private_folder_name">Folder name</string>
+    <string name="private_folder_create">Create</string>
+    <string name="private_empty">Nothing here yet</string>
+    <string name="private_empty_summary">Tap Add to import media or create a folder</string>
+    <string name="private_remove_selected">Remove from private space (%1$d)</string>
+    <string name="manage_private">Add to private space</string>
 </resources>

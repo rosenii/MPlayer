@@ -20,11 +20,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * The long-press dialog shared by local folders, local media files and network folders/files.
- * Title is always "Manage", the name of the item is the summary, and the first row is the
- * "Add to favorites" switch. [content] holds whatever else the item supports (rename, delete…);
+ * Title is always "Manage", the name of the item is the summary, and the first rows are the
+ * "Add to private space" switch (only when [onPrivateChange] is given) and the "Add to favorites" switch. [content] holds whatever else the item supports (rename, delete…);
  * when it is empty a single "Done" button closes the dialog.
  *
- * The favorite switch applies immediately: [favorite] should reflect the stored state.
+ * The switches apply immediately: [favorite] and [privateSpace] should reflect the stored state.
  */
 @Composable
 fun ManageDialog(
@@ -34,6 +34,8 @@ fun ManageDialog(
     name: String?,
     favorite: Boolean,
     onFavoriteChange: (Boolean) -> Unit,
+    privateSpace: Boolean = false,
+    onPrivateChange: ((Boolean) -> Unit)? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     GlassDialog(
@@ -44,6 +46,9 @@ fun ManageDialog(
         summary = name,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            if (onPrivateChange != null) {
+                PrivateSwitchRow(checked = privateSpace, onCheckedChange = onPrivateChange)
+            }
             FavoriteSwitchRow(checked = favorite, onCheckedChange = onFavoriteChange)
             if (content != null) {
                 content()
@@ -74,6 +79,19 @@ private fun FavoriteSwitchRow(
 ) {
     SwitchPreference(
         title = stringResource(R.string.manage_favorite),
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = Modifier.padding(bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun PrivateSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    SwitchPreference(
+        title = stringResource(R.string.manage_private),
         checked = checked,
         onCheckedChange = onCheckedChange,
         modifier = Modifier.padding(bottom = 8.dp),

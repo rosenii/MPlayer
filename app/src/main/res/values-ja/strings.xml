@@ -330,4 +330,21 @@
     <string name="media3_unit_sec_decimal">%1$.1f 秒</string>
     <string name="media3_unit_min">%1$d 分</string>
     <string name="media3_unit_mb">%1$d MB</string>
+
+    <!-- Private space -->
+    <string name="private_title">プライベートスペース</string>
+    <string name="private_auth_title">プライベートスペースを解除</string>
+    <string name="private_auth_subtitle">本人確認を行ってください</string>
+    <string name="private_auth_unavailable">先にシステム設定で画面ロックまたは生体認証を設定してください</string>
+    <string name="private_import">インポート</string>
+    <string name="private_new_folder">新しいフォルダ</string>
+    <string name="private_import_title">プライベートスペースにインポート</string>
+    <string name="private_import_confirm">インポート（%1$d）</string>
+    <string name="private_import_empty">インポートする項目がありません</string>
+    <string name="private_folder_name">フォルダ名</string>
+    <string name="private_folder_create">作成</string>
+    <string name="private_empty">まだ何もありません</string>
+    <string name="private_empty_summary">右上の「追加」からメディアをインポートするかフォルダを作成します</string>
+    <string name="private_remove_selected">プライベートスペースから外す（%1$d）</string>
+    <string name="manage_private">プライベートスペースに追加</string>
 </resources>

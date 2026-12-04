@@ -92,13 +92,14 @@ fun HomePage(
     favorites: List<FavoriteItem>,
     onOpenFavorite: (FavoriteItem) -> Unit,
     onManageFavorite: (FavoriteItem) -> Unit,
+    onPullDown: (() -> Unit)? = null,
 ) {
     val allHidden = layout.homeRecentLimit == 0 &&
         layout.homeFavoritesLimit == 0 &&
         layout.homeAddedLimit == 0 &&
         !layout.homeLibraryVisible
 
-    PageList(state, scrollBehavior, contentPadding) {
+    PageList(state, scrollBehavior, contentPadding, onPullDown = onPullDown) {
         if (layout.homeRecentLimit > 0) {
             item(key = "recent-title") { SmallTitle(text = stringResource(R.string.home_recent)) }
             if (recent.isEmpty()) {
@@ -304,7 +305,7 @@ private fun MediaPageContent(
 }
 
 /** A favorite resolved against the current library, so local files show their real duration/artist. */
-private data class ResolvedFavorite(
+internal data class ResolvedFavorite(
     val item: FavoriteItem,
     val media: MediaEntry?,
     val description: String?,
@@ -312,7 +313,7 @@ private data class ResolvedFavorite(
 )
 
 @Composable
-private fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): ResolvedFavorite = when (item.kind) {
+internal fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): ResolvedFavorite = when (item.kind) {
     FavoriteKind.LocalFolder -> {
         val folder = library.folders.firstOrNull { it.path == item.target }
         ResolvedFavorite(

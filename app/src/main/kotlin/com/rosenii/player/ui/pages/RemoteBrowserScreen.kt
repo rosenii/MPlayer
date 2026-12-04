@@ -40,6 +40,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.library.favoriteKey
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.network.NaturalNameComparator
 import com.rosenii.player.network.RemoteEntry
@@ -119,6 +120,8 @@ fun RemoteBrowserScreen(
     onPlay: (url: String, title: String) -> Unit,
     favorites: List<FavoriteItem>,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
+    privateKeys: Set<String>,
+    onSetPrivate: (FavoriteItem, Boolean) -> Unit,
     initialPath: String = "",
     certificateTrusted: Boolean = false,
     onTrustCertificate: (sha256: String) -> Unit = {},
@@ -193,11 +196,16 @@ fun RemoteBrowserScreen(
     )
 
     val entries = (loadState as? RemoteLoadState.Loaded)?.entries.orEmpty()
-    val folders = remember(entries) {
-        entries.filter { it.isDirectory }.sortedWith(compareBy(NaturalNameComparator) { it.name })
+    // Folders and files moved into the private space are hidden here like everywhere else.
+    val folders = remember(entries, privateKeys) {
+        entries
+            .filter { it.isDirectory && favoriteKey(FavoriteKind.RemoteFolder, sourceId, it.path) !in privateKeys }
+            .sortedWith(compareBy(NaturalNameComparator) { it.name })
     }
-    val files = remember(entries) {
-        entries.filter { it.mediaKind != null }.sortedWith(compareBy(NaturalNameComparator) { it.name })
+    val files = remember(entries, privateKeys) {
+        entries
+            .filter { it.mediaKind != null && favoriteKey(FavoriteKind.RemoteFile, sourceId, it.path) !in privateKeys }
+            .sortedWith(compareBy(NaturalNameComparator) { it.name })
     }
     val folderName = path.substringAfterLast('/').ifEmpty { title }
     val folderRows = remember(folders) { folders.map { FolderItem(key = it.path, name = it.name) } }
@@ -430,6 +438,10 @@ fun RemoteBrowserScreen(
                 favorite = manageItem != null && manageItem.key in favoriteKeys,
                 onFavoriteChange = { checked ->
                     if (manageItem != null) onSetFavorite(manageItem, checked)
+                },
+                privateSpace = manageItem != null && manageItem.key in privateKeys,
+                onPrivateChange = { checked ->
+                    if (manageItem != null) onSetPrivate(manageItem, checked)
                 },
             )
             val certificate = pendingCertificate

@@ -29,4 +29,7 @@ sealed interface Route : NavKey {
 
     /** Media3 engine configuration, opened from Settings → Advanced. */
     data object Media3Config : Route
+
+    /** The private space, opened by pulling Home down and verifying with biometrics / the screen lock. */
+    data object Private : Route
 }

@@ -9,8 +9,8 @@ import java.util.Locale
 /** What a page orders its content by. [Default] keeps the order each list has always had. */
 enum class SortKey { Default, OpenDate, AddedDate, Name }
 
-/** The tabs whose top bar has the sort / view button. */
-enum class ViewPage { Home, Media, Network }
+/** The pages whose top bar has the sort / view button (the three tabs and the private space). */
+enum class ViewPage { Home, Media, Network, Private }
 
 /**
  * Per-page view choice made from the top-bar menu: [layout] overrides the Settings list/grid style for

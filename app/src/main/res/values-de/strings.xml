@@ -334,4 +334,21 @@
     <string name="media3_unit_sec_decimal">%1$.1f s</string>
     <string name="media3_unit_min">%1$d Min.</string>
     <string name="media3_unit_mb">%1$d MB</string>
+
+    <!-- Private space -->
+    <string name="private_title">Privater Bereich</string>
+    <string name="private_auth_title">Privaten Bereich entsperren</string>
+    <string name="private_auth_subtitle">Bestätige deine Identität, um fortzufahren</string>
+    <string name="private_auth_unavailable">Richte zuerst eine Displaysperre oder Biometrie in den Systemeinstellungen ein</string>
+    <string name="private_import">Importieren</string>
+    <string name="private_new_folder">Neuer Ordner</string>
+    <string name="private_import_title">In den privaten Bereich importieren</string>
+    <string name="private_import_confirm">Importieren (%1$d)</string>
+    <string name="private_import_empty">Nichts zu importieren</string>
+    <string name="private_folder_name">Ordnername</string>
+    <string name="private_folder_create">Erstellen</string>
+    <string name="private_empty">Hier ist noch nichts</string>
+    <string name="private_empty_summary">Tippe auf „Hinzufügen“, um Medien zu importieren oder einen Ordner zu erstellen</string>
+    <string name="private_remove_selected">Aus privatem Bereich entfernen (%1$d)</string>
+    <string name="manage_private">Zum privaten Bereich hinzufügen</string>
 </resources>

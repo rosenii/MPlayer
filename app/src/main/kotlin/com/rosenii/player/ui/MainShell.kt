@@ -117,6 +117,9 @@ fun MainShell(
     favorites: List<FavoriteItem>,
     onOpenFavorite: (FavoriteItem) -> Unit,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
+    privateKeys: Set<String>,
+    onSetPrivate: (FavoriteItem, Boolean) -> Unit,
+    onPullDownHome: () -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -369,6 +372,7 @@ fun MainShell(
                                 favorites = homeFavorites,
                                 onOpenFavorite = onOpenFavorite,
                                 onManageFavorite = { managingFavorite = it },
+                                onPullDown = onPullDownHome,
                             )
 
                             Destination.Browse -> BrowsePage(
@@ -447,6 +451,10 @@ fun MainShell(
             favorite = manageFavorite != null && favorites.any { it.key == manageFavorite.key },
             onFavoriteChange = { checked ->
                 if (manageFavorite != null) onSetFavorite(manageFavorite, checked)
+            },
+            privateSpace = manageFavorite != null && manageFavorite.key in privateKeys,
+            onPrivateChange = { checked ->
+                if (manageFavorite != null) onSetPrivate(manageFavorite, checked)
             },
         )
 

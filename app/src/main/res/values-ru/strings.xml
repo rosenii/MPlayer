@@ -342,4 +342,21 @@
     <string name="media3_unit_sec_decimal">%1$.1f с</string>
     <string name="media3_unit_min">%1$d мин</string>
     <string name="media3_unit_mb">%1$d MB</string>
+
+    <!-- Private space -->
+    <string name="private_title">Личное пространство</string>
+    <string name="private_auth_title">Разблокировать личное пространство</string>
+    <string name="private_auth_subtitle">Подтвердите личность, чтобы продолжить</string>
+    <string name="private_auth_unavailable">Сначала настройте блокировку экрана или биометрию в настройках системы</string>
+    <string name="private_import">Импорт</string>
+    <string name="private_new_folder">Новая папка</string>
+    <string name="private_import_title">Импорт в личное пространство</string>
+    <string name="private_import_confirm">Импортировать (%1$d)</string>
+    <string name="private_import_empty">Нечего импортировать</string>
+    <string name="private_folder_name">Название папки</string>
+    <string name="private_folder_create">Создать</string>
+    <string name="private_empty">Здесь пока ничего нет</string>
+    <string name="private_empty_summary">Нажмите «Добавить», чтобы импортировать медиа или создать папку</string>
+    <string name="private_remove_selected">Убрать из личного пространства (%1$d)</string>
+    <string name="manage_private">Добавить в личное пространство</string>
 </resources>

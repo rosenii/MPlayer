@@ -338,4 +338,21 @@
     <string name="media3_unit_sec_decimal">%1$.1f s</string>
     <string name="media3_unit_min">%1$d min</string>
     <string name="media3_unit_mb">%1$d MB</string>
+
+    <!-- Private space -->
+    <string name="private_title">Espace privé</string>
+    <string name="private_auth_title">Déverrouiller l\'espace privé</string>
+    <string name="private_auth_subtitle">Confirmez votre identité pour continuer</string>
+    <string name="private_auth_unavailable">Configurez d\'abord un verrouillage d\'écran ou la biométrie dans les paramètres système</string>
+    <string name="private_import">Importer</string>
+    <string name="private_new_folder">Nouveau dossier</string>
+    <string name="private_import_title">Importer dans l\'espace privé</string>
+    <string name="private_import_confirm">Importer (%1$d)</string>
+    <string name="private_import_empty">Rien à importer</string>
+    <string name="private_folder_name">Nom du dossier</string>
+    <string name="private_folder_create">Créer</string>
+    <string name="private_empty">Rien ici pour le moment</string>
+    <string name="private_empty_summary">Touchez Ajouter pour importer des médias ou créer un dossier</string>
+    <string name="private_remove_selected">Retirer de l\'espace privé (%1$d)</string>
+    <string name="manage_private">Ajouter à l\'espace privé</string>
 </resources>
