@@ -312,6 +312,7 @@ fun MPlayerApp() {
                 } else {
                     try {
                         val provider = createRemoteProvider(source)
+                            ?: throw RemoteException(RemoteException.Reason.InvalidAddress)
                         val parent = item.target.substringBeforeLast('/', "")
                         val file = provider.list(parent).firstOrNull { it.path == item.target }
                             ?: throw RemoteException(RemoteException.Reason.NotFound)

@@ -98,7 +98,6 @@ class PlaybackService : MediaSessionService() {
             val renderers = DefaultRenderersFactory(this)
                 .setEnableDecoderFallback(s.decoderFallback)
                 .setEnableAudioFloatOutput(s.audioFloatOutput)
-                .experimentalSetSynchronizeCodecInteractionsWithQueueingEnabled(s.syncCodecInteractions)
             if (s.decoderMode != DecoderMode.Auto) renderers.setMediaCodecSelector(codecSelector(s.decoderMode))
             when (s.asyncQueue) {
                 TriState.On -> renderers.forceEnableMediaCodecAsynchronousQueueing()
@@ -127,10 +126,9 @@ class PlaybackService : MediaSessionService() {
             builder.setLoadControl(loadControl)
 
             // Experimental / stuck detection.
-            builder.experimentalSetDynamicSchedulingEnabled(s.dynamicScheduling)
             if (s.stuckTimeoutMs > 0) {
-                builder.setStuckBufferingDetectionTimeoutMs(s.stuckTimeoutMs.toLong())
-                builder.setStuckPlayingDetectionTimeoutMs(s.stuckTimeoutMs.toLong())
+                builder.setStuckBufferingDetectionTimeoutMs(s.stuckTimeoutMs)
+                builder.setStuckPlayingDetectionTimeoutMs(s.stuckTimeoutMs)
             }
         }
 
