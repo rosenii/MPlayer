@@ -370,4 +370,7 @@
     <string name="queue_added_next">已加入下一首播放</string>
     <string name="queue_added_next_count">已加入 %1$d 首至下一首播放</string>
     <string name="library_play_next">下一首播放</string>
+    <string name="music_mode_shuffle">隨機播放</string>
+    <string name="music_mode_repeat_all">列表循環</string>
+    <string name="music_mode_repeat_one">單曲循環</string>
 </resources>

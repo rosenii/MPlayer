@@ -374,4 +374,7 @@
     <string name="queue_added_next">Added to play next</string>
     <string name="queue_added_next_count">Added %1$d songs to play next</string>
     <string name="library_play_next">Play next</string>
+    <string name="music_mode_shuffle">Shuffle</string>
+    <string name="music_mode_repeat_all">Repeat all</string>
+    <string name="music_mode_repeat_one">Repeat one</string>
 </resources>

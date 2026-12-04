@@ -378,4 +378,7 @@
     <string name="queue_added_next">Añadido para reproducir a continuación</string>
     <string name="queue_added_next_count">%1$d canciones añadidas a continuación</string>
     <string name="library_play_next">Reproducir a continuación</string>
+    <string name="music_mode_shuffle">Reproducción aleatoria</string>
+    <string name="music_mode_repeat_all">Repetir todo</string>
+    <string name="music_mode_repeat_one">Repetir una</string>
 </resources>

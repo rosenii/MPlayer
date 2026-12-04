@@ -371,6 +371,9 @@ internal fun MusicPlayerScreen(
     onQueueRemove: (List<Int>) -> Unit,
     isFavorite: Boolean,
     onToggleFavorite: (() -> Unit)?,
+    /** Loop / shuffle mode of the queue; shown as a three-segment pill in place of the speed button while the queue is open. */
+    playMode: PlayMode,
+    onPlayModeChange: (PlayMode) -> Unit,
     speedText: String,
     onSpeedClick: () -> Unit,
     speedButtonModifier: Modifier,
@@ -700,21 +703,29 @@ internal fun MusicPlayerScreen(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            GlassIconButton(
-                onClick = onSpeedClick,
-                backdrop = backdrop,
-                size = 40.dp,
-                style = style,
-                shadow = GlassShadows.Float,
-                modifier = speedButtonModifier,
-            ) {
-                Text(
-                    text = speedText,
-                    color = onColor,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = speedContentModifier,
+            if (queueMode) {
+                PlayModePill(
+                    mode = playMode,
+                    onModeChange = onPlayModeChange,
+                    onColor = onColor,
                 )
+            } else {
+                GlassIconButton(
+                    onClick = onSpeedClick,
+                    backdrop = backdrop,
+                    size = 40.dp,
+                    style = style,
+                    shadow = GlassShadows.Float,
+                    modifier = speedButtonModifier,
+                ) {
+                    Text(
+                        text = speedText,
+                        color = onColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = speedContentModifier,
+                    )
+                }
             }
             if (queueMode) {
                 // Queue is open: the button turns into a filled tile; tap it to go back to the artwork.
@@ -928,6 +939,48 @@ private fun QueueMiniArtwork(artwork: ImageBitmap?, accent: Color, modifier: Mod
                 tint = Color.White.copy(alpha = 0.55f),
                 modifier = Modifier.size(32.dp),
             )
+        }
+    }
+}
+
+/** How the queue continues after a track: in order, shuffled, looping the list or looping one track. */
+internal enum class PlayMode { Sequential, Shuffle, RepeatAll, RepeatOne }
+
+/** Three-segment pill (shuffle / repeat all / repeat one). Tapping the active segment switches back to in-order play. */
+@Composable
+private fun PlayModePill(mode: PlayMode, onModeChange: (PlayMode) -> Unit, onColor: Color) {
+    val segments = listOf(
+        Triple(PlayMode.Shuffle, ShuffleIcon, R.string.music_mode_shuffle),
+        Triple(PlayMode.RepeatAll, RepeatIcon, R.string.music_mode_repeat_all),
+        Triple(PlayMode.RepeatOne, InfinityIcon, R.string.music_mode_repeat_one),
+    )
+    Row(
+        modifier = Modifier
+            .height(40.dp)
+            .clip(CircleShape)
+            .background(onColor.copy(alpha = 0.14f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        segments.forEachIndexed { index, (segmentMode, icon, label) ->
+            val selected = mode == segmentMode
+            if (index > 0 && !selected && mode != segments[index - 1].first) {
+                Box(Modifier.width(1.dp).height(40.dp).background(onColor.copy(alpha = 0.2f)))
+            }
+            Box(
+                modifier = Modifier
+                    .width(54.dp)
+                    .fillMaxHeight()
+                    .background(if (selected) onColor.copy(alpha = 0.2f) else Color.Transparent)
+                    .clickable { onModeChange(if (selected) PlayMode.Sequential else segmentMode) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = stringResource(label),
+                    tint = onColor.copy(alpha = if (selected) 1f else 0.7f),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
     }
 }

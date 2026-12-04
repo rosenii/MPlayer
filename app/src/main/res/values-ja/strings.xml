@@ -370,4 +370,7 @@
     <string name="queue_added_next">次に再生に追加しました</string>
     <string name="queue_added_next_count">%1$d 曲を次に再生に追加しました</string>
     <string name="library_play_next">次に再生</string>
+    <string name="music_mode_shuffle">シャッフル</string>
+    <string name="music_mode_repeat_all">全曲リピート</string>
+    <string name="music_mode_repeat_one">1曲リピート</string>
 </resources>

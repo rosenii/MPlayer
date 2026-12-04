@@ -279,6 +279,7 @@ private fun PlayerContent(
     var bufferedPosition by remember { mutableLongStateOf(0L) }
     var speed by remember { mutableFloatStateOf(1f) }
     var loopOne by remember { mutableStateOf(false) }
+    var playMode by remember { mutableStateOf(PlayMode.Sequential) }
     var isStream by remember { mutableStateOf(false) }
     var isHdr by remember { mutableStateOf(false) }
     var mediaUri by remember { mutableStateOf<Uri?>(null) }
@@ -300,6 +301,12 @@ private fun PlayerContent(
         bufferedPosition = p.bufferedPosition
         speed = p.playbackParameters.speed
         loopOne = p.repeatMode == Player.REPEAT_MODE_ONE
+        playMode = when {
+            p.shuffleModeEnabled -> PlayMode.Shuffle
+            p.repeatMode == Player.REPEAT_MODE_ALL -> PlayMode.RepeatAll
+            p.repeatMode == Player.REPEAT_MODE_ONE -> PlayMode.RepeatOne
+            else -> PlayMode.Sequential
+        }
         // ExoPlayer pre-loads ahead for local files too, but that is not a "download" the user cares about.
         val item = p.currentMediaItem
         mediaUri = item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri
@@ -731,6 +738,17 @@ private fun PlayerContent(
                         }
                     } else {
                         null
+                    },
+                    playMode = playMode,
+                    onPlayModeChange = { mode ->
+                        touch()
+                        playMode = mode
+                        player.shuffleModeEnabled = mode == PlayMode.Shuffle
+                        player.repeatMode = when (mode) {
+                            PlayMode.Sequential -> Player.REPEAT_MODE_OFF
+                            PlayMode.Shuffle, PlayMode.RepeatAll -> Player.REPEAT_MODE_ALL
+                            PlayMode.RepeatOne -> Player.REPEAT_MODE_ONE
+                        }
                     },
                     speedText = speedLabel(speed),
                     onSpeedClick = { showSpeedMenu = !showSpeedMenu },

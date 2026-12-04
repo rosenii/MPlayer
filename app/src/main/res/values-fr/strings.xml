@@ -378,4 +378,7 @@
     <string name="queue_added_next">Ajouté pour la lecture suivante</string>
     <string name="queue_added_next_count">%1$d titres ajoutés pour la lecture suivante</string>
     <string name="library_play_next">Lire ensuite</string>
+    <string name="music_mode_shuffle">Lecture aléatoire</string>
+    <string name="music_mode_repeat_all">Tout répéter</string>
+    <string name="music_mode_repeat_one">Répéter le titre</string>
 </resources>

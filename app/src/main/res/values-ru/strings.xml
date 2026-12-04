@@ -382,4 +382,7 @@
     <string name="queue_added_next">Добавлено следующим</string>
     <string name="queue_added_next_count">Добавлено треков: %1$d</string>
     <string name="library_play_next">Воспроизвести следующим</string>
+    <string name="music_mode_shuffle">Перемешать</string>
+    <string name="music_mode_repeat_all">Повтор всех</string>
+    <string name="music_mode_repeat_one">Повтор трека</string>
 </resources>

@@ -374,4 +374,7 @@
     <string name="queue_added_next">Als Nächstes hinzugefügt</string>
     <string name="queue_added_next_count">%1$d Titel als Nächstes hinzugefügt</string>
     <string name="library_play_next">Als Nächstes abspielen</string>
+    <string name="music_mode_shuffle">Zufallswiedergabe</string>
+    <string name="music_mode_repeat_all">Alle wiederholen</string>
+    <string name="music_mode_repeat_one">Titel wiederholen</string>
 </resources>
