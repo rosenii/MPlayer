@@ -25,14 +25,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.ui.FolderGridCard
+import com.rosenii.player.ui.FolderRowCard
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -57,11 +57,9 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -203,7 +201,7 @@ fun LibraryScreen(
                                             chunk.forEach { item ->
                                                 FolderGridCard(
                                                     name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
-                                                    count = stringResource(R.string.media_count_items, item.items.size),
+                                                    summary = stringResource(R.string.media_count_items, item.items.size),
                                                     onClick = { folderPath = item.path },
                                                     modifier = Modifier.weight(1f),
                                                 )
@@ -215,23 +213,11 @@ fun LibraryScreen(
                                     }
                                 } else {
                                     items(library.folders, key = { "folder-${it.path}" }) { item ->
-                                        Card(
-                                            modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
-                                        ) {
-                                            ArrowPreference(
-                                                title = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
-                                                summary = stringResource(R.string.media_count_items, item.items.size),
-                                                startAction = {
-                                                    Icon(
-                                                        imageVector = MiuixIcons.Symbol.Folder.toImageVector(),
-                                                        contentDescription = null,
-                                                        tint = MiuixTheme.colorScheme.onBackground,
-                                                        modifier = Modifier.padding(end = 16.dp),
-                                                    )
-                                                },
-                                                onClick = { folderPath = item.path },
-                                            )
-                                        }
+                                        FolderRowCard(
+                                            name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                                            summary = stringResource(R.string.media_count_items, item.items.size),
+                                            onClick = { folderPath = item.path },
+                                        )
                                     }
                                 }
                             }
@@ -367,41 +353,6 @@ fun LibraryScreen(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun FolderGridCard(
-    name: String,
-    count: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(modifier = modifier, onClick = onClick) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Icon(
-                imageVector = MiuixIcons.Symbol.Folder.toImageVector(),
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(34.dp),
-            )
-            Text(
-                text = name,
-                color = MiuixTheme.colorScheme.onBackground,
-                fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            Text(
-                text = count,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

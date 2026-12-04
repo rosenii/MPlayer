@@ -1,0 +1,134 @@
+package com.rosenii.player.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private const val FOLDER_GRID_COLUMNS = 2
+
+/** A folder in a list; [key] must be unique within the list. */
+@Immutable
+data class FolderItem(
+    val key: String,
+    val name: String,
+    val summary: String? = null,
+)
+
+/** Adds folders in the layout chosen in Settings, using the same cards as Media > Folders. */
+fun LazyListScope.folderItems(
+    folders: List<FolderItem>,
+    layout: FileLayout,
+    onClick: (FolderItem) -> Unit,
+) {
+    when (layout) {
+        FileLayout.List -> items(folders, key = { "folder-${it.key}" }) { folder ->
+            FolderRowCard(name = folder.name, summary = folder.summary, onClick = { onClick(folder) })
+        }
+
+        FileLayout.Grid -> items(
+            items = folders.chunked(FOLDER_GRID_COLUMNS),
+            key = { chunk -> "folders-${chunk.joinToString("|") { it.key }}" },
+        ) { chunk ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PageHorizontalPadding)
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                chunk.forEach { folder ->
+                    FolderGridCard(
+                        name = folder.name,
+                        summary = folder.summary,
+                        onClick = { onClick(folder) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (chunk.size < FOLDER_GRID_COLUMNS) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FolderRowCard(
+    name: String,
+    summary: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier = modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+        ArrowPreference(
+            title = name,
+            summary = summary,
+            startAction = {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Folder.toImageVector(),
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(end = 16.dp),
+                )
+            },
+            onClick = onClick,
+        )
+    }
+}
+
+@Composable
+fun FolderGridCard(
+    name: String,
+    summary: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier = modifier, onClick = onClick) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Folder.toImageVector(),
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.primary,
+                modifier = Modifier.size(34.dp),
+            )
+            Text(
+                text = name,
+                color = MiuixTheme.colorScheme.onBackground,
+                fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+            if (summary != null) {
+                Text(
+                    text = summary,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}

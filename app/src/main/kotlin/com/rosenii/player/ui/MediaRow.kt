@@ -31,6 +31,7 @@ fun MediaRowCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    description: String? = null,
 ) {
     Card(
         modifier = modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
@@ -64,7 +65,7 @@ fun MediaRowCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = mediaDescription(entry),
+                    text = description ?: mediaDescription(entry),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.body2.fontSize,
                     maxLines = 1,

@@ -28,6 +28,7 @@ fun LazyListScope.mediaItems(
     layout: FileLayout,
     onClick: (MediaEntry) -> Unit,
     onLongClick: ((MediaEntry) -> Unit)? = null,
+    descriptionOf: ((MediaEntry) -> String)? = null,
 ) {
     when (layout) {
         FileLayout.List -> items(entries, key = { it.uri }) { entry ->
@@ -35,6 +36,7 @@ fun LazyListScope.mediaItems(
                 entry = entry,
                 onClick = { onClick(entry) },
                 onLongClick = onLongClick?.let { { it(entry) } },
+                description = descriptionOf?.invoke(entry),
             )
         }
 
@@ -42,7 +44,7 @@ fun LazyListScope.mediaItems(
             items = entries.chunked(GRID_COLUMNS),
             key = { chunk -> chunk.joinToString("|") { it.uri } },
         ) { chunk ->
-            MediaGridRow(entries = chunk, onClick = onClick, onLongClick = onLongClick)
+            MediaGridRow(entries = chunk, onClick = onClick, onLongClick = onLongClick, descriptionOf = descriptionOf)
         }
     }
 }
@@ -52,6 +54,7 @@ fun MediaGridRow(
     entries: List<MediaEntry>,
     onClick: (MediaEntry) -> Unit,
     onLongClick: ((MediaEntry) -> Unit)? = null,
+    descriptionOf: ((MediaEntry) -> String)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -65,6 +68,7 @@ fun MediaGridRow(
                 entry = entry,
                 onClick = { onClick(entry) },
                 onLongClick = onLongClick?.let { { it(entry) } },
+                description = descriptionOf?.invoke(entry),
                 modifier = Modifier.weight(1f),
             )
         }
@@ -80,6 +84,7 @@ private fun MediaGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    description: String? = null,
 ) {
     Card(modifier = modifier, onClick = onClick, onLongPress = onLongClick) {
         Column(modifier = Modifier.padding(8.dp)) {
@@ -102,7 +107,7 @@ private fun MediaGridCard(
                 modifier = Modifier.padding(top = 8.dp),
             )
             Text(
-                text = mediaDescription(entry),
+                text = description ?: mediaDescription(entry),
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 fontSize = MiuixTheme.textStyles.body2.fontSize,
                 maxLines = 1,

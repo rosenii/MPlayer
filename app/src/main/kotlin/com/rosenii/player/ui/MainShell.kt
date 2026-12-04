@@ -34,6 +34,7 @@ import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.RecentPlay
+import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.ui.pages.BrowsePage
 import com.rosenii.player.ui.pages.HomePage
 import com.rosenii.player.ui.pages.NetworkPage
@@ -95,6 +96,7 @@ fun MainShell(
     onRemoveRecent: (RecentPlay) -> Unit,
     onOpenFile: () -> Unit,
     onPlayStream: (String) -> Unit,
+    onOpenNetworkSource: (NetworkSource) -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -290,6 +292,7 @@ fun MainShell(
                             listState = networkList,
                             scrollBehavior = networkScroll,
                             contentPadding = innerPadding,
+                            onOpenSource = onOpenNetworkSource,
                         )
 
                         Destination.Settings -> SettingsPage(

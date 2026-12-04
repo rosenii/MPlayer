@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxScope
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
@@ -33,6 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
+import com.rosenii.player.network.NetworkAuthRegistry
+import com.rosenii.player.network.NetworkSource
+import com.rosenii.player.network.NetworkSourceStore
+import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -67,36 +73,31 @@ import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** The remote protocols the add menu offers. */
-enum class NetworkSourceType(
-    val label: String,
-    val icon: VariableSymbol? = null,
-    @DrawableRes val iconRes: Int? = null,
-) {
-    OpenList("OpenList", iconRes = R.drawable.ic_source_openlist),
-    WebDav("WebDAV", MiuixIcons.Symbol.UploadCloud),
-    Smb("SMB", MiuixIcons.Symbol.Computer),
-    Ftp("FTP", MiuixIcons.Symbol.Router),
-    Emby("Emby", iconRes = R.drawable.ic_source_emby),
+/** Icon of a source type: OpenList and Emby use their own logo drawable, the rest a Miuix symbol. */
+@DrawableRes
+private fun NetworkSourceType.iconRes(): Int? = when (this) {
+    NetworkSourceType.OpenList -> R.drawable.ic_source_openlist
+    NetworkSourceType.Emby -> R.drawable.ic_source_emby
+    else -> null
 }
 
-data class NetworkSource(
-    val id: Long,
-    val type: NetworkSourceType,
-    val name: String,
-    val address: String,
-    val connected: Boolean = false,
-)
+private fun NetworkSourceType.symbol(): VariableSymbol? = when (this) {
+    NetworkSourceType.WebDav -> MiuixIcons.Symbol.UploadCloud
+    NetworkSourceType.Smb -> MiuixIcons.Symbol.Computer
+    NetworkSourceType.Ftp -> MiuixIcons.Symbol.Router
+    else -> null
+}
 
 /**
- * UI state for the Network destination. Sources live in memory only for now: the import/edit and
- * connection layers are intentionally not implemented yet.
+ * UI state for the Network destination. Sources are persisted by [NetworkSourceStore]; types that
+ * have a remote provider (see [NetworkSourceType.isBrowsable]) can be opened and browsed.
  */
 class NetworkPageState(
     val addAnchor: GlassPopupAnchor,
     val moreAnchor: GlassPopupAnchor,
+    private val store: NetworkSourceStore,
 ) {
-    var sources by mutableStateOf(demoSources())
+    var sources by mutableStateOf(store.load())
         private set
     var showAddMenu by mutableStateOf(false)
     var showMoreMenu by mutableStateOf(false)
@@ -117,6 +118,16 @@ class NetworkPageState(
     var refreshing by mutableStateOf(false)
     var refreshGeneration by mutableIntStateOf(0)
         private set
+
+    init {
+        NetworkAuthRegistry.update(sources)
+    }
+
+    private fun commit(updated: List<NetworkSource>) {
+        sources = updated
+        store.save(updated)
+        NetworkAuthRegistry.update(updated)
+    }
 
     fun toggleSelectionMode() {
         selectionMode = !selectionMode
@@ -142,8 +153,8 @@ class NetworkPageState(
         configType = source.type
         configName = source.name
         configAddress = source.address
-        configUsername = ""
-        configPassword = ""
+        configUsername = source.username
+        configPassword = source.password
         showAddMenu = false
         showMoreMenu = false
     }
@@ -170,30 +181,40 @@ class NetworkPageState(
 
     fun confirmDelete() {
         val target = deletingSource ?: return
-        sources = sources.filterNot { it.id == target.id }
+        commit(sources.filterNot { it.id == target.id })
         selectedIds = selectedIds - target.id
         deletingSource = null
     }
 
-    /** UI-only save: no network request is made and nothing is persisted. */
+    /** Saves the source being added or edited; no connection is made until it is opened. */
     fun saveConfig() {
         val type = configType ?: return
         if (configAddress.isBlank()) return
         val name = configName.ifBlank { type.label }
         val address = configAddress.trim()
+        val username = configUsername.trim()
+        val password = configPassword
         val editId = editingId
-        sources = if (editId != null) {
-            sources.map { source ->
-                if (source.id == editId) source.copy(type = type, name = name, address = address) else source
-            }
-        } else {
-            sources + NetworkSource(
-                id = (sources.maxOfOrNull { it.id } ?: 0L) + 1L,
-                type = type,
-                name = name,
-                address = address,
-            )
-        }
+        commit(
+            if (editId != null) {
+                sources.map { source ->
+                    if (source.id == editId) {
+                        source.copy(type = type, name = name, address = address, username = username, password = password)
+                    } else {
+                        source
+                    }
+                }
+            } else {
+                sources + NetworkSource(
+                    id = (sources.maxOfOrNull { it.id } ?: 0L) + 1L,
+                    type = type,
+                    name = name,
+                    address = address,
+                    username = username,
+                    password = password,
+                )
+            },
+        )
         closeConfig()
     }
 
@@ -206,18 +227,11 @@ class NetworkPageState(
 
 @Composable
 fun rememberNetworkPageState(): NetworkPageState {
+    val context = LocalContext.current
     val addAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
-    return remember { NetworkPageState(addAnchor, moreAnchor) }
+    return remember { NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context)) }
 }
-
-private fun demoSources(): List<NetworkSource> = listOf(
-    NetworkSource(1, NetworkSourceType.OpenList, "Home OpenList", "http://192.168.1.10:5244"),
-    NetworkSource(2, NetworkSourceType.WebDav, "Cloud WebDAV", "https://dav.example.com/dav"),
-    NetworkSource(3, NetworkSourceType.Smb, "Living room NAS", "smb://192.168.1.20/media"),
-    NetworkSource(4, NetworkSourceType.Emby, "Home cinema", "http://192.168.1.30:8096"),
-    NetworkSource(5, NetworkSourceType.Ftp, "Backup FTP", "ftp://192.168.1.40/backup"),
-)
 
 @Composable
 fun NetworkPage(
@@ -226,7 +240,17 @@ fun NetworkPage(
     listState: LazyListState,
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
+    onOpenSource: (NetworkSource) -> Unit,
 ) {
+    val context = LocalContext.current
+    val unsupportedMessage = stringResource(R.string.network_unsupported)
+    val openSource: (NetworkSource) -> Unit = { source ->
+        when {
+            state.selectionMode -> state.toggleSelection(source.id)
+            source.type.isBrowsable -> onOpenSource(source)
+            else -> Toast.makeText(context, unsupportedMessage, Toast.LENGTH_SHORT).show()
+        }
+    }
     LaunchedEffect(state.refreshGeneration) {
         if (state.refreshGeneration > 0) {
             delay(900)
@@ -272,9 +296,7 @@ fun NetworkPage(
                             source = source,
                             selectionMode = state.selectionMode,
                             selected = source.id in state.selectedIds,
-                            onClick = {
-                                if (state.selectionMode) state.toggleSelection(source.id)
-                            },
+                            onClick = { openSource(source) },
                             onLongClick = { state.openEdit(source) },
                             onToggleSelection = { state.toggleSelection(source.id) },
                             modifier = Modifier.weight(1f),
@@ -289,11 +311,7 @@ fun NetworkPage(
             items(state.sources, key = { it.id }) { source ->
                 Card(
                     modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
-                    onClick = if (state.selectionMode) {
-                        { state.toggleSelection(source.id) }
-                    } else {
-                        null
-                    },
+                    onClick = { openSource(source) },
                     onLongPress = { state.openEdit(source) },
                 ) {
                     NetworkSourceRow(
@@ -304,14 +322,6 @@ fun NetworkPage(
                     )
                 }
             }
-        }
-        item(key = "network-note") {
-            Text(
-                text = stringResource(R.string.network_demo_note),
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                modifier = Modifier.padding(horizontal = PageHorizontalPadding, vertical = 8.dp),
-            )
         }
     }
 }
@@ -327,8 +337,8 @@ private fun SourceTypeIcon(
     modifier: Modifier = Modifier,
     logoSize: androidx.compose.ui.unit.Dp = 28.dp,
 ) {
-    val res = type.iconRes
-    val symbol = type.icon
+    val res = type.iconRes()
+    val symbol = type.symbol()
     if (res != null) {
         Image(
             painter = painterResource(res),
@@ -364,9 +374,9 @@ private fun NetworkSourceRow(
                     state = if (selected) ToggleableState.On else ToggleableState.Off,
                     onClick = onToggleSelection,
                 )
-            } else {
+            } else if (!source.type.isBrowsable) {
                 Text(
-                    text = stringResource(R.string.network_status_disconnected),
+                    text = stringResource(R.string.network_status_unsupported),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.body2.fontSize,
                 )
@@ -387,7 +397,7 @@ private fun NetworkGridCard(
 ) {
     Card(
         modifier = modifier,
-        onClick = if (selectionMode) onClick else null,
+        onClick = onClick,
         onLongPress = onLongClick,
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -399,9 +409,9 @@ private fun NetworkGridCard(
                         state = if (selected) ToggleableState.On else ToggleableState.Off,
                         onClick = onToggleSelection,
                     )
-                } else {
+                } else if (!source.type.isBrowsable) {
                     Text(
-                        text = stringResource(R.string.network_status_disconnected),
+                        text = stringResource(R.string.network_status_unsupported),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         fontSize = MiuixTheme.textStyles.body2.fontSize,
                         maxLines = 1,
@@ -517,7 +527,7 @@ fun BoxScope.NetworkPageOverlays(
         onDismissRequest = { state.closeConfig() },
         backdrop = backdrop,
         title = dialogTitle,
-        summary = stringResource(R.string.network_demo_note),
+        summary = if (type?.isBrowsable == false) stringResource(R.string.network_demo_note) else null,
     ) {
         Column(
             modifier = Modifier

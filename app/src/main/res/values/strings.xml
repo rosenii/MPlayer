@@ -115,8 +115,8 @@
     <string name="network_username">Username</string>
     <string name="network_password">Password</string>
     <string name="network_save">Save</string>
-    <string name="network_demo_note">UI preview only — no server is contacted</string>
-    <string name="network_status_disconnected">Not connected</string>
+    <string name="network_demo_note">Browsing this type isn\'t supported yet; the configuration is only saved</string>
+    <string name="network_status_unsupported">Not supported</string>
     <string name="network_count">%1$d sources</string>
     <string name="network_summary">%1$s · %2$s</string>
 
@@ -132,4 +132,15 @@
     <string name="media_delete_title">Delete this file?</string>
     <string name="media_delete_summary">%1$s will be permanently deleted.</string>
     <string name="media_action_failed">Could not update this file</string>
+    <string name="network_unsupported">Browsing this type isn\'t supported yet</string>
+    <string name="remote_loading">Loading…</string>
+    <string name="remote_retry">Retry</string>
+    <string name="remote_play_failed">Can\'t play this file</string>
+    <string name="remote_error_invalid_address">The server address is invalid</string>
+    <string name="remote_error_unauthorized">Wrong username or password</string>
+    <string name="remote_error_forbidden">Access denied</string>
+    <string name="remote_error_not_found">Folder not found</string>
+    <string name="remote_error_network">Can\'t reach the server</string>
+    <string name="remote_error_server">The server returned an error</string>
+    <string name="remote_error_response">Can\'t read the server response</string>
 </resources>

@@ -44,9 +44,12 @@ import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.hasMediaPermission
 import com.rosenii.player.library.rememberMediaLibrary
 import com.rosenii.player.library.requiredMediaPermissions
+import com.rosenii.player.network.NetworkSource
+import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.LibraryScreen
+import com.rosenii.player.ui.pages.RemoteBrowserScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -91,6 +94,7 @@ fun MPlayerApp() {
     var playerVisible by remember { mutableStateOf(false) }
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
     var libraryKind by remember { mutableStateOf<LibraryKind?>(null) }
+    var remoteSource by remember { mutableStateOf<NetworkSource?>(null) }
 
     var hasMediaPermission by remember { mutableStateOf(context.hasMediaPermission()) }
     val mediaLibrary = rememberMediaLibrary(hasMediaPermission)
@@ -291,6 +295,7 @@ fun MPlayerApp() {
                 onPlayStream = { url ->
                     startMedia(url, url, 0L)
                 },
+                onOpenNetworkSource = { remoteSource = it },
             )
 
             val route = libraryKind
@@ -321,6 +326,20 @@ fun MPlayerApp() {
                         requestMediaWrite(MediaWriteRequest.Delete(Uri.parse(entry.uri)))
                     },
                 )
+            }
+
+            val source = remoteSource
+            if (source != null) {
+                val provider = remember(source) { createRemoteProvider(source) }
+                if (provider != null) {
+                    RemoteBrowserScreen(
+                        title = source.name,
+                        provider = provider,
+                        fileLayout = layoutSettings.fileLayout,
+                        onBack = { remoteSource = null },
+                        onPlay = { url, name -> startMedia(url, name, history.positionFor(url)) },
+                    )
+                }
             }
 
             val p = player
