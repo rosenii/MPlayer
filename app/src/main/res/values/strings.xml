@@ -157,6 +157,18 @@
     <string name="network_cert_trusted">Trusted certificate</string>
     <string name="network_cert_remove">Stop trusting</string>
     <string name="network_root">Root directory</string>
+    <string name="network_hint_openlist">Address of the OpenList site, for example http://192.168.1.2:5244. The root directory is a folder inside OpenList. Leave the username empty to browse as a guest.</string>
+    <string name="network_hint_smb">Address in the form smb://192.168.1.2/share. The first folder after the server is the share; the root directory can pick a folder inside it. Leave the username empty for guest access, or use DOMAIN\\user for a domain account.</string>
     <string name="network_status_connected">Connected</string>
     <string name="network_status_failed">Connection failed</string>
+    <string name="action_confirm">OK</string>
+    <string name="remote_error_otp_required">This account needs a two-factor code</string>
+    <string name="remote_error_password_required">This folder is password protected</string>
+    <string name="remote_enter_code">Enter code</string>
+    <string name="remote_enter_password">Enter password</string>
+    <string name="remote_otp_title">Two-factor authentication</string>
+    <string name="remote_otp_summary">Enter the current code from your authenticator app.</string>
+    <string name="remote_otp_label">Verification code</string>
+    <string name="remote_folder_password_title">Folder password</string>
+    <string name="remote_folder_password_summary">Enter the password of this folder. It is kept until you leave this source.</string>
 </resources>

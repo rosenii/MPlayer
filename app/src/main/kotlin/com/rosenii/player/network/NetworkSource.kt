@@ -10,7 +10,7 @@ enum class NetworkSourceType(val label: String) {
     ;
 
     /** True once a [RemoteProvider] exists for this type, i.e. tapping the source opens its files. */
-    val isBrowsable: Boolean get() = this == WebDav
+    val isBrowsable: Boolean get() = this == WebDav || this == OpenList || this == Smb
 }
 
 data class NetworkSource(
@@ -22,6 +22,9 @@ data class NetworkSource(
     val password: String = "",
     /** SHA-256 fingerprint (hex) of the server certificate the user chose to trust; blank when none. */
     val trustedCertSha256: String = "",
-    /** Directory of the server that browsing starts in, relative to the address. WebDAV only; "/" is the address itself. */
+    /**
+     * Directory that browsing starts in; "/" is the address itself. WebDAV: relative to the address path.
+     * OpenList: a path inside OpenList. SMB: appended to the address path, whose first segment is the share.
+     */
     val rootPath: String = "/",
 )

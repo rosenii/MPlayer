@@ -7,3 +7,19 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# SMBJ (SMB network sources): its packet classes are built reflectively, its event bus (mbassador) finds
+# @Handler methods by reflection, and it optionally references JDK-only Kerberos/GSS and logging classes.
+-keep class com.hierynomus.** { *; }
+-keep class net.engio.mbassy.** { *; }
+-keepclassmembers class * {
+    @net.engio.mbassy.listener.Handler <methods>;
+}
+-dontwarn org.ietf.jgss.**
+-dontwarn javax.security.auth.kerberos.**
+-dontwarn javax.security.auth.login.**
+-dontwarn javax.el.**
+-dontwarn java.lang.management.**
+-dontwarn org.slf4j.impl.**
+-dontwarn org.bouncycastle.**
+-dontwarn sun.security.**

@@ -45,12 +45,20 @@ class RemoteException(
     message: String? = null,
     cause: Throwable? = null,
 ) : Exception(message, cause) {
-    enum class Reason { InvalidAddress, Unauthorized, Forbidden, NotFound, Network, Server, InvalidResponse, Certificate }
+    enum class Reason {
+        InvalidAddress, Unauthorized, Forbidden, NotFound, Network, Server, InvalidResponse, Certificate,
+
+        /** The account has two-factor authentication and needs a current code: see [RemoteProvider.submitSecret]. */
+        OtpRequired,
+
+        /** The directory is protected by its own password: see [RemoteProvider.submitSecret]. */
+        PasswordRequired,
+    }
 }
 
 /**
  * A browsable remote file source. The shared remote browser page only talks to this interface, so a
- * new protocol (OpenList, SMB, FTP, Emby…) just implements it and is returned from
+ * new protocol (WebDAV, OpenList and SMB exist; FTP, Emby…) just implements it and is returned from
  * [createRemoteProvider].
  */
 interface RemoteProvider {
@@ -71,6 +79,13 @@ interface RemoteProvider {
      * failure so they can trust it. Null for protocols that have no TLS certificate to show.
      */
     suspend fun inspectCertificate(): ServerCertificate? = null
+
+    /**
+     * Hands the provider what the user typed after a [RemoteException.Reason.OtpRequired] (a two-factor code)
+     * or [RemoteException.Reason.PasswordRequired] (the password of the directory [path]) failure.
+     * The caller then retries the request. Kept in memory for the lifetime of the provider only.
+     */
+    fun submitSecret(reason: RemoteException.Reason, secret: String, path: String) {}
 }
 
 /** Returns the provider for [source], or null when its type is not supported yet. */
@@ -85,6 +100,26 @@ fun createRemoteProvider(source: NetworkSource): RemoteProvider? = when (source.
                 source.rootPath,
             ),
         )
+    } catch (e: RemoteException) {
+        FailedProvider(e)
+    }
+
+    NetworkSourceType.OpenList -> try {
+        OpenListProvider(
+            OpenListEndpoint.parse(
+                source.address,
+                source.username,
+                source.password,
+                source.trustedCertSha256,
+                source.rootPath,
+            ),
+        )
+    } catch (e: RemoteException) {
+        FailedProvider(e)
+    }
+
+    NetworkSourceType.Smb -> try {
+        SmbProvider(SmbEndpoint.parse(source.address, source.username, source.password, source.rootPath))
     } catch (e: RemoteException) {
         FailedProvider(e)
     }

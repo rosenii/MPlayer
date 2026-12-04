@@ -214,8 +214,8 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
     }
 }
 
-/** Cancellable OkHttp call: cancelling the coroutine cancels the request. */
-private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+/** Cancellable OkHttp call: cancelling the coroutine cancels the request. Shared by the HTTP-based providers. */
+internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     cont.invokeOnCancellation { runCatching { cancel() } }
     enqueue(
         object : Callback {

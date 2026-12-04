@@ -157,6 +157,18 @@
     <string name="network_cert_trusted">已信任的证书</string>
     <string name="network_cert_remove">取消信任</string>
     <string name="network_root">根目录</string>
+    <string name="network_hint_openlist">填写 OpenList 站点地址，例如 http://192.168.1.2:5244。根目录是 OpenList 内的文件夹。用户名留空则以访客身份浏览。</string>
+    <string name="network_hint_smb">地址格式为 smb://192.168.1.2/共享名。服务器后的第一级目录即共享名，根目录可指定共享内的文件夹。用户名留空为访客访问，域账号请填 DOMAIN\\用户名。</string>
     <string name="network_status_connected">已连接</string>
     <string name="network_status_failed">连接失败</string>
+    <string name="action_confirm">确定</string>
+    <string name="remote_error_otp_required">该账号需要二步验证码</string>
+    <string name="remote_error_password_required">该文件夹受密码保护</string>
+    <string name="remote_enter_code">输入验证码</string>
+    <string name="remote_enter_password">输入密码</string>
+    <string name="remote_otp_title">二步验证</string>
+    <string name="remote_otp_summary">请输入验证器应用中当前显示的验证码。</string>
+    <string name="remote_otp_label">验证码</string>
+    <string name="remote_folder_password_title">文件夹密码</string>
+    <string name="remote_folder_password_summary">请输入该文件夹的密码，离开此网络源前会一直保留。</string>
 </resources>

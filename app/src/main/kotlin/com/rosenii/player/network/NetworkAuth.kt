@@ -4,7 +4,7 @@ import okhttp3.HttpUrl
 
 /**
  * Credentials and trusted certificates of the configured sources, used by every request to them
- * (browsing and playback, see [SourceAuth] and [HttpClients]). Credentials are never put into the
+ * (browsing and playback, see [SourceAuth], [HttpClients] and [SmbDataSource]). Credentials are never put into the
  * media URL, so they do not end up in playback history. The player service runs in the app
  * process, so a process-wide registry is enough.
  */
@@ -16,24 +16,75 @@ object NetworkAuthRegistry {
         val trustedCertSha256: String,
     )
 
+    /** An SMB source: the account for URLs `smb://host:port/share/dir/…` below [directory] of [share]. */
+    private class SmbRule(
+        val host: String,
+        val port: Int,
+        val share: String,
+        val directory: String,
+        val credentials: SmbCredentials,
+    )
+
     @Volatile
     private var rules: List<Rule> = emptyList()
 
+    @Volatile
+    private var smbRules: List<SmbRule> = emptyList()
+
     fun update(sources: List<NetworkSource>) {
-        rules = sources.filter { it.type == NetworkSourceType.WebDav }.mapNotNull { source ->
+        rules = sources.mapNotNull { source ->
+            when (source.type) {
+                NetworkSourceType.WebDav -> {
+                    val endpoint = runCatching {
+                        WebDavEndpoint.parse(
+                            source.address,
+                            source.username,
+                            source.password,
+                            source.trustedCertSha256,
+                            source.rootPath,
+                        )
+                    }.getOrNull() ?: return@mapNotNull null
+                    val credentials = endpoint.username.takeIf { it.isNotEmpty() }?.let { SourceCredentials(it, endpoint.password) }
+                    Rule(endpoint.base, endpoint.base.encodedPath.trimEnd('/'), credentials, endpoint.certSha256)
+                }
+
+                // OpenList plays through a signed /d/ URL, so it never gets Basic/Digest credentials here:
+                // its rule only lets playback trust the certificate the user pinned for the server.
+                NetworkSourceType.OpenList -> {
+                    val endpoint = runCatching {
+                        OpenListEndpoint.parse(
+                            source.address,
+                            source.username,
+                            source.password,
+                            source.trustedCertSha256,
+                            source.rootPath,
+                        )
+                    }.getOrNull() ?: return@mapNotNull null
+                    Rule(endpoint.base, endpoint.base.encodedPath.trimEnd('/'), null, endpoint.certSha256)
+                }
+
+                else -> null
+            }
+        }
+        smbRules = sources.filter { it.type == NetworkSourceType.Smb }.mapNotNull { source ->
             val endpoint = runCatching {
-                WebDavEndpoint.parse(
-                    source.address,
-                    source.username,
-                    source.password,
-                    source.trustedCertSha256,
-                    source.rootPath,
-                )
+                SmbEndpoint.parse(source.address, source.username, source.password, source.rootPath)
             }.getOrNull() ?: return@mapNotNull null
-            val credentials = endpoint.username.takeIf { it.isNotEmpty() }?.let { SourceCredentials(it, endpoint.password) }
-            Rule(endpoint.base, endpoint.base.encodedPath.trimEnd('/'), credentials, endpoint.certSha256)
+            SmbRule(endpoint.host, endpoint.port, endpoint.share, endpoint.directory, endpoint.credentials)
         }
     }
+
+    /**
+     * The account for the SMB file at [path] (inside [share], '/'-separated) of [host]:[port], from the
+     * most specific configured source that contains it; null when no source does.
+     */
+    fun smbCredentialsFor(host: String, port: Int, share: String, path: String): SmbCredentials? =
+        smbRules.filter { rule ->
+            rule.host.equals(host, ignoreCase = true) &&
+                rule.port == port &&
+                rule.share.equals(share, ignoreCase = true) &&
+                (rule.directory.isEmpty() || path == rule.directory || path.startsWith(rule.directory + "/"))
+        }.maxByOrNull { it.directory.length }?.credentials
 
     /** The credentials for [url], from the most specific configured source with a username that contains it. */
     fun credentialsFor(url: HttpUrl): SourceCredentials? =

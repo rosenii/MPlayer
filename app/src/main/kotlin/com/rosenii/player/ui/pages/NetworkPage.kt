@@ -656,7 +656,13 @@ fun BoxScope.NetworkPageOverlays(
         onDismissRequest = { state.closeConfig() },
         backdrop = backdrop,
         title = dialogTitle,
-        summary = if (type?.isBrowsable == false) stringResource(R.string.network_demo_note) else null,
+        summary = when {
+            type == null -> null
+            !type.isBrowsable -> stringResource(R.string.network_demo_note)
+            type == NetworkSourceType.OpenList -> stringResource(R.string.network_hint_openlist)
+            type == NetworkSourceType.Smb -> stringResource(R.string.network_hint_smb)
+            else -> null
+        },
     ) {
         Column(
             modifier = Modifier

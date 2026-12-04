@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
 import com.rosenii.player.library.MediaEntry
@@ -58,6 +62,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
@@ -161,6 +166,10 @@ fun RemoteBrowserScreen(
         cache.remove(path)
         reload++
     }
+
+    // What the user is asked to type after an OtpRequired / PasswordRequired failure (a two-factor code or a folder password).
+    var pendingSecret by remember { mutableStateOf<RemoteException.Reason?>(null) }
+    var secretInput by remember { mutableStateOf("") }
     val goUp: () -> Unit = { if (path.isNotEmpty()) path = path.substringBeforeLast('/', "") else onBack() }
     BackHandler(onBack = goUp)
 
@@ -293,17 +302,34 @@ fun RemoteBrowserScreen(
                                     BasicComponent(
                                         title = stringResource(errorMessage(current.reason)),
                                         summary = current.detail
-                                            ?.takeIf { it.isNotBlank() && current.reason != RemoteException.Reason.Certificate },
+                                            ?.takeIf { it.isNotBlank() && !current.reason.hasOwnAction() },
                                         endActions = {
-                                            if (current.reason == RemoteException.Reason.Certificate) {
-                                                TextButton(
+                                            when (current.reason) {
+                                                RemoteException.Reason.Certificate -> TextButton(
                                                     text = stringResource(R.string.remote_trust_certificate),
                                                     onClick = inspectCertificate,
                                                     enabled = !inspecting,
                                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                                 )
-                                            } else {
-                                                TextButton(
+
+                                                RemoteException.Reason.OtpRequired,
+                                                RemoteException.Reason.PasswordRequired,
+                                                -> TextButton(
+                                                    text = stringResource(
+                                                        if (current.reason == RemoteException.Reason.OtpRequired) {
+                                                            R.string.remote_enter_code
+                                                        } else {
+                                                            R.string.remote_enter_password
+                                                        },
+                                                    ),
+                                                    onClick = {
+                                                        secretInput = ""
+                                                        pendingSecret = current.reason
+                                                    },
+                                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                                )
+
+                                                else -> TextButton(
                                                     text = stringResource(R.string.remote_retry),
                                                     onClick = refresh,
                                                     colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -403,6 +429,64 @@ fun RemoteBrowserScreen(
                     }
                 }
             }
+            val secretReason = pendingSecret
+            val isOtp = secretReason == RemoteException.Reason.OtpRequired
+            GlassDialog(
+                show = secretReason != null,
+                onDismissRequest = { pendingSecret = null },
+                backdrop = backdrop,
+                title = stringResource(if (isOtp) R.string.remote_otp_title else R.string.remote_folder_password_title),
+                summary = stringResource(if (isOtp) R.string.remote_otp_summary else R.string.remote_folder_password_summary),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    TextField(
+                        value = secretInput,
+                        // A two-factor code is digits only.
+                        onValueChange = { secretInput = if (isOtp) it.filter(Char::isDigit).take(8) else it },
+                        label = stringResource(if (isOtp) R.string.remote_otp_label else R.string.network_password),
+                        singleLine = true,
+                        maxLines = 1,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (isOtp) KeyboardType.NumberPassword else KeyboardType.Password,
+                        ),
+                        visualTransformation = if (isOtp) VisualTransformation.None else PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        GlassDialogButton(
+                            onClick = { pendingSecret = null },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_cancel),
+                                style = MiuixTheme.textStyles.button,
+                            )
+                        }
+                        GlassDialogButton(
+                            onClick = {
+                                val reason = pendingSecret
+                                pendingSecret = null
+                                if (reason != null && secretInput.isNotBlank()) {
+                                    provider.submitSecret(reason, secretInput, path)
+                                    secretInput = ""
+                                    refresh()
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            role = GlassDialogButtonRole.Primary,
+                            enabled = secretInput.isNotBlank(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_confirm),
+                                style = MiuixTheme.textStyles.button,
+                            )
+                        }
+                    }
+                }
+            }
             }
         }
     }
@@ -424,6 +508,12 @@ private fun CertificateField(label: String, value: String) {
     }
 }
 
+/** Failures that have their own button on the error card, so the raw server message is not shown under them. */
+private fun RemoteException.Reason.hasOwnAction(): Boolean =
+    this == RemoteException.Reason.Certificate ||
+        this == RemoteException.Reason.OtpRequired ||
+        this == RemoteException.Reason.PasswordRequired
+
 @StringRes
 private fun errorMessage(reason: RemoteException.Reason): Int = when (reason) {
     RemoteException.Reason.InvalidAddress -> R.string.remote_error_invalid_address
@@ -434,4 +524,6 @@ private fun errorMessage(reason: RemoteException.Reason): Int = when (reason) {
     RemoteException.Reason.Server -> R.string.remote_error_server
     RemoteException.Reason.InvalidResponse -> R.string.remote_error_response
     RemoteException.Reason.Certificate -> R.string.remote_error_certificate
+    RemoteException.Reason.OtpRequired -> R.string.remote_error_otp_required
+    RemoteException.Reason.PasswordRequired -> R.string.remote_error_password_required
 }

@@ -81,4 +81,6 @@ dependencies {
     implementation(libs.androidx.media3.ui.compose)
     implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.okhttp)
+    // SMB2/3 client for SMB network sources (pulls in BouncyCastle for NTLM, asn-one, mbassador, slf4j).
+    implementation(libs.smbj)
 }
