@@ -357,6 +357,8 @@
     <string name="manage_private">Add to private space</string>
     <string name="music_now_playing">Now playing</string>
     <string name="music_lyrics">Lyrics</string>
+    <string name="music_lyrics_empty">No lyrics</string>
+    <string name="music_lyrics_loading">Loading lyrics…</string>
     <string name="music_queue">Queue</string>
     <string name="music_queue_next_from">Next from: %1$s</string>
     <string name="music_queue_up_next">Up next</string>

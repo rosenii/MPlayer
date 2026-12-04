@@ -1,0 +1,176 @@
+package com.rosenii.player.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.rosenii.player.R
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.QuotationMarks
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * The scrolling lyrics under the shrunken artwork. Synced lyrics keep the current line around a third
+ * of the panel and dim the neighbours; unsynced lyrics stay static. Tapping a synced line seeks there.
+ */
+@Composable
+internal fun LyricsPanel(
+    state: LyricsState,
+    positionMs: Long,
+    onSeek: (Long) -> Unit,
+    onColor: Color,
+    secondaryColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    when (state) {
+        LyricsState.Loading -> LyricsMessage(
+            text = stringResource(R.string.music_lyrics_loading),
+            onColor = onColor,
+            secondaryColor = secondaryColor,
+            modifier = modifier,
+        )
+
+        LyricsState.None -> LyricsMessage(
+            text = stringResource(R.string.music_lyrics_empty),
+            onColor = onColor,
+            secondaryColor = secondaryColor,
+            modifier = modifier,
+        )
+
+        is LyricsState.Ready -> {
+            val currentIndex = remember(state, positionMs) {
+                if (state.synced) {
+                    state.lines.indexOfLast { it.timeMs <= positionMs + 120L }
+                } else {
+                    -1
+                }
+            }
+            LyricsList(
+                lyrics = state,
+                currentIndex = currentIndex,
+                onSeek = onSeek,
+                onColor = onColor,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LyricsMessage(
+    text: String,
+    onColor: Color,
+    secondaryColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
+                contentDescription = null,
+                tint = onColor.copy(alpha = 0.28f),
+                modifier = Modifier.size(38.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = text,
+                color = secondaryColor.copy(alpha = 0.9f),
+                fontSize = 16.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LyricsList(
+    lyrics: LyricsState.Ready,
+    currentIndex: Int,
+    onSeek: (Long) -> Unit,
+    onColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val listState = rememberLazyListState()
+        val density = LocalDensity.current
+        // Distance in pixels from the top of the viewport where the current line should sit.
+        val focusOffset = with(density) { (maxHeight * 0.34f).roundToPx() }
+        // Jump straight to the current line when the panel opens, animate between lines afterwards.
+        var firstScroll by remember(lyrics) { mutableStateOf(true) }
+        LaunchedEffect(currentIndex, lyrics) {
+            if (lyrics.synced && currentIndex >= 0 && lyrics.lines.isNotEmpty()) {
+                if (firstScroll) {
+                    listState.scrollToItem(currentIndex, scrollOffset = -focusOffset)
+                    firstScroll = false
+                } else {
+                    listState.animateScrollToItem(currentIndex, scrollOffset = -focusOffset)
+                }
+            }
+        }
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(top = 4.dp, bottom = maxHeight * 0.52f),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(
+                items = lyrics.lines,
+                key = { index, line -> "$index-${line.timeMs}" },
+            ) { index, line ->
+                val active = lyrics.synced && index == currentIndex
+                val distance = if (lyrics.synced && currentIndex >= 0) abs(index - currentIndex) else 0
+                val targetAlpha = when {
+                    !lyrics.synced -> 0.72f
+                    active -> 1f
+                    distance == 1 -> 0.60f
+                    distance == 2 -> 0.44f
+                    else -> 0.32f
+                }
+                val alpha by animateFloatAsState(
+                    targetValue = targetAlpha,
+                    animationSpec = tween(320),
+                    label = "lyricsAlpha",
+                )
+                Text(
+                    text = line.text,
+                    color = onColor.copy(alpha = alpha),
+                    fontSize = if (active) 27.sp else 25.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    lineHeight = 37.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = lyrics.synced) { onSeek(line.timeMs) }
+                        .padding(vertical = 8.dp),
+                )
+            }
+        }
+    }
+}

@@ -361,6 +361,8 @@
     <string name="manage_private">Ajouter à l\'espace privé</string>
     <string name="music_now_playing">Lecture en cours</string>
     <string name="music_lyrics">Paroles</string>
+    <string name="music_lyrics_empty">Aucune parole</string>
+    <string name="music_lyrics_loading">Chargement des paroles…</string>
     <string name="music_queue">File d\'attente</string>
     <string name="music_queue_next_from">À suivre depuis : %1$s</string>
     <string name="music_queue_up_next">À suivre</string>

@@ -361,6 +361,8 @@
     <string name="manage_private">Añadir al espacio privado</string>
     <string name="music_now_playing">Reproduciendo</string>
     <string name="music_lyrics">Letra</string>
+    <string name="music_lyrics_empty">Sin letra</string>
+    <string name="music_lyrics_loading">Cargando letra…</string>
     <string name="music_queue">Cola</string>
     <string name="music_queue_next_from">A continuación de: %1$s</string>
     <string name="music_queue_up_next">A continuación</string>

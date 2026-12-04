@@ -357,6 +357,8 @@
     <string name="manage_private">Zum privaten Bereich hinzufügen</string>
     <string name="music_now_playing">Wiedergabe läuft</string>
     <string name="music_lyrics">Songtext</string>
+    <string name="music_lyrics_empty">Kein Songtext</string>
+    <string name="music_lyrics_loading">Songtext wird geladen…</string>
     <string name="music_queue">Warteschlange</string>
     <string name="music_queue_next_from">Als Nächstes aus: %1$s</string>
     <string name="music_queue_up_next">Als Nächstes</string>

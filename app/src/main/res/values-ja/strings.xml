@@ -353,6 +353,8 @@
     <string name="manage_private">プライベートスペースに追加</string>
     <string name="music_now_playing">再生中</string>
     <string name="music_lyrics">歌詞</string>
+    <string name="music_lyrics_empty">歌詞がありません</string>
+    <string name="music_lyrics_loading">歌詞を読み込み中…</string>
     <string name="music_queue">キュー</string>
     <string name="music_queue_next_from">次の再生元：%1$s</string>
     <string name="music_queue_up_next">次に再生</string>

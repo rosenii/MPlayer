@@ -353,6 +353,8 @@
     <string name="manage_private">加入隱私空間</string>
     <string name="music_now_playing">正在播放</string>
     <string name="music_lyrics">歌詞</string>
+    <string name="music_lyrics_empty">暫無歌詞</string>
+    <string name="music_lyrics_loading">歌詞載入中…</string>
     <string name="music_queue">播放佇列</string>
     <string name="music_queue_next_from">接下來來自：%1$s</string>
     <string name="music_queue_up_next">接下來播放</string>

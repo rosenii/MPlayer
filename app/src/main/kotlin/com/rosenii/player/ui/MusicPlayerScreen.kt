@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -340,7 +341,8 @@ internal fun musicOnColor(dark: Boolean): Color = if (dark) Color.White else Col
 /**
  * Main screen for audio playback: artwork that fades into a colour taken from it, title / artist with
  * favourite and more buttons, a seek bar, transport controls, a volume bar and a row of extra actions.
- * Pull the artwork down (or tap the handle) to close. The queue button swaps the artwork for the play queue.
+ * Pull the artwork down (or tap the handle) to close. The queue button swaps the artwork for the play queue;
+ * the lyrics button folds the artwork up into the header and shows the scrolling lyrics instead.
  *
  * All state lives in the caller; this composable only draws it. The popup menus are owned by the caller
  * too, which is why the "more" and speed buttons take the anchor modifiers of their menus.
@@ -349,6 +351,7 @@ internal fun musicOnColor(dark: Boolean): Color = if (dark) Color.White else Col
 internal fun MusicPlayerScreen(
     title: String,
     info: TrackInfo?,
+    lyrics: LyricsState,
     isPlaying: Boolean,
     positionMs: Long,
     durationMs: Long,
@@ -356,6 +359,7 @@ internal fun MusicPlayerScreen(
     dragFraction: Float?,
     onSeekDrag: (Float) -> Unit,
     onSeekFinished: () -> Unit,
+    onSeekTo: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     hasNext: Boolean,
     onPrevious: () -> Unit,
@@ -403,13 +407,21 @@ internal fun MusicPlayerScreen(
     val artist = info?.artist
     val album = info?.album
     val shownPosition = dragFraction?.let { (it * durationMs).toLong() } ?: positionMs
-    val queueProgress by animateFloatAsState(if (queueMode) 1f else 0f, label = "musicQueueMode")
+    var lyricsMode by remember { mutableStateOf(false) }
+    val focusProgress by animateFloatAsState(
+        targetValue = if (queueMode || lyricsMode) 1f else 0f,
+        animationSpec = tween(380),
+        label = "musicFocusMode",
+    )
     var selecting by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(queueMode) {
         selecting = false
         selectedKeys = emptySet()
+        if (queueMode) lyricsMode = false
     }
+    // Back leaves the lyrics before it closes the player.
+    BackHandler(enabled = lyricsMode) { lyricsMode = false }
     val trackColor = onColor.copy(alpha = if (darkTheme) 0.22f else 0.14f)
 
     // In the normal layout the gaps between the blocks stretch; in queue mode the list takes the free space.
@@ -417,8 +429,8 @@ internal fun MusicPlayerScreen(
         if (queueMode) Spacer(Modifier.height(size)) else Spacer(Modifier.weight(1f))
     }
 
-    val controls: @Composable ColumnScope.(Boolean) -> Unit = { compact ->
-        if (queueMode) {
+    val controls: @Composable ColumnScope.(Boolean) -> Unit = controls@{ compact ->
+        if (queueMode || lyricsMode) {
             // Same handle as on the artwork: tap to close the player.
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
@@ -436,26 +448,32 @@ internal fun MusicPlayerScreen(
                 }
             }
         }
-        // Title, artist and the round buttons (with a small artwork while the queue is shown).
+        // Title, artist and the round buttons (with a small artwork while the queue or lyrics are shown).
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (queueMode) {
-                QueueMiniArtwork(artwork = info?.artwork, accent = accent, modifier = Modifier.size(76.dp))
+            if (queueMode || lyricsMode) {
+                QueueMiniArtwork(
+                    artwork = info?.artwork,
+                    accent = accent,
+                    modifier = Modifier
+                        .size(if (lyricsMode) 56.dp else 76.dp)
+                        .then(if (lyricsMode) Modifier.clickable { lyricsMode = false } else Modifier),
+                )
                 Spacer(Modifier.width(16.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     color = onColor,
-                    fontSize = if (queueMode) 20.sp else 24.sp,
+                    fontSize = if (queueMode || lyricsMode) 20.sp else 24.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = if (queueMode) 1 else 2,
+                    maxLines = if (queueMode || lyricsMode) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (artist != null) {
                     Text(
                         text = artist,
                         color = accentLight,
-                        fontSize = if (queueMode) 17.sp else 18.sp,
+                        fontSize = if (queueMode || lyricsMode) 17.sp else 18.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -489,7 +507,7 @@ internal fun MusicPlayerScreen(
                 onClick = onMoreClick,
             )
         }
-        if (album != null && !compact && !queueMode) {
+        if (album != null && !compact && !queueMode && !lyricsMode) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = album,
@@ -498,6 +516,19 @@ internal fun MusicPlayerScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+
+        if (lyricsMode) {
+            Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
+            LyricsPanel(
+                state = lyrics,
+                positionMs = shownPosition,
+                onSeek = onSeekTo,
+                onColor = onColor,
+                secondaryColor = accentLight,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+            return@controls
         }
 
         if (queueMode) {
@@ -686,52 +717,12 @@ internal fun MusicPlayerScreen(
 
         Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
 
-        // Extra actions. Lyrics are reserved for the next step, so they are dimmed; the queue opens the play queue sheet.
+        // Extra actions: queue on the left, playback speed in the middle, lyrics at the bottom right.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GlassIconButton(
-                onClick = {},
-                backdrop = backdrop,
-                size = 40.dp,
-                style = style,
-                shadow = GlassShadows.Float,
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
-                    contentDescription = stringResource(R.string.music_lyrics),
-                    tint = onColor.copy(alpha = 0.4f),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            if (queueMode) {
-                PlayModePill(
-                    mode = playMode,
-                    onModeChange = onPlayModeChange,
-                    onColor = onColor,
-                    backdrop = backdrop,
-                    style = style,
-                )
-            } else {
-                GlassIconButton(
-                    onClick = onSpeedClick,
-                    backdrop = backdrop,
-                    size = 40.dp,
-                    style = style,
-                    shadow = GlassShadows.Float,
-                    modifier = speedButtonModifier,
-                ) {
-                    Text(
-                        text = speedText,
-                        color = onColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = speedContentModifier,
-                    )
-                }
-            }
             if (queueMode) {
                 // Queue is open: the button turns into a filled tile; tap it to go back to the artwork.
                 Box(
@@ -765,6 +756,50 @@ internal fun MusicPlayerScreen(
                     )
                 }
             }
+            if (queueMode) {
+                PlayModePill(
+                    mode = playMode,
+                    onModeChange = onPlayModeChange,
+                    onColor = onColor,
+                    backdrop = backdrop,
+                    style = style,
+                )
+            } else {
+                GlassIconButton(
+                    onClick = onSpeedClick,
+                    backdrop = backdrop,
+                    size = 40.dp,
+                    style = style,
+                    shadow = GlassShadows.Float,
+                    modifier = speedButtonModifier,
+                ) {
+                    Text(
+                        text = speedText,
+                        color = onColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = speedContentModifier,
+                    )
+                }
+            }
+            // Bottom-right: folds the artwork up to the header and shows the lyrics.
+            GlassIconButton(
+                onClick = {
+                    if (queueMode) onQueueClick()
+                    lyricsMode = true
+                },
+                backdrop = backdrop,
+                size = 40.dp,
+                style = style,
+                shadow = GlassShadows.Float,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
+                    contentDescription = stringResource(R.string.music_lyrics),
+                    tint = onColor.copy(alpha = 0.85f),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
     }
 
@@ -773,8 +808,8 @@ internal fun MusicPlayerScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(accent)) {
         if (!isLandscape) {
             // The artwork is a square, but never takes more than about half of a short screen.
-            // It folds away while the queue is open and the colour wash takes the whole screen.
-            val coverHeight = minOf(maxWidth, maxHeight * 0.47f) * (1f - queueProgress)
+            // It folds away while the queue or lyrics are open and the colour wash takes the whole screen.
+            val coverHeight = minOf(maxWidth, maxHeight * 0.47f) * (1f - focusProgress)
             Box(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
                 MusicBackground(palette = palette, dark = darkTheme, modifier = Modifier.fillMaxSize())
                 MusicCover(
@@ -782,7 +817,7 @@ internal fun MusicPlayerScreen(
                     accent = accent,
                     horizontalFade = false,
                     onClose = onClose,
-                    modifier = Modifier.fillMaxWidth().height(coverHeight).alpha(1f - queueProgress),
+                    modifier = Modifier.fillMaxWidth().height(coverHeight).alpha(1f - focusProgress),
                 )
             }
             Column(modifier = Modifier.fillMaxSize()) {
@@ -791,14 +826,14 @@ internal fun MusicPlayerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .then(if (queueMode) Modifier.statusBarsPadding() else Modifier)
+                        .then(if (queueMode || lyricsMode) Modifier.statusBarsPadding() else Modifier)
                         .navigationBarsPadding()
                         .padding(start = 28.dp, end = 28.dp, top = 12.dp, bottom = 12.dp),
                 ) { controls(false) }
             }
         } else {
             // Read here: inside the Row lambda the scope's maxHeight is not reachable (DSL scope rule).
-            val coverSide = maxHeight * (1f - queueProgress)
+            val coverSide = maxHeight * (1f - focusProgress)
             Box(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
                 MusicBackground(palette = palette, dark = darkTheme, modifier = Modifier.fillMaxSize())
                 MusicCover(
@@ -806,7 +841,7 @@ internal fun MusicPlayerScreen(
                     accent = accent,
                     horizontalFade = true,
                     onClose = onClose,
-                    modifier = Modifier.fillMaxHeight().width(coverSide).alpha(1f - queueProgress),
+                    modifier = Modifier.fillMaxHeight().width(coverSide).alpha(1f - focusProgress),
                 )
             }
             Row(modifier = Modifier.fillMaxSize()) {
@@ -818,6 +853,27 @@ internal fun MusicPlayerScreen(
                         .windowInsetsPadding(WindowInsets.systemBars)
                         .padding(start = 8.dp, end = 28.dp, top = 8.dp, bottom = 8.dp),
                 ) { controls(true) }
+            }
+        }
+        if (lyricsMode) {
+            // The same bottom-right button keeps the lyrics one tap away from closing.
+            GlassIconButton(
+                onClick = { lyricsMode = false },
+                backdrop = backdrop,
+                size = 44.dp,
+                style = style,
+                shadow = GlassShadows.Float,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 28.dp, bottom = 18.dp),
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
+                    contentDescription = stringResource(R.string.music_lyrics),
+                    tint = accentLight,
+                    modifier = Modifier.size(24.dp),
+                )
             }
         }
     }

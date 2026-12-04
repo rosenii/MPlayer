@@ -365,6 +365,8 @@
     <string name="manage_private">Добавить в личное пространство</string>
     <string name="music_now_playing">Сейчас играет</string>
     <string name="music_lyrics">Текст</string>
+    <string name="music_lyrics_empty">Нет текста</string>
+    <string name="music_lyrics_loading">Загрузка текста…</string>
     <string name="music_queue">Очередь</string>
     <string name="music_queue_next_from">Далее из: %1$s</string>
     <string name="music_queue_up_next">Далее</string>

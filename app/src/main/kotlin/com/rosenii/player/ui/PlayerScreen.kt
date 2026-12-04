@@ -623,6 +623,7 @@ private fun PlayerContent(
     }
 
     val trackInfo = rememberTrackInfo(mediaUri.takeIf { musicMode })
+    val lyricsState = rememberLyrics(mediaUri.takeIf { musicMode })
     val musicTitle = title.ifBlank { mediaUri?.lastPathSegment.orEmpty() }
     val favoriteUri = mediaUri?.takeIf { it.scheme == "content" || it.scheme == "file" }?.toString()
     val isFavoriteNow = favoriteUri?.let(isFavorite) ?: false
@@ -741,6 +742,7 @@ private fun PlayerContent(
                 MusicPlayerScreen(
                     title = musicTitle,
                     info = trackInfo,
+                    lyrics = lyricsState,
                     isPlaying = isPlaying,
                     positionMs = position,
                     durationMs = duration,
@@ -748,6 +750,11 @@ private fun PlayerContent(
                     dragFraction = dragFraction,
                     onSeekDrag = { onSeekDrag(it) },
                     onSeekFinished = { onSeekFinished() },
+                    onSeekTo = { targetMs ->
+                        touch()
+                        if (knownDuration) player.seekTo(targetMs.coerceIn(0L, duration))
+                        position = player.currentPosition
+                    },
                     onTogglePlay = { togglePlayPause() },
                     hasNext = hasNext,
                     onPrevious = {
