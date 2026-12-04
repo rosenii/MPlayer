@@ -355,6 +355,44 @@ fun MPlayerApp() {
         }
     }
 
+    // Audio that is playing right now (music, or a video played as audio only) for the bottom bar's cover
+    // button. Null once playback stops, so the bar goes back to its search button.
+    var nowPlaying by remember { mutableStateOf<NowPlaying?>(null) }
+    DisposableEffect(player) {
+        val p = player
+        if (p == null) {
+            nowPlaying = null
+            return@DisposableEffect onDispose { }
+        }
+        fun refresh() {
+            val active = p.mediaItemCount > 0 &&
+                p.playbackState != Player.STATE_IDLE &&
+                p.playbackState != Player.STATE_ENDED
+            val tracks = p.currentTracks
+            val hasVideo = tracks.containsType(C.TRACK_TYPE_VIDEO)
+            val hasAudio = tracks.containsType(C.TRACK_TYPE_AUDIO)
+            val videoOff = p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
+            val audioOnly = hasAudio && (!hasVideo || videoOff)
+            val next = if (active && audioOnly) {
+                val item = p.currentMediaItem
+                NowPlaying(
+                    uri = (item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri)?.toString(),
+                    isVideo = hasVideo,
+                    spinning = p.isPlaying,
+                )
+            } else {
+                null
+            }
+            if (next != nowPlaying) nowPlaying = next
+        }
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) = refresh()
+        }
+        p.addListener(listener)
+        refresh()
+        onDispose { p.removeListener(listener) }
+    }
+
     fun startMedia(uri: String, title: String?, startPositionMs: Long, durationMs: Long = 0L) {
         // Do not resume an item that was already watched to the end: play it from the start.
         val position = when {
@@ -566,6 +604,8 @@ fun MPlayerApp() {
                         privateKeys = privateKeys,
                         onSetPrivate = privateStore::setPrivate,
                         onPullDownHome = if (layoutSettings.homePullPrivate) requestPrivateSpace else null,
+                        nowPlaying = nowPlaying,
+                        onOpenPlayer = { playerVisible = true },
                     )
                 }
 

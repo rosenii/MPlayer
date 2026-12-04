@@ -7,6 +7,7 @@
     <string name="nav_network">Сеть</string>
     <string name="nav_settings">Настройки</string>
     <string name="action_search">Поиск</string>
+    <string name="now_playing_open">Сейчас играет</string>
     <string name="action_cancel">Отмена</string>
     <string name="search_label">Поиск локальных медиафайлов</string>
     <string name="search_label_home">Поиск на главной</string>

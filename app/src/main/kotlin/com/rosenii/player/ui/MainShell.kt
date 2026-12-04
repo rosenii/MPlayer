@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
@@ -29,9 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.AppLanguage
 import com.rosenii.player.R
@@ -122,6 +128,8 @@ fun MainShell(
     privateKeys: Set<String>,
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
     onPullDownHome: (() -> Unit)?,
+    nowPlaying: NowPlaying?,
+    onOpenPlayer: () -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -161,10 +169,11 @@ fun MainShell(
     val networkState = rememberNetworkPageState()
 
     val destination = Destination.entries[selected]
-    // Home / Media / Network each have a top-bar sort + view menu; Settings has none.
+    // Home / Network have a top-bar sort + view menu; Media and Settings have none.
     val viewPage: ViewPage? = when (destination) {
         Destination.Home -> ViewPage.Home
-        Destination.Browse -> ViewPage.Media
+        // The Media page has no sort button; its sort / layout is chosen inside the lists it opens.
+        Destination.Browse -> null
         Destination.Network -> ViewPage.Network
         Destination.Settings -> null
     }
@@ -173,6 +182,9 @@ fun MainShell(
     LaunchedEffect(destination) { showSortMenu = false }
     // Search only exists on Home (its three sections) and Media (the device library).
     val searchAvailable = destination == Destination.Home || destination == Destination.Browse
+    // While audio plays (music, or a video played as audio only) the bottom search button turns into a
+    // spinning cover that reopens the player, and search moves to the top bar.
+    val coverMode = searchAvailable && nowPlaying != null
     val openSearch: () -> Unit = {
         searchTarget = selected
         searchExpanded = true
@@ -228,6 +240,7 @@ fun MainShell(
         Destination.entries.mapIndexed { i, d -> GlassNavigationItem(d.icon, navLabels[i]) }
     }
     val searchDescription = stringResource(R.string.action_search)
+    val nowPlayingDescription = stringResource(R.string.now_playing_open)
     val searchIcon = MiuixIcons.Symbol.Search.toImageVector()
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
@@ -265,6 +278,17 @@ fun MainShell(
                                 )
                             }
                             if (destination == Destination.Network) Spacer(Modifier.width(4.dp))
+                        }
+                        if (coverMode) {
+                            if (viewPage != null) Spacer(Modifier.width(4.dp))
+                            GlassIconButton(onClick = openSearch) {
+                                Icon(
+                                    imageVector = searchIcon,
+                                    contentDescription = searchDescription,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                         if (destination == Destination.Network) {
                             GlassIconButton(
@@ -321,8 +345,22 @@ fun MainShell(
                         backdrop = backdrop,
                         modifier = Modifier.fillMaxWidth(),
                         style = style,
-                        // null removes the round search button from the bar (Network / Settings).
-                        trailingAction = if (!searchAvailable) null else ({
+                        // null removes the round button from the bar (Network / Settings).
+                        trailingAction = if (!searchAvailable) null else if (nowPlaying != null) ({
+                            GlassIconButton(
+                                onClick = onOpenPlayer,
+                                backdrop = backdrop,
+                                size = GlassNavigationBarDefaults.Height,
+                                style = style,
+                                shadow = GlassShadows.Float,
+                            ) {
+                                SpinningCover(
+                                    nowPlaying = nowPlaying,
+                                    size = GlassNavigationBarDefaults.Height - 14.dp,
+                                    contentDescription = nowPlayingDescription,
+                                )
+                            }
+                        }) else ({
                             GlassIconButton(
                                 onClick = openSearch,
                                 backdrop = backdrop,
@@ -529,4 +567,42 @@ fun ShellHost(
     Scaffold(modifier = modifier, contentWindowInsets = WindowInsets(0)) {
         Box(modifier = Modifier.fillMaxSize(), content = content)
     }
+}
+
+/** What the bottom bar needs to know about the audio that is currently playing. */
+data class NowPlaying(
+    val uri: String?,
+    /** True for a video played as audio only: its cover is a video frame instead of embedded artwork. */
+    val isVideo: Boolean,
+    /** False while paused: the cover keeps its angle but stops turning. */
+    val spinning: Boolean,
+)
+
+/** Round cover of the playing audio. Turns clockwise at a constant speed while [NowPlaying.spinning]. */
+@Composable
+private fun SpinningCover(
+    nowPlaying: NowPlaying,
+    size: androidx.compose.ui.unit.Dp,
+    contentDescription: String,
+) {
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(nowPlaying.spinning) {
+        if (nowPlaying.spinning) {
+            while (isActive) {
+                angle.animateTo(angle.value + 360f, tween(durationMillis = 12_000, easing = LinearEasing))
+                // Keep the value small; 360 degrees is the same picture as 0.
+                angle.snapTo(angle.value % 360f)
+            }
+        }
+    }
+    MediaArtwork(
+        uri = nowPlaying.uri,
+        isVideo = nowPlaying.isVideo,
+        modifier = Modifier
+            .size(size)
+            .semantics { this.contentDescription = contentDescription }
+            .graphicsLayer { rotationZ = angle.value },
+        cornerRadius = size / 2,
+        iconSize = size * 0.45f,
+    )
 }

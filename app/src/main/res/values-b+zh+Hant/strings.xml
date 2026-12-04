@@ -7,6 +7,7 @@
     <string name="nav_network">網路</string>
     <string name="nav_settings">設定</string>
     <string name="action_search">搜尋</string>
+    <string name="now_playing_open">正在播放</string>
     <string name="action_cancel">取消</string>
     <string name="search_label">搜尋本機媒體</string>
     <string name="search_label_home">搜尋首頁內容</string>

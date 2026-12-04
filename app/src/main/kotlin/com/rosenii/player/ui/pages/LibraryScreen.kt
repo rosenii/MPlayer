@@ -76,7 +76,6 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -167,8 +166,8 @@ fun LibraryScreen(
         showMoreMenu = false
         listState.scrollToItem(0)
     }
-    // The music page gets the same three top-bar buttons as the private space: Sort and More.
-    val musicBar = kind == LibraryKind.Music
+    // The folder list itself has no files to select; inside a folder (and for videos / music) it does.
+    val showingFolderList = kind == LibraryKind.Folders && folder == null
 
     // Glass dialogs render in the outermost Scaffold, so they need a host around the page.
     ShellHost(modifier = Modifier.fillMaxSize()) {
@@ -193,56 +192,37 @@ fun LibraryScreen(
                         }
                     },
                     actions = {
-                        if (musicBar) {
-                            GlassIconButton(
-                                onClick = { showSortMenu = true },
-                                modifier = Modifier.glassPopupAnchor(
-                                    anchor = sortAnchor,
-                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                                    floating = true,
-                                ),
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
-                                    contentDescription = stringResource(R.string.sort_title),
-                                    modifier = Modifier.size(28.dp).glassPopupAnchorContent(sortAnchor),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-                            Spacer(Modifier.width(4.dp))
-                            GlassIconButton(
-                                onClick = { showMoreMenu = true },
-                                modifier = Modifier.glassPopupAnchor(
-                                    anchor = moreAnchor,
-                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                                    floating = true,
-                                ),
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                                    contentDescription = stringResource(R.string.network_more),
-                                    modifier = Modifier.size(28.dp).glassPopupAnchorContent(moreAnchor),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-                        } else {
-                            GlassIconButton(onClick = onRefreshLibrary) {
-                                if (loading) {
-                                    InfiniteProgressIndicator(
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                        size = 22.dp,
-                                        strokeWidth = 2.dp,
-                                        orbitingDotSize = 2.5.dp,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                        contentDescription = stringResource(R.string.browse_rescan),
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(26.dp),
-                                    )
-                                }
-                            }
+                        // Videos, Folders and Music share the same two buttons: Sort and More.
+                        GlassIconButton(
+                            onClick = { showSortMenu = true },
+                            modifier = Modifier.glassPopupAnchor(
+                                anchor = sortAnchor,
+                                cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                floating = true,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                contentDescription = stringResource(R.string.sort_title),
+                                modifier = Modifier.size(28.dp).glassPopupAnchorContent(sortAnchor),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        GlassIconButton(
+                            onClick = { showMoreMenu = true },
+                            modifier = Modifier.glassPopupAnchor(
+                                anchor = moreAnchor,
+                                cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                floating = true,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                                contentDescription = stringResource(R.string.network_more),
+                                modifier = Modifier.size(28.dp).glassPopupAnchorContent(moreAnchor),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
                         }
                     },
                 )
@@ -357,7 +337,7 @@ fun LibraryScreen(
             }
         }
 
-        if (musicBar) {
+        run {
             PageViewMenu(
                 show = showSortMenu,
                 onDismissRequest = { showSortMenu = false },
@@ -375,24 +355,30 @@ fun LibraryScreen(
             val moreEntries = buildList {
                 add(
                     DropdownEntry(
-                        listOf(
-                            DropdownItem(
-                                text = selectLabel,
-                                selected = selectionMode,
-                                onClick = {
-                                    showMoreMenu = false
-                                    selectionMode = !selectionMode
-                                    if (!selectionMode) selectedUris = emptySet()
-                                },
-                            ),
-                            DropdownItem(
-                                text = refreshLabel,
-                                onClick = {
-                                    showMoreMenu = false
-                                    onRefreshLibrary()
-                                },
-                            ),
-                        ),
+                        buildList {
+                            if (!showingFolderList) {
+                                add(
+                                    DropdownItem(
+                                        text = selectLabel,
+                                        selected = selectionMode,
+                                        onClick = {
+                                            showMoreMenu = false
+                                            selectionMode = !selectionMode
+                                            if (!selectionMode) selectedUris = emptySet()
+                                        },
+                                    ),
+                                )
+                            }
+                            add(
+                                DropdownItem(
+                                    text = refreshLabel,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onRefreshLibrary()
+                                    },
+                                ),
+                            )
+                        },
                     ),
                 )
                 if (selectionMode && selectedUris.isNotEmpty()) {
