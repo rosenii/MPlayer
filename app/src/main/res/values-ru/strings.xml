@@ -365,4 +365,6 @@
     <string name="music_now_playing">Сейчас играет</string>
     <string name="music_lyrics">Текст</string>
     <string name="music_queue">Очередь</string>
+    <string name="music_previous">Предыдущий</string>
+    <string name="music_next">Следующий</string>
 </resources>

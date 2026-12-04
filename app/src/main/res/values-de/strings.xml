@@ -357,4 +357,6 @@
     <string name="music_now_playing">Wiedergabe läuft</string>
     <string name="music_lyrics">Songtext</string>
     <string name="music_queue">Warteschlange</string>
+    <string name="music_previous">Vorheriger Titel</string>
+    <string name="music_next">Nächster Titel</string>
 </resources>

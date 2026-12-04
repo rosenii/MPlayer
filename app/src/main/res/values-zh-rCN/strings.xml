@@ -353,4 +353,6 @@
     <string name="music_now_playing">正在播放</string>
     <string name="music_lyrics">歌词</string>
     <string name="music_queue">播放队列</string>
+    <string name="music_previous">上一曲</string>
+    <string name="music_next">下一曲</string>
 </resources>

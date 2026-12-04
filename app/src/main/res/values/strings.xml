@@ -357,4 +357,6 @@
     <string name="music_now_playing">Now playing</string>
     <string name="music_lyrics">Lyrics</string>
     <string name="music_queue">Queue</string>
+    <string name="music_previous">Previous</string>
+    <string name="music_next">Next</string>
 </resources>

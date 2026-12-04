@@ -361,4 +361,6 @@
     <string name="music_now_playing">Reproduciendo</string>
     <string name="music_lyrics">Letra</string>
     <string name="music_queue">Cola</string>
+    <string name="music_previous">Anterior</string>
+    <string name="music_next">Siguiente</string>
 </resources>

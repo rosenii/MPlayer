@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -65,7 +66,6 @@ import com.rosenii.player.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -73,6 +73,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
@@ -83,10 +84,11 @@ import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
 private const val ARTWORK_PX = 1024
-private val DefaultAccent = Color(0xFF3F5A44)
+private val DefaultBase = Color(0xFF5E8F5A)
 private val SliderHeight = 12.dp
 
 /** Tags, artwork and the colour sampled from it for one audio file. */
@@ -95,7 +97,8 @@ internal class TrackInfo(
     val artist: String?,
     val album: String?,
     val artwork: ImageBitmap?,
-    val accent: Color,
+    /** Saturation-weighted average colour of the artwork; [tuneAccent] fits it to the light / dark theme. */
+    val base: Color,
 )
 
 private val TrackInfoCache = LruCache<String, TrackInfo>(24)
@@ -140,8 +143,8 @@ private fun loadTrackInfo(context: Context, uri: Uri): TrackInfo {
             }.getOrNull()
         }
     }
-    val accent = bitmap?.let { accentOf(it) } ?: DefaultAccent
-    return TrackInfo(artist, album, bitmap?.asImageBitmap(), accent)
+    val base = bitmap?.let { averageOf(it) } ?: DefaultBase
+    return TrackInfo(artist, album, bitmap?.asImageBitmap(), base)
 }
 
 private fun decodeSampled(bytes: ByteArray): Bitmap? {
@@ -152,11 +155,8 @@ private fun decodeSampled(bytes: ByteArray): Bitmap? {
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
 }
 
-/**
- * A background colour for the artwork: the saturation-weighted average colour, pushed into a
- * mid-dark range so white text and light controls stay readable on top of it.
- */
-private fun accentOf(source: Bitmap): Color = runCatching {
+/** The saturation-weighted average colour of the artwork (grey pixels count for little). */
+private fun averageOf(source: Bitmap): Color = runCatching {
     val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
     val small = Bitmap.createScaledBitmap(soft, 24, 24, true)
     val hsv = FloatArray(3)
@@ -175,12 +175,29 @@ private fun accentOf(source: Bitmap): Color = runCatching {
             total += weight
         }
     }
-    val average = android.graphics.Color.rgb((r / total).toInt(), (g / total).toInt(), (b / total).toInt())
-    android.graphics.Color.colorToHSV(average, hsv)
-    hsv[1] = hsv[1].coerceIn(0.45f, 0.85f)
-    hsv[2] = hsv[2].coerceIn(0.38f, 0.56f)
-    Color(android.graphics.Color.HSVToColor(hsv))
-}.getOrDefault(DefaultAccent)
+    Color(android.graphics.Color.rgb((r / total).toInt(), (g / total).toInt(), (b / total).toInt()))
+}.getOrDefault(DefaultBase)
+
+/**
+ * Fits the artwork colour to the theme: bright and vivid in light mode, deep and muted in dark mode.
+ * Near-grey artwork stays grey instead of picking up a random hue.
+ */
+private fun tuneAccent(base: Color, dark: Boolean): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(base.toArgb(), hsv)
+    val neutral = hsv[1] < 0.1f
+    if (dark) {
+        hsv[1] = if (neutral) hsv[1] else hsv[1].coerceIn(0.30f, 0.70f)
+        hsv[2] = 0.20f + 0.22f * hsv[2]
+    } else {
+        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 1.15f).coerceIn(0.40f, 0.80f)
+        hsv[2] = 0.80f + 0.15f * hsv[2]
+    }
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+/** Text / icon colour that reads on the tuned background. */
+internal fun musicOnColor(dark: Boolean): Color = if (dark) Color.White else Color(0xFF1C1C1E)
 
 /**
  * Main screen for audio playback: artwork that fades into a colour taken from it, title / artist with
@@ -202,8 +219,9 @@ internal fun MusicPlayerScreen(
     onSeekDrag: (Float) -> Unit,
     onSeekFinished: () -> Unit,
     onTogglePlay: () -> Unit,
-    onRewind: () -> Unit,
-    onForward: () -> Unit,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     volume: Float,
     onVolumeChange: (Float) -> Unit,
     onVolumeFinished: () -> Unit,
@@ -218,12 +236,20 @@ internal fun MusicPlayerScreen(
     moreContentModifier: Modifier,
     backdrop: Backdrop?,
     backdropModifier: Modifier,
+    darkTheme: Boolean,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = info?.accent ?: DefaultAccent
-    val accentLight = remember(accent) { lerp(accent, Color.White, 0.62f) }
-    val accentDark = remember(accent) { lerp(accent, Color.Black, 0.38f) }
+    val accent = remember(info?.base, darkTheme) { tuneAccent(info?.base ?: DefaultBase, darkTheme) }
+    val onColor = musicOnColor(darkTheme)
+    // Secondary text and the filled part of the sliders.
+    val accentLight = remember(accent, darkTheme) {
+        if (darkTheme) lerp(accent, Color.White, 0.62f) else lerp(accent, Color.Black, 0.55f)
+    }
+    // Where the colour wash ends at the bottom: deeper in dark mode, airier in light mode.
+    val accentEnd = remember(accent, darkTheme) {
+        if (darkTheme) lerp(accent, Color.Black, 0.45f) else lerp(accent, Color.White, 0.3f)
+    }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val style = GlassDefaults.style(true)
     val artist = info?.artist
@@ -231,7 +257,7 @@ internal fun MusicPlayerScreen(
     val shownPosition = dragFraction?.let { (it * durationMs).toLong() } ?: positionMs
     val sliderColors = SliderDefaults.sliderColors(
         foregroundColor = accentLight,
-        backgroundColor = Color.White.copy(alpha = 0.22f),
+        backgroundColor = onColor.copy(alpha = if (darkTheme) 0.22f else 0.14f),
         thumbColor = accentLight,
     )
 
@@ -241,7 +267,7 @@ internal fun MusicPlayerScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = Color.White,
+                    color = onColor,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
@@ -263,7 +289,7 @@ internal fun MusicPlayerScreen(
                     icon = MiuixIcons.Symbol.Starred,
                     description = stringResource(R.string.manage_favorite),
                     backdrop = backdrop,
-                    tint = if (isFavorite) Color.White else Color.White.copy(alpha = 0.5f),
+                    tint = if (isFavorite) onColor else onColor.copy(alpha = 0.5f),
                     onClick = onToggleFavorite,
                 )
                 Spacer(Modifier.width(10.dp))
@@ -272,6 +298,7 @@ internal fun MusicPlayerScreen(
                 icon = MiuixIcons.Symbol.More,
                 description = stringResource(R.string.player_more),
                 backdrop = backdrop,
+                tint = onColor,
                 modifier = moreButtonModifier,
                 iconModifier = moreContentModifier,
                 onClick = onMoreClick,
@@ -312,31 +339,58 @@ internal fun MusicPlayerScreen(
 
         Spacer(Modifier.weight(1f))
 
-        // Transport: back 10 s, play / pause, forward 10 s.
-        val sideSize = if (compact) 56.dp else 72.dp
-        val playSize = if (compact) 72.dp else 88.dp
+        // Transport: previous, play / pause, next. All glass, icons at the Demibold weight.
+        val sideSize = if (compact) 56.dp else 68.dp
+        val playSize = if (compact) 68.dp else 84.dp
+        val symbolWeight = SymbolWeights.Demibold
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onRewind, minWidth = sideSize, minHeight = sideSize, cornerRadius = sideSize / 2) {
-                Box(modifier = Modifier.graphicsLayer(scaleX = 1.5f, scaleY = 1.5f)) {
-                    SeekIcon(forward = false, description = stringResource(R.string.player_seek_back))
-                }
-            }
-            IconButton(onClick = onTogglePlay, minWidth = playSize, minHeight = playSize, cornerRadius = playSize / 2) {
+            GlassIconButton(
+                onClick = onPrevious,
+                backdrop = backdrop,
+                size = sideSize,
+                style = style,
+                shadow = GlassShadows.Float,
+            ) {
                 Icon(
-                    imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
-                    contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
-                    tint = Color.White,
-                    modifier = Modifier.size(playSize * 0.68f),
+                    // The "next" glyph mirrored.
+                    imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = symbolWeight),
+                    contentDescription = stringResource(R.string.music_previous),
+                    tint = onColor,
+                    modifier = Modifier.size(sideSize * 0.46f).graphicsLayer(scaleX = -1f),
                 )
             }
-            IconButton(onClick = onForward, minWidth = sideSize, minHeight = sideSize, cornerRadius = sideSize / 2) {
-                Box(modifier = Modifier.graphicsLayer(scaleX = 1.5f, scaleY = 1.5f)) {
-                    SeekIcon(forward = true, description = stringResource(R.string.player_seek_forward))
-                }
+            GlassIconButton(
+                onClick = onTogglePlay,
+                backdrop = backdrop,
+                size = playSize,
+                style = style,
+                shadow = GlassShadows.Float,
+            ) {
+                Icon(
+                    imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play)
+                        .toImageVector(weight = symbolWeight),
+                    contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+                    tint = onColor,
+                    modifier = Modifier.size(playSize * 0.46f),
+                )
+            }
+            GlassIconButton(
+                onClick = { if (hasNext) onNext() },
+                backdrop = backdrop,
+                size = sideSize,
+                style = style,
+                shadow = GlassShadows.Float,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = symbolWeight),
+                    contentDescription = stringResource(R.string.music_next),
+                    tint = onColor.copy(alpha = if (hasNext) 1f else 0.35f),
+                    modifier = Modifier.size(sideSize * 0.46f),
+                )
             }
         }
 
@@ -374,12 +428,18 @@ internal fun MusicPlayerScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = {}, enabled = false, minWidth = 48.dp, minHeight = 48.dp, cornerRadius = 24.dp) {
+            GlassIconButton(
+                onClick = {},
+                backdrop = backdrop,
+                size = 40.dp,
+                style = style,
+                shadow = GlassShadows.Float,
+            ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
                     contentDescription = stringResource(R.string.music_lyrics),
-                    tint = Color.White.copy(alpha = 0.4f),
-                    modifier = Modifier.size(26.dp),
+                    tint = onColor.copy(alpha = 0.4f),
+                    modifier = Modifier.size(22.dp),
                 )
             }
             GlassIconButton(
@@ -392,18 +452,24 @@ internal fun MusicPlayerScreen(
             ) {
                 Text(
                     text = speedText,
-                    color = Color.White,
+                    color = onColor,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = speedContentModifier,
                 )
             }
-            IconButton(onClick = {}, enabled = false, minWidth = 48.dp, minHeight = 48.dp, cornerRadius = 24.dp) {
+            GlassIconButton(
+                onClick = {},
+                backdrop = backdrop,
+                size = 40.dp,
+                style = style,
+                shadow = GlassShadows.Float,
+            ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
                     contentDescription = stringResource(R.string.music_queue),
-                    tint = Color.White.copy(alpha = 0.4f),
-                    modifier = Modifier.size(26.dp),
+                    tint = onColor.copy(alpha = 0.4f),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -427,7 +493,7 @@ internal fun MusicPlayerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .background(Brush.verticalGradient(listOf(accent, accentDark))),
+                        .background(Brush.verticalGradient(listOf(accent, accentEnd))),
                 )
             }
             Column(modifier = Modifier.fillMaxSize()) {

@@ -353,4 +353,6 @@
     <string name="music_now_playing">再生中</string>
     <string name="music_lyrics">歌詞</string>
     <string name="music_queue">キュー</string>
+    <string name="music_previous">前の曲</string>
+    <string name="music_next">次の曲</string>
 </resources>

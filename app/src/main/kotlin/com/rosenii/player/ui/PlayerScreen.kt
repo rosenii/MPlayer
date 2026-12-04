@@ -176,6 +176,8 @@ fun PlayerScreen(
     modifier: Modifier = Modifier,
     isFavorite: (String) -> Boolean = { false },
     onSetFavorite: ((uri: String, title: String, favorite: Boolean) -> Unit)? = null,
+    // The app's light / dark mode. Video controls are always dark; the music screen follows the app.
+    appDark: Boolean = true,
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
@@ -187,6 +189,7 @@ fun PlayerScreen(
             onClose = onClose,
             isFavorite = isFavorite,
             onSetFavorite = onSetFavorite,
+            appDark = appDark,
             modifier = modifier,
         )
     }
@@ -241,6 +244,7 @@ private fun PlayerContent(
     onClose: () -> Unit,
     isFavorite: (String) -> Boolean,
     onSetFavorite: ((uri: String, title: String, favorite: Boolean) -> Unit)?,
+    appDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
     // While the master switch is off the Media3 options do nothing.
@@ -257,6 +261,7 @@ private fun PlayerContent(
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
     var hasVideoTrack by remember { mutableStateOf(false) }
     var hasAudioTrack by remember { mutableStateOf(false) }
+    var hasNext by remember { mutableStateOf(false) }
     var audioOnly by remember { mutableStateOf(false) }
     var videoWidth by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
@@ -275,6 +280,7 @@ private fun PlayerContent(
         isPlaying = p.isPlaying
         hasVideoTrack = p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)
         hasAudioTrack = p.currentTracks.containsType(C.TRACK_TYPE_AUDIO)
+        hasNext = p.hasNextMediaItem()
         audioOnly = p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
         videoWidth = p.videoSize.width
         videoHeight = p.videoSize.height
@@ -512,6 +518,13 @@ private fun PlayerContent(
             if (managed && window != null) window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT
         }
     }
+    // Light app theme: the music screen is bright all the way down, so the gesture bar / nav icons go dark.
+    DisposableEffect(activity, view, musicMode, appDark) {
+        val window = activity?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        if (musicMode && !appDark) controller?.isAppearanceLightNavigationBars = true
+        onDispose { controller?.isAppearanceLightNavigationBars = false }
+    }
     val pipSupported = remember(context) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -636,78 +649,95 @@ private fun PlayerContent(
 
     // ---- Layout -------------------------------------------------------------------------
     if (musicMode) {
-        Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
-            MusicPlayerScreen(
-                title = musicTitle,
-                info = trackInfo,
-                isPlaying = isPlaying,
-                positionMs = position,
-                durationMs = duration,
-                knownDuration = knownDuration,
-                dragFraction = dragFraction,
-                onSeekDrag = { onSeekDrag(it) },
-                onSeekFinished = { onSeekFinished() },
-                onTogglePlay = { togglePlayPause() },
-                onRewind = { seekBy(-SEEK_STEP_MS) },
-                onForward = { seekBy(SEEK_STEP_MS) },
-                volume = volume,
-                onVolumeChange = {
-                    volumeDragging = true
-                    volume = it
-                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
-                },
-                onVolumeFinished = { volumeDragging = false },
-                isFavorite = isFavoriteNow,
-                onToggleFavorite = if (favoriteUri != null && onSetFavorite != null) {
-                    { onSetFavorite(favoriteUri, musicTitle, !isFavoriteNow) }
-                } else {
-                    null
-                },
-                speedText = speedLabel(speed),
-                onSpeedClick = { showSpeedMenu = !showSpeedMenu },
-                speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
-                speedContentModifier = Modifier.glassPopupAnchorContent(speedAnchor),
-                onMoreClick = { showMoreMenu = !showMoreMenu },
-                moreButtonModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
-                moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
-                backdrop = backdrop,
-                backdropModifier = Modifier.layerBackdrop(backdrop),
-                onClose = onClose,
-            )
-            GlassIconDropdownMenu(
-                show = showSpeedMenu,
-                onDismissRequest = { showSpeedMenu = false },
-                anchor = speedAnchor,
-                anchorContent = {
-                    Text(
-                        text = speedLabel(speed),
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                },
-                entries = speedEntries,
-                backdrop = backdrop,
-                visuals = popupVisuals,
-                collapseOnSelection = true,
-            )
-            GlassIconDropdownMenu(
-                show = showMoreMenu,
-                onDismissRequest = { showMoreMenu = false },
-                anchor = moreAnchor,
-                anchorContent = {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(ButtonIconSize),
-                    )
-                },
-                entries = moreEntries,
-                backdrop = backdrop,
-                visuals = popupVisuals,
-                collapseOnSelection = false,
-            )
+        // Own theme: the music screen follows the app's light / dark mode instead of the forced dark of video.
+        val musicController = remember(appDark) {
+            ThemeController(if (appDark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
+        }
+        MiuixTheme(controller = musicController) {
+            val musicOn = musicOnColor(appDark)
+            val musicPopupVisuals = GlassPopupDefaults.visuals(style = GlassDefaults.style(true))
+            Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+                MusicPlayerScreen(
+                    title = musicTitle,
+                    info = trackInfo,
+                    isPlaying = isPlaying,
+                    positionMs = position,
+                    durationMs = duration,
+                    knownDuration = knownDuration,
+                    dragFraction = dragFraction,
+                    onSeekDrag = { onSeekDrag(it) },
+                    onSeekFinished = { onSeekFinished() },
+                    onTogglePlay = { togglePlayPause() },
+                    hasNext = hasNext,
+                    onPrevious = {
+                        touch()
+                        player.seekToPrevious()
+                        position = player.currentPosition
+                    },
+                    onNext = {
+                        touch()
+                        player.seekToNext()
+                    },
+                    volume = volume,
+                    onVolumeChange = {
+                        volumeDragging = true
+                        volume = it
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
+                    },
+                    onVolumeFinished = { volumeDragging = false },
+                    isFavorite = isFavoriteNow,
+                    onToggleFavorite = if (favoriteUri != null && onSetFavorite != null) {
+                        { onSetFavorite(favoriteUri, musicTitle, !isFavoriteNow) }
+                    } else {
+                        null
+                    },
+                    speedText = speedLabel(speed),
+                    onSpeedClick = { showSpeedMenu = !showSpeedMenu },
+                    speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                    speedContentModifier = Modifier.glassPopupAnchorContent(speedAnchor),
+                    onMoreClick = { showMoreMenu = !showMoreMenu },
+                    moreButtonModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                    moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
+                    backdrop = backdrop,
+                    backdropModifier = Modifier.layerBackdrop(backdrop),
+                    darkTheme = appDark,
+                    onClose = onClose,
+                )
+                GlassIconDropdownMenu(
+                    show = showSpeedMenu,
+                    onDismissRequest = { showSpeedMenu = false },
+                    anchor = speedAnchor,
+                    anchorContent = {
+                        Text(
+                            text = speedLabel(speed),
+                            color = musicOn,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    },
+                    entries = speedEntries,
+                    backdrop = backdrop,
+                    visuals = musicPopupVisuals,
+                    collapseOnSelection = true,
+                )
+                GlassIconDropdownMenu(
+                    show = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                    anchor = moreAnchor,
+                    anchorContent = {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                            contentDescription = null,
+                            tint = musicOn,
+                            modifier = Modifier.size(ButtonIconSize),
+                        )
+                    },
+                    entries = moreEntries,
+                    backdrop = backdrop,
+                    visuals = musicPopupVisuals,
+                    collapseOnSelection = false,
+                )
+            }
         }
     } else {
         Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
