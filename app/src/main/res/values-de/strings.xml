@@ -190,6 +190,9 @@
     <!-- Player gestures -->
     <string name="gesture_title">Player-Gesten</string>
     <string name="gesture_entry_summary">Wischen, Tippen, langes Drücken und Zoom</string>
+    <string name="gesture_section_picture">Bild-Gesten</string>
+    <string name="gesture_section_seek">Spul-Gesten</string>
+    <string name="gesture_section_vertical">Vertikale Wischgesten</string>
     <string name="gesture_pinch_zoom">Zum Zoomen zwei Finger spreizen</string>
     <string name="gesture_two_finger_pan">Bild mit zwei Fingern verschieben</string>
     <string name="gesture_two_finger_reset">Zweifinger-Tipp setzt Ansicht zurück</string>
@@ -199,7 +202,6 @@
     <string name="gesture_right_volume">Rechts vertikal wischen: Lautstärke</string>
     <string name="gesture_center_switch">Mitte vertikal wischen: Medium wechseln</string>
     <string name="gesture_vertical_sensitivity">Empfindlichkeit vertikales Wischen</string>
-    <string name="gesture_long_press_exit">Play/Pause lange drücken zum Beenden</string>
     <string name="gesture_speed_section">Wiedergabegeschwindigkeit</string>
     <string name="gesture_speed_left">Langes Drücken / Doppeltipp, Tempo links</string>
     <string name="gesture_speed_right">Langes Drücken / Doppeltipp, Tempo rechts</string>

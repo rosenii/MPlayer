@@ -190,6 +190,9 @@
     <!-- Player gestures -->
     <string name="gesture_title">Player gestures</string>
     <string name="gesture_entry_summary">Swipe, tap, long-press and zoom controls</string>
+    <string name="gesture_section_picture">Picture gestures</string>
+    <string name="gesture_section_seek">Seek gestures</string>
+    <string name="gesture_section_vertical">Vertical swipe gestures</string>
     <string name="gesture_pinch_zoom">Pinch to zoom</string>
     <string name="gesture_two_finger_pan">Two-finger move</string>
     <string name="gesture_two_finger_reset">Two-finger tap to reset</string>
@@ -199,7 +202,6 @@
     <string name="gesture_right_volume">Swipe right side to adjust volume</string>
     <string name="gesture_center_switch">Swipe center to switch media</string>
     <string name="gesture_vertical_sensitivity">Vertical swipe sensitivity</string>
-    <string name="gesture_long_press_exit">Long-press play/pause button to exit</string>
     <string name="gesture_speed_section">Playback speed</string>
     <string name="gesture_speed_left">Long-press / double-tap, left side speed</string>
     <string name="gesture_speed_right">Long-press / double-tap, right side speed</string>

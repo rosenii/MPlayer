@@ -198,6 +198,9 @@
     <!-- Player gestures -->
     <string name="gesture_title">Жесты плеера</string>
     <string name="gesture_entry_summary">Свайпы, касания, долгое нажатие и масштабирование</string>
+    <string name="gesture_section_picture">Жесты изображения</string>
+    <string name="gesture_section_seek">Жесты перемотки</string>
+    <string name="gesture_section_vertical">Вертикальные свайпы</string>
     <string name="gesture_pinch_zoom">Масштабирование двумя пальцами</string>
     <string name="gesture_two_finger_pan">Перемещение двумя пальцами</string>
     <string name="gesture_two_finger_reset">Касание двумя пальцами сбрасывает вид</string>
@@ -207,7 +210,6 @@
     <string name="gesture_right_volume">Правый край: вертикальный свайп — громкость</string>
     <string name="gesture_center_switch">Центр: вертикальный свайп — смена файла</string>
     <string name="gesture_vertical_sensitivity">Чувствительность вертикального свайпа</string>
-    <string name="gesture_long_press_exit">Долгое нажатие на паузу — выход из плеера</string>
     <string name="gesture_speed_section">Скорость воспроизведения</string>
     <string name="gesture_speed_left">Долгое нажатие / двойное касание, скорость слева</string>
     <string name="gesture_speed_right">Долгое нажатие / двойное касание, скорость справа</string>

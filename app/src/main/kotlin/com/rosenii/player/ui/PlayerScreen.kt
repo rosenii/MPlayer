@@ -249,7 +249,6 @@ private fun PlayerContent(
     var boostRestoreSpeed by remember { mutableStateOf<Float?>(null) }
     // Speed to return to when a "speed up" double-tap is toggled off again.
     var speedToggleRestore by remember { mutableStateOf<Float?>(null) }
-    var suppressPlayClick by remember { mutableStateOf(false) }
     var lastSliderSecond by remember { mutableLongStateOf(-1L) }
     // Pinch-zoom / two-finger-move transform of the video surface.
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -780,19 +779,7 @@ private fun PlayerContent(
                             shadow = GlassShadows.Float,
                         ) { SeekIcon(forward = false, description = stringResource(R.string.player_seek_back)) }
                         GlassIconButton(
-                            onClick = {
-                                if (suppressPlayClick) suppressPlayClick = false else togglePlayPause()
-                            },
-                            modifier = Modifier.pointerInput(Unit) {
-                                detectTapGestures(
-                                    onLongPress = {
-                                        if (gs.longPressPauseExit) {
-                                            suppressPlayClick = true
-                                            onClose()
-                                        }
-                                    },
-                                )
-                            },
+                            onClick = { togglePlayPause() },
                             backdrop = backdrop,
                             size = PlayButtonSize,
                             style = style,

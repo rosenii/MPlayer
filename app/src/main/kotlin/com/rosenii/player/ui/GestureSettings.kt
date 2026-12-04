@@ -41,7 +41,6 @@ data class GestureSettings(
     val rightVolume: Boolean = true,
     val centerSwitchMedia: Boolean = false,
     val verticalSensitivity: Sensitivity = Sensitivity.Medium,
-    val longPressPauseExit: Boolean = false,
     val leftSpeed: Float = 0.5f,
     val rightSpeed: Float = 3f,
     val tapCenter: GestureAction = GestureAction.ToggleControls,
@@ -80,7 +79,6 @@ data class GestureSettings(
                 rightVolume = prefs.getBoolean(P + "right_volume", d.rightVolume),
                 centerSwitchMedia = prefs.getBoolean(P + "center_switch", d.centerSwitchMedia),
                 verticalSensitivity = sens(prefs, P + "v_sens"),
-                longPressPauseExit = prefs.getBoolean(P + "long_press_exit", d.longPressPauseExit),
                 leftSpeed = speed(prefs, P + "left_speed", d.leftSpeed),
                 rightSpeed = speed(prefs, P + "right_speed", d.rightSpeed),
                 tapCenter = action(prefs, P + "tap_center", d.tapCenter, CenterTapActions),
@@ -104,7 +102,6 @@ data class GestureSettings(
                 .putBoolean(P + "right_volume", s.rightVolume)
                 .putBoolean(P + "center_switch", s.centerSwitchMedia)
                 .putInt(P + "v_sens", s.verticalSensitivity.ordinal)
-                .putBoolean(P + "long_press_exit", s.longPressPauseExit)
                 .putFloat(P + "left_speed", s.leftSpeed)
                 .putFloat(P + "right_speed", s.rightSpeed)
                 .putInt(P + "tap_center", s.tapCenter.ordinal)

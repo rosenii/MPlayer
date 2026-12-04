@@ -186,6 +186,9 @@
     <!-- Player gestures -->
     <string name="gesture_title">播放器手勢</string>
     <string name="gesture_entry_summary">滑動、點按、長按與縮放操作</string>
+    <string name="gesture_section_picture">畫面調節手勢</string>
+    <string name="gesture_section_seek">進度調節手勢</string>
+    <string name="gesture_section_vertical">垂直滑動手勢</string>
     <string name="gesture_pinch_zoom">雙指縮放畫面</string>
     <string name="gesture_two_finger_pan">雙指移動畫面</string>
     <string name="gesture_two_finger_reset">雙指單擊重置畫面</string>
@@ -195,7 +198,6 @@
     <string name="gesture_right_volume">右邊垂直滑動調節音量</string>
     <string name="gesture_center_switch">中間垂直滑動切換媒體</string>
     <string name="gesture_vertical_sensitivity">垂直滑動靈敏度</string>
-    <string name="gesture_long_press_exit">長按播放暫停鍵退出播放器</string>
     <string name="gesture_speed_section">倍速播放速度設定</string>
     <string name="gesture_speed_left">長按/雙擊 左邊螢幕倍速</string>
     <string name="gesture_speed_right">長按/雙擊 右邊螢幕倍速</string>

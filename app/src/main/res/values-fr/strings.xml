@@ -194,6 +194,9 @@
     <!-- Player gestures -->
     <string name="gesture_title">Gestes du lecteur</string>
     <string name="gesture_entry_summary">Glisser, toucher, appui long et zoom</string>
+    <string name="gesture_section_picture">Gestes d\'image</string>
+    <string name="gesture_section_seek">Gestes de navigation</string>
+    <string name="gesture_section_vertical">Gestes de glissement vertical</string>
     <string name="gesture_pinch_zoom">Pincer pour zoomer</string>
     <string name="gesture_two_finger_pan">Déplacer à deux doigts</string>
     <string name="gesture_two_finger_reset">Toucher à deux doigts pour réinitialiser</string>
@@ -203,7 +206,6 @@
     <string name="gesture_right_volume">Glisser à droite pour régler le volume</string>
     <string name="gesture_center_switch">Glisser au centre pour changer de média</string>
     <string name="gesture_vertical_sensitivity">Sensibilité du glissement vertical</string>
-    <string name="gesture_long_press_exit">Appui long sur lecture/pause pour quitter</string>
     <string name="gesture_speed_section">Vitesse de lecture</string>
     <string name="gesture_speed_left">Appui long / double appui, vitesse à gauche</string>
     <string name="gesture_speed_right">Appui long / double appui, vitesse à droite</string>

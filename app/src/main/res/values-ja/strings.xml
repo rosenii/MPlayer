@@ -186,6 +186,9 @@
     <!-- Player gestures -->
     <string name="gesture_title">プレーヤージェスチャー</string>
     <string name="gesture_entry_summary">スワイプ・タップ・長押し・ズーム操作</string>
+    <string name="gesture_section_picture">画面調整ジェスチャー</string>
+    <string name="gesture_section_seek">再生位置ジェスチャー</string>
+    <string name="gesture_section_vertical">縦スワイプジェスチャー</string>
     <string name="gesture_pinch_zoom">2本指でピンチズーム</string>
     <string name="gesture_two_finger_pan">2本指で画面を移動</string>
     <string name="gesture_two_finger_reset">2本指タップで表示をリセット</string>
@@ -195,7 +198,6 @@
     <string name="gesture_right_volume">右側の縦スワイプで音量を調整</string>
     <string name="gesture_center_switch">中央の縦スワイプでメディアを切り替え</string>
     <string name="gesture_vertical_sensitivity">縦スワイプの感度</string>
-    <string name="gesture_long_press_exit">再生/一時停止ボタンの長押しでプレーヤーを終了</string>
     <string name="gesture_speed_section">再生速度の設定</string>
     <string name="gesture_speed_left">長押し／ダブルタップ 左側の速度</string>
     <string name="gesture_speed_right">長押し／ダブルタップ 右側の速度</string>

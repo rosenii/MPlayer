@@ -186,6 +186,9 @@
     <!-- Player gestures -->
     <string name="gesture_title">播放器手势</string>
     <string name="gesture_entry_summary">滑动、点按、长按与缩放操作</string>
+    <string name="gesture_section_picture">画面调节手势</string>
+    <string name="gesture_section_seek">进度调节手势</string>
+    <string name="gesture_section_vertical">垂直滑动手势</string>
     <string name="gesture_pinch_zoom">双指缩放画面</string>
     <string name="gesture_two_finger_pan">双指移动画面</string>
     <string name="gesture_two_finger_reset">双指单击重置画面</string>
@@ -195,7 +198,6 @@
     <string name="gesture_right_volume">右边垂直滑动调节音量</string>
     <string name="gesture_center_switch">中间垂直滑动切换媒体</string>
     <string name="gesture_vertical_sensitivity">垂直滑动灵敏度</string>
-    <string name="gesture_long_press_exit">长按播放暂停键退出播放器</string>
     <string name="gesture_speed_section">倍速播放速度设置</string>
     <string name="gesture_speed_left">长按/双击 左边屏幕倍速</string>
     <string name="gesture_speed_right">长按/双击 右边屏幕倍速</string>

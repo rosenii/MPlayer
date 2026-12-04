@@ -194,6 +194,9 @@
     <!-- Player gestures -->
     <string name="gesture_title">Gestos del reproductor</string>
     <string name="gesture_entry_summary">Deslizar, tocar, mantener pulsado y zoom</string>
+    <string name="gesture_section_picture">Gestos de imagen</string>
+    <string name="gesture_section_seek">Gestos de avance</string>
+    <string name="gesture_section_vertical">Gestos de deslizamiento vertical</string>
     <string name="gesture_pinch_zoom">Pellizcar para ampliar</string>
     <string name="gesture_two_finger_pan">Mover con dos dedos</string>
     <string name="gesture_two_finger_reset">Tocar con dos dedos para restablecer</string>
@@ -203,7 +206,6 @@
     <string name="gesture_right_volume">Deslizar a la derecha para ajustar el volumen</string>
     <string name="gesture_center_switch">Deslizar en el centro para cambiar de contenido</string>
     <string name="gesture_vertical_sensitivity">Sensibilidad del deslizamiento vertical</string>
-    <string name="gesture_long_press_exit">Mantener pulsado reproducir/pausa para salir</string>
     <string name="gesture_speed_section">Velocidad de reproducción</string>
     <string name="gesture_speed_left">Mantener / doble toque, velocidad a la izquierda</string>
     <string name="gesture_speed_right">Mantener / doble toque, velocidad a la derecha</string>

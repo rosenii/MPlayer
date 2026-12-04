@@ -106,81 +106,6 @@ fun GestureSettingsScreen(
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(listState, scrollBehavior, innerPadding) {
-                        item(key = "two-finger") {
-                            Card(modifier = cardModifier) {
-                                SwitchPreference(
-                                    title = stringResource(R.string.gesture_pinch_zoom),
-                                    checked = settings.pinchZoom,
-                                    onCheckedChange = { onChange(settings.copy(pinchZoom = it)) },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.gesture_two_finger_pan),
-                                    checked = settings.twoFingerPan,
-                                    onCheckedChange = { onChange(settings.copy(twoFingerPan = it)) },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.gesture_two_finger_reset),
-                                    checked = settings.twoFingerTapReset,
-                                    onCheckedChange = { onChange(settings.copy(twoFingerTapReset = it)) },
-                                )
-                            }
-                        }
-                        item(key = "horizontal") {
-                            Card(modifier = cardModifier) {
-                                SwitchPreference(
-                                    title = stringResource(R.string.gesture_horizontal_seek),
-                                    checked = settings.horizontalSeek,
-                                    onCheckedChange = { onChange(settings.copy(horizontalSeek = it)) },
-                                )
-                                GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_horizontal_sensitivity),
-                                    items = sensitivityItems,
-                                    selectedIndex = settings.horizontalSensitivity.ordinal,
-                                    onSelectedIndexChange = {
-                                        onChange(settings.copy(horizontalSensitivity = Sensitivity.entries[it]))
-                                    },
-                                    backdrop = backdrop,
-                                )
-                            }
-                        }
-                        item(key = "vertical") {
-                            Card(modifier = cardModifier) {
-                                SwitchPreference(
-                                    title = stringResource(R.string.gesture_left_brightness),
-                                    checked = settings.leftBrightness,
-                                    onCheckedChange = { onChange(settings.copy(leftBrightness = it)) },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.gesture_right_volume),
-                                    checked = settings.rightVolume,
-                                    onCheckedChange = { onChange(settings.copy(rightVolume = it)) },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.gesture_center_switch),
-                                    checked = settings.centerSwitchMedia,
-                                    onCheckedChange = { onChange(settings.copy(centerSwitchMedia = it)) },
-                                )
-                                GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_vertical_sensitivity),
-                                    items = sensitivityItems,
-                                    selectedIndex = settings.verticalSensitivity.ordinal,
-                                    onSelectedIndexChange = {
-                                        onChange(settings.copy(verticalSensitivity = Sensitivity.entries[it]))
-                                    },
-                                    backdrop = backdrop,
-                                )
-                            }
-                        }
-                        item(key = "long-press-exit") {
-                            Card(modifier = cardModifier) {
-                                SwitchPreference(
-                                    title = stringResource(R.string.gesture_long_press_exit),
-                                    checked = settings.longPressPauseExit,
-                                    onCheckedChange = { onChange(settings.copy(longPressPauseExit = it)) },
-                                )
-                            }
-                        }
-
                         item(key = "speed-title") { SmallTitle(text = stringResource(R.string.gesture_speed_section)) }
                         item(key = "speed") {
                             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding)) {
@@ -209,6 +134,74 @@ fun GestureSettingsScreen(
                             )
                         }
 
+                        item(key = "picture-title") { SmallTitle(text = stringResource(R.string.gesture_section_picture)) }
+                        item(key = "two-finger") {
+                            Card(modifier = cardModifier) {
+                                SwitchPreference(
+                                    title = stringResource(R.string.gesture_pinch_zoom),
+                                    checked = settings.pinchZoom,
+                                    onCheckedChange = { onChange(settings.copy(pinchZoom = it)) },
+                                )
+                                SwitchPreference(
+                                    title = stringResource(R.string.gesture_two_finger_pan),
+                                    checked = settings.twoFingerPan,
+                                    onCheckedChange = { onChange(settings.copy(twoFingerPan = it)) },
+                                )
+                                SwitchPreference(
+                                    title = stringResource(R.string.gesture_two_finger_reset),
+                                    checked = settings.twoFingerTapReset,
+                                    onCheckedChange = { onChange(settings.copy(twoFingerTapReset = it)) },
+                                )
+                            }
+                        }
+                        item(key = "seek-title") { SmallTitle(text = stringResource(R.string.gesture_section_seek)) }
+                        item(key = "horizontal") {
+                            Card(modifier = cardModifier) {
+                                SwitchPreference(
+                                    title = stringResource(R.string.gesture_horizontal_seek),
+                                    checked = settings.horizontalSeek,
+                                    onCheckedChange = { onChange(settings.copy(horizontalSeek = it)) },
+                                )
+                                GlassDropdownPreference(
+                                    title = stringResource(R.string.gesture_horizontal_sensitivity),
+                                    items = sensitivityItems,
+                                    selectedIndex = settings.horizontalSensitivity.ordinal,
+                                    onSelectedIndexChange = {
+                                        onChange(settings.copy(horizontalSensitivity = Sensitivity.entries[it]))
+                                    },
+                                    backdrop = backdrop,
+                                )
+                            }
+                        }
+                        item(key = "vertical-title") { SmallTitle(text = stringResource(R.string.gesture_section_vertical)) }
+                        item(key = "vertical") {
+                            Card(modifier = cardModifier) {
+                                SwitchPreference(
+                                    title = stringResource(R.string.gesture_left_brightness),
+                                    checked = settings.leftBrightness,
+                                    onCheckedChange = { onChange(settings.copy(leftBrightness = it)) },
+                                )
+                                SwitchPreference(
+                                    title = stringResource(R.string.gesture_right_volume),
+                                    checked = settings.rightVolume,
+                                    onCheckedChange = { onChange(settings.copy(rightVolume = it)) },
+                                )
+                                SwitchPreference(
+                                    title = stringResource(R.string.gesture_center_switch),
+                                    checked = settings.centerSwitchMedia,
+                                    onCheckedChange = { onChange(settings.copy(centerSwitchMedia = it)) },
+                                )
+                                GlassDropdownPreference(
+                                    title = stringResource(R.string.gesture_vertical_sensitivity),
+                                    items = sensitivityItems,
+                                    selectedIndex = settings.verticalSensitivity.ordinal,
+                                    onSelectedIndexChange = {
+                                        onChange(settings.copy(verticalSensitivity = Sensitivity.entries[it]))
+                                    },
+                                    backdrop = backdrop,
+                                )
+                            }
+                        }
                         item(key = "tap-title") { SmallTitle(text = stringResource(R.string.gesture_tap_section)) }
                         item(key = "tap") {
                             Card(modifier = cardModifier) {
