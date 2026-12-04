@@ -357,6 +357,10 @@
     <string name="music_now_playing">Wiedergabe läuft</string>
     <string name="music_lyrics">Songtext</string>
     <string name="music_queue">Warteschlange</string>
+    <string name="music_queue_next_from">Als Nächstes aus: %1$s</string>
+    <string name="music_queue_up_next">Als Nächstes</string>
+    <string name="music_queue_remove">Entfernen (%1$d)</string>
+    <string name="music_queue_done">Fertig</string>
     <string name="music_previous">Vorheriger Titel</string>
     <string name="music_next">Nächster Titel</string>
     <string name="favorite_added">Zu Favoriten hinzugefügt</string>

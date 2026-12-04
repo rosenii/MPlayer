@@ -10,6 +10,12 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +28,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +49,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -60,14 +72,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -98,6 +109,8 @@ internal class TrackInfo(
     val artwork: ImageBitmap?,
     /** Saturation-weighted average colour of the artwork; [tuneAccent] fits it to the light / dark theme. */
     val base: Color,
+    /** Four distinct colours taken from the artwork (always four), used for the mesh-like background. */
+    val palette: List<Color>,
 )
 
 private val TrackInfoCache = LruCache<String, TrackInfo>(24)
@@ -143,7 +156,8 @@ private fun loadTrackInfo(context: Context, uri: Uri): TrackInfo {
         }
     }
     val base = bitmap?.let { averageOf(it) } ?: DefaultBase
-    return TrackInfo(artist, album, bitmap?.asImageBitmap(), base)
+    val palette = bitmap?.let { paletteOf(it, base) } ?: variantsOf(base)
+    return TrackInfo(artist, album, bitmap?.asImageBitmap(), base, palette)
 }
 
 private fun decodeSampled(bytes: ByteArray): Bitmap? {
@@ -189,10 +203,131 @@ private fun tuneAccent(base: Color, dark: Boolean): Color {
         hsv[1] = if (neutral) hsv[1] else (hsv[1] * 1.2f).coerceIn(0.42f, 0.85f)
         hsv[2] = 0.22f + 0.26f * hsv[2]
     } else {
-        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 1.3f).coerceIn(0.50f, 0.90f)
-        hsv[2] = 0.70f + 0.14f * hsv[2]
+        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 0.8f).coerceIn(0.28f, 0.60f)
+        hsv[2] = 0.84f + 0.10f * hsv[2]
     }
     return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+/** Hue-shifted relatives of [base], so a grey or single-colour cover still gets a lively wash. */
+private fun variantsOf(base: Color): List<Color> {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(base.toArgb(), hsv)
+    val neutral = hsv[1] < 0.1f
+    fun shifted(dh: Float, ds: Float, dv: Float): Color {
+        val out = floatArrayOf((hsv[0] + dh + 360f) % 360f, if (neutral) hsv[1] else (hsv[1] + ds).coerceIn(0f, 1f), (hsv[2] + dv).coerceIn(0f, 1f))
+        return Color(android.graphics.Color.HSVToColor(out))
+    }
+    return listOf(base, shifted(28f, 0.05f, 0.08f), shifted(-32f, -0.05f, -0.06f), shifted(62f, 0f, 0.04f))
+}
+
+/** Up to four dominant, distinct hues of the artwork (12 hue buckets weighted by saturation and brightness). */
+private fun paletteOf(source: Bitmap, base: Color): List<Color> = runCatching {
+    val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
+    val small = Bitmap.createScaledBitmap(soft, 32, 32, true)
+    val hsv = FloatArray(3)
+    val weight = DoubleArray(12)
+    val sums = Array(12) { DoubleArray(3) }
+    for (y in 0 until small.height) {
+        for (x in 0 until small.width) {
+            val pixel = small.getPixel(x, y)
+            android.graphics.Color.colorToHSV(pixel, hsv)
+            if (hsv[1] < 0.18f || hsv[2] < 0.18f) continue
+            val bucket = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
+            val w = (hsv[1] * hsv[2]).toDouble()
+            weight[bucket] += w
+            sums[bucket][0] += android.graphics.Color.red(pixel) * w
+            sums[bucket][1] += android.graphics.Color.green(pixel) * w
+            sums[bucket][2] += android.graphics.Color.blue(pixel) * w
+        }
+    }
+    val top = weight.indices.sortedByDescending { weight[it] }.filter { weight[it] > 0.0 }
+    val best = top.firstOrNull()?.let { weight[it] } ?: 0.0
+    val picked = top.filter { weight[it] >= best * 0.12 }.take(4).map { i ->
+        Color(
+            android.graphics.Color.rgb(
+                (sums[i][0] / weight[i]).toInt(),
+                (sums[i][1] / weight[i]).toInt(),
+                (sums[i][2] / weight[i]).toInt(),
+            ),
+        )
+    }
+    if (picked.size >= 4) {
+        picked
+    } else {
+        // Fill up with relatives of the first colour so there are always four blobs.
+        picked + variantsOf(picked.firstOrNull() ?: base).drop(picked.size.coerceAtLeast(1)).take(4 - picked.size)
+    }
+}.getOrElse { variantsOf(base) }
+
+/** Fits one palette colour to the theme: pastel and airy in light mode, deep and glowing in dark mode. */
+private fun tuneBlob(color: Color, dark: Boolean): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    val neutral = hsv[1] < 0.1f
+    if (dark) {
+        hsv[1] = if (neutral) hsv[1] else hsv[1].coerceIn(0.45f, 0.80f)
+        hsv[2] = (0.30f + 0.32f * hsv[2]).coerceIn(0.30f, 0.62f)
+    } else {
+        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 0.55f).coerceIn(0.22f, 0.50f)
+        hsv[2] = (0.90f + 0.08f * hsv[2]).coerceIn(0.90f, 0.98f)
+    }
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+/**
+ * Mesh-like wash behind the player: a calm base plus four large, soft radial glows in the artwork's own
+ * colours that drift slowly. Dark mode is deep with coloured glows, light mode is pastel and airy.
+ */
+@Composable
+private fun MusicBackground(palette: List<Color>, dark: Boolean, modifier: Modifier = Modifier) {
+    val blobs = remember(palette, dark) { palette.take(4).map { tuneBlob(it, dark) } }
+    val baseColor = remember(blobs, dark) {
+        if (dark) lerp(blobs[0], Color.Black, 0.72f) else lerp(blobs[0], Color.White, 0.55f)
+    }
+    val transition = rememberInfiniteTransition(label = "musicBackground")
+    val drift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(36_000, easing = LinearEasing)),
+        label = "musicBackgroundDrift",
+    )
+    // Anchor (fraction of width / height) and phase of each glow.
+    val anchors = remember {
+        listOf(
+            floatArrayOf(0.15f, 0.18f, 0f),
+            floatArrayOf(0.92f, 0.42f, 1.6f),
+            floatArrayOf(0.22f, 0.72f, 3.1f),
+            floatArrayOf(0.85f, 0.95f, 4.6f),
+        )
+    }
+    Box(
+        modifier = modifier.drawBehind {
+            drawRect(baseColor)
+            val reach = maxOf(size.width, size.height)
+            blobs.forEachIndexed { i, color ->
+                val a = anchors[i]
+                val cx = size.width * (a[0] + 0.06f * kotlin.math.sin(drift + a[2]))
+                val cy = size.height * (a[1] + 0.05f * kotlin.math.cos(drift * 1.3f + a[2]))
+                val radius = reach * (0.62f + 0.06f * i)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(color.copy(alpha = if (dark) 0.85f else 0.90f), color.copy(alpha = 0f)),
+                        center = Offset(cx, cy),
+                        radius = radius,
+                    ),
+                    radius = radius,
+                    center = Offset(cx, cy),
+                )
+            }
+            // Soft scrim toward the bottom keeps the controls readable.
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, (if (dark) Color.Black else Color.White).copy(alpha = if (dark) 0.35f else 0.28f)),
+                ),
+            )
+        },
+    )
 }
 
 /** Text / icon colour that reads on the tuned background. */
@@ -201,7 +336,7 @@ internal fun musicOnColor(dark: Boolean): Color = if (dark) Color.White else Col
 /**
  * Main screen for audio playback: artwork that fades into a colour taken from it, title / artist with
  * favourite and more buttons, a seek bar, transport controls, a volume bar and a row of extra actions.
- * Pull the artwork down (or tap the handle) to close.
+ * Pull the artwork down (or tap the handle) to close. The queue button swaps the artwork for the play queue.
  *
  * All state lives in the caller; this composable only draws it. The popup menus are owned by the caller
  * too, which is why the "more" and speed buttons take the anchor modifiers of their menus.
@@ -225,7 +360,14 @@ internal fun MusicPlayerScreen(
     onVolumeChange: (Float) -> Unit,
     onVolumeFinished: () -> Unit,
     queueSize: Int,
+    /** True while the play queue is shown in place of the artwork. */
+    queueMode: Boolean,
     onQueueClick: () -> Unit,
+    queue: List<QueueEntry>,
+    queueIndex: Int,
+    onQueueItemClick: (Int) -> Unit,
+    onQueueMove: (from: Int, to: Int) -> Unit,
+    onQueueRemove: (List<Int>) -> Unit,
     isFavorite: Boolean,
     onToggleFavorite: (() -> Unit)?,
     speedText: String,
@@ -247,38 +389,66 @@ internal fun MusicPlayerScreen(
     val accentLight = remember(accent, darkTheme) {
         if (darkTheme) lerp(accent, Color.White, 0.62f) else lerp(accent, Color.Black, 0.55f)
     }
-    // Where the colour wash ends at the bottom: deeper in dark mode, airier in light mode.
-    val accentEnd = remember(accent, darkTheme) {
-        if (darkTheme) lerp(accent, Color.Black, 0.40f) else lerp(accent, Color.White, 0.12f)
-    }
+    val palette = info?.palette ?: remember { variantsOf(DefaultBase) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val style = GlassDefaults.style(true)
+    // Glass follows the light / dark theme (seek bar, volume bar, buttons).
+    val style = GlassDefaults.style(darkTheme)
     val artist = info?.artist
     val album = info?.album
     val shownPosition = dragFraction?.let { (it * durationMs).toLong() } ?: positionMs
-    val sliderColors = SliderDefaults.sliderColors(
-        foregroundColor = accentLight,
-        backgroundColor = onColor.copy(alpha = if (darkTheme) 0.22f else 0.14f),
-        thumbColor = accentLight,
-    )
+    val queueProgress by animateFloatAsState(if (queueMode) 1f else 0f, label = "musicQueueMode")
+    var selecting by remember { mutableStateOf(false) }
+    var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(queueMode) {
+        selecting = false
+        selectedKeys = emptySet()
+    }
+    val trackColor = onColor.copy(alpha = if (darkTheme) 0.22f else 0.14f)
+
+    // In the normal layout the gaps between the blocks stretch; in queue mode the list takes the free space.
+    val gap: @Composable ColumnScope.(Dp) -> Unit = { size ->
+        if (queueMode) Spacer(Modifier.height(size)) else Spacer(Modifier.weight(1f))
+    }
 
     val controls: @Composable ColumnScope.(Boolean) -> Unit = { compact ->
-        // Title, artist and the round buttons.
+        if (queueMode) {
+            // Same handle as on the artwork: tap to close the player.
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .clickable(onClick = onClose)
+                        .padding(horizontal = 32.dp, vertical = 8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(onColor.copy(alpha = 0.45f)),
+                    )
+                }
+            }
+        }
+        // Title, artist and the round buttons (with a small artwork while the queue is shown).
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (queueMode) {
+                QueueMiniArtwork(artwork = info?.artwork, accent = accent, modifier = Modifier.size(76.dp))
+                Spacer(Modifier.width(16.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     color = onColor,
-                    fontSize = 24.sp,
+                    fontSize = if (queueMode) 20.sp else 24.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
+                    maxLines = if (queueMode) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (artist != null) {
                     Text(
                         text = artist,
                         color = accentLight,
-                        fontSize = 18.sp,
+                        fontSize = if (queueMode) 17.sp else 18.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -312,7 +482,7 @@ internal fun MusicPlayerScreen(
                 onClick = onMoreClick,
             )
         }
-        if (album != null && !compact) {
+        if (album != null && !compact && !queueMode) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = album,
@@ -323,7 +493,74 @@ internal fun MusicPlayerScreen(
             )
         }
 
-        Spacer(Modifier.weight(1f))
+        if (queueMode) {
+            Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
+            // "Play queue" with a select / done / remove action on the right.
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.music_queue),
+                    color = onColor,
+                    fontSize = if (compact) 22.sp else 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (selecting && selectedKeys.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.music_queue_remove, selectedKeys.size),
+                        color = accentLight,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clickable {
+                                val indices = queue.indices.filter { queue[it].key in selectedKeys }
+                                selectedKeys = emptySet()
+                                onQueueRemove(indices)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
+                Text(
+                    text = stringResource(if (selecting) R.string.music_queue_done else R.string.network_select),
+                    color = accentLight,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clickable {
+                            selecting = !selecting
+                            selectedKeys = emptySet()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+            }
+            Text(
+                text = if (album != null) stringResource(R.string.music_queue_next_from, album) else stringResource(R.string.music_queue_up_next),
+                color = accentLight.copy(alpha = 0.85f),
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+            )
+            MusicQueueList(
+                entries = queue,
+                currentIndex = queueIndex,
+                selecting = selecting,
+                selected = selectedKeys,
+                onItemClick = onQueueItemClick,
+                onToggleSelect = { key ->
+                    selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
+                },
+                onMove = onQueueMove,
+                titleColor = onColor,
+                subColor = accentLight,
+                accentColor = accentLight,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+            Spacer(Modifier.height(10.dp))
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
 
         // Seek bar with elapsed / remaining time.
         GlassSlider(
@@ -337,7 +574,7 @@ internal fun MusicPlayerScreen(
             draggingThickness = SliderHeight + 6.dp,
             playedColor = accentLight,
             bufferedColor = accentLight.copy(alpha = 0.35f),
-            fallbackColor = onColor.copy(alpha = if (darkTheme) 0.22f else 0.14f),
+            fallbackColor = trackColor,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(6.dp))
@@ -350,7 +587,7 @@ internal fun MusicPlayerScreen(
             )
         }
 
-        Spacer(Modifier.weight(1f))
+        this.gap(10.dp)
 
         // Transport: previous, play / pause, next. All glass, icons at the Demibold weight.
         // Smaller glass circles; the glyphs keep the size they had inside the old, larger circles.
@@ -410,7 +647,7 @@ internal fun MusicPlayerScreen(
             }
         }
 
-        Spacer(Modifier.weight(1f))
+        this.gap(10.dp)
 
         // Volume.
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -420,12 +657,16 @@ internal fun MusicPlayerScreen(
                 tint = accentLight,
                 modifier = Modifier.size(20.dp),
             )
-            Slider(
-                value = volume,
-                onValueChange = onVolumeChange,
-                onValueChangeFinished = onVolumeFinished,
-                height = SliderHeight,
-                colors = sliderColors,
+            GlassSlider(
+                fraction = volume,
+                onFractionChange = onVolumeChange,
+                onFractionChangeFinished = onVolumeFinished,
+                backdrop = backdrop,
+                style = style,
+                thickness = SliderHeight,
+                draggingThickness = SliderHeight + 6.dp,
+                playedColor = accentLight,
+                fallbackColor = trackColor,
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
             )
             Icon(
@@ -474,19 +715,38 @@ internal fun MusicPlayerScreen(
                     modifier = speedContentModifier,
                 )
             }
-            GlassIconButton(
-                onClick = onQueueClick,
-                backdrop = backdrop,
-                size = 40.dp,
-                style = style,
-                shadow = GlassShadows.Float,
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
-                    contentDescription = stringResource(R.string.music_queue),
-                    tint = onColor.copy(alpha = if (queueSize > 1) 1f else 0.4f),
-                    modifier = Modifier.size(22.dp),
-                )
+            if (queueMode) {
+                // Queue is open: the button turns into a filled tile; tap it to go back to the artwork.
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accentLight)
+                        .clickable(onClick = onQueueClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
+                        contentDescription = stringResource(R.string.music_queue),
+                        tint = if (darkTheme) Color(0xFF1C1C1E) else Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            } else {
+                GlassIconButton(
+                    onClick = onQueueClick,
+                    backdrop = backdrop,
+                    size = 40.dp,
+                    style = style,
+                    shadow = GlassShadows.Float,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
+                        contentDescription = stringResource(R.string.music_queue),
+                        tint = onColor.copy(alpha = if (queueSize > 1) 1f else 0.4f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
@@ -496,20 +756,16 @@ internal fun MusicPlayerScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(accent)) {
         if (!isLandscape) {
             // The artwork is a square, but never takes more than about half of a short screen.
-            val coverHeight = minOf(maxWidth, maxHeight * 0.47f)
-            Column(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
+            // It folds away while the queue is open and the colour wash takes the whole screen.
+            val coverHeight = minOf(maxWidth, maxHeight * 0.47f) * (1f - queueProgress)
+            Box(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
+                MusicBackground(palette = palette, dark = darkTheme, modifier = Modifier.fillMaxSize())
                 MusicCover(
                     artwork = info?.artwork,
                     accent = accent,
                     horizontalFade = false,
                     onClose = onClose,
-                    modifier = Modifier.fillMaxWidth().height(coverHeight),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .background(Brush.verticalGradient(listOf(accent, accentEnd))),
+                    modifier = Modifier.fillMaxWidth().height(coverHeight).alpha(1f - queueProgress),
                 )
             }
             Column(modifier = Modifier.fillMaxSize()) {
@@ -518,20 +774,22 @@ internal fun MusicPlayerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                        .then(if (queueMode) Modifier.statusBarsPadding() else Modifier)
                         .navigationBarsPadding()
                         .padding(start = 28.dp, end = 28.dp, top = 12.dp, bottom = 12.dp),
                 ) { controls(false) }
             }
         } else {
             // Read here: inside the Row lambda the scope's maxHeight is not reachable (DSL scope rule).
-            val coverSide = maxHeight
-            Row(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
+            val coverSide = maxHeight * (1f - queueProgress)
+            Box(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
+                MusicBackground(palette = palette, dark = darkTheme, modifier = Modifier.fillMaxSize())
                 MusicCover(
                     artwork = info?.artwork,
                     accent = accent,
                     horizontalFade = true,
                     onClose = onClose,
-                    modifier = Modifier.fillMaxHeight().aspectRatio(1f),
+                    modifier = Modifier.fillMaxHeight().width(coverSide).alpha(1f - queueProgress),
                 )
             }
             Row(modifier = Modifier.fillMaxSize()) {
@@ -562,7 +820,7 @@ private fun MusicCover(
 ) {
     val closeThreshold = with(LocalDensity.current) { 96.dp.toPx() }
     Box(
-        modifier = modifier.pointerInput(onClose) {
+        modifier = modifier.clipToBounds().pointerInput(onClose) {
             var total = 0f
             detectVerticalDragGestures(
                 onDragStart = { total = 0f },
@@ -571,40 +829,46 @@ private fun MusicCover(
             ) { _, delta -> total += delta }
         },
     ) {
-        if (artwork != null) {
-            Image(
-                bitmap = artwork,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(lerp(accent, Color.White, 0.25f), accent))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.55f),
-                    modifier = Modifier.size(96.dp),
-                )
-            }
-        }
-        // Fade into the colour of the controls area.
+        // The artwork dissolves into the background wash behind it (mask instead of a flat colour).
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    if (horizontalFade) {
-                        Brush.horizontalGradient(0.6f to Color.Transparent, 1f to accent)
-                    } else {
-                        Brush.verticalGradient(0.55f to Color.Transparent, 1f to accent)
-                    },
-                ),
-        )
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = if (horizontalFade) {
+                            Brush.horizontalGradient(0.55f to Color.Black, 1f to Color.Transparent)
+                        } else {
+                            Brush.verticalGradient(0.5f to Color.Black, 1f to Color.Transparent)
+                        },
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+        ) {
+            if (artwork != null) {
+                Image(
+                    bitmap = artwork,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(lerp(accent, Color.White, 0.25f), accent))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.55f),
+                        modifier = Modifier.size(96.dp),
+                    )
+                }
+            }
+        }
         // Keeps the status bar and handle readable on bright artwork.
         Box(
             modifier = Modifier
@@ -635,6 +899,33 @@ private fun MusicCover(
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+/** The small cover shown beside the title while the play queue is open. */
+@Composable
+private fun QueueMiniArtwork(artwork: ImageBitmap?, accent: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.verticalGradient(listOf(lerp(accent, Color.White, 0.25f), accent))),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (artwork != null) {
+            Image(
+                bitmap = artwork,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.55f),
+                modifier = Modifier.size(32.dp),
             )
         }
     }

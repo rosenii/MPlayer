@@ -361,6 +361,10 @@
     <string name="music_now_playing">Reproduciendo</string>
     <string name="music_lyrics">Letra</string>
     <string name="music_queue">Cola</string>
+    <string name="music_queue_next_from">A continuación de: %1$s</string>
+    <string name="music_queue_up_next">A continuación</string>
+    <string name="music_queue_remove">Quitar (%1$d)</string>
+    <string name="music_queue_done">Hecho</string>
     <string name="music_previous">Anterior</string>
     <string name="music_next">Siguiente</string>
     <string name="favorite_added">Añadido a favoritos</string>

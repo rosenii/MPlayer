@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.util.Rational
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -266,6 +267,8 @@ private fun PlayerContent(
     var queueIndex by remember { mutableIntStateOf(0) }
     var queueSize by remember { mutableIntStateOf(0) }
     var showQueue by remember { mutableStateOf(false) }
+    // Bumped whenever the playlist changes, so the queue view re-reads it.
+    var queueRev by remember { mutableIntStateOf(0) }
     var audioOnly by remember { mutableStateOf(false) }
     var videoWidth by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
@@ -314,7 +317,17 @@ private fun PlayerContent(
     DisposableEffect(player) {
         sync(player)
         val listener = object : Player.Listener {
-            override fun onEvents(source: Player, events: Player.Events) = sync(source)
+            override fun onEvents(source: Player, events: Player.Events) {
+                sync(source)
+                if (events.containsAny(
+                        Player.EVENT_TIMELINE_CHANGED,
+                        Player.EVENT_MEDIA_METADATA_CHANGED,
+                        Player.EVENT_PLAYLIST_METADATA_CHANGED,
+                    )
+                ) {
+                    queueRev++
+                }
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
@@ -661,7 +674,10 @@ private fun PlayerContent(
         }
         MiuixTheme(controller = musicController) {
             val musicOn = musicOnColor(appDark)
-            val musicPopupVisuals = GlassPopupDefaults.visuals(style = GlassDefaults.style(true))
+            val musicPopupVisuals = GlassPopupDefaults.visuals(style = GlassDefaults.style(appDark))
+            val queueEntries = remember(showQueue, queueRev) { if (showQueue) readQueue(player) else emptyList() }
+            // Back closes the queue view first, then the player.
+            BackHandler(enabled = showQueue) { showQueue = false }
             Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
                 MusicPlayerScreen(
                     title = musicTitle,
@@ -692,7 +708,19 @@ private fun PlayerContent(
                     },
                     onVolumeFinished = { volumeDragging = false },
                     queueSize = queueSize,
-                    onQueueClick = { showQueue = true },
+                    queueMode = showQueue,
+                    onQueueClick = { showQueue = !showQueue },
+                    queue = queueEntries,
+                    queueIndex = queueIndex,
+                    onQueueItemClick = { index ->
+                        touch()
+                        player.seekTo(index, 0L)
+                        player.play()
+                    },
+                    onQueueMove = { from, to -> player.moveMediaItem(from, to) },
+                    onQueueRemove = { indices ->
+                        indices.sortedDescending().forEach { if (it in 0 until player.mediaItemCount) player.removeMediaItem(it) }
+                    },
                     isFavorite = isFavoriteNow,
                     onToggleFavorite = if (favoriteUri != null && onSetFavorite != null) {
                         {
@@ -715,14 +743,6 @@ private fun PlayerContent(
                     backdropModifier = Modifier.layerBackdrop(backdrop),
                     darkTheme = appDark,
                     onClose = onClose,
-                )
-                MusicQueueSheet(
-                    show = showQueue,
-                    player = player,
-                    currentIndex = queueIndex,
-                    queueSize = queueSize,
-                    onDismiss = { showQueue = false },
-                    backdrop = backdrop,
                 )
                 GlassIconDropdownMenu(
                     show = showSpeedMenu,

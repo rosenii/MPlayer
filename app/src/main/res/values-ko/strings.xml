@@ -353,6 +353,10 @@
     <string name="music_now_playing">재생 중</string>
     <string name="music_lyrics">가사</string>
     <string name="music_queue">대기열</string>
+    <string name="music_queue_next_from">다음 재생 출처: %1$s</string>
+    <string name="music_queue_up_next">다음 재생</string>
+    <string name="music_queue_remove">삭제(%1$d)</string>
+    <string name="music_queue_done">완료</string>
     <string name="music_previous">이전 곡</string>
     <string name="music_next">다음 곡</string>
     <string name="favorite_added">즐겨찾기에 추가했습니다</string>

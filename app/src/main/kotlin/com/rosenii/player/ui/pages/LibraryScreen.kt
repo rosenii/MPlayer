@@ -74,7 +74,6 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
@@ -119,10 +118,8 @@ fun LibraryScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var showAddMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     val sortAnchor = rememberGlassPopupAnchor()
-    val addAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
     val favoriteKeys = remember(favorites) { favorites.mapTo(HashSet()) { it.key } }
     val folder = folderPath?.let { path -> library.folders.firstOrNull { it.path == path } }
@@ -167,11 +164,10 @@ fun LibraryScreen(
         selectionMode = false
         selectedUris = emptySet()
         showSortMenu = false
-        showAddMenu = false
         showMoreMenu = false
         listState.scrollToItem(0)
     }
-    // The music page gets the same three top-bar buttons as the private space: Sort, Add and More.
+    // The music page gets the same three top-bar buttons as the private space: Sort and More.
     val musicBar = kind == LibraryKind.Music
 
     // Glass dialogs render in the outermost Scaffold, so they need a host around the page.
@@ -210,22 +206,6 @@ fun LibraryScreen(
                                     imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
                                     contentDescription = stringResource(R.string.sort_title),
                                     modifier = Modifier.size(28.dp).glassPopupAnchorContent(sortAnchor),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-                            Spacer(Modifier.width(4.dp))
-                            GlassIconButton(
-                                onClick = { showAddMenu = true },
-                                modifier = Modifier.glassPopupAnchor(
-                                    anchor = addAnchor,
-                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                                    floating = true,
-                                ),
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                                    contentDescription = stringResource(R.string.network_add),
-                                    modifier = Modifier.size(28.dp).glassPopupAnchorContent(addAnchor),
                                     tint = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
@@ -387,44 +367,6 @@ fun LibraryScreen(
                 effectiveLayout = fileLayout,
                 view = view,
                 onViewChange = onViewChange,
-            )
-
-            val playAllLabel = stringResource(R.string.library_play_all)
-            val playAllNextLabel = stringResource(R.string.library_play_all_next)
-            GlassIconDropdownMenu(
-                show = showAddMenu,
-                onDismissRequest = { showAddMenu = false },
-                anchor = addAnchor,
-                anchorContent = {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(26.dp),
-                    )
-                },
-                entries = listOf(
-                    DropdownEntry(
-                        listOf(
-                            DropdownItem(
-                                text = playAllLabel,
-                                onClick = {
-                                    showAddMenu = false
-                                    onPlayAll(entries)
-                                },
-                            ),
-                            DropdownItem(
-                                text = playAllNextLabel,
-                                onClick = {
-                                    showAddMenu = false
-                                    onPlayAllNext(entries)
-                                },
-                            ),
-                        ),
-                    ),
-                ),
-                backdrop = backdrop,
-                collapseOnSelection = true,
             )
 
             val selectLabel = stringResource(R.string.network_select)

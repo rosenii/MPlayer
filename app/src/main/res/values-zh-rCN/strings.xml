@@ -353,6 +353,10 @@
     <string name="music_now_playing">正在播放</string>
     <string name="music_lyrics">歌词</string>
     <string name="music_queue">播放队列</string>
+    <string name="music_queue_next_from">接下来来自：%1$s</string>
+    <string name="music_queue_up_next">接下来播放</string>
+    <string name="music_queue_remove">移除（%1$d）</string>
+    <string name="music_queue_done">完成</string>
     <string name="music_previous">上一曲</string>
     <string name="music_next">下一曲</string>
     <string name="favorite_added">已添加至收藏</string>

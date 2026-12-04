@@ -353,6 +353,10 @@
     <string name="music_now_playing">再生中</string>
     <string name="music_lyrics">歌詞</string>
     <string name="music_queue">キュー</string>
+    <string name="music_queue_next_from">次の再生元：%1$s</string>
+    <string name="music_queue_up_next">次に再生</string>
+    <string name="music_queue_remove">削除（%1$d）</string>
+    <string name="music_queue_done">完了</string>
     <string name="music_previous">前の曲</string>
     <string name="music_next">次の曲</string>
     <string name="favorite_added">お気に入りに追加しました</string>

@@ -357,6 +357,10 @@
     <string name="music_now_playing">Now playing</string>
     <string name="music_lyrics">Lyrics</string>
     <string name="music_queue">Queue</string>
+    <string name="music_queue_next_from">Next from: %1$s</string>
+    <string name="music_queue_up_next">Up next</string>
+    <string name="music_queue_remove">Remove (%1$d)</string>
+    <string name="music_queue_done">Done</string>
     <string name="music_previous">Previous</string>
     <string name="music_next">Next</string>
     <string name="favorite_added">Added to favorites</string>

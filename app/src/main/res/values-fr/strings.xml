@@ -361,6 +361,10 @@
     <string name="music_now_playing">Lecture en cours</string>
     <string name="music_lyrics">Paroles</string>
     <string name="music_queue">File d\'attente</string>
+    <string name="music_queue_next_from">À suivre depuis : %1$s</string>
+    <string name="music_queue_up_next">À suivre</string>
+    <string name="music_queue_remove">Supprimer (%1$d)</string>
+    <string name="music_queue_done">Terminé</string>
     <string name="music_previous">Précédent</string>
     <string name="music_next">Suivant</string>
     <string name="favorite_added">Ajouté aux favoris</string>
