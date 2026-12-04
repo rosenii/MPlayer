@@ -45,7 +45,7 @@ class RemoteException(
     message: String? = null,
     cause: Throwable? = null,
 ) : Exception(message, cause) {
-    enum class Reason { InvalidAddress, Unauthorized, Forbidden, NotFound, Network, Server, InvalidResponse }
+    enum class Reason { InvalidAddress, Unauthorized, Forbidden, NotFound, Network, Server, InvalidResponse, Certificate }
 }
 
 /**
@@ -60,12 +60,31 @@ interface RemoteProvider {
     /** URL handed to the player for [entry]. Protocols that need an API call to get it override this. */
     suspend fun playbackUrl(entry: RemoteEntry): String =
         entry.url ?: throw RemoteException(RemoteException.Reason.InvalidResponse, "No playable URL")
+
+    /** Throws a [RemoteException] when the source can't be reached or rejects the credentials. Cheap: no listing. */
+    suspend fun checkConnection() {
+        list("")
+    }
+
+    /**
+     * The certificate the server presents, offered to the user after a [RemoteException.Reason.Certificate]
+     * failure so they can trust it. Null for protocols that have no TLS certificate to show.
+     */
+    suspend fun inspectCertificate(): ServerCertificate? = null
 }
 
 /** Returns the provider for [source], or null when its type is not supported yet. */
 fun createRemoteProvider(source: NetworkSource): RemoteProvider? = when (source.type) {
     NetworkSourceType.WebDav -> try {
-        WebDavProvider(WebDavEndpoint.parse(source.address, source.username, source.password))
+        WebDavProvider(
+            WebDavEndpoint.parse(
+                source.address,
+                source.username,
+                source.password,
+                source.trustedCertSha256,
+                source.rootPath,
+            ),
+        )
     } catch (e: RemoteException) {
         FailedProvider(e)
     }

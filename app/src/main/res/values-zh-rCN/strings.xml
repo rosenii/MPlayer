@@ -143,4 +143,20 @@
     <string name="remote_error_network">无法连接服务器</string>
     <string name="remote_error_server">服务器返回错误</string>
     <string name="remote_error_response">无法解析服务器响应</string>
+    <string name="remote_error_certificate">无法验证服务器证书</string>
+    <string name="remote_trust_certificate">信任此证书</string>
+    <string name="remote_cert_title">信任此证书？</string>
+    <string name="remote_cert_summary">该服务器的证书不是由受信任的机构签发，NAS 上的自签名证书常见这种情况。请确认下方指纹与你的服务器一致后再信任。</string>
+    <string name="remote_cert_changed_summary">该证书与你之前信任的不一致。只有在你自己更换过证书时，才应信任新证书。</string>
+    <string name="remote_cert_subject">颁发给</string>
+    <string name="remote_cert_issuer">颁发者</string>
+    <string name="remote_cert_valid_until">有效期至</string>
+    <string name="remote_cert_fingerprint">SHA-256 指纹</string>
+    <string name="remote_cert_trust">信任</string>
+    <string name="remote_cert_read_failed">无法读取服务器证书</string>
+    <string name="network_cert_trusted">已信任的证书</string>
+    <string name="network_cert_remove">取消信任</string>
+    <string name="network_root">根目录</string>
+    <string name="network_status_connected">已连接</string>
+    <string name="network_status_failed">连接失败</string>
 </resources>

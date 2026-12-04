@@ -45,6 +45,7 @@ import com.rosenii.player.library.hasMediaPermission
 import com.rosenii.player.library.rememberMediaLibrary
 import com.rosenii.player.library.requiredMediaPermissions
 import com.rosenii.player.network.NetworkSource
+import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
@@ -338,6 +339,11 @@ fun MPlayerApp() {
                         fileLayout = layoutSettings.fileLayout,
                         onBack = { remoteSource = null },
                         onPlay = { url, name -> startMedia(url, name, history.positionFor(url)) },
+                        certificateTrusted = source.trustedCertSha256.isNotEmpty(),
+                        onTrustCertificate = { sha256 ->
+                            // Persist the pin, then reopen the source with it so the listing reloads.
+                            NetworkSourceStore(context).setTrustedCert(source.id, sha256)?.let { remoteSource = it }
+                        },
                     )
                 }
             }

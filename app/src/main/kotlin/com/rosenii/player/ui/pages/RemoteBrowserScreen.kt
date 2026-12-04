@@ -6,6 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +35,9 @@ import com.rosenii.player.network.NaturalNameComparator
 import com.rosenii.player.network.RemoteEntry
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.RemoteMediaKind
+import com.rosenii.player.network.CertFingerprint
 import com.rosenii.player.network.RemoteProvider
+import com.rosenii.player.network.ServerCertificate
 import com.rosenii.player.network.mediaKind
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.FolderItem
@@ -50,9 +56,13 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -79,6 +89,10 @@ private sealed interface RemoteLoadState {
  *
  * @param title shown at the root of the source (normally the source name)
  * @param onPlay called with the playable URL and a display title
+ * @param certificateTrusted whether the user already trusted a certificate for this source, so a
+ *   certificate failure now means the server's certificate changed
+ * @param onTrustCertificate called with the SHA-256 fingerprint the user agreed to trust; the caller
+ *   stores it and hands in a provider that uses it
  */
 @Composable
 fun RemoteBrowserScreen(
@@ -87,6 +101,8 @@ fun RemoteBrowserScreen(
     fileLayout: FileLayout,
     onBack: () -> Unit,
     onPlay: (url: String, title: String) -> Unit,
+    certificateTrusted: Boolean = false,
+    onTrustCertificate: (sha256: String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -115,6 +131,28 @@ fun RemoteBrowserScreen(
             RemoteLoadState.Failed(e.reason, e.message)
         } catch (e: Exception) {
             RemoteLoadState.Failed(RemoteException.Reason.Server, e.message)
+        }
+    }
+
+    // Certificate the user is being asked to trust, after a certificate failure.
+    var pendingCertificate by remember { mutableStateOf<ServerCertificate?>(null) }
+    var inspecting by remember { mutableStateOf(false) }
+    val certificateReadFailed = stringResource(R.string.remote_cert_read_failed)
+    val inspectCertificate: () -> Unit = inspect@{
+        if (inspecting) return@inspect
+        scope.launch {
+            inspecting = true
+            try {
+                val certificate = provider.inspectCertificate()
+                if (certificate != null) pendingCertificate = certificate
+                else Toast.makeText(context, certificateReadFailed, Toast.LENGTH_SHORT).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, certificateReadFailed, Toast.LENGTH_SHORT).show()
+            } finally {
+                inspecting = false
+            }
         }
     }
 
@@ -236,6 +274,7 @@ fun RemoteBrowserScreen(
                 )
             },
         ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(lazyState, scrollBehavior, innerPadding) {
@@ -253,13 +292,23 @@ fun RemoteBrowserScreen(
                                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                                     BasicComponent(
                                         title = stringResource(errorMessage(current.reason)),
-                                        summary = current.detail?.takeIf { it.isNotBlank() },
+                                        summary = current.detail
+                                            ?.takeIf { it.isNotBlank() && current.reason != RemoteException.Reason.Certificate },
                                         endActions = {
-                                            TextButton(
-                                                text = stringResource(R.string.remote_retry),
-                                                onClick = refresh,
-                                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                            )
+                                            if (current.reason == RemoteException.Reason.Certificate) {
+                                                TextButton(
+                                                    text = stringResource(R.string.remote_trust_certificate),
+                                                    onClick = inspectCertificate,
+                                                    enabled = !inspecting,
+                                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                                )
+                                            } else {
+                                                TextButton(
+                                                    text = stringResource(R.string.remote_retry),
+                                                    onClick = refresh,
+                                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                                )
+                                            }
                                         },
                                     )
                                 }
@@ -299,7 +348,79 @@ fun RemoteBrowserScreen(
                     }
                 }
             }
+            val certificate = pendingCertificate
+            GlassDialog(
+                show = certificate != null,
+                onDismissRequest = { pendingCertificate = null },
+                backdrop = backdrop,
+                title = stringResource(R.string.remote_cert_title),
+                summary = stringResource(
+                    if (certificateTrusted) R.string.remote_cert_changed_summary else R.string.remote_cert_summary,
+                ),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (certificate != null) {
+                        CertificateField(stringResource(R.string.remote_cert_subject), certificate.subject)
+                        if (!certificate.selfSigned) {
+                            CertificateField(stringResource(R.string.remote_cert_issuer), certificate.issuer)
+                        }
+                        CertificateField(
+                            stringResource(R.string.remote_cert_valid_until),
+                            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(certificate.notAfterMs)),
+                        )
+                        CertificateField(
+                            stringResource(R.string.remote_cert_fingerprint),
+                            CertFingerprint.pretty(certificate.sha256),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        GlassDialogButton(
+                            onClick = { pendingCertificate = null },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_cancel),
+                                style = MiuixTheme.textStyles.button,
+                            )
+                        }
+                        GlassDialogButton(
+                            onClick = {
+                                val trusted = certificate?.sha256
+                                pendingCertificate = null
+                                if (trusted != null) onTrustCertificate(trusted)
+                            },
+                            modifier = Modifier.weight(1f),
+                            role = GlassDialogButtonRole.Primary,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.remote_cert_trust),
+                                style = MiuixTheme.textStyles.button,
+                            )
+                        }
+                    }
+                }
+            }
+            }
         }
+    }
+}
+
+@Composable
+private fun CertificateField(label: String, value: String) {
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Text(
+            text = label,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = MiuixTheme.textStyles.body2.fontSize,
+        )
+        Text(
+            text = value,
+            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = MiuixTheme.textStyles.body2.fontSize,
+        )
     }
 }
 
@@ -312,4 +433,5 @@ private fun errorMessage(reason: RemoteException.Reason): Int = when (reason) {
     RemoteException.Reason.Network -> R.string.remote_error_network
     RemoteException.Reason.Server -> R.string.remote_error_server
     RemoteException.Reason.InvalidResponse -> R.string.remote_error_response
+    RemoteException.Reason.Certificate -> R.string.remote_error_certificate
 }

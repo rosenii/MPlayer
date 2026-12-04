@@ -6,11 +6,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.Credentials
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -21,17 +19,19 @@ import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * A parsed WebDAV address plus the HTTP Basic header for it. Shared by the browser ([WebDavProvider])
+ * A parsed WebDAV address plus its credentials. Shared by the browser ([WebDavProvider])
  * and by playback ([NetworkAuthRegistry]) so both talk to the server the same way.
  */
 class WebDavEndpoint private constructor(
     val base: HttpUrl,
-    val authorization: String?,
+    val username: String,
+    val password: String,
+    /** SHA-256 fingerprint of the server certificate the user trusts; blank when none. */
+    val certSha256: String,
 ) {
     /** Full URL of [path] (relative to the root, decoded); directories get a trailing slash. */
     fun urlFor(path: String, directory: Boolean): HttpUrl {
@@ -43,7 +43,13 @@ class WebDavEndpoint private constructor(
 
     companion object {
         /** Accepts http(s):// and dav(s):// / webdav(s):// addresses; a bare host:port means http. */
-        fun parse(address: String, username: String, password: String): WebDavEndpoint {
+        fun parse(
+            address: String,
+            username: String,
+            password: String,
+            trustedCertSha256: String = "",
+            rootPath: String = "/",
+        ): WebDavEndpoint {
             val text = address.trim()
             val normalized = when {
                 text.startsWith("webdavs://", ignoreCase = true) -> "https://" + text.substring(10)
@@ -57,37 +63,61 @@ class WebDavEndpoint private constructor(
                 ?: throw RemoteException(RemoteException.Reason.InvalidAddress, address)
             val user = username.ifBlank { parsed.username }
             val pass = if (username.isBlank()) parsed.password else password
-            val base = parsed.newBuilder().username("").password("").query(null).fragment(null).build()
-            val header = if (user.isNotEmpty()) Credentials.basic(user, pass, Charsets.UTF_8) else null
-            return WebDavEndpoint(base, header)
+            val addressBase = parsed.newBuilder().username("").password("").query(null).fragment(null).build()
+            // The root directory is appended to whatever path the address already has.
+            val rootSegments = rootPath.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+            val base = if (rootSegments.isEmpty()) {
+                addressBase
+            } else {
+                addressBase.newBuilder().apply { rootSegments.forEach { addPathSegment(it) } }.build()
+            }
+            return WebDavEndpoint(base, user, pass, CertFingerprint.normalize(trustedCertSha256))
         }
     }
 }
 
-/** WebDAV over HTTP(S) with Basic authentication; lists one directory per PROPFIND (Depth: 1). */
+/** WebDAV over HTTP(S) with Basic or Digest authentication (see [SourceAuth]); lists one directory per PROPFIND (Depth: 1). */
 class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
+    private val client = HttpClients.forPin(endpoint.certSha256)
 
-    override suspend fun list(path: String): List<RemoteEntry> {
-        val url = endpoint.urlFor(path, directory = true)
+    override suspend fun inspectCertificate(): ServerCertificate? {
+        if (!endpoint.base.isHttps) return null
+        return fetchServerCertificate(endpoint.base.host, endpoint.base.port)
+    }
+
+    /** PROPFIND on the root only (Depth: 0), without reading the listing. */
+    override suspend fun checkConnection() {
+        propfind(endpoint.urlFor("", directory = true), depth = "0").use { r -> requireSuccess(r.code) }
+    }
+
+    private suspend fun propfind(url: HttpUrl, depth: String): Response {
         val request = Request.Builder()
             .url(url)
             .method("PROPFIND", PROPFIND_BODY.toRequestBody(XML))
-            .header("Depth", "1")
-            .apply { endpoint.authorization?.let { header("Authorization", it) } }
+            .header("Depth", depth)
             .build()
-        val response = try {
+        return try {
             client.newCall(request).await()
         } catch (e: IOException) {
+            if (e.isCertificateProblem()) throw RemoteException(RemoteException.Reason.Certificate, e.message, e)
             throw RemoteException(RemoteException.Reason.Network, e.message, e)
         }
-        return response.use { r ->
-            when (r.code) {
-                200, 207 -> Unit
-                401 -> throw RemoteException(RemoteException.Reason.Unauthorized)
-                403 -> throw RemoteException(RemoteException.Reason.Forbidden)
-                404 -> throw RemoteException(RemoteException.Reason.NotFound)
-                else -> throw RemoteException(RemoteException.Reason.Server, "HTTP ${r.code}")
-            }
+    }
+
+    private fun requireSuccess(code: Int) {
+        when (code) {
+            200, 207 -> Unit
+            401 -> throw RemoteException(RemoteException.Reason.Unauthorized)
+            403 -> throw RemoteException(RemoteException.Reason.Forbidden)
+            404 -> throw RemoteException(RemoteException.Reason.NotFound)
+            else -> throw RemoteException(RemoteException.Reason.Server, "HTTP $code")
+        }
+    }
+
+    override suspend fun list(path: String): List<RemoteEntry> {
+        val url = endpoint.urlFor(path, directory = true)
+        return propfind(url, depth = "1").use { r ->
+            requireSuccess(r.code)
             val stream = r.body?.byteStream()
                 ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
             withContext(Dispatchers.IO) {
@@ -181,12 +211,6 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
             "EEEE, dd-MMM-yy HH:mm:ss zzz",
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
         )
-        val client: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .build()
-        }
     }
 }
 

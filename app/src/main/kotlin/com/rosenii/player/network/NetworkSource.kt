@@ -20,4 +20,8 @@ data class NetworkSource(
     val address: String,
     val username: String = "",
     val password: String = "",
+    /** SHA-256 fingerprint (hex) of the server certificate the user chose to trust; blank when none. */
+    val trustedCertSha256: String = "",
+    /** Directory of the server that browsing starts in, relative to the address. WebDAV only; "/" is the address itself. */
+    val rootPath: String = "/",
 )

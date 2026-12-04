@@ -143,4 +143,20 @@
     <string name="remote_error_network">Can\'t reach the server</string>
     <string name="remote_error_server">The server returned an error</string>
     <string name="remote_error_response">Can\'t read the server response</string>
+    <string name="remote_error_certificate">Can\'t verify the server\'s certificate</string>
+    <string name="remote_trust_certificate">Trust this certificate</string>
+    <string name="remote_cert_title">Trust this certificate?</string>
+    <string name="remote_cert_summary">This server\'s certificate isn\'t from a trusted authority, which is common for self-signed certificates on a NAS. Only trust it if the fingerprint below matches your server.</string>
+    <string name="remote_cert_changed_summary">The certificate no longer matches the one you trusted before. Only trust the new one if you replaced the certificate yourself.</string>
+    <string name="remote_cert_subject">Issued to</string>
+    <string name="remote_cert_issuer">Issued by</string>
+    <string name="remote_cert_valid_until">Valid until</string>
+    <string name="remote_cert_fingerprint">SHA-256 fingerprint</string>
+    <string name="remote_cert_trust">Trust</string>
+    <string name="remote_cert_read_failed">Can\'t read the server certificate</string>
+    <string name="network_cert_trusted">Trusted certificate</string>
+    <string name="network_cert_remove">Stop trusting</string>
+    <string name="network_root">Root directory</string>
+    <string name="network_status_connected">Connected</string>
+    <string name="network_status_failed">Connection failed</string>
 </resources>

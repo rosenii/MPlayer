@@ -3,7 +3,15 @@ package com.rosenii.player.ui.pages
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -35,14 +43,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
+import com.rosenii.player.network.CertFingerprint
 import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.NetworkSourceType
+import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -67,7 +80,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Router
-import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
+import top.yukonga.miuix.kmp.icon.symbol.CloudFill
 import top.yukonga.miuix.kmp.icon.symbol.Computer
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -82,11 +95,14 @@ private fun NetworkSourceType.iconRes(): Int? = when (this) {
 }
 
 private fun NetworkSourceType.symbol(): VariableSymbol? = when (this) {
-    NetworkSourceType.WebDav -> MiuixIcons.Symbol.UploadCloud
+    NetworkSourceType.WebDav -> MiuixIcons.Symbol.CloudFill
     NetworkSourceType.Smb -> MiuixIcons.Symbol.Computer
     NetworkSourceType.Ftp -> MiuixIcons.Symbol.Router
     else -> null
 }
+
+/** Result of the last connection check of a source; a source without an entry has not been checked yet. */
+enum class SourceStatus { Connected, Failed }
 
 /**
  * UI state for the Network destination. Sources are persisted by [NetworkSourceStore]; types that
@@ -115,9 +131,15 @@ class NetworkPageState(
     var configAddress by mutableStateOf("")
     var configUsername by mutableStateOf("")
     var configPassword by mutableStateOf("")
+    /** Fingerprint of the server certificate trusted for the source being edited; "" when none. */
+    var configCertSha256 by mutableStateOf("")
+    var configRoot by mutableStateOf("/")
     var refreshing by mutableStateOf(false)
     var refreshGeneration by mutableIntStateOf(0)
         private set
+    val statuses = mutableStateMapOf<Long, SourceStatus>()
+
+    private var seenRevision = NetworkSourceStore.revision
 
     init {
         NetworkAuthRegistry.update(sources)
@@ -126,7 +148,39 @@ class NetworkPageState(
     private fun commit(updated: List<NetworkSource>) {
         sources = updated
         store.save(updated)
+        seenRevision = NetworkSourceStore.revision
         NetworkAuthRegistry.update(updated)
+    }
+
+    /** Picks up sources changed elsewhere, for example a certificate trusted from the remote browser. */
+    fun syncWithStore() {
+        val revision = NetworkSourceStore.revision
+        if (revision == seenRevision) return
+        seenRevision = revision
+        sources = store.load()
+        NetworkAuthRegistry.update(sources)
+    }
+
+    /** Checks every browsable source in parallel; each status dot appears as soon as its check finishes. */
+    suspend fun checkConnections() {
+        val current = sources
+        statuses.keys.retainAll(current.map { it.id }.toSet())
+        coroutineScope {
+            current.forEach { source ->
+                val provider = createRemoteProvider(source) ?: return@forEach
+                launch {
+                    val connected = try {
+                        provider.checkConnection()
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false
+                    }
+                    statuses[source.id] = if (connected) SourceStatus.Connected else SourceStatus.Failed
+                }
+            }
+        }
     }
 
     fun toggleSelectionMode() {
@@ -145,6 +199,8 @@ class NetworkPageState(
         configAddress = ""
         configUsername = ""
         configPassword = ""
+        configCertSha256 = ""
+        configRoot = "/"
         showAddMenu = false
     }
 
@@ -155,6 +211,8 @@ class NetworkPageState(
         configAddress = source.address
         configUsername = source.username
         configPassword = source.password
+        configCertSha256 = source.trustedCertSha256
+        configRoot = source.rootPath
         showAddMenu = false
         showMoreMenu = false
     }
@@ -166,6 +224,8 @@ class NetworkPageState(
         configAddress = ""
         configUsername = ""
         configPassword = ""
+        configCertSha256 = ""
+        configRoot = "/"
     }
 
     /** Closes the edit dialog and asks the user to confirm deleting the source being edited. */
@@ -194,12 +254,23 @@ class NetworkPageState(
         val address = configAddress.trim()
         val username = configUsername.trim()
         val password = configPassword
+        val certSha256 = configCertSha256
+        val rootPath = "/" + configRoot.trim().trim('/')
         val editId = editingId
+        if (editId != null) statuses.remove(editId)
         commit(
             if (editId != null) {
                 sources.map { source ->
                     if (source.id == editId) {
-                        source.copy(type = type, name = name, address = address, username = username, password = password)
+                        source.copy(
+                            type = type,
+                            name = name,
+                            address = address,
+                            username = username,
+                            password = password,
+                            trustedCertSha256 = certSha256,
+                            rootPath = rootPath,
+                        )
                     } else {
                         source
                     }
@@ -212,6 +283,8 @@ class NetworkPageState(
                     address = address,
                     username = username,
                     password = password,
+                    trustedCertSha256 = certSha256,
+                    rootPath = rootPath,
                 )
             },
         )
@@ -230,7 +303,10 @@ fun rememberNetworkPageState(): NetworkPageState {
     val context = LocalContext.current
     val addAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
-    return remember { NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context)) }
+    val state = remember { NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context)) }
+    val revision = NetworkSourceStore.revision
+    LaunchedEffect(revision) { state.syncWithStore() }
+    return state
 }
 
 @Composable
@@ -257,6 +333,8 @@ fun NetworkPage(
             state.refreshing = false
         }
     }
+
+    LaunchedEffect(state.sources, state.refreshGeneration) { state.checkConnections() }
 
     PageList(listState, scrollBehavior, contentPadding) {
         item(key = "network-title") { SmallTitle(text = stringResource(R.string.network_title)) }
@@ -294,6 +372,7 @@ fun NetworkPage(
                     chunk.forEach { source ->
                         NetworkGridCard(
                             source = source,
+                            status = state.statuses[source.id],
                             selectionMode = state.selectionMode,
                             selected = source.id in state.selectedIds,
                             onClick = { openSource(source) },
@@ -316,6 +395,7 @@ fun NetworkPage(
                 ) {
                     NetworkSourceRow(
                         source = source,
+                        status = state.statuses[source.id],
                         selectionMode = state.selectionMode,
                         selected = source.id in state.selectedIds,
                         onToggleSelection = { state.toggleSelection(source.id) },
@@ -339,6 +419,8 @@ private fun SourceTypeIcon(
 ) {
     val res = type.iconRes()
     val symbol = type.symbol()
+    // WebDAV is always drawn in the theme's blue, like the full-colour OpenList and Emby logos.
+    val iconTint = if (type == NetworkSourceType.WebDav) MiuixTheme.colorScheme.primary else tint
     if (res != null) {
         Image(
             painter = painterResource(res),
@@ -349,45 +431,87 @@ private fun SourceTypeIcon(
         Icon(
             imageVector = symbol.toImageVector(),
             contentDescription = null,
-            tint = tint,
+            tint = iconTint,
             modifier = modifier,
         )
     }
 }
 
+/** Green when the last connection check succeeded, red when it failed. */
+@Composable
+private fun StatusDot(status: SourceStatus, modifier: Modifier = Modifier) {
+    val connected = status == SourceStatus.Connected
+    val description = stringResource(
+        if (connected) R.string.network_status_connected else R.string.network_status_failed,
+    )
+    Box(
+        modifier = modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(if (connected) Color(0xFF34C759) else Color(0xFFFF3B30))
+            .semantics { contentDescription = description },
+    )
+}
+
 @Composable
 private fun NetworkSourceRow(
     source: NetworkSource,
+    status: SourceStatus?,
     selectionMode: Boolean,
     selected: Boolean,
     onToggleSelection: () -> Unit,
 ) {
-    BasicComponent(
-        title = source.name,
-        summary = stringResource(R.string.network_summary, source.type.label, source.address),
-        startAction = {
+    val showDot = !selectionMode && status != null && source.type.isBrowsable
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             SourceTypeIcon(source.type, MiuixTheme.colorScheme.primary, Modifier.padding(end = 16.dp))
-        },
-        endActions = {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = source.name,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = if (showDot) 12.dp else 0.dp),
+                )
+                // A long address is cut off with an ellipsis instead of wrapping onto more lines.
+                Text(
+                    text = stringResource(R.string.network_summary, source.type.label, source.address),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (selectionMode) {
                 Checkbox(
                     state = if (selected) ToggleableState.On else ToggleableState.Off,
                     onClick = onToggleSelection,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             } else if (!source.type.isBrowsable) {
                 Text(
                     text = stringResource(R.string.network_status_unsupported),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
-        },
-    )
+        }
+        if (showDot && status != null) {
+            StatusDot(status, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp))
+        }
+    }
 }
 
 @Composable
 private fun NetworkGridCard(
     source: NetworkSource,
+    status: SourceStatus?,
     selectionMode: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -400,41 +524,46 @@ private fun NetworkGridCard(
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                SourceTypeIcon(source.type, MiuixTheme.colorScheme.primary, Modifier.size(32.dp), logoSize = 32.dp)
-                Spacer(modifier = Modifier.weight(1f))
-                if (selectionMode) {
-                    Checkbox(
-                        state = if (selected) ToggleableState.On else ToggleableState.Off,
-                        onClick = onToggleSelection,
-                    )
-                } else if (!source.type.isBrowsable) {
-                    Text(
-                        text = stringResource(R.string.network_status_unsupported),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SourceTypeIcon(source.type, MiuixTheme.colorScheme.primary, Modifier.size(32.dp), logoSize = 32.dp)
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (selectionMode) {
+                        Checkbox(
+                            state = if (selected) ToggleableState.On else ToggleableState.Off,
+                            onClick = onToggleSelection,
+                        )
+                    } else if (!source.type.isBrowsable) {
+                        Text(
+                            text = stringResource(R.string.network_status_unsupported),
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            fontSize = MiuixTheme.textStyles.body2.fontSize,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                Text(
+                    text = source.name,
+                    color = MiuixTheme.colorScheme.onBackground,
+                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                Text(
+                    text = stringResource(R.string.network_summary, source.type.label, source.address),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Text(
-                text = source.name,
-                color = MiuixTheme.colorScheme.onBackground,
-                fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            Text(
-                text = stringResource(R.string.network_summary, source.type.label, source.address),
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (!selectionMode && status != null && source.type.isBrowsable) {
+                StatusDot(status, Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp))
+            }
         }
     }
 }
@@ -545,6 +674,14 @@ fun BoxScope.NetworkPageOverlays(
                 onValueChange = { state.configAddress = it },
                 keyboardType = KeyboardType.Uri,
             )
+            if (type?.isBrowsable == true) {
+                NetworkTextField(
+                    label = stringResource(R.string.network_root),
+                    value = state.configRoot,
+                    onValueChange = { state.configRoot = it },
+                    keyboardType = KeyboardType.Uri,
+                )
+            }
             NetworkTextField(
                 label = stringResource(R.string.network_username),
                 value = state.configUsername,
@@ -556,6 +693,24 @@ fun BoxScope.NetworkPageOverlays(
                 onValueChange = { state.configPassword = it },
                 password = true,
             )
+            if (state.configCertSha256.isNotEmpty()) {
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.network_cert_trusted),
+                        color = MiuixTheme.colorScheme.onSurface,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    )
+                    Text(
+                        text = CertFingerprint.pretty(state.configCertSha256).take(23) + "…",
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    )
+                    TextButton(
+                        text = stringResource(R.string.network_cert_remove),
+                        onClick = { state.configCertSha256 = "" },
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

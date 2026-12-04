@@ -4,6 +4,9 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -36,6 +39,8 @@ class NetworkSourceStore(context: Context) {
                             address = o.optString("address"),
                             username = o.optString("username"),
                             password = SecretBox.decrypt(o.optString("password")),
+                            trustedCertSha256 = o.optString("certSha256"),
+                            rootPath = o.optString("rootPath").ifBlank { "/" },
                         ),
                     )
                 }
@@ -53,14 +58,29 @@ class NetworkSourceStore(context: Context) {
                     .put("name", s.name)
                     .put("address", s.address)
                     .put("username", s.username)
-                    .put("password", SecretBox.encrypt(s.password)),
+                    .put("password", SecretBox.encrypt(s.password))
+                    .put("certSha256", s.trustedCertSha256)
+                    .put("rootPath", s.rootPath),
             )
         }
         prefs.edit().putString(KEY_SOURCES, array.toString()).apply()
+        revision++
     }
 
-    private companion object {
-        const val KEY_SOURCES = "sources"
+    /** Pins (or, with a blank [sha256], forgets) the trusted server certificate of one source. */
+    fun setTrustedCert(id: Long, sha256: String): NetworkSource? {
+        val updated = load().map { if (it.id == id) it.copy(trustedCertSha256 = sha256) else it }
+        save(updated)
+        NetworkAuthRegistry.update(updated)
+        return updated.firstOrNull { it.id == id }
+    }
+
+    companion object {
+        private const val KEY_SOURCES = "sources"
+
+        /** Bumped on every save, so UI holding its own copy of the sources can notice outside changes. */
+        var revision by mutableIntStateOf(0)
+            private set
     }
 }
 

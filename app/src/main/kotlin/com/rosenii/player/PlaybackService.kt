@@ -5,17 +5,15 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import com.rosenii.player.network.NetworkAuthRegistry
+import com.rosenii.player.network.SourceCallFactory
 
 /**
  * Owns the ExoPlayer instance and exposes it through a [MediaSession], so playback survives the
@@ -27,20 +25,12 @@ class PlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
-        // Adds the stored credentials to requests for configured network sources (WebDAV, ...).
-        val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
-        val authenticated = ResolvingDataSource.Factory(
-            http,
-            object : ResolvingDataSource.Resolver {
-                override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
-                    val header = NetworkAuthRegistry.authorizationFor(dataSpec.uri.toString())
-                        ?: return dataSpec
-                    return dataSpec.withAdditionalHeaders(mapOf("Authorization" to header))
-                }
-            },
-        )
+        // OkHttp (not HttpURLConnection): its client trusts a source's pinned self-signed certificate and
+        // answers Basic/Digest challenges for configured network sources (WebDAV, ...), exactly like the
+        // file browser does. It follows redirects across http/https by default.
+        val http = OkHttpDataSource.Factory(SourceCallFactory)
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, authenticated)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
