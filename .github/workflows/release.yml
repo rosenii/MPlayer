@@ -96,13 +96,44 @@ jobs:
             cp "$f" "dist/MPlayer-v${VER}-${abi}.apk"
           done
           cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-v${VER}.txt" || true
+          echo "VER=$VER" >> "$GITHUB_ENV"
           ls -lh dist
 
-      - uses: actions/upload-artifact@v4
+      # One unzipped artifact per file (archive: false allows a single file per step).
+      - name: Upload universal APK
+        uses: actions/upload-artifact@v7
         with:
-          name: MPlayer-release
-          path: dist/*
+          path: dist/MPlayer-v${{ env.VER }}-universal.apk
+          archive: false
           if-no-files-found: error
+
+      - name: Upload arm64-v8a APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/MPlayer-v${{ env.VER }}-arm64-v8a.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload armeabi-v7a APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/MPlayer-v${{ env.VER }}-armeabi-v7a.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload x86_64 APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/MPlayer-v${{ env.VER }}-x86_64.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/mapping-v${{ env.VER }}.txt
+          archive: false
+          if-no-files-found: warn
 
       - name: Publish GitHub Release
         if: env.TAG != ''
