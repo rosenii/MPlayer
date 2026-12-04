@@ -26,20 +26,26 @@ data class LayoutSettings(
     /** Whether pulling Home down opens the private space (after authentication). */
     val homePullPrivate: Boolean = true,
     val homeView: PageView = PageView(),
-    val mediaView: PageView = PageView(),
+    val videosView: PageView = PageView(),
+    val musicView: PageView = PageView(),
+    val foldersView: PageView = PageView(),
     val networkView: PageView = PageView(),
     val privateView: PageView = PageView(),
 ) {
     fun view(page: ViewPage): PageView = when (page) {
         ViewPage.Home -> homeView
-        ViewPage.Media -> mediaView
+        ViewPage.Videos -> videosView
+        ViewPage.Music -> musicView
+        ViewPage.Folders -> foldersView
         ViewPage.Network -> networkView
         ViewPage.Private -> privateView
     }
 
     fun withView(page: ViewPage, view: PageView): LayoutSettings = when (page) {
         ViewPage.Home -> copy(homeView = view)
-        ViewPage.Media -> copy(mediaView = view)
+        ViewPage.Videos -> copy(videosView = view)
+        ViewPage.Music -> copy(musicView = view)
+        ViewPage.Folders -> copy(foldersView = view)
         ViewPage.Network -> copy(networkView = view)
         ViewPage.Private -> copy(privateView = view)
     }
@@ -51,7 +57,9 @@ data class LayoutSettings(
     fun withFileLayout(layout: FileLayout): LayoutSettings = copy(
         fileLayout = layout,
         homeView = homeView.copy(layout = null),
-        mediaView = mediaView.copy(layout = null),
+        videosView = videosView.copy(layout = null),
+        musicView = musicView.copy(layout = null),
+        foldersView = foldersView.copy(layout = null),
         networkView = networkView.copy(layout = null),
         privateView = privateView.copy(layout = null),
     )
@@ -66,7 +74,10 @@ data class LayoutSettings(
         private const val KEY_HOME_FAVORITES = "home_favorites_limit"
         private const val KEY_HOME_PULL_PRIVATE = "home_pull_private"
         private const val KEY_VIEW_HOME = "view_home"
-        private const val KEY_VIEW_MEDIA = "view_media"
+        private const val KEY_VIEW_MEDIA = "view_media" // legacy: one shared choice, used as the default below
+        private const val KEY_VIEW_VIDEOS = "view_videos"
+        private const val KEY_VIEW_MUSIC = "view_music"
+        private const val KEY_VIEW_FOLDERS = "view_folders"
         private const val KEY_VIEW_NETWORK = "view_network"
         private const val KEY_VIEW_PRIVATE = "view_private"
 
@@ -83,7 +94,9 @@ data class LayoutSettings(
             homeFavoritesLimit = validLimit(prefs.getInt(KEY_HOME_FAVORITES, DEFAULT_LIMIT)),
             homePullPrivate = prefs.getBoolean(KEY_HOME_PULL_PRIVATE, true),
             homeView = PageView.decode(prefs.getString(KEY_VIEW_HOME, null)),
-            mediaView = PageView.decode(prefs.getString(KEY_VIEW_MEDIA, null)),
+            videosView = PageView.decode(prefs.getString(KEY_VIEW_VIDEOS, null) ?: prefs.getString(KEY_VIEW_MEDIA, null)),
+            musicView = PageView.decode(prefs.getString(KEY_VIEW_MUSIC, null) ?: prefs.getString(KEY_VIEW_MEDIA, null)),
+            foldersView = PageView.decode(prefs.getString(KEY_VIEW_FOLDERS, null) ?: prefs.getString(KEY_VIEW_MEDIA, null)),
             networkView = PageView.decode(prefs.getString(KEY_VIEW_NETWORK, null)),
             privateView = PageView.decode(prefs.getString(KEY_VIEW_PRIVATE, null)),
         )
@@ -97,7 +110,9 @@ data class LayoutSettings(
                 .putInt(KEY_HOME_FAVORITES, settings.homeFavoritesLimit)
                 .putBoolean(KEY_HOME_PULL_PRIVATE, settings.homePullPrivate)
                 .putString(KEY_VIEW_HOME, settings.homeView.encode())
-                .putString(KEY_VIEW_MEDIA, settings.mediaView.encode())
+                .putString(KEY_VIEW_VIDEOS, settings.videosView.encode())
+                .putString(KEY_VIEW_MUSIC, settings.musicView.encode())
+                .putString(KEY_VIEW_FOLDERS, settings.foldersView.encode())
                 .putString(KEY_VIEW_NETWORK, settings.networkView.encode())
                 .putString(KEY_VIEW_PRIVATE, settings.privateView.encode())
                 .apply()

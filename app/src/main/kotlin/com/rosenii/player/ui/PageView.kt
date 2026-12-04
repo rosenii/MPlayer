@@ -9,8 +9,8 @@ import java.util.Locale
 /** What a page orders its content by. [Default] keeps the order each list has always had. */
 enum class SortKey { Default, OpenDate, AddedDate, Name }
 
-/** The pages whose top bar has the sort / view button (the three tabs and the private space). */
-enum class ViewPage { Home, Media, Network, Private }
+/** The pages whose top bar has the sort / view button (Home, Network, the Videos / Music / Folders lists and the private space), each configured on its own. */
+enum class ViewPage { Home, Videos, Music, Folders, Network, Private }
 
 /**
  * Per-page view choice made from the top-bar menu: [layout] overrides the Settings list/grid style for
@@ -60,23 +60,29 @@ fun <T> List<T>.sortedFor(
     return sortedWith(if (view.ascending) ascending else ascending.reversed())
 }
 
-/** The library with its lists (and every folder's files) ordered by [view]; [opened] maps uri -> last played. */
-fun MediaLibrary.sortedFor(view: PageView, opened: Map<String, Long>): MediaLibrary {
-    if (view.sort == SortKey.Default && !view.ascending) return this
-    fun List<MediaEntry>.ordered() = sortedFor(
+/**
+ * The library with each list ordered by its own page's view: [videos], [music] and [folders] are independent
+ * choices ([folders] also orders the files inside every folder). [opened] maps uri -> last played.
+ */
+fun MediaLibrary.sortedFor(
+    videos: PageView,
+    music: PageView,
+    folders: PageView,
+    opened: Map<String, Long>,
+): MediaLibrary {
+    fun List<MediaEntry>.ordered(view: PageView) = sortedFor(
         view,
         opened = { opened[it.uri] ?: 0L },
         added = { it.dateAddedMs },
         name = { it.title },
     )
     return copy(
-        items = items.ordered(),
-        videos = videos.ordered(),
-        music = music.ordered(),
-        folders = folders
-            .map { it.copy(items = it.items.ordered()) }
+        videos = this.videos.ordered(videos),
+        music = this.music.ordered(music),
+        folders = this.folders
+            .map { it.copy(items = it.items.ordered(folders)) }
             .sortedFor(
-                view,
+                folders,
                 opened = { folder -> folder.items.maxOfOrNull { opened[it.uri] ?: 0L } ?: 0L },
                 added = { folder -> folder.items.maxOfOrNull { it.dateAddedMs } ?: 0L },
                 name = { it.name },

@@ -19,7 +19,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,9 +31,13 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Every file row uses this height so long file names never grow the list. */
-val MediaRowHeight = 60.dp
-private val MediaRowThumbnail = 44.dp
+/**
+ * File rows use the same 16 dp inner padding as a folder row (ArrowPreference / BasicComponent), and the
+ * thumbnail is kept no taller than the two text lines, so the text decides the height and a file row is
+ * exactly as tall as a folder row. Single-line ellipsis keeps long names from growing the list.
+ */
+private val MediaRowInsets = 16.dp
+private val MediaRowThumbnail = 36.dp
 
 /** Queues a song as the next one to play; provided by the app root, null where there is no player. */
 val LocalPlayNext = compositionLocalOf<((MediaEntry) -> Unit)?> { null }
@@ -102,8 +105,7 @@ fun MediaRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(MediaRowHeight)
-                .padding(horizontal = 12.dp),
+                .padding(MediaRowInsets),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MediaThumbnail(
@@ -114,7 +116,7 @@ fun MediaRowCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 12.dp),
+                    .padding(start = 16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(

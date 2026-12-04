@@ -15,8 +15,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -651,20 +651,28 @@ fun MPlayerApp() {
                 }
 
                 entry<Route.Library> { route ->
-                    // The Media page's own sort / list-grid choice applies to the lists it opens.
-                    val mediaView = layoutSettings.mediaView
+                    // Videos, Music and Folders each keep their own sort / list-grid choice.
+                    val viewPage = when (route.kind) {
+                        LibraryKind.Videos -> ViewPage.Videos
+                        LibraryKind.Music -> ViewPage.Music
+                        LibraryKind.Folders -> ViewPage.Folders
+                    }
+                    val pageView = layoutSettings.view(viewPage)
+                    val videosView = layoutSettings.videosView
+                    val musicView = layoutSettings.musicView
+                    val foldersView = layoutSettings.foldersView
                     val openedAt = remember(history.entries) { history.entries.associate { it.uri to it.updatedAt } }
-                    val sortedLibrary = remember(publicLibrary, mediaView, openedAt) {
-                        publicLibrary.sortedFor(mediaView, openedAt)
+                    val sortedLibrary = remember(publicLibrary, videosView, musicView, foldersView, openedAt) {
+                        publicLibrary.sortedFor(videosView, musicView, foldersView, openedAt)
                     }
                     LibraryScreen(
                         kind = route.kind,
                         initialFolderPath = route.folderPath,
                         library = sortedLibrary,
-                        fileLayout = layoutSettings.layoutFor(ViewPage.Media),
-                        view = mediaView,
+                        fileLayout = layoutSettings.layoutFor(viewPage),
+                        view = pageView,
                         onViewChange = { view ->
-                            val updated = layoutSettings.withView(ViewPage.Media, view)
+                            val updated = layoutSettings.withView(viewPage, view)
                             layoutSettings = updated
                             LayoutSettings.write(prefs, updated)
                         },

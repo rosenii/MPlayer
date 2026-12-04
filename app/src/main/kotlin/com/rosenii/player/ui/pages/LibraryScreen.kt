@@ -343,7 +343,11 @@ fun LibraryScreen(
                 onDismissRequest = { showSortMenu = false },
                 anchor = sortAnchor,
                 backdrop = backdrop,
-                page = ViewPage.Media,
+                page = when (kind) {
+                    LibraryKind.Videos -> ViewPage.Videos
+                    LibraryKind.Music -> ViewPage.Music
+                    LibraryKind.Folders -> ViewPage.Folders
+                },
                 effectiveLayout = fileLayout,
                 view = view,
                 onViewChange = onViewChange,
