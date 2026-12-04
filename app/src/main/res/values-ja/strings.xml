@@ -10,6 +10,14 @@
     <string name="action_cancel">キャンセル</string>
     <string name="search_label">ローカルメディアを検索</string>
     <string name="search_label_home">ホームを検索</string>
+    <string name="sort_title">並べ替えと表示</string>
+    <string name="sort_by">並べ替え</string>
+    <string name="sort_default">デフォルト</string>
+    <string name="sort_opened">開いた日</string>
+    <string name="sort_added">追加日</string>
+    <string name="sort_name">名前</string>
+    <string name="sort_ascending">昇順</string>
+    <string name="sort_descending">降順</string>
     <string name="search_empty">検索結果はありません</string>
     <string name="search_permission">メディアへのアクセスを許可すると、この端末内を検索できます</string>
 

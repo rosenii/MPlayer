@@ -432,11 +432,17 @@ fun MPlayerApp() {
                 }
 
                 entry<Route.Library> { route ->
+                    // The Media page's own sort / list-grid choice applies to the lists it opens.
+                    val mediaView = layoutSettings.mediaView
+                    val openedAt = remember(history.entries) { history.entries.associate { it.uri to it.updatedAt } }
+                    val sortedLibrary = remember(mediaLibrary.library, mediaView, openedAt) {
+                        mediaLibrary.library.sortedFor(mediaView, openedAt)
+                    }
                     LibraryScreen(
                         kind = route.kind,
                         initialFolderPath = route.folderPath,
-                        library = mediaLibrary.library,
-                        fileLayout = layoutSettings.fileLayout,
+                        library = sortedLibrary,
+                        fileLayout = layoutSettings.layoutFor(ViewPage.Media),
                         loading = mediaLibrary.loading,
                         hasMediaPermission = hasMediaPermission,
                         onRequestPermission = requestMediaPermission,
@@ -475,7 +481,7 @@ fun MPlayerApp() {
                             favorites = favoritesStore.items,
                             onSetFavorite = favoritesStore::setFavorite,
                             provider = provider,
-                            fileLayout = layoutSettings.fileLayout,
+                            fileLayout = layoutSettings.layoutFor(ViewPage.Network),
                             onBack = popRoute,
                             onPlay = { url, name -> startMedia(url, name, history.positionFor(url)) },
                             certificateTrusted = source.trustedCertSha256.isNotEmpty(),

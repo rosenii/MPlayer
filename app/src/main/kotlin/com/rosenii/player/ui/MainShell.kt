@@ -63,6 +63,8 @@ import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
@@ -154,6 +156,16 @@ fun MainShell(
     val networkState = rememberNetworkPageState()
 
     val destination = Destination.entries[selected]
+    // Home / Media / Network each have a top-bar sort + view menu; Settings has none.
+    val viewPage: ViewPage? = when (destination) {
+        Destination.Home -> ViewPage.Home
+        Destination.Browse -> ViewPage.Media
+        Destination.Network -> ViewPage.Network
+        Destination.Settings -> null
+    }
+    val sortAnchor = rememberGlassPopupAnchor()
+    var showSortMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(destination) { showSortMenu = false }
     // Search only exists on Home (its three sections) and Media (the device library).
     val searchAvailable = destination == Destination.Home || destination == Destination.Browse
     val openSearch: () -> Unit = {
@@ -184,6 +196,28 @@ fun MainShell(
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
     }
 
+    // Home content ordered by the Home page's own sort choice.
+    val homeView = layout.homeView
+    val openedAt = remember(recent) { recent.associate { it.uri to it.updatedAt } }
+    val addedAt = remember(library) { library.items.associate { it.uri to it.dateAddedMs } }
+    val homeRecent = remember(recent, homeView, addedAt) {
+        recent.sortedFor(homeView, opened = { it.updatedAt }, added = { addedAt[it.uri] ?: 0L }, name = { it.title })
+    }
+    val homeFavorites = remember(favorites, homeView, openedAt) {
+        favorites.sortedFor(homeView, opened = { openedAt[it.target] ?: 0L }, added = { it.addedAt }, name = { it.name })
+    }
+    val homeLibrary = remember(library, homeView, openedAt) {
+        library.copy(
+            items = library.items.sortedFor(
+                homeView,
+                opened = { openedAt[it.uri] ?: 0L },
+                added = { it.dateAddedMs },
+                name = { it.title },
+            ),
+        )
+    }
+    val homeLayout = remember(layout) { layout.copy(fileLayout = layout.layoutFor(ViewPage.Home)) }
+
     val navLabels = Destination.entries.map { stringResource(it.label) }
     val navItems = remember(navLabels) {
         Destination.entries.mapIndexed { i, d -> GlassNavigationItem(d.icon, navLabels[i]) }
@@ -207,6 +241,26 @@ fun MainShell(
                     progressiveBlur = true,
                     style = style,
                     actions = {
+                        if (viewPage != null) {
+                            GlassIconButton(
+                                onClick = { showSortMenu = true },
+                                modifier = Modifier.glassPopupAnchor(
+                                    anchor = sortAnchor,
+                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                    floating = true,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                    contentDescription = stringResource(R.string.sort_title),
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .glassPopupAnchorContent(sortAnchor),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                            if (destination == Destination.Network) Spacer(Modifier.width(4.dp))
+                        }
                         if (destination == Destination.Network) {
                             GlassIconButton(
                                 onClick = { networkState.showAddMenu = true },
@@ -302,9 +356,9 @@ fun MainShell(
                                 state = homeList,
                                 scrollBehavior = homeScroll,
                                 contentPadding = innerPadding,
-                                layout = layout,
-                                recent = recent,
-                                library = library,
+                                layout = homeLayout,
+                                recent = homeRecent,
+                                library = homeLibrary,
                                 libraryLoading = libraryLoading,
                                 hasMediaPermission = hasMediaPermission,
                                 onRequestPermission = onRequestMediaPermission,
@@ -312,7 +366,7 @@ fun MainShell(
                                 onPlayRecent = onPlayRecent,
                                 onRemoveRecent = onRemoveRecent,
                                 onPlayMedia = onPlayMedia,
-                                favorites = favorites,
+                                favorites = homeFavorites,
                                 onOpenFavorite = onOpenFavorite,
                                 onManageFavorite = { managingFavorite = it },
                             )
@@ -333,7 +387,8 @@ fun MainShell(
 
                             Destination.Network -> NetworkPage(
                                 state = networkState,
-                                layout = layout.fileLayout,
+                                layout = layout.layoutFor(ViewPage.Network),
+                                view = layout.networkView,
                                 listState = networkList,
                                 scrollBehavior = networkScroll,
                                 contentPadding = innerPadding,
@@ -367,6 +422,20 @@ fun MainShell(
 
         if (destination == Destination.Network) {
             NetworkPageOverlays(state = networkState, backdrop = backdrop)
+        }
+
+        if (viewPage != null) {
+            val pageView = layout.view(viewPage)
+            PageViewMenu(
+                show = showSortMenu,
+                onDismissRequest = { showSortMenu = false },
+                anchor = sortAnchor,
+                backdrop = backdrop,
+                page = viewPage,
+                effectiveLayout = layout.layoutFor(viewPage),
+                view = pageView,
+                onViewChange = { onLayoutChange(layout.withView(viewPage, it)) },
+            )
         }
 
         val manageFavorite = managingFavorite
@@ -404,10 +473,10 @@ fun MainShell(
                 HomeSearchResults(
                     query = query,
                     state = searchList,
-                    layout = layout,
-                    library = library,
-                    recent = recent,
-                    favorites = favorites,
+                    layout = homeLayout,
+                    library = homeLibrary,
+                    recent = homeRecent,
+                    favorites = homeFavorites,
                     hasMediaPermission = hasMediaPermission,
                     onPlayRecent = {
                         searchExpanded = false

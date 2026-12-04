@@ -10,6 +10,14 @@
     <string name="action_cancel">Cancelar</string>
     <string name="search_label">Buscar archivos multimedia locales</string>
     <string name="search_label_home">Buscar en el inicio</string>
+    <string name="sort_title">Ordenar y vista</string>
+    <string name="sort_by">Ordenar por</string>
+    <string name="sort_default">Predeterminado</string>
+    <string name="sort_opened">Fecha de apertura</string>
+    <string name="sort_added">Fecha de adición</string>
+    <string name="sort_name">Nombre</string>
+    <string name="sort_ascending">Ascendente</string>
+    <string name="sort_descending">Descendente</string>
     <string name="search_empty">Aún no hay resultados</string>
     <string name="search_permission">Permite el acceso a los archivos multimedia para buscar en este dispositivo</string>
 

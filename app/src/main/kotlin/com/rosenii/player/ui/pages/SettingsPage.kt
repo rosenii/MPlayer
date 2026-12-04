@@ -123,7 +123,7 @@ fun SettingsPage(
                     items = fileLayoutItems,
                     selectedIndex = layout.fileLayout.ordinal,
                     onSelectedIndexChange = { index ->
-                        onLayoutChange(layout.copy(fileLayout = FileLayout.entries[index]))
+                        onLayoutChange(layout.withFileLayout(FileLayout.entries[index]))
                     },
                     backdrop = backdrop,
                 )

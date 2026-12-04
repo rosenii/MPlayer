@@ -23,7 +23,33 @@ data class LayoutSettings(
     val homeAddedLimit: Int = DEFAULT_LIMIT,
     val homeLibraryVisible: Boolean = true,
     val homeFavoritesLimit: Int = DEFAULT_LIMIT,
+    val homeView: PageView = PageView(),
+    val mediaView: PageView = PageView(),
+    val networkView: PageView = PageView(),
 ) {
+    fun view(page: ViewPage): PageView = when (page) {
+        ViewPage.Home -> homeView
+        ViewPage.Media -> mediaView
+        ViewPage.Network -> networkView
+    }
+
+    fun withView(page: ViewPage, view: PageView): LayoutSettings = when (page) {
+        ViewPage.Home -> copy(homeView = view)
+        ViewPage.Media -> copy(mediaView = view)
+        ViewPage.Network -> copy(networkView = view)
+    }
+
+    /** The list / grid style a page shows: its own choice from the top-bar menu, else the Settings one. */
+    fun layoutFor(page: ViewPage): FileLayout = view(page).layout ?: fileLayout
+
+    /** Choosing a style in Settings overrides every page's own list / grid choice (sorting is kept). */
+    fun withFileLayout(layout: FileLayout): LayoutSettings = copy(
+        fileLayout = layout,
+        homeView = homeView.copy(layout = null),
+        mediaView = mediaView.copy(layout = null),
+        networkView = networkView.copy(layout = null),
+    )
+
     companion object {
         const val DEFAULT_LIMIT = 4
 
@@ -32,6 +58,9 @@ data class LayoutSettings(
         private const val KEY_HOME_ADDED = "home_added_limit"
         private const val KEY_HOME_LIBRARY = "home_library_visible"
         private const val KEY_HOME_FAVORITES = "home_favorites_limit"
+        private const val KEY_VIEW_HOME = "view_home"
+        private const val KEY_VIEW_MEDIA = "view_media"
+        private const val KEY_VIEW_NETWORK = "view_network"
 
         private fun validLimit(value: Int): Int =
             if (value == 0 || value in HomeContentLimits) value else DEFAULT_LIMIT
@@ -44,6 +73,9 @@ data class LayoutSettings(
             homeAddedLimit = validLimit(prefs.getInt(KEY_HOME_ADDED, DEFAULT_LIMIT)),
             homeLibraryVisible = prefs.getBoolean(KEY_HOME_LIBRARY, true),
             homeFavoritesLimit = validLimit(prefs.getInt(KEY_HOME_FAVORITES, DEFAULT_LIMIT)),
+            homeView = PageView.decode(prefs.getString(KEY_VIEW_HOME, null)),
+            mediaView = PageView.decode(prefs.getString(KEY_VIEW_MEDIA, null)),
+            networkView = PageView.decode(prefs.getString(KEY_VIEW_NETWORK, null)),
         )
 
         fun write(prefs: SharedPreferences, settings: LayoutSettings) {
@@ -53,6 +85,9 @@ data class LayoutSettings(
                 .putInt(KEY_HOME_ADDED, settings.homeAddedLimit)
                 .putBoolean(KEY_HOME_LIBRARY, settings.homeLibraryVisible)
                 .putInt(KEY_HOME_FAVORITES, settings.homeFavoritesLimit)
+                .putString(KEY_VIEW_HOME, settings.homeView.encode())
+                .putString(KEY_VIEW_MEDIA, settings.mediaView.encode())
+                .putString(KEY_VIEW_NETWORK, settings.networkView.encode())
                 .apply()
         }
     }

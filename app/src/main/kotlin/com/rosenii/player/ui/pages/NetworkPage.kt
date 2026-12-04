@@ -50,6 +50,8 @@ import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.ui.PageView
+import com.rosenii.player.ui.sortedFor
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import kotlinx.coroutines.CancellationException
@@ -313,6 +315,7 @@ fun rememberNetworkPageState(): NetworkPageState {
 fun NetworkPage(
     state: NetworkPageState,
     layout: FileLayout,
+    view: PageView = PageView(),
     listState: LazyListState,
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
@@ -335,6 +338,10 @@ fun NetworkPage(
     }
 
     LaunchedEffect(state.sources, state.refreshGeneration) { state.checkConnections() }
+    // Source ids grow with each added source, so the id doubles as the "added" order.
+    val shownSources = remember(state.sources, view) {
+        state.sources.sortedFor(view, added = { it.id }, name = { it.name })
+    }
 
     PageList(listState, scrollBehavior, contentPadding) {
         item(key = "network-title") { SmallTitle(text = stringResource(R.string.network_title)) }
@@ -359,7 +366,7 @@ fun NetworkPage(
             }
         } else if (layout == FileLayout.Grid) {
             items(
-                items = state.sources.chunked(2),
+                items = shownSources.chunked(2),
                 key = { chunk -> "network-${chunk.joinToString("|") { it.id.toString() }}" },
             ) { chunk ->
                 Row(
@@ -387,7 +394,7 @@ fun NetworkPage(
                 }
             }
         } else {
-            items(state.sources, key = { it.id }) { source ->
+            items(shownSources, key = { it.id }) { source ->
                 Card(
                     modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
                     onClick = { openSource(source) },

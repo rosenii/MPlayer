@@ -10,6 +10,14 @@
     <string name="action_cancel">Отмена</string>
     <string name="search_label">Поиск локальных медиафайлов</string>
     <string name="search_label_home">Поиск на главной</string>
+    <string name="sort_title">Сортировка и вид</string>
+    <string name="sort_by">Сортировать по</string>
+    <string name="sort_default">По умолчанию</string>
+    <string name="sort_opened">Дата открытия</string>
+    <string name="sort_added">Дата добавления</string>
+    <string name="sort_name">Название</string>
+    <string name="sort_ascending">По возрастанию</string>
+    <string name="sort_descending">По убыванию</string>
     <string name="search_empty">Пока ничего не найдено</string>
     <string name="search_permission">Разрешите доступ к медиафайлам, чтобы искать по устройству</string>
 

@@ -10,6 +10,14 @@
     <string name="action_cancel">Cancel</string>
     <string name="search_label">Search local media</string>
     <string name="search_label_home">Search home</string>
+    <string name="sort_title">Sort and view</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_default">Default</string>
+    <string name="sort_opened">Date opened</string>
+    <string name="sort_added">Date added</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_ascending">Ascending</string>
+    <string name="sort_descending">Descending</string>
     <string name="search_empty">No results yet</string>
     <string name="search_permission">Allow media access to search this device</string>
 
