@@ -91,6 +91,10 @@
     <string name="player_volume">Volume</string>
     <string name="player_seek_back">Back 10 seconds</string>
     <string name="player_seek_forward">Forward 10 seconds</string>
+    <string name="player_aspect_ratio">Aspect ratio</string>
+    <string name="player_aspect_original">Original</string>
+    <string name="player_aspect_fill">Fill screen</string>
+    <string name="player_aspect_crop">Crop to fill</string>
     <string name="player_loop">Loop</string>
     <string name="player_keep_screen_on">Keep screen on</string>
     <string name="settings_render">Video rendering</string>

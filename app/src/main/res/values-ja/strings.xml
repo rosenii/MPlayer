@@ -87,6 +87,10 @@
     <string name="player_volume">音量</string>
     <string name="player_seek_back">10 秒戻る</string>
     <string name="player_seek_forward">10 秒進む</string>
+    <string name="player_aspect_ratio">画面比率</string>
+    <string name="player_aspect_original">元の比率</string>
+    <string name="player_aspect_fill">画面に合わせて拡大</string>
+    <string name="player_aspect_crop">切り抜いて埋める</string>
     <string name="player_loop">ループ再生</string>
     <string name="player_keep_screen_on">画面を常にオン</string>
     <string name="settings_render">動画のレンダリング</string>

@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,6 +65,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.PictureInPictureModeChangedInfo
@@ -106,6 +107,7 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Earphones
+import top.yukonga.miuix.kmp.icon.symbol.FitToScreen
 import top.yukonga.miuix.kmp.icon.symbol.FullScreen
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Pause
@@ -169,6 +171,35 @@ private sealed interface GestureHud {
     data class Volume(val fraction: Float) : GestureHud
     data class Seek(val targetMs: Long, val deltaMs: Long, val durationMs: Long) : GestureHud
     data class Speed(val speed: Float) : GestureHud
+}
+
+/** How the video is framed inside the screen. [ratio] is the fixed width/height for the forced-ratio modes. */
+private enum class AspectMode(val ratio: Float? = null) {
+    Original,
+    Fill,
+    Crop,
+    Ratio16x9(16f / 9f),
+    Ratio4x3(4f / 3f),
+    Ratio21x9(21f / 9f),
+    Ratio1x1(1f),
+}
+
+/**
+ * Sizes the video surface for [mode] inside the parent bounds and centres it. Fit-style modes letterbox,
+ * [AspectMode.Fill] stretches to the whole screen and [AspectMode.Crop] covers it, overflowing off-screen.
+ */
+private fun Modifier.videoFrame(mode: AspectMode, videoRatio: Float): Modifier = layout { measurable, constraints ->
+    val w = constraints.maxWidth
+    val h = constraints.maxHeight
+    fun fit(r: Float) = if (w.toFloat() / h > r) (h * r).roundToInt() to h else w to (w / r).roundToInt()
+    val (tw, th) = when (mode) {
+        AspectMode.Fill -> w to h
+        AspectMode.Crop -> if (w.toFloat() / h > videoRatio) w to (w / videoRatio).roundToInt() else (h * videoRatio).roundToInt() to h
+        AspectMode.Original -> fit(videoRatio)
+        else -> fit(mode.ratio ?: videoRatio)
+    }
+    val placeable = measurable.measure(Constraints.fixed(tw.coerceAtLeast(1), th.coerceAtLeast(1)))
+    layout(w, h) { placeable.place((w - tw) / 2, (h - th) / 2) }
 }
 
 private enum class DragMode { Undecided, Seek, Brightness, Volume, Switch, Ignored }
@@ -239,6 +270,8 @@ private fun PlayerContent(
     var interaction by remember { mutableIntStateOf(0) }
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showAspectMenu by remember { mutableStateOf(false) }
+    var aspectMode by remember { mutableStateOf(AspectMode.Original) }
     var showVolume by remember { mutableStateOf(false) }
     var keepScreenOn by remember { mutableStateOf(true) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
@@ -257,6 +290,7 @@ private fun PlayerContent(
     val gs by rememberUpdatedState(gestures)
     val speedAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
+    val aspectAnchor = rememberGlassPopupAnchor()
     fun touch() {
         interaction++
     }
@@ -327,8 +361,8 @@ private fun PlayerContent(
     }
 
     // Auto-hide the controls during video playback.
-    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showVolume, dragFraction, showSurface) {
-        val busy = showSpeedMenu || showMoreMenu || showVolume || dragFraction != null
+    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showAspectMenu, showVolume, dragFraction, showSurface) {
+        val busy = showSpeedMenu || showMoreMenu || showAspectMenu || showVolume || dragFraction != null
         if (controlsVisible && isPlaying && showSurface && !busy) {
             delay(AUTO_HIDE_MS)
             controlsVisible = false
@@ -435,6 +469,33 @@ private fun PlayerContent(
                             player.setPlaybackSpeed(s)
                             speedToggleRestore = null
                             showSpeedMenu = false
+                        },
+                    )
+                },
+            ),
+        )
+    }
+    val aspectLabels = AspectMode.entries.map { mode ->
+        when (mode) {
+            AspectMode.Original -> stringResource(R.string.player_aspect_original)
+            AspectMode.Fill -> stringResource(R.string.player_aspect_fill)
+            AspectMode.Crop -> stringResource(R.string.player_aspect_crop)
+            AspectMode.Ratio16x9 -> "16:9"
+            AspectMode.Ratio4x3 -> "4:3"
+            AspectMode.Ratio21x9 -> "21:9"
+            AspectMode.Ratio1x1 -> "1:1"
+        }
+    }
+    val aspectEntries = remember(aspectMode, aspectLabels) {
+        listOf(
+            DropdownEntry(
+                AspectMode.entries.mapIndexed { index, mode ->
+                    DropdownItem(
+                        text = aspectLabels[index],
+                        selected = mode == aspectMode,
+                        onClick = {
+                            aspectMode = mode
+                            showAspectMenu = false
                         },
                     )
                 },
@@ -678,7 +739,7 @@ private fun PlayerContent(
                     PlayerSurface(
                         player = player,
                         modifier = Modifier
-                            .aspectRatio(ratio)
+                            .videoFrame(aspectMode, ratio)
                             .graphicsLayer {
                                 scaleX = zoom
                                 scaleY = zoom
@@ -731,6 +792,20 @@ private fun PlayerContent(
                             maxLines = 1,
                             modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                         )
+                        if (showSurface) {
+                            ControlButton(
+                                icon = MiuixIcons.Symbol.FitToScreen,
+                                description = stringResource(R.string.player_aspect_ratio),
+                                backdrop = backdrop,
+                                modifier = Modifier.glassPopupAnchor(aspectAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                                iconModifier = Modifier.glassPopupAnchorContent(aspectAnchor),
+                                onClick = {
+                                    touch()
+                                    showAspectMenu = !showAspectMenu
+                                },
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
                         // "Listen only" only makes sense while a video track exists; audio files
                         // have nothing to disable.
                         if (hasVideoTrack) {
@@ -990,6 +1065,23 @@ private fun PlayerContent(
                     )
                 },
                 entries = speedEntries,
+                backdrop = backdrop,
+                visuals = popupVisuals,
+                collapseOnSelection = true,
+            )
+            GlassIconDropdownMenu(
+                show = showAspectMenu,
+                onDismissRequest = { showAspectMenu = false },
+                anchor = aspectAnchor,
+                anchorContent = {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.FitToScreen.toImageVector(),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(ButtonIconSize),
+                    )
+                },
+                entries = aspectEntries,
                 backdrop = backdrop,
                 visuals = popupVisuals,
                 collapseOnSelection = true,

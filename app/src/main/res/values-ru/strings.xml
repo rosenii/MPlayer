@@ -99,6 +99,10 @@
     <string name="player_volume">Громкость</string>
     <string name="player_seek_back">Назад на 10 секунд</string>
     <string name="player_seek_forward">Вперёд на 10 секунд</string>
+    <string name="player_aspect_ratio">Соотношение сторон</string>
+    <string name="player_aspect_original">Оригинальное</string>
+    <string name="player_aspect_fill">На весь экран</string>
+    <string name="player_aspect_crop">Обрезка по экрану</string>
     <string name="player_loop">Повтор</string>
     <string name="player_keep_screen_on">Не выключать экран</string>
     <string name="settings_render">Отрисовка видео</string>

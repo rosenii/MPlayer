@@ -91,6 +91,10 @@
     <string name="player_volume">Lautstärke</string>
     <string name="player_seek_back">10 Sekunden zurück</string>
     <string name="player_seek_forward">10 Sekunden vor</string>
+    <string name="player_aspect_ratio">Seitenverhältnis</string>
+    <string name="player_aspect_original">Original</string>
+    <string name="player_aspect_fill">Bildschirm füllen</string>
+    <string name="player_aspect_crop">Zuschneiden und füllen</string>
     <string name="player_loop">Wiederholen</string>
     <string name="player_keep_screen_on">Bildschirm anlassen</string>
     <string name="settings_render">Videodarstellung</string>

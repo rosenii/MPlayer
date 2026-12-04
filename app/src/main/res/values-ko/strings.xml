@@ -87,6 +87,10 @@
     <string name="player_volume">볼륨</string>
     <string name="player_seek_back">10초 뒤로</string>
     <string name="player_seek_forward">10초 앞으로</string>
+    <string name="player_aspect_ratio">화면 비율</string>
+    <string name="player_aspect_original">원본 비율</string>
+    <string name="player_aspect_fill">화면 채우기</string>
+    <string name="player_aspect_crop">잘라서 채우기</string>
     <string name="player_loop">반복 재생</string>
     <string name="player_keep_screen_on">화면 켜짐 유지</string>
     <string name="settings_render">동영상 렌더링</string>

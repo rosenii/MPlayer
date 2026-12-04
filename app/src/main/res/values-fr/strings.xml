@@ -95,6 +95,10 @@
     <string name="player_volume">Volume</string>
     <string name="player_seek_back">Reculer de 10 secondes</string>
     <string name="player_seek_forward">Avancer de 10 secondes</string>
+    <string name="player_aspect_ratio">Format d\'image</string>
+    <string name="player_aspect_original">Original</string>
+    <string name="player_aspect_fill">Remplir l\'écran</string>
+    <string name="player_aspect_crop">Rogner pour remplir</string>
     <string name="player_loop">Lecture en boucle</string>
     <string name="player_keep_screen_on">Garder l\'écran allumé</string>
     <string name="settings_render">Rendu vidéo</string>

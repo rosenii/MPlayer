@@ -95,6 +95,10 @@
     <string name="player_volume">Volumen</string>
     <string name="player_seek_back">Retroceder 10 segundos</string>
     <string name="player_seek_forward">Avanzar 10 segundos</string>
+    <string name="player_aspect_ratio">Relación de aspecto</string>
+    <string name="player_aspect_original">Original</string>
+    <string name="player_aspect_fill">Rellenar pantalla</string>
+    <string name="player_aspect_crop">Recortar para llenar</string>
     <string name="player_loop">Repetir</string>
     <string name="player_keep_screen_on">Mantener la pantalla encendida</string>
     <string name="settings_render">Renderizado de vídeo</string>
