@@ -190,4 +190,40 @@
     <string name="remote_otp_label">Code de vérification</string>
     <string name="remote_folder_password_title">Mot de passe du dossier</string>
     <string name="remote_folder_password_summary">Saisissez le mot de passe de ce dossier. Il est conservé jusqu\'à ce que vous quittiez cette source.</string>
+
+    <!-- Player gestures -->
+    <string name="gesture_title">Gestes du lecteur</string>
+    <string name="gesture_entry_summary">Glisser, toucher, appui long et zoom</string>
+    <string name="gesture_pinch_zoom">Pincer pour zoomer</string>
+    <string name="gesture_two_finger_pan">Déplacer à deux doigts</string>
+    <string name="gesture_two_finger_reset">Toucher à deux doigts pour réinitialiser</string>
+    <string name="gesture_horizontal_seek">Glisser horizontalement pour naviguer</string>
+    <string name="gesture_horizontal_sensitivity">Sensibilité du glissement horizontal</string>
+    <string name="gesture_left_brightness">Glisser à gauche pour régler la luminosité</string>
+    <string name="gesture_right_volume">Glisser à droite pour régler le volume</string>
+    <string name="gesture_center_switch">Glisser au centre pour changer de média</string>
+    <string name="gesture_vertical_sensitivity">Sensibilité du glissement vertical</string>
+    <string name="gesture_long_press_exit">Appui long sur lecture/pause pour quitter</string>
+    <string name="gesture_speed_section">Vitesse de lecture</string>
+    <string name="gesture_speed_left">Appui long / double appui, vitesse à gauche</string>
+    <string name="gesture_speed_right">Appui long / double appui, vitesse à droite</string>
+    <string name="gesture_speed_footer">S\'applique à la vitesse d\'appui long et à l\'action de double appui [Accélérer]</string>
+    <string name="gesture_tap_section">Appui simple</string>
+    <string name="gesture_tap_center">Appui au centre</string>
+    <string name="gesture_tap_sides">Appui sur les côtés</string>
+    <string name="gesture_double_section">Double appui</string>
+    <string name="gesture_double_center">Double appui au centre</string>
+    <string name="gesture_double_sides">Double appui sur les côtés</string>
+    <string name="gesture_haptic_section">Retour haptique</string>
+    <string name="gesture_haptic_long_press">Appui long</string>
+    <string name="gesture_haptic_swipe">Glissement de navigation</string>
+    <string name="gesture_haptic_slider">Glisser la barre de progression</string>
+    <string name="gesture_sens_low">Faible</string>
+    <string name="gesture_sens_medium">Moyenne</string>
+    <string name="gesture_sens_high">Élevée</string>
+    <string name="gesture_action_none">Aucune</string>
+    <string name="gesture_action_toggle_controls">Afficher / masquer les commandes</string>
+    <string name="gesture_action_play_pause">Lecture / pause</string>
+    <string name="gesture_action_seek">Reculer / avancer</string>
+    <string name="gesture_action_speed">Accélérer</string>
 </resources>

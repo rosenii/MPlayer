@@ -1,6 +1,5 @@
 package com.rosenii.player.ui.pages
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +26,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.rosenii.player.R
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
@@ -105,7 +107,13 @@ fun LibraryScreen(
     val title = if (folderPath != null) folderTitle ?: kindTitle else kindTitle
 
     val closeOrGoUp: () -> Unit = { if (folderPath != null) folderPath = null else onBack() }
-    BackHandler(onBack = closeOrGoUp)
+    // Only enabled inside a folder: at the top level the back gesture falls through to NavDisplay, which
+    // plays the predictive slide-out for the whole page.
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = folderPath != null,
+        onBackCompleted = { folderPath = null },
+    )
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)

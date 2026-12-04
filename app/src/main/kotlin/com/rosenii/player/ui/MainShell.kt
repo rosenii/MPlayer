@@ -13,12 +13,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -70,6 +74,9 @@ import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import top.yukonga.miuix.kmp.utils.springAnimateToPage
+import kotlinx.coroutines.launch
 
 /**
  * Main shell: glass top bar + page content + floating glass navigation bar with a round search
@@ -87,6 +94,7 @@ fun MainShell(
     onLayoutChange: (LayoutSettings) -> Unit,
     resumePlayback: Boolean,
     onResumePlaybackChange: (Boolean) -> Unit,
+    onOpenGestureSettings: () -> Unit,
     library: MediaLibrary,
     recent: List<RecentPlay>,
     libraryLoading: Boolean,
@@ -109,6 +117,16 @@ fun MainShell(
     val backdrop = rememberLayerBackdrop()
 
     var selected by rememberSaveable { mutableIntStateOf(Destination.Home.ordinal) }
+    // Tabs are pages of a pager so a bottom-bar switch slides left/right with miuix's pager spring.
+    // `selected` moves immediately (bar highlight, title), the pager catches up with the spring.
+    val pagerState = rememberPagerState(initialPage = selected, pageCount = { Destination.entries.size })
+    val pagerScope = rememberCoroutineScope()
+    val selectTab: (Int) -> Unit = { index ->
+        if (index != selected) {
+            selected = index
+            pagerScope.launch { pagerState.springAnimateToPage(index) }
+        }
+    }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
     val openSearch: () -> Unit = remember { { searchExpanded = true } }
@@ -232,7 +250,7 @@ fun MainShell(
                     GlassNavigationBar(
                         items = navItems,
                         selectedIndex = selected,
-                        onSelect = { selected = it },
+                        onSelect = selectTab,
                         backdrop = backdrop,
                         modifier = Modifier.fillMaxWidth(),
                         style = style,
@@ -258,62 +276,76 @@ fun MainShell(
         ) { innerPadding ->
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
-                    when (destination) {
-                        Destination.Home -> HomePage(
-                            state = homeList,
-                            scrollBehavior = homeScroll,
-                            contentPadding = innerPadding,
-                            layout = layout,
-                            recent = recent,
-                            library = library,
-                            libraryLoading = libraryLoading,
-                            hasMediaPermission = hasMediaPermission,
-                            onRequestPermission = onRequestMediaPermission,
-                            onOpenLibrary = onOpenLibrary,
-                            onPlayRecent = onPlayRecent,
-                            onRemoveRecent = onRemoveRecent,
-                            onPlayMedia = onPlayMedia,
-                        )
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        // Switching is driven by the bottom bar only; no swipe between tabs.
+                        userScrollEnabled = false,
+                        verticalAlignment = Alignment.Top,
+                        flingBehavior = PagerDefaults.flingBehavior(
+                            state = pagerState,
+                            snapAnimationSpec = PagerNavigationSpringSpec,
+                        ),
+                        key = { it },
+                    ) { page ->
+                        when (Destination.entries[page]) {
+                            Destination.Home -> HomePage(
+                                state = homeList,
+                                scrollBehavior = homeScroll,
+                                contentPadding = innerPadding,
+                                layout = layout,
+                                recent = recent,
+                                library = library,
+                                libraryLoading = libraryLoading,
+                                hasMediaPermission = hasMediaPermission,
+                                onRequestPermission = onRequestMediaPermission,
+                                onOpenLibrary = onOpenLibrary,
+                                onPlayRecent = onPlayRecent,
+                                onRemoveRecent = onRemoveRecent,
+                                onPlayMedia = onPlayMedia,
+                            )
 
-                        Destination.Browse -> BrowsePage(
-                            state = browseList,
-                            scrollBehavior = browseScroll,
-                            contentPadding = innerPadding,
-                            library = library,
-                            libraryLoading = libraryLoading,
-                            hasMediaPermission = hasMediaPermission,
-                            onRequestPermission = onRequestMediaPermission,
-                            onRefreshLibrary = onRefreshLibrary,
-                            onOpenLibrary = onOpenLibrary,
-                            onOpenFile = onOpenFile,
-                            onPlayStream = onPlayStream,
-                        )
+                            Destination.Browse -> BrowsePage(
+                                state = browseList,
+                                scrollBehavior = browseScroll,
+                                contentPadding = innerPadding,
+                                library = library,
+                                libraryLoading = libraryLoading,
+                                hasMediaPermission = hasMediaPermission,
+                                onRequestPermission = onRequestMediaPermission,
+                                onRefreshLibrary = onRefreshLibrary,
+                                onOpenLibrary = onOpenLibrary,
+                                onOpenFile = onOpenFile,
+                                onPlayStream = onPlayStream,
+                            )
 
-                        Destination.Network -> NetworkPage(
-                            state = networkState,
-                            layout = layout.fileLayout,
-                            listState = networkList,
-                            scrollBehavior = networkScroll,
-                            contentPadding = innerPadding,
-                            onOpenSource = onOpenNetworkSource,
-                        )
+                            Destination.Network -> NetworkPage(
+                                state = networkState,
+                                layout = layout.fileLayout,
+                                listState = networkList,
+                                scrollBehavior = networkScroll,
+                                contentPadding = innerPadding,
+                                onOpenSource = onOpenNetworkSource,
+                            )
 
-                        Destination.Settings -> SettingsPage(
-                            state = settingsList,
-                            scrollBehavior = settingsScroll,
-                            contentPadding = innerPadding,
-                            backdrop = backdrop,
-                            layout = layout,
-                            onLayoutChange = onLayoutChange,
-                            themeMode = themeMode,
-                            onThemeModeChange = onThemeModeChange,
-                            language = language,
-                            onLanguageChange = onLanguageChange,
-                            renderMode = renderMode,
-                            onRenderModeChange = onRenderModeChange,
-                            resumePlayback = resumePlayback,
-                            onResumePlaybackChange = onResumePlaybackChange,
-                        )
+                            Destination.Settings -> SettingsPage(
+                                state = settingsList,
+                                scrollBehavior = settingsScroll,
+                                contentPadding = innerPadding,
+                                backdrop = backdrop,
+                                layout = layout,
+                                onLayoutChange = onLayoutChange,
+                                themeMode = themeMode,
+                                onThemeModeChange = onThemeModeChange,
+                                language = language,
+                                onLanguageChange = onLanguageChange,
+                                renderMode = renderMode,
+                                onRenderModeChange = onRenderModeChange,
+                                resumePlayback = resumePlayback,
+                                onResumePlaybackChange = onResumePlaybackChange,
+                                onOpenGestureSettings = onOpenGestureSettings,
+                            )
+                        }
                     }
                 }
             }

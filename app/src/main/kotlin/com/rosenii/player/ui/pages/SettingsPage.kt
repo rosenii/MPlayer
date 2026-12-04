@@ -49,6 +49,7 @@ fun SettingsPage(
     onRenderModeChange: (Int) -> Unit,
     resumePlayback: Boolean,
     onResumePlaybackChange: (Boolean) -> Unit,
+    onOpenGestureSettings: () -> Unit,
 ) {
     val themeItems = listOf(
         stringResource(R.string.settings_theme_system),
@@ -141,6 +142,11 @@ fun SettingsPage(
                     summary = stringResource(R.string.settings_resume_summary),
                     checked = resumePlayback,
                     onCheckedChange = onResumePlaybackChange,
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.gesture_title),
+                    summary = stringResource(R.string.gesture_entry_summary),
+                    onClick = onOpenGestureSettings,
                 )
             }
         }

@@ -182,4 +182,40 @@
     <string name="remote_otp_label">認証コード</string>
     <string name="remote_folder_password_title">フォルダのパスワード</string>
     <string name="remote_folder_password_summary">このフォルダのパスワードを入力してください。このソースを離れるまで保持されます。</string>
+
+    <!-- Player gestures -->
+    <string name="gesture_title">プレーヤージェスチャー</string>
+    <string name="gesture_entry_summary">スワイプ・タップ・長押し・ズーム操作</string>
+    <string name="gesture_pinch_zoom">2本指でピンチズーム</string>
+    <string name="gesture_two_finger_pan">2本指で画面を移動</string>
+    <string name="gesture_two_finger_reset">2本指タップで表示をリセット</string>
+    <string name="gesture_horizontal_seek">横スワイプで再生位置を調整</string>
+    <string name="gesture_horizontal_sensitivity">横スワイプの感度</string>
+    <string name="gesture_left_brightness">左側の縦スワイプで明るさを調整</string>
+    <string name="gesture_right_volume">右側の縦スワイプで音量を調整</string>
+    <string name="gesture_center_switch">中央の縦スワイプでメディアを切り替え</string>
+    <string name="gesture_vertical_sensitivity">縦スワイプの感度</string>
+    <string name="gesture_long_press_exit">再生/一時停止ボタンの長押しでプレーヤーを終了</string>
+    <string name="gesture_speed_section">再生速度の設定</string>
+    <string name="gesture_speed_left">長押し／ダブルタップ 左側の速度</string>
+    <string name="gesture_speed_right">長押し／ダブルタップ 右側の速度</string>
+    <string name="gesture_speed_footer">長押しの速度と、ダブルタップの[倍速再生]に適用されます</string>
+    <string name="gesture_tap_section">シングルタップ</string>
+    <string name="gesture_tap_center">画面中央をタップ</string>
+    <string name="gesture_tap_sides">画面の左右をタップ</string>
+    <string name="gesture_double_section">ダブルタップ</string>
+    <string name="gesture_double_center">画面中央をダブルタップ</string>
+    <string name="gesture_double_sides">画面の左右をダブルタップ</string>
+    <string name="gesture_haptic_section">触覚フィードバック</string>
+    <string name="gesture_haptic_long_press">長押し</string>
+    <string name="gesture_haptic_swipe">スワイプで位置調整</string>
+    <string name="gesture_haptic_slider">シークバーのドラッグ</string>
+    <string name="gesture_sens_low">低</string>
+    <string name="gesture_sens_medium">中</string>
+    <string name="gesture_sens_high">高</string>
+    <string name="gesture_action_none">なし</string>
+    <string name="gesture_action_toggle_controls">コントロールの表示/非表示</string>
+    <string name="gesture_action_play_pause">再生/一時停止</string>
+    <string name="gesture_action_seek">早戻し/早送り</string>
+    <string name="gesture_action_speed">倍速再生</string>
 </resources>

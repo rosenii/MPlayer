@@ -182,4 +182,40 @@
     <string name="remote_otp_label">验证码</string>
     <string name="remote_folder_password_title">文件夹密码</string>
     <string name="remote_folder_password_summary">请输入该文件夹的密码，离开此网络源前会一直保留。</string>
+
+    <!-- Player gestures -->
+    <string name="gesture_title">播放器手势</string>
+    <string name="gesture_entry_summary">滑动、点按、长按与缩放操作</string>
+    <string name="gesture_pinch_zoom">双指缩放画面</string>
+    <string name="gesture_two_finger_pan">双指移动画面</string>
+    <string name="gesture_two_finger_reset">双指单击重置画面</string>
+    <string name="gesture_horizontal_seek">水平滑动调节进度</string>
+    <string name="gesture_horizontal_sensitivity">水平滑动灵敏度</string>
+    <string name="gesture_left_brightness">左边垂直滑动调节亮度</string>
+    <string name="gesture_right_volume">右边垂直滑动调节音量</string>
+    <string name="gesture_center_switch">中间垂直滑动切换媒体</string>
+    <string name="gesture_vertical_sensitivity">垂直滑动灵敏度</string>
+    <string name="gesture_long_press_exit">长按播放暂停键退出播放器</string>
+    <string name="gesture_speed_section">倍速播放速度设置</string>
+    <string name="gesture_speed_left">长按/双击 左边屏幕倍速</string>
+    <string name="gesture_speed_right">长按/双击 右边屏幕倍速</string>
+    <string name="gesture_speed_footer">对长按屏幕倍速和双击手势[倍速播放]生效</string>
+    <string name="gesture_tap_section">单击手势</string>
+    <string name="gesture_tap_center">单击屏幕中间</string>
+    <string name="gesture_tap_sides">单击屏幕两边</string>
+    <string name="gesture_double_section">双击手势</string>
+    <string name="gesture_double_center">双击屏幕中间</string>
+    <string name="gesture_double_sides">双击屏幕两边</string>
+    <string name="gesture_haptic_section">震动反馈</string>
+    <string name="gesture_haptic_long_press">长按屏幕</string>
+    <string name="gesture_haptic_swipe">滑动调节进度</string>
+    <string name="gesture_haptic_slider">拖动进度条</string>
+    <string name="gesture_sens_low">低</string>
+    <string name="gesture_sens_medium">中</string>
+    <string name="gesture_sens_high">高</string>
+    <string name="gesture_action_none">无</string>
+    <string name="gesture_action_toggle_controls">显示/隐藏控制栏</string>
+    <string name="gesture_action_play_pause">播放/暂停</string>
+    <string name="gesture_action_seek">快退快进</string>
+    <string name="gesture_action_speed">倍速播放</string>
 </resources>

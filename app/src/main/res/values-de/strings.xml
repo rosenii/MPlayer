@@ -186,4 +186,40 @@
     <string name="remote_otp_label">Bestätigungscode</string>
     <string name="remote_folder_password_title">Ordnerpasswort</string>
     <string name="remote_folder_password_summary">Gib das Passwort dieses Ordners ein. Es wird gespeichert, bis du diese Quelle verlässt.</string>
+
+    <!-- Player gestures -->
+    <string name="gesture_title">Player-Gesten</string>
+    <string name="gesture_entry_summary">Wischen, Tippen, langes Drücken und Zoom</string>
+    <string name="gesture_pinch_zoom">Zum Zoomen zwei Finger spreizen</string>
+    <string name="gesture_two_finger_pan">Bild mit zwei Fingern verschieben</string>
+    <string name="gesture_two_finger_reset">Zweifinger-Tipp setzt Ansicht zurück</string>
+    <string name="gesture_horizontal_seek">Horizontal wischen zum Spulen</string>
+    <string name="gesture_horizontal_sensitivity">Empfindlichkeit horizontales Wischen</string>
+    <string name="gesture_left_brightness">Links vertikal wischen: Helligkeit</string>
+    <string name="gesture_right_volume">Rechts vertikal wischen: Lautstärke</string>
+    <string name="gesture_center_switch">Mitte vertikal wischen: Medium wechseln</string>
+    <string name="gesture_vertical_sensitivity">Empfindlichkeit vertikales Wischen</string>
+    <string name="gesture_long_press_exit">Play/Pause lange drücken zum Beenden</string>
+    <string name="gesture_speed_section">Wiedergabegeschwindigkeit</string>
+    <string name="gesture_speed_left">Langes Drücken / Doppeltipp, Tempo links</string>
+    <string name="gesture_speed_right">Langes Drücken / Doppeltipp, Tempo rechts</string>
+    <string name="gesture_speed_footer">Gilt für das Tempo beim langen Drücken und die Doppeltipp-Aktion [Beschleunigen]</string>
+    <string name="gesture_tap_section">Einfacher Tipp</string>
+    <string name="gesture_tap_center">Mitte tippen</string>
+    <string name="gesture_tap_sides">Seiten tippen</string>
+    <string name="gesture_double_section">Doppeltipp</string>
+    <string name="gesture_double_center">Mitte doppelt tippen</string>
+    <string name="gesture_double_sides">Seiten doppelt tippen</string>
+    <string name="gesture_haptic_section">Haptisches Feedback</string>
+    <string name="gesture_haptic_long_press">Langes Drücken</string>
+    <string name="gesture_haptic_swipe">Wischen zum Spulen</string>
+    <string name="gesture_haptic_slider">Fortschrittsbalken ziehen</string>
+    <string name="gesture_sens_low">Niedrig</string>
+    <string name="gesture_sens_medium">Mittel</string>
+    <string name="gesture_sens_high">Hoch</string>
+    <string name="gesture_action_none">Keine</string>
+    <string name="gesture_action_toggle_controls">Steuerung ein-/ausblenden</string>
+    <string name="gesture_action_play_pause">Wiedergabe / Pause</string>
+    <string name="gesture_action_seek">Zurück- / Vorspulen</string>
+    <string name="gesture_action_speed">Beschleunigen</string>
 </resources>

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +41,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import com.rosenii.player.AppLocale
 import com.rosenii.player.R
-import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.hasMediaPermission
@@ -51,6 +51,7 @@ import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
+import com.rosenii.player.ui.pages.GestureSettingsScreen
 import com.rosenii.player.ui.pages.LibraryScreen
 import com.rosenii.player.ui.pages.RemoteBrowserScreen
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
+import top.yukonga.miuix.kmp.nav.core.navBackStackOf
+import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -96,11 +101,19 @@ fun MPlayerApp() {
     var renderMode by remember { mutableIntStateOf(prefs.getInt("render_mode", RenderMode.Surface)) }
     var resumePlayback by remember { mutableStateOf(prefs.getBoolean("resume_playback", true)) }
     var layoutSettings by remember { mutableStateOf(LayoutSettings.read(prefs)) }
+    var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
     val player by rememberMediaController()
     var playerVisible by remember { mutableStateOf(false) }
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
-    var libraryKind by remember { mutableStateOf<LibraryKind?>(null) }
-    var remoteSource by remember { mutableStateOf<NetworkSource?>(null) }
+
+    // Pages above the tabbed shell live in a miuix-nav back stack, so they slide in/out and follow the
+    // system predictive back gesture. In-memory on purpose: these pages were never restored either.
+    val backStack = remember { navBackStackOf(Route.Main) }
+    // The source a Route.Remote shows; kept here so the route only carries the id (no password in the key).
+    val remoteSources = remember { mutableStateMapOf<Long, NetworkSource>() }
+    // Idempotent push: a double tap must not push the same route twice (duplicate keys are rejected).
+    val openRoute: (Route) -> Unit = { route -> if (route !in backStack) backStack.add(route) }
+    val popRoute: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
     var hasMediaPermission by remember { mutableStateOf(context.hasMediaPermission()) }
     val mediaLibrary = rememberMediaLibrary(hasMediaPermission)
@@ -255,113 +268,137 @@ fun MPlayerApp() {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         SystemBarsAppearance(isDark || playerVisible)
         Box(modifier = Modifier.fillMaxSize()) {
-            MainShell(
-                themeMode = themeMode,
-                onThemeModeChange = { themeMode = it },
-                language = language,
-                onLanguageChange = {
-                    language = it
-                    AppLocale.apply(context, it)
-                },
-                renderMode = renderMode,
-                onRenderModeChange = {
-                    renderMode = it
-                    prefs.edit().putInt("render_mode", it).apply()
-                },
-                layout = layoutSettings,
-                onLayoutChange = {
-                    layoutSettings = it
-                    LayoutSettings.write(prefs, it)
-                },
-                resumePlayback = resumePlayback,
-                onResumePlaybackChange = {
-                    resumePlayback = it
-                    prefs.edit().putBoolean("resume_playback", it).apply()
-                },
-                library = mediaLibrary.library,
-                recent = history.entries,
-                libraryLoading = mediaLibrary.loading,
-                hasMediaPermission = hasMediaPermission,
-                onRequestMediaPermission = requestMediaPermission,
-                onRefreshLibrary = mediaLibrary::refresh,
-                onOpenLibrary = { libraryKind = it },
-                onPlayMedia = { entry ->
-                    startMedia(
-                        uri = entry.uri,
-                        title = entry.title,
-                        startPositionMs = history.positionFor(entry.uri),
-                        durationMs = entry.durationMs,
-                    )
-                },
-                onPlayRecent = { entry ->
-                    startMedia(
-                        uri = entry.uri,
-                        title = entry.title,
-                        startPositionMs = entry.positionMs,
-                        durationMs = entry.durationMs,
-                    )
-                },
-                onRemoveRecent = { entry -> history.remove(entry.uri) },
-                onOpenFile = { filePicker.launch(arrayOf("video/*", "audio/*")) },
-                onPlayStream = { url ->
-                    startMedia(url, url, 0L)
-                },
-                onOpenNetworkSource = { remoteSource = it },
-            )
-
-            val route = libraryKind
-            if (route != null) {
-                LibraryScreen(
-                    kind = route,
-                    library = mediaLibrary.library,
-                    fileLayout = layoutSettings.fileLayout,
-                    loading = mediaLibrary.loading,
-                    hasMediaPermission = hasMediaPermission,
-                    onRequestPermission = requestMediaPermission,
-                    onRefreshLibrary = mediaLibrary::refresh,
-                    onBack = { libraryKind = null },
-                    onPlay = { entry ->
-                        startMedia(
-                            uri = entry.uri,
-                            title = entry.title,
-                            startPositionMs = history.positionFor(entry.uri),
-                            durationMs = entry.durationMs,
-                        )
-                    },
-                    onRenameMedia = { entry, newName ->
-                        requestMediaWrite(
-                            MediaWriteRequest.Rename(Uri.parse(entry.uri), newName),
-                        )
-                    },
-                    onDeleteMedia = { entry ->
-                        requestMediaWrite(MediaWriteRequest.Delete(Uri.parse(entry.uri)))
-                    },
-                )
-            }
-
-            val source = remoteSource
-            if (source != null) {
-                val provider = remember(source) { createRemoteProvider(source) }
-                if (provider != null) {
-                    RemoteBrowserScreen(
-                        title = source.name,
-                        provider = provider,
-                        fileLayout = layoutSettings.fileLayout,
-                        onBack = { remoteSource = null },
-                        onPlay = { url, name -> startMedia(url, name, history.positionFor(url)) },
-                        certificateTrusted = source.trustedCertSha256.isNotEmpty(),
-                        onTrustCertificate = { sha256 ->
-                            // Persist the pin, then reopen the source with it so the listing reloads.
-                            NetworkSourceStore(context).setTrustedCert(source.id, sha256)?.let { remoteSource = it }
+            NavDisplay(
+                backStack = backStack,
+                modifier = Modifier.fillMaxSize(),
+                onBack = popRoute,
+                effects = NavDisplayEffects(cornerClipRadius = rememberNavSystemCornerRadius()),
+            ) {
+                entry<Route.Main> {
+                    MainShell(
+                        themeMode = themeMode,
+                        onThemeModeChange = { themeMode = it },
+                        language = language,
+                        onLanguageChange = {
+                            language = it
+                            AppLocale.apply(context, it)
+                        },
+                        renderMode = renderMode,
+                        onRenderModeChange = {
+                            renderMode = it
+                            prefs.edit().putInt("render_mode", it).apply()
+                        },
+                        layout = layoutSettings,
+                        onLayoutChange = {
+                            layoutSettings = it
+                            LayoutSettings.write(prefs, it)
+                        },
+                        resumePlayback = resumePlayback,
+                        onResumePlaybackChange = {
+                            resumePlayback = it
+                            prefs.edit().putBoolean("resume_playback", it).apply()
+                        },
+                        onOpenGestureSettings = { openRoute(Route.PlayerGestures) },
+                        library = mediaLibrary.library,
+                        recent = history.entries,
+                        libraryLoading = mediaLibrary.loading,
+                        hasMediaPermission = hasMediaPermission,
+                        onRequestMediaPermission = requestMediaPermission,
+                        onRefreshLibrary = mediaLibrary::refresh,
+                        onOpenLibrary = { openRoute(Route.Library(it)) },
+                        onPlayMedia = { entry ->
+                            startMedia(
+                                uri = entry.uri,
+                                title = entry.title,
+                                startPositionMs = history.positionFor(entry.uri),
+                                durationMs = entry.durationMs,
+                            )
+                        },
+                        onPlayRecent = { entry ->
+                            startMedia(
+                                uri = entry.uri,
+                                title = entry.title,
+                                startPositionMs = entry.positionMs,
+                                durationMs = entry.durationMs,
+                            )
+                        },
+                        onRemoveRecent = { entry -> history.remove(entry.uri) },
+                        onOpenFile = { filePicker.launch(arrayOf("video/*", "audio/*")) },
+                        onPlayStream = { url ->
+                            startMedia(url, url, 0L)
+                        },
+                        onOpenNetworkSource = { source ->
+                            remoteSources[source.id] = source
+                            openRoute(Route.Remote(source.id))
                         },
                     )
+                }
+
+                entry<Route.PlayerGestures> {
+                    GestureSettingsScreen(
+                        settings = gestureSettings,
+                        onChange = {
+                            gestureSettings = it
+                            GestureSettings.write(prefs, it)
+                        },
+                        onBack = popRoute,
+                    )
+                }
+
+                entry<Route.Library> { route ->
+                    LibraryScreen(
+                        kind = route.kind,
+                        library = mediaLibrary.library,
+                        fileLayout = layoutSettings.fileLayout,
+                        loading = mediaLibrary.loading,
+                        hasMediaPermission = hasMediaPermission,
+                        onRequestPermission = requestMediaPermission,
+                        onRefreshLibrary = mediaLibrary::refresh,
+                        onBack = popRoute,
+                        onPlay = { entry ->
+                            startMedia(
+                                uri = entry.uri,
+                                title = entry.title,
+                                startPositionMs = history.positionFor(entry.uri),
+                                durationMs = entry.durationMs,
+                            )
+                        },
+                        onRenameMedia = { entry, newName ->
+                            requestMediaWrite(
+                                MediaWriteRequest.Rename(Uri.parse(entry.uri), newName),
+                            )
+                        },
+                        onDeleteMedia = { entry ->
+                            requestMediaWrite(MediaWriteRequest.Delete(Uri.parse(entry.uri)))
+                        },
+                    )
+                }
+
+                entry<Route.Remote> { route ->
+                    val source = remoteSources[route.sourceId]
+                    val provider = source?.let { remember(it) { createRemoteProvider(it) } }
+                    if (source != null && provider != null) {
+                        RemoteBrowserScreen(
+                            title = source.name,
+                            provider = provider,
+                            fileLayout = layoutSettings.fileLayout,
+                            onBack = popRoute,
+                            onPlay = { url, name -> startMedia(url, name, history.positionFor(url)) },
+                            certificateTrusted = source.trustedCertSha256.isNotEmpty(),
+                            onTrustCertificate = { sha256 ->
+                                // Persist the pin, then reopen the source with it so the listing reloads.
+                                NetworkSourceStore(context).setTrustedCert(source.id, sha256)
+                                    ?.let { remoteSources[source.id] = it }
+                            },
+                        )
+                    }
                 }
             }
 
             val p = player
             if (playerVisible && p != null) {
                 BackHandler(onBack = closePlayer)
-                PlayerScreen(player = p, renderMode = renderMode, onClose = closePlayer)
+                PlayerScreen(player = p, renderMode = renderMode, gestures = gestureSettings, onClose = closePlayer)
             }
         }
     }

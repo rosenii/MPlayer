@@ -67,6 +67,7 @@ android {
 
 dependencies {
     implementation(libs.miuix.ui)
+    implementation(libs.miuix.nav)
     implementation(libs.miuix.preference)
     implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.material)

@@ -194,4 +194,40 @@
     <string name="remote_otp_label">Код подтверждения</string>
     <string name="remote_folder_password_title">Пароль папки</string>
     <string name="remote_folder_password_summary">Введите пароль этой папки. Он сохраняется, пока вы не покинете этот источник.</string>
+
+    <!-- Player gestures -->
+    <string name="gesture_title">Жесты плеера</string>
+    <string name="gesture_entry_summary">Свайпы, касания, долгое нажатие и масштабирование</string>
+    <string name="gesture_pinch_zoom">Масштабирование двумя пальцами</string>
+    <string name="gesture_two_finger_pan">Перемещение двумя пальцами</string>
+    <string name="gesture_two_finger_reset">Касание двумя пальцами сбрасывает вид</string>
+    <string name="gesture_horizontal_seek">Горизонтальный свайп — перемотка</string>
+    <string name="gesture_horizontal_sensitivity">Чувствительность горизонтального свайпа</string>
+    <string name="gesture_left_brightness">Левый край: вертикальный свайп — яркость</string>
+    <string name="gesture_right_volume">Правый край: вертикальный свайп — громкость</string>
+    <string name="gesture_center_switch">Центр: вертикальный свайп — смена файла</string>
+    <string name="gesture_vertical_sensitivity">Чувствительность вертикального свайпа</string>
+    <string name="gesture_long_press_exit">Долгое нажатие на паузу — выход из плеера</string>
+    <string name="gesture_speed_section">Скорость воспроизведения</string>
+    <string name="gesture_speed_left">Долгое нажатие / двойное касание, скорость слева</string>
+    <string name="gesture_speed_right">Долгое нажатие / двойное касание, скорость справа</string>
+    <string name="gesture_speed_footer">Относится к скорости при долгом нажатии и действию двойного касания [Ускорение]</string>
+    <string name="gesture_tap_section">Одно касание</string>
+    <string name="gesture_tap_center">Касание в центре</string>
+    <string name="gesture_tap_sides">Касание по краям</string>
+    <string name="gesture_double_section">Двойное касание</string>
+    <string name="gesture_double_center">Двойное касание в центре</string>
+    <string name="gesture_double_sides">Двойное касание по краям</string>
+    <string name="gesture_haptic_section">Виброотклик</string>
+    <string name="gesture_haptic_long_press">Долгое нажатие</string>
+    <string name="gesture_haptic_swipe">Свайп-перемотка</string>
+    <string name="gesture_haptic_slider">Перетаскивание ползунка</string>
+    <string name="gesture_sens_low">Низкая</string>
+    <string name="gesture_sens_medium">Средняя</string>
+    <string name="gesture_sens_high">Высокая</string>
+    <string name="gesture_action_none">Нет</string>
+    <string name="gesture_action_toggle_controls">Показать / скрыть элементы управления</string>
+    <string name="gesture_action_play_pause">Воспроизведение / пауза</string>
+    <string name="gesture_action_seek">Назад / вперёд</string>
+    <string name="gesture_action_speed">Ускорение</string>
 </resources>

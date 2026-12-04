@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
+import android.provider.Settings
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.annotation.RequiresApi
@@ -17,6 +18,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +40,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +49,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,9 +64,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -109,11 +120,16 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val SEEK_STEP_MS = 10_000L
 private const val AUTO_HIDE_MS = 4_000L
-private val PlaybackSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+private val PlaybackSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f)
+
+// Gesture tuning.
+private const val MIN_BRIGHTNESS = 0.01f
+private const val MAX_ZOOM = 4f
 
 // Control sizing (all circular glass buttons).
 private val ButtonSize = 40.dp
@@ -126,6 +142,8 @@ private val SliderRowHeight = 40.dp
 /**
  * Full-screen player. Every control is a Miuix glass button; the progress and volume bars are
  * hand-drawn [GlassSlider]s. Tap toggles the controls, double-tap seeks 10 s on either half.
+ * Gestures on the video: vertical swipe on the left half = brightness, on the right half = volume,
+ * horizontal swipe = seek, long press = temporary speed-up; everything is configurable through [GestureSettings].
  *
  * The player always runs in the dark Miuix theme: glass button/popup materials, text colours and
  * tints are all picked from the theme, and a light theme over a black letterbox renders the menus
@@ -135,20 +153,32 @@ private val SliderRowHeight = 40.dp
 fun PlayerScreen(
     player: Player,
     renderMode: Int,
+    gestures: GestureSettings,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
-        PlayerContent(player = player, renderMode = renderMode, onClose = onClose, modifier = modifier)
+        PlayerContent(player = player, renderMode = renderMode, gestures = gestures, onClose = onClose, modifier = modifier)
     }
 }
+
+/** What the transient gesture overlay is showing. */
+private sealed interface GestureHud {
+    data class Brightness(val fraction: Float) : GestureHud
+    data class Volume(val fraction: Float) : GestureHud
+    data class Seek(val targetMs: Long, val deltaMs: Long, val durationMs: Long) : GestureHud
+    data class Speed(val speed: Float) : GestureHud
+}
+
+private enum class DragMode { Undecided, Seek, Brightness, Volume, Switch, Ignored }
 
 @OptIn(UnstableApi::class)
 @Composable
 private fun PlayerContent(
     player: Player,
     renderMode: Int,
+    gestures: GestureSettings,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -158,6 +188,7 @@ private fun PlayerContent(
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val style = GlassDefaults.style(true)
     val backdrop = rememberLayerBackdrop()
+    val haptic = LocalHapticFeedback.current
 
     // ---- Player state -------------------------------------------------------------------
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
@@ -212,6 +243,19 @@ private fun PlayerContent(
     var keepScreenOn by remember { mutableStateOf(true) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
+    var hud by remember { mutableStateOf<GestureHud?>(null) }
+    var hudActive by remember { mutableStateOf(false) }
+    // Non-null while a long press is boosting the speed: the speed to go back to on release.
+    var boostRestoreSpeed by remember { mutableStateOf<Float?>(null) }
+    // Speed to return to when a "speed up" double-tap is toggled off again.
+    var speedToggleRestore by remember { mutableStateOf<Float?>(null) }
+    var suppressPlayClick by remember { mutableStateOf(false) }
+    var lastSliderSecond by remember { mutableLongStateOf(-1L) }
+    // Pinch-zoom / two-finger-move transform of the video surface.
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var panX by remember { mutableFloatStateOf(0f) }
+    var panY by remember { mutableFloatStateOf(0f) }
+    val gs by rememberUpdatedState(gestures)
     val speedAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
     fun touch() {
@@ -228,6 +272,50 @@ private fun PlayerContent(
         val end = player.duration
         player.seekTo(if (end > 0 && end != C.TIME_UNSET) target.coerceAtMost(end) else target)
         position = player.currentPosition
+    }
+
+    fun togglePlayPause() {
+        touch()
+        if (player.isPlaying) {
+            player.pause()
+        } else {
+            if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+            player.play()
+        }
+    }
+
+    fun tick(enabled: Boolean) {
+        if (enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
+    fun runAction(action: GestureAction, left: Boolean) {
+        when (action) {
+            GestureAction.None -> Unit
+            GestureAction.ToggleControls -> controlsVisible = !controlsVisible
+            GestureAction.PlayPause -> togglePlayPause()
+            GestureAction.SeekStep -> {
+                seekBy(if (left) -SEEK_STEP_MS else SEEK_STEP_MS)
+                touch()
+            }
+            GestureAction.Speed -> {
+                val target = if (left) gs.leftSpeed else gs.rightSpeed
+                val restore = speedToggleRestore
+                if (restore != null && player.playbackParameters.speed == target) {
+                    player.setPlaybackSpeed(restore)
+                    speedToggleRestore = null
+                } else {
+                    if (restore == null) speedToggleRestore = player.playbackParameters.speed
+                    player.setPlaybackSpeed(target)
+                }
+            }
+        }
+    }
+
+    fun clampPan(width: Float, height: Float) {
+        val limitX = width * maxOf(zoom - 1f, 0.5f) / 2f
+        val limitY = height * maxOf(zoom - 1f, 0.5f) / 2f
+        panX = panX.coerceIn(-limitX, limitX)
+        panY = panY.coerceIn(-limitY, limitY)
     }
 
     // Poll the position while playing.
@@ -257,6 +345,44 @@ private fun PlayerContent(
             delay(3_000)
             showVolume = false
         }
+    }
+
+    // The gesture overlay lingers briefly after the finger lifts.
+    LaunchedEffect(hud, hudActive) {
+        if (hud != null && !hudActive) {
+            delay(600)
+            hud = null
+        }
+    }
+
+    // ---- Brightness ---------------------------------------------------------------------
+    fun currentBrightness(): Float {
+        val set = activity?.window?.attributes?.screenBrightness ?: -1f
+        if (set >= 0f) return set
+        val system = try {
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
+        } catch (e: Exception) {
+            0.5f
+        }
+        return system.coerceIn(MIN_BRIGHTNESS, 1f)
+    }
+
+    fun applyBrightness(value: Float) {
+        val window = activity?.window ?: return
+        val lp = window.attributes
+        lp.screenBrightness = value
+        window.attributes = lp
+    }
+
+    // Brightness is only overridden while the player is open.
+    DisposableEffect(activity) {
+        val original = activity?.window?.attributes?.screenBrightness ?: -1f
+        onDispose { activity?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = original } } }
+    }
+
+    // Never leave the player stuck at the long-press speed.
+    DisposableEffect(player) {
+        onDispose { boostRestoreSpeed?.let { player.setPlaybackSpeed(it) } }
     }
 
     // ---- Window integration -------------------------------------------------------------
@@ -308,6 +434,7 @@ private fun PlayerContent(
                         selected = s == speed,
                         onClick = {
                             player.setPlaybackSpeed(s)
+                            speedToggleRestore = null
                             showSpeedMenu = false
                         },
                     )
@@ -341,14 +468,203 @@ private fun PlayerContent(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(backdrop)
-                .pointerInput(Unit) {
+                .pointerInput(player) {
                     detectTapGestures(
-                        onTap = { controlsVisible = !controlsVisible },
+                        onPress = {
+                            // Returns on release or cancel; if a long press boosted the speed, undo it.
+                            tryAwaitRelease()
+                            boostRestoreSpeed?.let {
+                                player.setPlaybackSpeed(it)
+                                boostRestoreSpeed = null
+                                hudActive = false
+                                hud = null
+                            }
+                        },
+                        onLongPress = { offset ->
+                            if (boostRestoreSpeed == null && player.isPlaying) {
+                                val target = if (offset.x < size.width / 2f) gs.leftSpeed else gs.rightSpeed
+                                boostRestoreSpeed = player.playbackParameters.speed
+                                player.setPlaybackSpeed(target)
+                                if (gs.hapticLongPress) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                hud = GestureHud.Speed(target)
+                                hudActive = true
+                            }
+                        },
+                        onTap = { offset ->
+                            val fraction = offset.x / size.width
+                            val center = fraction in (1f / 3f)..(2f / 3f)
+                            runAction(if (center) gs.tapCenter else gs.tapSides, left = fraction < 0.5f)
+                        },
                         onDoubleTap = { offset ->
-                            seekBy(if (offset.x < size.width / 2f) -SEEK_STEP_MS else SEEK_STEP_MS)
-                            touch()
+                            val fraction = offset.x / size.width
+                            val center = fraction in (1f / 3f)..(2f / 3f)
+                            runAction(if (center) gs.doubleTapCenter else gs.doubleTapSides, left = fraction < 0.5f)
                         },
                     )
+                }
+                // Declared after the tap detector, so it sees the events first and can claim a drag.
+                .pointerInput(player) {
+                    var mode = DragMode.Ignored
+                    var startX = 0f
+                    var totalX = 0f
+                    var totalY = 0f
+                    var startPosition = 0L
+                    var startLevel = 0f
+                    var seekTarget = 0L
+                    var lastTickSecond = -1L
+
+                    fun reset() {
+                        mode = DragMode.Ignored
+                        if (hud is GestureHud.Seek) hud = null
+                        hudActive = false
+                    }
+
+                    fun finish() {
+                        when (mode) {
+                            DragMode.Seek -> {
+                                player.seekTo(seekTarget)
+                                position = seekTarget
+                            }
+                            DragMode.Switch -> {
+                                val threshold = 72.dp.toPx()
+                                if (totalY < -threshold && player.hasNextMediaItem()) {
+                                    player.seekToNextMediaItem()
+                                } else if (totalY > threshold && player.hasPreviousMediaItem()) {
+                                    player.seekToPreviousMediaItem()
+                                }
+                            }
+                            else -> Unit
+                        }
+                        reset()
+                    }
+
+                    detectDragGestures(
+                        onDragStart = { offset ->
+                            totalX = 0f
+                            totalY = 0f
+                            startX = offset.x
+                            lastTickSecond = -1L
+                            mode = if (boostRestoreSpeed != null) DragMode.Ignored else DragMode.Undecided
+                        },
+                        onDragEnd = { finish() },
+                        onDragCancel = { reset() },
+                        onDrag = { change, amount ->
+                            if (mode == DragMode.Ignored) return@detectDragGestures
+                            change.consume()
+                            totalX += amount.x
+                            totalY += amount.y
+                            if (mode == DragMode.Undecided) {
+                                val fraction = startX / size.width
+                                if (abs(totalX) > abs(totalY)) {
+                                    val end = player.duration
+                                    if (gs.horizontalSeek && end > 0 && end != C.TIME_UNSET) {
+                                        mode = DragMode.Seek
+                                        startPosition = player.currentPosition
+                                    } else {
+                                        mode = DragMode.Ignored
+                                    }
+                                } else {
+                                    val region = if (gs.centerSwitchMedia) {
+                                        when {
+                                            fraction < 1f / 3f -> 0
+                                            fraction > 2f / 3f -> 2
+                                            else -> 1
+                                        }
+                                    } else {
+                                        if (fraction < 0.5f) 0 else 2
+                                    }
+                                    when {
+                                        region == 0 && gs.leftBrightness -> {
+                                            mode = DragMode.Brightness
+                                            startLevel = currentBrightness()
+                                        }
+                                        region == 2 && gs.rightVolume -> {
+                                            mode = DragMode.Volume
+                                            startLevel = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+                                        }
+                                        region == 1 -> mode = DragMode.Switch
+                                        else -> mode = DragMode.Ignored
+                                    }
+                                }
+                                if (mode == DragMode.Ignored) return@detectDragGestures
+                                hudActive = true
+                            }
+                            val levelHeight = size.height * when (gs.verticalSensitivity) {
+                                Sensitivity.Low -> 0.9f
+                                Sensitivity.Medium -> 0.6f
+                                Sensitivity.High -> 0.4f
+                            }
+                            when (mode) {
+                                DragMode.Seek -> {
+                                    val end = player.duration
+                                    val full = when (gs.horizontalSensitivity) {
+                                        Sensitivity.Low -> 60_000L
+                                        Sensitivity.Medium -> 120_000L
+                                        Sensitivity.High -> 240_000L
+                                    }
+                                    val delta = (totalX / size.width * minOf(full, end)).toLong()
+                                    seekTarget = (startPosition + delta).coerceIn(0L, end)
+                                    hud = GestureHud.Seek(seekTarget, seekTarget - startPosition, end)
+                                    if (seekTarget / 1000 != lastTickSecond) {
+                                        lastTickSecond = seekTarget / 1000
+                                        tick(gs.hapticSwipeSeek)
+                                    }
+                                    touch()
+                                }
+                                DragMode.Brightness -> {
+                                    val level = (startLevel - totalY / levelHeight).coerceIn(MIN_BRIGHTNESS, 1f)
+                                    applyBrightness(level)
+                                    hud = GestureHud.Brightness(level)
+                                }
+                                DragMode.Volume -> {
+                                    val level = (startLevel - totalY / levelHeight).coerceIn(0f, 1f)
+                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (level * maxVolume).roundToInt(), 0)
+                                    volume = level
+                                    hud = GestureHud.Volume(level)
+                                }
+                                else -> Unit
+                            }
+                        },
+                    )
+                }
+                // Innermost: two-finger gestures (zoom, move, tap-to-reset). Single-finger input is left alone.
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var multiTouch = false
+                        var maxPointers = 1
+                        var panDistance = 0f
+                        var zoomDrift = 0f
+                        var lastUptime = down.uptimeMillis
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.count { it.pressed }
+                            lastUptime = event.changes.first().uptimeMillis
+                            if (pressed >= 2) {
+                                multiTouch = true
+                                maxPointers = maxOf(maxPointers, pressed)
+                                val zoomChange = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                panDistance += pan.getDistance()
+                                zoomDrift += abs(zoomChange - 1f)
+                                if (gs.pinchZoom) zoom = (zoom * zoomChange).coerceIn(1f, MAX_ZOOM)
+                                if (gs.twoFingerPan) {
+                                    panX += pan.x
+                                    panY += pan.y
+                                }
+                                if (gs.pinchZoom || gs.twoFingerPan) clampPan(size.width.toFloat(), size.height.toFloat())
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        val quick = lastUptime - down.uptimeMillis < 400L
+                        if (multiTouch && maxPointers == 2 && quick && gs.twoFingerTapReset &&
+                            panDistance < viewConfiguration.touchSlop * 2 && zoomDrift < 0.1f
+                        ) {
+                            zoom = 1f
+                            panX = 0f
+                            panY = 0f
+                        }
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -362,7 +678,14 @@ private fun PlayerContent(
                 if (showSurface) {
                     PlayerSurface(
                         player = player,
-                        modifier = Modifier.aspectRatio(ratio),
+                        modifier = Modifier
+                            .aspectRatio(ratio)
+                            .graphicsLayer {
+                                scaleX = zoom
+                                scaleY = zoom
+                                translationX = panX
+                                translationY = panY
+                            },
                         surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
                     )
                 } else {
@@ -458,13 +781,17 @@ private fun PlayerContent(
                         ) { SeekIcon(forward = false, description = stringResource(R.string.player_seek_back)) }
                         GlassIconButton(
                             onClick = {
-                                touch()
-                                if (player.isPlaying) {
-                                    player.pause()
-                                } else {
-                                    if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
-                                    player.play()
-                                }
+                                if (suppressPlayClick) suppressPlayClick = false else togglePlayPause()
+                            },
+                            modifier = Modifier.pointerInput(Unit) {
+                                detectTapGestures(
+                                    onLongPress = {
+                                        if (gs.longPressPauseExit) {
+                                            suppressPlayClick = true
+                                            onClose()
+                                        }
+                                    },
+                                )
                             },
                             backdrop = backdrop,
                             size = PlayButtonSize,
@@ -507,6 +834,13 @@ private fun PlayerContent(
                                 onFractionChange = {
                                     dragFraction = it
                                     touch()
+                                    if (knownDuration) {
+                                        val second = (it * duration / 1000).toLong()
+                                        if (second != lastSliderSecond) {
+                                            lastSliderSecond = second
+                                            tick(gs.hapticSliderDrag)
+                                        }
+                                    }
                                 },
                                 onFractionChangeFinished = {
                                     dragFraction?.let { f -> player.seekTo((f * duration).toLong()) }
@@ -645,6 +979,16 @@ private fun PlayerContent(
                 }
             }
 
+            hud?.let { current ->
+                GestureHudPill(
+                    hud = current,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(top = 72.dp),
+                )
+            }
+
             GlassIconDropdownMenu(
                 show = showSpeedMenu,
                 onDismissRequest = { showSpeedMenu = false },
@@ -678,6 +1022,94 @@ private fun PlayerContent(
                 backdrop = backdrop,
                 visuals = popupVisuals,
                 collapseOnSelection = false,
+            )
+        }
+    }
+}
+
+/** Small dark pill shown at the top while a gesture is in progress. */
+@Composable
+private fun GestureHudPill(hud: GestureHud, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (hud) {
+            is GestureHud.Brightness -> {
+                BrightnessIcon()
+                Spacer(Modifier.width(10.dp))
+                LevelBar(hud.fraction)
+                Spacer(Modifier.width(10.dp))
+                Text(text = "${(hud.fraction * 100).roundToInt()}%", color = Color.White, fontSize = 14.sp)
+            }
+            is GestureHud.Volume -> {
+                Icon(
+                    imageVector = (if (hud.fraction <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp).toImageVector(),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(ButtonIconSize),
+                )
+                Spacer(Modifier.width(10.dp))
+                LevelBar(hud.fraction)
+                Spacer(Modifier.width(10.dp))
+                Text(text = "${(hud.fraction * 100).roundToInt()}%", color = Color.White, fontSize = 14.sp)
+            }
+            is GestureHud.Seek -> {
+                val sign = if (hud.deltaMs >= 0) "+" else "-"
+                val deltaSeconds = abs(hud.deltaMs) / 1000
+                Text(
+                    text = "${formatTime(hud.targetMs)} / ${formatTime(hud.durationMs)}  ($sign${deltaSeconds}s)",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            is GestureHud.Speed -> Text(
+                text = "${speedLabel(hud.speed)}  \u25B6\u25B6",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LevelBar(fraction: Float) {
+    Box(
+        modifier = Modifier
+            .width(96.dp)
+            .height(4.dp)
+            .background(Color.White.copy(alpha = 0.3f), RoundedCornerShape(2.dp)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .background(Color.White, RoundedCornerShape(2.dp)),
+        )
+    }
+}
+
+/** A sun: filled disc with eight rays (Miuix has no brightness symbol). */
+@Composable
+private fun BrightnessIcon() {
+    Canvas(modifier = Modifier.size(ButtonIconSize)) {
+        val u = size.width / 24f
+        val c = Offset(size.width / 2f, size.height / 2f)
+        drawCircle(Color.White, radius = 4.5f * u, center = c)
+        for (i in 0 until 8) {
+            val a = Math.toRadians(i * 45.0)
+            val dx = Math.cos(a).toFloat()
+            val dy = Math.sin(a).toFloat()
+            drawLine(
+                color = Color.White,
+                start = Offset(c.x + dx * 7.5f * u, c.y + dy * 7.5f * u),
+                end = Offset(c.x + dx * 10f * u, c.y + dy * 10f * u),
+                strokeWidth = 2f * u,
+                cap = StrokeCap.Round,
             )
         }
     }

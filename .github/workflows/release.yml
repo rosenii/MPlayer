@@ -51,7 +51,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/top/yukonga
-          key: miuix-main-${{ steps.miuix.outputs.sha }}
+          key: miuix-main-${{ hashFiles('scripts/publish-miuix-main.sh') }}-${{ steps.miuix.outputs.sha }}
 
       - name: Build Miuix from main source
         if: steps.miuix-cache.outputs.cache-hit != 'true'

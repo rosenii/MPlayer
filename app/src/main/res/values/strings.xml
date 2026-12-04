@@ -186,4 +186,40 @@
     <string name="remote_otp_label">Verification code</string>
     <string name="remote_folder_password_title">Folder password</string>
     <string name="remote_folder_password_summary">Enter the password of this folder. It is kept until you leave this source.</string>
+
+    <!-- Player gestures -->
+    <string name="gesture_title">Player gestures</string>
+    <string name="gesture_entry_summary">Swipe, tap, long-press and zoom controls</string>
+    <string name="gesture_pinch_zoom">Pinch to zoom</string>
+    <string name="gesture_two_finger_pan">Two-finger move</string>
+    <string name="gesture_two_finger_reset">Two-finger tap to reset</string>
+    <string name="gesture_horizontal_seek">Swipe horizontally to seek</string>
+    <string name="gesture_horizontal_sensitivity">Horizontal swipe sensitivity</string>
+    <string name="gesture_left_brightness">Swipe left side to adjust brightness</string>
+    <string name="gesture_right_volume">Swipe right side to adjust volume</string>
+    <string name="gesture_center_switch">Swipe center to switch media</string>
+    <string name="gesture_vertical_sensitivity">Vertical swipe sensitivity</string>
+    <string name="gesture_long_press_exit">Long-press play/pause button to exit</string>
+    <string name="gesture_speed_section">Playback speed</string>
+    <string name="gesture_speed_left">Long-press / double-tap, left side speed</string>
+    <string name="gesture_speed_right">Long-press / double-tap, right side speed</string>
+    <string name="gesture_speed_footer">Applies to long-press speed and the [Speed up] double-tap action</string>
+    <string name="gesture_tap_section">Single tap</string>
+    <string name="gesture_tap_center">Tap center</string>
+    <string name="gesture_tap_sides">Tap sides</string>
+    <string name="gesture_double_section">Double tap</string>
+    <string name="gesture_double_center">Double-tap center</string>
+    <string name="gesture_double_sides">Double-tap sides</string>
+    <string name="gesture_haptic_section">Haptic feedback</string>
+    <string name="gesture_haptic_long_press">Long press</string>
+    <string name="gesture_haptic_swipe">Swipe to seek</string>
+    <string name="gesture_haptic_slider">Drag progress bar</string>
+    <string name="gesture_sens_low">Low</string>
+    <string name="gesture_sens_medium">Medium</string>
+    <string name="gesture_sens_high">High</string>
+    <string name="gesture_action_none">None</string>
+    <string name="gesture_action_toggle_controls">Show / hide controls</string>
+    <string name="gesture_action_play_pause">Play / pause</string>
+    <string name="gesture_action_seek">Rewind / fast-forward</string>
+    <string name="gesture_action_speed">Speed up</string>
 </resources>

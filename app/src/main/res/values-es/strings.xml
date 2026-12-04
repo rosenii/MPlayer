@@ -190,4 +190,40 @@
     <string name="remote_otp_label">Código de verificación</string>
     <string name="remote_folder_password_title">Contraseña de la carpeta</string>
     <string name="remote_folder_password_summary">Introduce la contraseña de esta carpeta. Se conserva hasta que salgas de esta fuente.</string>
+
+    <!-- Player gestures -->
+    <string name="gesture_title">Gestos del reproductor</string>
+    <string name="gesture_entry_summary">Deslizar, tocar, mantener pulsado y zoom</string>
+    <string name="gesture_pinch_zoom">Pellizcar para ampliar</string>
+    <string name="gesture_two_finger_pan">Mover con dos dedos</string>
+    <string name="gesture_two_finger_reset">Tocar con dos dedos para restablecer</string>
+    <string name="gesture_horizontal_seek">Deslizar horizontalmente para avanzar o retroceder</string>
+    <string name="gesture_horizontal_sensitivity">Sensibilidad del deslizamiento horizontal</string>
+    <string name="gesture_left_brightness">Deslizar a la izquierda para ajustar el brillo</string>
+    <string name="gesture_right_volume">Deslizar a la derecha para ajustar el volumen</string>
+    <string name="gesture_center_switch">Deslizar en el centro para cambiar de contenido</string>
+    <string name="gesture_vertical_sensitivity">Sensibilidad del deslizamiento vertical</string>
+    <string name="gesture_long_press_exit">Mantener pulsado reproducir/pausa para salir</string>
+    <string name="gesture_speed_section">Velocidad de reproducción</string>
+    <string name="gesture_speed_left">Mantener / doble toque, velocidad a la izquierda</string>
+    <string name="gesture_speed_right">Mantener / doble toque, velocidad a la derecha</string>
+    <string name="gesture_speed_footer">Se aplica a la velocidad al mantener pulsado y a la acción de doble toque [Acelerar]</string>
+    <string name="gesture_tap_section">Un toque</string>
+    <string name="gesture_tap_center">Tocar el centro</string>
+    <string name="gesture_tap_sides">Tocar los lados</string>
+    <string name="gesture_double_section">Doble toque</string>
+    <string name="gesture_double_center">Doble toque en el centro</string>
+    <string name="gesture_double_sides">Doble toque en los lados</string>
+    <string name="gesture_haptic_section">Respuesta háptica</string>
+    <string name="gesture_haptic_long_press">Mantener pulsado</string>
+    <string name="gesture_haptic_swipe">Deslizar para avanzar</string>
+    <string name="gesture_haptic_slider">Arrastrar la barra de progreso</string>
+    <string name="gesture_sens_low">Baja</string>
+    <string name="gesture_sens_medium">Media</string>
+    <string name="gesture_sens_high">Alta</string>
+    <string name="gesture_action_none">Ninguna</string>
+    <string name="gesture_action_toggle_controls">Mostrar / ocultar controles</string>
+    <string name="gesture_action_play_pause">Reproducir / pausar</string>
+    <string name="gesture_action_seek">Retroceder / avanzar</string>
+    <string name="gesture_action_speed">Acelerar</string>
 </resources>

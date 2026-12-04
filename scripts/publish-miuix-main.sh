@@ -29,6 +29,7 @@ chmod +x "$DIR/gradlew"
     :miuix-material:publishToMavenLocal \
     :miuix-blur:publishToMavenLocal \
     :miuix-ui:publishToMavenLocal \
+    :miuix-nav:publishToMavenLocal \
     :miuix-preference:publishToMavenLocal \
     :miuix-glass:publishToMavenLocal
 )

@@ -2,7 +2,6 @@ package com.rosenii.player.ui.pages
 
 import android.text.format.Formatter
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -35,6 +34,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.rosenii.player.R
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.network.NaturalNameComparator
@@ -173,7 +175,12 @@ fun RemoteBrowserScreen(
     var pendingSecret by remember { mutableStateOf<RemoteException.Reason?>(null) }
     var secretInput by remember { mutableStateOf("") }
     val goUp: () -> Unit = { if (path.isNotEmpty()) path = path.substringBeforeLast('/', "") else onBack() }
-    BackHandler(onBack = goUp)
+    // Only enabled below the source root; at the root the back gesture falls through to NavDisplay.
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = path.isNotEmpty(),
+        onBackCompleted = { path = path.substringBeforeLast('/', "") },
+    )
 
     val entries = (loadState as? RemoteLoadState.Loaded)?.entries.orEmpty()
     val folders = remember(entries) {
