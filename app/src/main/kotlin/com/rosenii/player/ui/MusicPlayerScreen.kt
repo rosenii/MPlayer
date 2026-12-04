@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -500,7 +501,7 @@ internal fun MusicPlayerScreen(
                 Text(
                     text = stringResource(R.string.music_queue),
                     color = onColor,
-                    fontSize = if (compact) 22.sp else 30.sp,
+                    fontSize = if (compact) 18.sp else 22.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -510,7 +511,7 @@ internal fun MusicPlayerScreen(
                     Text(
                         text = stringResource(R.string.music_queue_remove, selectedKeys.size),
                         color = accentLight,
-                        fontSize = 18.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clickable {
@@ -518,26 +519,26 @@ internal fun MusicPlayerScreen(
                                 selectedKeys = emptySet()
                                 onQueueRemove(indices)
                             }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                     )
                 }
                 Text(
                     text = stringResource(if (selecting) R.string.music_queue_done else R.string.network_select),
                     color = accentLight,
-                    fontSize = 18.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .clickable {
                             selecting = !selecting
                             selectedKeys = emptySet()
                         }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
             }
             Text(
                 text = if (album != null) stringResource(R.string.music_queue_next_from, album) else stringResource(R.string.music_queue_up_next),
                 color = accentLight.copy(alpha = 0.85f),
-                fontSize = 16.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
@@ -719,8 +720,8 @@ internal fun MusicPlayerScreen(
                 // Queue is open: the button turns into a filled tile; tap it to go back to the artwork.
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(40.dp)
+                        .clip(CircleShape)
                         .background(accentLight)
                         .clickable(onClick = onQueueClick),
                     contentAlignment = Alignment.Center,
@@ -729,7 +730,7 @@ internal fun MusicPlayerScreen(
                         imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
                         contentDescription = stringResource(R.string.music_queue),
                         tint = if (darkTheme) Color(0xFF1C1C1E) else Color.White,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             } else {

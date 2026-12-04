@@ -75,7 +75,7 @@ internal fun readQueue(player: Player): List<QueueEntry> {
     }
 }
 
-private val QueueRowHeight = 74.dp
+private val QueueRowHeight = 60.dp
 
 /**
  * The play queue as it is drawn inside the music player: artwork, title / artist and a drag handle per
@@ -129,26 +129,26 @@ internal fun MusicQueueList(
                     .zIndex(if (dragging) 1f else 0f)
                     .graphicsLayer { translationY = if (dragging) dragOffset else 0f }
                     .clickable { if (selecting) onToggleSelect(entry.key) else onItemClick(index) }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (selecting) {
                     val ticked = entry.key in selected
                     Box(
                         modifier = Modifier
-                            .padding(end = 14.dp)
-                            .size(24.dp)
+                            .padding(end = 12.dp)
+                            .size(20.dp)
                             .clip(CircleShape)
                             .background(if (ticked) accentColor else Color.Transparent)
                             .border(2.dp, accentColor, CircleShape),
                     )
                 }
-                MediaThumbnail(uri = entry.uri, isVideo = false, size = 58.dp)
-                Column(modifier = Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                MediaThumbnail(uri = entry.uri, isVideo = false, size = 46.dp)
+                Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
                     Text(
                         text = entry.title,
                         color = if (playing) accentColor else titleColor,
-                        fontSize = 18.sp,
+                        fontSize = 15.sp,
                         fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -157,7 +157,7 @@ internal fun MusicQueueList(
                         Text(
                             text = entry.artist,
                             color = subColor,
-                            fontSize = 15.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -167,7 +167,7 @@ internal fun MusicQueueList(
                     val handleColor = subColor
                     Canvas(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(36.dp)
                             .pointerInput(entry.key) {
                                 detectDragGestures(
                                     onDragStart = {
@@ -198,9 +198,9 @@ internal fun MusicQueueList(
                                 }
                             },
                     ) {
-                        val stroke = 2.5.dp.toPx()
-                        val half = 9.dp.toPx()
-                        val gap = 3.dp.toPx()
+                        val stroke = 2.dp.toPx()
+                        val half = 7.dp.toPx()
+                        val gap = 2.5.dp.toPx()
                         val cx = size.width / 2
                         val cy = size.height / 2
                         for (dy in listOf(-gap, gap)) {
