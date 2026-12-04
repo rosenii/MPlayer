@@ -1,0 +1,283 @@
+package com.rosenii.player.library
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** The three entry points of the local media library. */
+enum class LibraryKind {
+    Videos,
+    Music,
+    Folders,
+}
+
+/**
+ * One playable entry of the local media library. [uri] is stored as a string so the data class
+ * stays stable for Compose; it is parsed again when playback starts.
+ */
+@Immutable
+data class MediaEntry(
+    val id: Long,
+    val uri: String,
+    val fileName: String,
+    val title: String,
+    val artist: String?,
+    val album: String?,
+    val durationMs: Long,
+    val dateAddedMs: Long,
+    val sizeBytes: Long,
+    val mimeType: String?,
+    val folderPath: String,
+    val folderName: String,
+    val isVideo: Boolean,
+)
+
+/** A folder of the media library as reported by MediaStore. */
+@Immutable
+data class MediaFolder(
+    val path: String,
+    val name: String,
+    val items: List<MediaEntry>,
+)
+
+/** A consistent snapshot of everything the library screens need. */
+@Immutable
+data class MediaLibrary(
+    val items: List<MediaEntry> = emptyList(),
+    val videos: List<MediaEntry> = emptyList(),
+    val music: List<MediaEntry> = emptyList(),
+    val folders: List<MediaFolder> = emptyList(),
+) {
+    val isEmpty: Boolean get() = items.isEmpty()
+
+    fun search(query: String): List<MediaEntry> {
+        val text = query.trim()
+        if (text.isEmpty()) return emptyList()
+        return items.asSequence()
+            .filter { entry ->
+                entry.title.contains(text, ignoreCase = true) ||
+                    entry.artist?.contains(text, ignoreCase = true) == true ||
+                    entry.album?.contains(text, ignoreCase = true) == true ||
+                    entry.folderName.contains(text, ignoreCase = true)
+            }
+            .take(SEARCH_RESULT_LIMIT)
+            .toList()
+    }
+
+    private companion object {
+        const val SEARCH_RESULT_LIMIT = 100
+    }
+}
+
+/** Permissions needed to read the media library on the running Android version. */
+fun requiredMediaPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_AUDIO,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+    )
+
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_AUDIO,
+    )
+
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+/** True when any part of the library can be read (Android 14 may grant only selected videos). */
+fun Context.hasMediaPermission(): Boolean = canReadVideos() || canReadAudio()
+
+fun Context.canReadVideos(): Boolean = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+        isGranted(Manifest.permission.READ_MEDIA_VIDEO) ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                isGranted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+    }
+
+    else -> isGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+fun Context.canReadAudio(): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        isGranted(Manifest.permission.READ_MEDIA_AUDIO)
+    } else {
+        isGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+private fun Context.isGranted(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+/**
+ * Loads the media library in the background and keeps it across tab switches. [refresh] re-reads
+ * MediaStore, for example after files were copied onto the device while the app was open.
+ */
+@Stable
+class MediaLibraryController internal constructor(private val context: Context) {
+    var library by mutableStateOf(MediaLibrary())
+        private set
+
+    var loading by mutableStateOf(false)
+        private set
+
+    internal var generation by mutableIntStateOf(0)
+        private set
+
+    fun refresh() {
+        generation++
+    }
+
+    internal suspend fun load() {
+        loading = true
+        library = withContext(Dispatchers.IO) { readLibrary(context) }
+        loading = false
+    }
+
+    internal fun clear() {
+        loading = false
+        library = MediaLibrary()
+    }
+}
+
+@Composable
+fun rememberMediaLibrary(permissionGranted: Boolean): MediaLibraryController {
+    val context = LocalContext.current
+    val controller = remember(context) { MediaLibraryController(context) }
+    LaunchedEffect(permissionGranted, controller.generation) {
+        if (permissionGranted) {
+            controller.load()
+        } else {
+            controller.clear()
+        }
+    }
+    return controller
+}
+
+private fun readLibrary(context: Context): MediaLibrary {
+    val videos = if (context.canReadVideos()) queryMedia(context, isVideo = true) else emptyList()
+    val music = if (context.canReadAudio()) queryMedia(context, isVideo = false) else emptyList()
+    val items = (videos + music).sortedByDescending { it.dateAddedMs }
+    val folders = items
+        .groupBy { it.folderPath }
+        .map { (path, entries) -> MediaFolder(path, entries.first().folderName, entries) }
+        .sortedBy { it.name.lowercase() }
+    return MediaLibrary(
+        items = items,
+        videos = videos.sortedByDescending { it.dateAddedMs },
+        music = music.sortedByDescending { it.dateAddedMs },
+        folders = folders,
+    )
+}
+
+private fun queryMedia(context: Context, isVideo: Boolean): List<MediaEntry> {
+    val collection: Uri = if (isVideo) {
+        MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    } else {
+        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+    }
+    val relativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    val columns = buildList {
+        add(MediaStore.MediaColumns._ID)
+        add(MediaStore.MediaColumns.DISPLAY_NAME)
+        add(MediaStore.MediaColumns.TITLE)
+        add(MediaStore.MediaColumns.DURATION)
+        add(MediaStore.MediaColumns.DATE_ADDED)
+        add(MediaStore.MediaColumns.SIZE)
+        add(MediaStore.MediaColumns.MIME_TYPE)
+        if (!isVideo) {
+            add(MediaStore.Audio.Media.ARTIST)
+            add(MediaStore.Audio.Media.ALBUM)
+        }
+        if (relativePath) {
+            add(MediaStore.MediaColumns.RELATIVE_PATH)
+        } else {
+            add(MediaStore.MediaColumns.DATA)
+        }
+    }.toTypedArray()
+
+    val cursor = runCatching {
+        context.contentResolver.query(
+            collection,
+            columns,
+            null,
+            null,
+            "${MediaStore.MediaColumns.DATE_ADDED} DESC",
+        )
+    }.getOrNull() ?: return emptyList()
+
+    return cursor.use { c ->
+        val idIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+        val nameIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+        val titleIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.TITLE)
+        val durationIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DURATION)
+        val dateIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+        val sizeIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+        val mimeIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+        val artistIndex = if (isVideo) -1 else c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+        val albumIndex = if (isVideo) -1 else c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+        val folderIndex = c.getColumnIndex(if (relativePath) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA)
+
+        buildList(c.count) {
+            while (c.moveToNext()) {
+                val id = c.getLong(idIndex)
+                if (id <= 0L) continue
+                val displayName = c.getString(nameIndex)
+                val title = c.getString(titleIndex)?.takeUnless { it.isBlank() || it == UNKNOWN }
+                    ?: displayName?.substringBeforeLast('.')
+                    ?: continue
+                val fileName = displayName ?: title
+                val path = if (folderIndex >= 0) {
+                    c.getString(folderIndex).toFolderPath(isRelativePath = relativePath)
+                } else {
+                    ""
+                }
+                val folderName = path.substringAfterLast('/')
+                add(
+                    MediaEntry(
+                        id = id,
+                        uri = ContentUris.withAppendedId(collection, id).toString(),
+                        fileName = fileName,
+                        title = title,
+                        artist = if (artistIndex >= 0) c.getString(artistIndex)?.takeUnless { it.isBlank() || it == UNKNOWN } else null,
+                        album = if (albumIndex >= 0) c.getString(albumIndex)?.takeUnless { it.isBlank() || it == UNKNOWN } else null,
+                        durationMs = if (c.isNull(durationIndex)) 0L else c.getLong(durationIndex),
+                        dateAddedMs = if (c.isNull(dateIndex)) 0L else c.getLong(dateIndex) * 1_000L,
+                        sizeBytes = if (c.isNull(sizeIndex)) 0L else c.getLong(sizeIndex),
+                        mimeType = c.getString(mimeIndex),
+                        folderPath = if (path.isBlank()) ROOT_FOLDER_PATH else path,
+                        folderName = folderName,
+                        isVideo = isVideo,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+private fun String?.toFolderPath(isRelativePath: Boolean): String {
+    if (this.isNullOrBlank()) return ""
+    // RELATIVE_PATH points at the folder and may end with a slash; DATA points at the file.
+    val directory = if (isRelativePath) trim().trimEnd('/') else substringBeforeLast('/')
+    val withoutStorage = directory.substringAfter("emulated/0/", directory)
+    return withoutStorage.trimStart('/').trimEnd('/')
+}
+
+private const val ROOT_FOLDER_PATH = ""
+private const val UNKNOWN = "<unknown>"

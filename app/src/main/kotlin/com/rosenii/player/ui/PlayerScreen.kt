@@ -94,7 +94,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.BluetoothHeadphones
+import top.yukonga.miuix.kmp.icon.symbol.Earphones
 import top.yukonga.miuix.kmp.icon.symbol.FullScreen
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Pause
@@ -408,19 +408,23 @@ private fun PlayerContent(
                             maxLines = 1,
                             modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                         )
-                        ControlButton(
-                            icon = MiuixIcons.Symbol.BluetoothHeadphones,
-                            description = stringResource(R.string.player_audio_only),
-                            backdrop = backdrop,
-                            tint = if (audioOnly) MiuixTheme.colorScheme.primary else Color.White,
-                            onClick = {
-                                touch()
-                                player.trackSelectionParameters = player.trackSelectionParameters
-                                    .buildUpon()
-                                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !audioOnly)
-                                    .build()
-                            },
-                        )
+                        // "Listen only" only makes sense while a video track exists; audio files
+                        // have nothing to disable.
+                        if (hasVideoTrack) {
+                            ControlButton(
+                                icon = MiuixIcons.Symbol.Earphones,
+                                description = stringResource(R.string.player_audio_only),
+                                backdrop = backdrop,
+                                tint = if (audioOnly) MiuixTheme.colorScheme.primary else Color.White,
+                                onClick = {
+                                    touch()
+                                    player.trackSelectionParameters = player.trackSelectionParameters
+                                        .buildUpon()
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !audioOnly)
+                                        .build()
+                                },
+                            )
+                        }
                         Spacer(Modifier.width(8.dp))
                         ControlButton(
                             icon = MiuixIcons.Symbol.More,

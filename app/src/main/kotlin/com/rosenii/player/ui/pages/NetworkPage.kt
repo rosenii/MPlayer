@@ -1,0 +1,645 @@
+package com.rosenii.player.ui.pages
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.rosenii.player.R
+import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.ui.PageHorizontalPadding
+import com.rosenii.player.ui.PageList
+import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Router
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** The remote protocols the add menu offers. */
+enum class NetworkSourceType(
+    val label: String,
+    val icon: VariableSymbol? = null,
+    @DrawableRes val iconRes: Int? = null,
+) {
+    OpenList("OpenList", iconRes = R.drawable.ic_source_openlist),
+    WebDav("WebDAV", MiuixIcons.Symbol.UploadCloud),
+    Smb("SMB", MiuixIcons.Symbol.Computer),
+    Ftp("FTP", MiuixIcons.Symbol.Router),
+    Emby("Emby", iconRes = R.drawable.ic_source_emby),
+}
+
+data class NetworkSource(
+    val id: Long,
+    val type: NetworkSourceType,
+    val name: String,
+    val address: String,
+    val connected: Boolean = false,
+)
+
+/**
+ * UI state for the Network destination. Sources live in memory only for now: the import/edit and
+ * connection layers are intentionally not implemented yet.
+ */
+class NetworkPageState(
+    val addAnchor: GlassPopupAnchor,
+    val moreAnchor: GlassPopupAnchor,
+) {
+    var sources by mutableStateOf(demoSources())
+        private set
+    var showAddMenu by mutableStateOf(false)
+    var showMoreMenu by mutableStateOf(false)
+    var selectionMode by mutableStateOf(false)
+        private set
+    var selectedIds by mutableStateOf<Set<Long>>(emptySet())
+        private set
+    var configType by mutableStateOf<NetworkSourceType?>(null)
+        private set
+    var editingId by mutableStateOf<Long?>(null)
+        private set
+    var deletingSource by mutableStateOf<NetworkSource?>(null)
+        private set
+    var configName by mutableStateOf("")
+    var configAddress by mutableStateOf("")
+    var configUsername by mutableStateOf("")
+    var configPassword by mutableStateOf("")
+    var refreshing by mutableStateOf(false)
+    var refreshGeneration by mutableIntStateOf(0)
+        private set
+
+    fun toggleSelectionMode() {
+        selectionMode = !selectionMode
+        if (!selectionMode) selectedIds = emptySet()
+    }
+
+    fun toggleSelection(id: Long) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+
+    fun openConfig(type: NetworkSourceType) {
+        editingId = null
+        configType = type
+        configName = type.label
+        configAddress = ""
+        configUsername = ""
+        configPassword = ""
+        showAddMenu = false
+    }
+
+    fun openEdit(source: NetworkSource) {
+        editingId = source.id
+        configType = source.type
+        configName = source.name
+        configAddress = source.address
+        configUsername = ""
+        configPassword = ""
+        showAddMenu = false
+        showMoreMenu = false
+    }
+
+    fun closeConfig() {
+        editingId = null
+        configType = null
+        configName = ""
+        configAddress = ""
+        configUsername = ""
+        configPassword = ""
+    }
+
+    /** Closes the edit dialog and asks the user to confirm deleting the source being edited. */
+    fun requestDelete() {
+        val id = editingId ?: return
+        deletingSource = sources.firstOrNull { it.id == id }
+        closeConfig()
+    }
+
+    fun cancelDelete() {
+        deletingSource = null
+    }
+
+    fun confirmDelete() {
+        val target = deletingSource ?: return
+        sources = sources.filterNot { it.id == target.id }
+        selectedIds = selectedIds - target.id
+        deletingSource = null
+    }
+
+    /** UI-only save: no network request is made and nothing is persisted. */
+    fun saveConfig() {
+        val type = configType ?: return
+        if (configAddress.isBlank()) return
+        val name = configName.ifBlank { type.label }
+        val address = configAddress.trim()
+        val editId = editingId
+        sources = if (editId != null) {
+            sources.map { source ->
+                if (source.id == editId) source.copy(type = type, name = name, address = address) else source
+            }
+        } else {
+            sources + NetworkSource(
+                id = (sources.maxOfOrNull { it.id } ?: 0L) + 1L,
+                type = type,
+                name = name,
+                address = address,
+            )
+        }
+        closeConfig()
+    }
+
+    fun refresh() {
+        showMoreMenu = false
+        refreshing = true
+        refreshGeneration++
+    }
+}
+
+@Composable
+fun rememberNetworkPageState(): NetworkPageState {
+    val addAnchor = rememberGlassPopupAnchor()
+    val moreAnchor = rememberGlassPopupAnchor()
+    return remember { NetworkPageState(addAnchor, moreAnchor) }
+}
+
+private fun demoSources(): List<NetworkSource> = listOf(
+    NetworkSource(1, NetworkSourceType.OpenList, "Home OpenList", "http://192.168.1.10:5244"),
+    NetworkSource(2, NetworkSourceType.WebDav, "Cloud WebDAV", "https://dav.example.com/dav"),
+    NetworkSource(3, NetworkSourceType.Smb, "Living room NAS", "smb://192.168.1.20/media"),
+    NetworkSource(4, NetworkSourceType.Emby, "Home cinema", "http://192.168.1.30:8096"),
+    NetworkSource(5, NetworkSourceType.Ftp, "Backup FTP", "ftp://192.168.1.40/backup"),
+)
+
+@Composable
+fun NetworkPage(
+    state: NetworkPageState,
+    layout: FileLayout,
+    listState: LazyListState,
+    scrollBehavior: ScrollBehavior,
+    contentPadding: PaddingValues,
+) {
+    LaunchedEffect(state.refreshGeneration) {
+        if (state.refreshGeneration > 0) {
+            delay(900)
+            state.refreshing = false
+        }
+    }
+
+    PageList(listState, scrollBehavior, contentPadding) {
+        item(key = "network-title") { SmallTitle(text = stringResource(R.string.network_title)) }
+        if (state.refreshing) {
+            item(key = "network-refreshing") {
+                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                    BasicComponent(
+                        title = stringResource(R.string.network_refreshing),
+                        endActions = { InfiniteProgressIndicator() },
+                    )
+                }
+            }
+        }
+        if (state.sources.isEmpty()) {
+            item(key = "network-empty") {
+                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                    BasicComponent(
+                        title = stringResource(R.string.network_empty),
+                        summary = stringResource(R.string.network_empty_summary),
+                    )
+                }
+            }
+        } else if (layout == FileLayout.Grid) {
+            items(
+                items = state.sources.chunked(2),
+                key = { chunk -> "network-${chunk.joinToString("|") { it.id.toString() }}" },
+            ) { chunk ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PageHorizontalPadding)
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    chunk.forEach { source ->
+                        NetworkGridCard(
+                            source = source,
+                            selectionMode = state.selectionMode,
+                            selected = source.id in state.selectedIds,
+                            onClick = {
+                                if (state.selectionMode) state.toggleSelection(source.id)
+                            },
+                            onLongClick = { state.openEdit(source) },
+                            onToggleSelection = { state.toggleSelection(source.id) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (chunk.size < 2) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
+            items(state.sources, key = { it.id }) { source ->
+                Card(
+                    modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
+                    onClick = if (state.selectionMode) {
+                        { state.toggleSelection(source.id) }
+                    } else {
+                        null
+                    },
+                    onLongPress = { state.openEdit(source) },
+                ) {
+                    NetworkSourceRow(
+                        source = source,
+                        selectionMode = state.selectionMode,
+                        selected = source.id in state.selectedIds,
+                        onToggleSelection = { state.toggleSelection(source.id) },
+                    )
+                }
+            }
+        }
+        item(key = "network-note") {
+            Text(
+                text = stringResource(R.string.network_demo_note),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                modifier = Modifier.padding(horizontal = PageHorizontalPadding, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Type icon: OpenList and Emby show their own logo drawable (full colour, not tinted); the generic
+ * protocols use Miuix symbols tinted with [tint].
+ */
+@Composable
+private fun SourceTypeIcon(
+    type: NetworkSourceType,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    logoSize: androidx.compose.ui.unit.Dp = 28.dp,
+) {
+    val res = type.iconRes
+    val symbol = type.icon
+    if (res != null) {
+        Image(
+            painter = painterResource(res),
+            contentDescription = null,
+            modifier = modifier.size(logoSize),
+        )
+    } else if (symbol != null) {
+        Icon(
+            imageVector = symbol.toImageVector(),
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun NetworkSourceRow(
+    source: NetworkSource,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onToggleSelection: () -> Unit,
+) {
+    BasicComponent(
+        title = source.name,
+        summary = stringResource(R.string.network_summary, source.type.label, source.address),
+        startAction = {
+            SourceTypeIcon(source.type, MiuixTheme.colorScheme.primary, Modifier.padding(end = 16.dp))
+        },
+        endActions = {
+            if (selectionMode) {
+                Checkbox(
+                    state = if (selected) ToggleableState.On else ToggleableState.Off,
+                    onClick = onToggleSelection,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.network_status_disconnected),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun NetworkGridCard(
+    source: NetworkSource,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onToggleSelection: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier,
+        onClick = if (selectionMode) onClick else null,
+        onLongPress = onLongClick,
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                SourceTypeIcon(source.type, MiuixTheme.colorScheme.primary, Modifier.size(32.dp), logoSize = 32.dp)
+                Spacer(modifier = Modifier.weight(1f))
+                if (selectionMode) {
+                    Checkbox(
+                        state = if (selected) ToggleableState.On else ToggleableState.Off,
+                        onClick = onToggleSelection,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.network_status_disconnected),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Text(
+                text = source.name,
+                color = MiuixTheme.colorScheme.onBackground,
+                fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+            Text(
+                text = stringResource(R.string.network_summary, source.type.label, source.address),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Menus and the configuration sheet for the Network destination. */
+@Composable
+fun BoxScope.NetworkPageOverlays(
+    state: NetworkPageState,
+    backdrop: Backdrop,
+) {
+    val addEntries = remember {
+        listOf(
+            DropdownEntry(
+                NetworkSourceType.entries.map { type ->
+                    DropdownItem(
+                        text = type.label,
+                        icon = { modifier ->
+                            SourceTypeIcon(type, MiuixTheme.colorScheme.onSurface, modifier)
+                        },
+                        onClick = { state.openConfig(type) },
+                    )
+                },
+            ),
+        )
+    }
+    val selectLabel = stringResource(R.string.network_select)
+    val refreshLabel = stringResource(R.string.network_refresh)
+    val moreEntries = remember(state.selectionMode, selectLabel, refreshLabel) {
+        listOf(
+            DropdownEntry(
+                listOf(
+                    DropdownItem(
+                        text = selectLabel,
+                        selected = state.selectionMode,
+                        onClick = {
+                            state.toggleSelectionMode()
+                            state.showMoreMenu = false
+                        },
+                    ),
+                    DropdownItem(
+                        text = refreshLabel,
+                        onClick = { state.refresh() },
+                    ),
+                ),
+            ),
+        )
+    }
+
+    GlassIconDropdownMenu(
+        show = state.showAddMenu,
+        onDismissRequest = { state.showAddMenu = false },
+        anchor = state.addAnchor,
+        anchorContent = {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.size(26.dp),
+            )
+        },
+        entries = addEntries,
+        backdrop = backdrop,
+        collapseOnSelection = true,
+    )
+    GlassIconDropdownMenu(
+        show = state.showMoreMenu,
+        onDismissRequest = { state.showMoreMenu = false },
+        anchor = state.moreAnchor,
+        anchorContent = {
+            Icon(
+                imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.size(26.dp),
+            )
+        },
+        entries = moreEntries,
+        backdrop = backdrop,
+        collapseOnSelection = true,
+    )
+
+    val type = state.configType
+    val dialogTitle = when {
+        type == null -> ""
+        state.editingId != null -> stringResource(R.string.network_edit_title, type.label)
+        else -> stringResource(R.string.network_add_title, type.label)
+    }
+    GlassDialog(
+        show = type != null,
+        onDismissRequest = { state.closeConfig() },
+        backdrop = backdrop,
+        title = dialogTitle,
+        summary = stringResource(R.string.network_demo_note),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            NetworkTextField(
+                label = stringResource(R.string.network_name),
+                value = state.configName,
+                onValueChange = { state.configName = it },
+            )
+            NetworkTextField(
+                label = stringResource(R.string.network_address),
+                value = state.configAddress,
+                onValueChange = { state.configAddress = it },
+                keyboardType = KeyboardType.Uri,
+            )
+            NetworkTextField(
+                label = stringResource(R.string.network_username),
+                value = state.configUsername,
+                onValueChange = { state.configUsername = it },
+            )
+            NetworkTextField(
+                label = stringResource(R.string.network_password),
+                value = state.configPassword,
+                onValueChange = { state.configPassword = it },
+                password = true,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (state.editingId != null) {
+                    GlassDialogButton(
+                        onClick = { state.requestDelete() },
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Destructive,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.media_delete),
+                            style = MiuixTheme.textStyles.button,
+                        )
+                    }
+                } else {
+                    GlassDialogButton(
+                        onClick = { state.closeConfig() },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            style = MiuixTheme.textStyles.button,
+                        )
+                    }
+                }
+                GlassDialogButton(
+                    onClick = { state.saveConfig() },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                    enabled = state.configAddress.isNotBlank(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.network_save),
+                        style = MiuixTheme.textStyles.button,
+                    )
+                }
+            }
+        }
+    }
+
+    val deleting = state.deletingSource
+    GlassDialog(
+        show = deleting != null,
+        onDismissRequest = { state.cancelDelete() },
+        backdrop = backdrop,
+        title = stringResource(R.string.network_delete_title),
+        summary = stringResource(R.string.network_delete_summary, deleting?.name.orEmpty()),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlassDialogButton(
+                onClick = { state.cancelDelete() },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_cancel),
+                    style = MiuixTheme.textStyles.button,
+                )
+            }
+            GlassDialogButton(
+                onClick = { state.confirmDelete() },
+                modifier = Modifier.weight(1f),
+                role = GlassDialogButtonRole.Destructive,
+            ) {
+                Text(
+                    text = stringResource(R.string.media_delete),
+                    style = MiuixTheme.textStyles.button,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NetworkTextField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    password: Boolean = false,
+) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        singleLine = true,
+        maxLines = 1,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType),
+        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp),
+    )
+}

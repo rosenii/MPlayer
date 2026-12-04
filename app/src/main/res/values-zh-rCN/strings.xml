@@ -3,25 +3,57 @@
     <string name="app_name">MPlayer</string>
 
     <string name="nav_home">首页</string>
-    <string name="nav_browse">浏览</string>
+    <string name="nav_media">媒体</string>
+    <string name="nav_network">网络</string>
     <string name="nav_settings">设置</string>
     <string name="action_search">搜索</string>
+    <string name="action_cancel">取消</string>
+    <string name="search_label">搜索本地媒体</string>
     <string name="search_empty">暂无搜索结果</string>
+    <string name="search_permission">允许访问媒体后可搜索本机文件</string>
 
     <string name="home_recent">最近播放</string>
     <string name="home_recent_empty">还没有播放记录</string>
     <string name="home_recent_empty_summary">播放过的媒体会显示在这里</string>
+    <string name="home_recent_remove">从播放记录中移除</string>
+    <string name="home_recent_added">最近添加</string>
     <string name="home_library">媒体库</string>
-    <string name="home_library_empty">本地媒体将在这里展示</string>
+    <string name="home_library_empty">没有找到本地媒体</string>
+    <string name="home_library_empty_summary">手机上已有的视频和音乐会显示在这里</string>
+    <string name="home_library_scanning">正在扫描媒体库…</string>
 
     <string name="browse_sources">媒体来源</string>
+    <string name="browse_media_library">媒体库</string>
     <string name="browse_videos">视频</string>
     <string name="browse_music">音乐</string>
     <string name="browse_folders">文件夹</string>
-    <string name="browse_network">网络</string>
-    <string name="browse_network_summary">SMB、WebDAV、HTTP 流媒体</string>
+    <string name="browse_rescan">重新扫描媒体库</string>
+    <string name="browse_rescan_summary">更新视频、音乐和文件夹列表</string>
+    <string name="browse_network">网络串流</string>
+    <string name="browse_network_summary">播放 HTTP、HLS 或 DASH 网络流</string>
+    <string name="browse_network_dialog">打开网络串流</string>
+    <string name="browse_network_url">串流地址</string>
+    <string name="browse_network_play">播放</string>
+    <string name="browse_network_invalid">请输入 http:// 或 https:// 开头的有效地址</string>
     <string name="browse_open_file">打开文件</string>
     <string name="browse_open_file_summary">选择要播放的视频或音频文件</string>
+
+    <string name="media_permission_title">允许访问本地媒体</string>
+    <string name="media_permission_summary">扫描本机上的视频、音乐和文件夹</string>
+    <string name="media_permission_grant">授权</string>
+    <string name="media_count_videos">%1$d 个视频</string>
+    <string name="media_count_music">%1$d 首音乐</string>
+    <string name="media_count_folders">%1$d 个文件夹</string>
+    <string name="media_count_items">%1$d 个项目</string>
+    <string name="media_type_video">视频</string>
+    <string name="media_type_music">音乐</string>
+    <string name="media_unknown_artist">未知艺术家</string>
+    <string name="media_unknown_folder">内部存储</string>
+
+    <string name="library_empty_videos">没有找到视频</string>
+    <string name="library_empty_music">没有找到音乐</string>
+    <string name="library_empty_folders">没有找到文件夹</string>
+    <string name="library_empty_items">这个文件夹是空的</string>
 
     <string name="player_back">返回</string>
     <string name="player_play">播放</string>
@@ -52,4 +84,52 @@
     <string name="settings_render_surface">SurfaceView</string>
     <string name="settings_render_texture">TextureView</string>
     <string name="player_exit_fullscreen">退出全屏</string>
+
+    <string name="home_all_hidden">首页内容已隐藏</string>
+    <string name="home_all_hidden_summary">可在「设置 → 布局」中调整</string>
+
+    <string name="settings_layout">布局</string>
+    <string name="settings_file_style">内容展示样式</string>
+    <string name="settings_file_list">列表</string>
+    <string name="settings_file_grid">网格</string>
+    <string name="settings_home_content">首页展示内容</string>
+    <string name="settings_home_content_summary">%1$s · %2$s · %3$s</string>
+    <string name="settings_home_recent_value">最近播放 %1$s</string>
+    <string name="settings_home_added_value">最近添加 %1$s</string>
+    <string name="settings_home_library_value">媒体库 %1$s</string>
+    <string name="settings_show_count">展示 %1$d 条</string>
+    <string name="settings_hidden">隐藏</string>
+    <string name="settings_shown">显示</string>
+    <string name="action_done">完成</string>
+
+    <string name="network_title">网络源</string>
+    <string name="network_empty">还没有网络源</string>
+    <string name="network_empty_summary">点击右上角「添加」，配置 OpenList、WebDAV、SMB、FTP 或 Emby</string>
+    <string name="network_add">添加</string>
+    <string name="network_more">更多</string>
+    <string name="network_select">选择</string>
+    <string name="network_refresh">刷新</string>
+    <string name="network_add_title">添加 %1$s</string>
+    <string name="network_name">名称</string>
+    <string name="network_address">地址</string>
+    <string name="network_username">用户名</string>
+    <string name="network_password">密码</string>
+    <string name="network_save">保存</string>
+    <string name="network_demo_note">仅界面演示，暂不连接服务器</string>
+    <string name="network_status_disconnected">未连接</string>
+    <string name="network_count">%1$d 个网络源</string>
+    <string name="network_summary">%1$s · %2$s</string>
+
+    <string name="network_refreshing">正在刷新…</string>
+    <string name="settings_home_content_hint">修改会立即应用到首页</string>
+    <string name="network_delete_title">删除这个网络源？</string>
+    <string name="network_delete_summary">将从列表中移除「%1$s」。</string>
+    <string name="network_edit_title">编辑 %1$s</string>
+    <string name="media_rename_title">重命名</string>
+    <string name="media_rename_label">文件名</string>
+    <string name="media_delete">删除</string>
+    <string name="media_save">保存</string>
+    <string name="media_delete_title">删除这个文件？</string>
+    <string name="media_delete_summary">将永久删除「%1$s」。</string>
+    <string name="media_action_failed">无法修改该文件</string>
 </resources>

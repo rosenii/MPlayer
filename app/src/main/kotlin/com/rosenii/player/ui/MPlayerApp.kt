@@ -1,11 +1,18 @@
 package com.rosenii.player.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,23 +23,56 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import com.rosenii.player.R
+import com.rosenii.player.library.LibraryKind
+import com.rosenii.player.library.PlaybackHistory
+import com.rosenii.player.library.RecentPlay
+import com.rosenii.player.library.hasMediaPermission
+import com.rosenii.player.library.rememberMediaLibrary
+import com.rosenii.player.library.requiredMediaPermissions
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
-import androidx.core.view.WindowCompat
+import com.rosenii.player.ui.pages.LibraryScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
-/** App root: owns the theme mode and hosts the main shell. */
+/** A pending playback request, kept while the media controller is still connecting. */
+private data class PlayRequest(
+    val uri: Uri,
+    val title: String?,
+    val startPositionMs: Long,
+)
+
+/** A MediaStore write that waits for the system consent request on Android 11+. */
+private sealed interface MediaWriteRequest {
+    data class Rename(val uri: Uri, val newName: String) : MediaWriteRequest
+    data class Delete(val uri: Uri) : MediaWriteRequest
+}
+
+/** App root: owns theme, permission, library, playback history and the player overlay. */
 @Composable
 fun MPlayerApp() {
+    val context = LocalContext.current
     var themeMode by rememberSaveable { mutableIntStateOf(ThemeMode.System) }
     val controller = remember(themeMode) {
         ThemeController(
@@ -43,33 +83,156 @@ fun MPlayerApp() {
             },
         )
     }
-    val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var renderMode by remember { mutableIntStateOf(prefs.getInt("render_mode", RenderMode.Surface)) }
+    var resumePlayback by remember { mutableStateOf(prefs.getBoolean("resume_playback", true)) }
+    var layoutSettings by remember { mutableStateOf(LayoutSettings.read(prefs)) }
     val player by rememberMediaController()
     var playerVisible by remember { mutableStateOf(false) }
-    var pendingUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
+    var libraryKind by remember { mutableStateOf<LibraryKind?>(null) }
 
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            pendingUri = uri
-            // Needed on Android 13+ for the media notification; playback works without it.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    var hasMediaPermission by remember { mutableStateOf(context.hasMediaPermission()) }
+    val mediaLibrary = rememberMediaLibrary(hasMediaPermission)
+    val history = remember(context) { PlaybackHistory(context) }
+    val scope = rememberCoroutineScope()
+    var pendingMediaWrite by remember { mutableStateOf<MediaWriteRequest?>(null) }
+    val mediaWriteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val pending = pendingMediaWrite
+        pendingMediaWrite = null
+        if (pending != null && result.resultCode == Activity.RESULT_OK) {
+            scope.launch {
+                val applied = withContext(Dispatchers.IO) { applyMediaWrite(context, pending) }
+                if (applied) {
+                    mediaLibrary.refresh()
+                } else {
+                    Toast.makeText(context, R.string.media_action_failed, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
 
-    // Starts playback once both the picked file and the service connection are available.
-    LaunchedEffect(pendingUri, player) {
-        val uri = pendingUri
-        val p = player
-        if (uri != null && p != null) {
-            p.playUri(context, uri)
-            pendingUri = null
-            playerVisible = true
+    fun requestMediaWrite(request: MediaWriteRequest) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val pendingIntent = when (request) {
+                is MediaWriteRequest.Rename ->
+                    MediaStore.createWriteRequest(context.contentResolver, listOf(request.uri))
+                is MediaWriteRequest.Delete ->
+                    MediaStore.createDeleteRequest(context.contentResolver, listOf(request.uri))
+            }
+            pendingMediaWrite = request
+            mediaWriteLauncher.launch(
+                IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+            )
+        } else {
+            scope.launch {
+                val applied = withContext(Dispatchers.IO) { applyMediaWrite(context, request) }
+                if (applied) {
+                    mediaLibrary.refresh()
+                } else {
+                    Toast.makeText(context, R.string.media_action_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
+    }
+
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        hasMediaPermission = context.hasMediaPermission()
+    }
+    val requestMediaPermission: () -> Unit = {
+        if (!context.hasMediaPermission()) {
+            mediaPermissionLauncher.launch(requiredMediaPermissions())
+        }
+    }
+
+    // Permissions can also change in system settings while the app is in the background.
+    val activity = context as? ComponentActivity
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasMediaPermission = context.hasMediaPermission()
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
+
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    // Needed on Android 13+ for the media notification; playback works without it.
+    val requestNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            pendingPlay = PlayRequest(uri, null, 0L)
+        }
+    }
+
+    // Starts playback once both the request and the service connection are available.
+    LaunchedEffect(pendingPlay, player) {
+        val request = pendingPlay ?: return@LaunchedEffect
+        val p = player ?: return@LaunchedEffect
+        runCatching {
+            p.playUri(context, request.uri, request.title, request.startPositionMs)
+        }
+        pendingPlay = null
+        playerVisible = true
+    }
+
+    // Keeps the playback history up to date so Home can offer continue-watching.
+    LaunchedEffect(player, history) {
+        val p = player ?: return@LaunchedEffect
+        val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                p.saveToHistory(history)
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                p.saveToHistory(history)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying) p.saveToHistory(history)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
+                    p.saveToHistory(history)
+                }
+            }
+        }
+        p.addListener(listener)
+        try {
+            while (isActive) {
+                delay(HISTORY_SAVE_INTERVAL_MS)
+                if (p.isPlaying) p.saveToHistory(history)
+            }
+        } finally {
+            p.removeListener(listener)
+        }
+    }
+
+    fun startMedia(uri: String, title: String?, startPositionMs: Long, durationMs: Long = 0L) {
+        // Do not resume an item that was already watched to the end: play it from the start.
+        val position = when {
+            !resumePlayback -> 0L
+            startPositionMs <= 0L -> 0L
+            durationMs > 0L && startPositionMs >= durationMs - RESUME_MARGIN_MS -> 0L
+            else -> startPositionMs
+        }
+        pendingPlay = PlayRequest(Uri.parse(uri), title, position)
+        requestNotificationPermission()
     }
 
     val closePlayer: () -> Unit = {
@@ -90,8 +253,76 @@ fun MPlayerApp() {
                     renderMode = it
                     prefs.edit().putInt("render_mode", it).apply()
                 },
+                layout = layoutSettings,
+                onLayoutChange = {
+                    layoutSettings = it
+                    LayoutSettings.write(prefs, it)
+                },
+                resumePlayback = resumePlayback,
+                onResumePlaybackChange = {
+                    resumePlayback = it
+                    prefs.edit().putBoolean("resume_playback", it).apply()
+                },
+                library = mediaLibrary.library,
+                recent = history.entries,
+                libraryLoading = mediaLibrary.loading,
+                hasMediaPermission = hasMediaPermission,
+                onRequestMediaPermission = requestMediaPermission,
+                onRefreshLibrary = mediaLibrary::refresh,
+                onOpenLibrary = { libraryKind = it },
+                onPlayMedia = { entry ->
+                    startMedia(
+                        uri = entry.uri,
+                        title = entry.title,
+                        startPositionMs = history.positionFor(entry.uri),
+                        durationMs = entry.durationMs,
+                    )
+                },
+                onPlayRecent = { entry ->
+                    startMedia(
+                        uri = entry.uri,
+                        title = entry.title,
+                        startPositionMs = entry.positionMs,
+                        durationMs = entry.durationMs,
+                    )
+                },
+                onRemoveRecent = { entry -> history.remove(entry.uri) },
                 onOpenFile = { filePicker.launch(arrayOf("video/*", "audio/*")) },
+                onPlayStream = { url ->
+                    startMedia(url, url, 0L)
+                },
             )
+
+            val route = libraryKind
+            if (route != null) {
+                LibraryScreen(
+                    kind = route,
+                    library = mediaLibrary.library,
+                    fileLayout = layoutSettings.fileLayout,
+                    loading = mediaLibrary.loading,
+                    hasMediaPermission = hasMediaPermission,
+                    onRequestPermission = requestMediaPermission,
+                    onRefreshLibrary = mediaLibrary::refresh,
+                    onBack = { libraryKind = null },
+                    onPlay = { entry ->
+                        startMedia(
+                            uri = entry.uri,
+                            title = entry.title,
+                            startPositionMs = history.positionFor(entry.uri),
+                            durationMs = entry.durationMs,
+                        )
+                    },
+                    onRenameMedia = { entry, newName ->
+                        requestMediaWrite(
+                            MediaWriteRequest.Rename(Uri.parse(entry.uri), newName),
+                        )
+                    },
+                    onDeleteMedia = { entry ->
+                        requestMediaWrite(MediaWriteRequest.Delete(Uri.parse(entry.uri)))
+                    },
+                )
+            }
+
             val p = player
             if (playerVisible && p != null) {
                 BackHandler(onBack = closePlayer)
@@ -100,6 +331,46 @@ fun MPlayerApp() {
         }
     }
 }
+
+private fun Player.saveToHistory(history: PlaybackHistory) {
+    val item = currentMediaItem ?: return
+    val uri = item.localConfiguration?.uri ?: item.requestMetadata.mediaUri ?: return
+    val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
+        ?: uri.lastPathSegment
+        ?: uri.toString()
+    history.record(
+        RecentPlay(
+            uri = uri.toString(),
+            title = title,
+            isVideo = currentTracks.containsType(C.TRACK_TYPE_VIDEO),
+            durationMs = duration.takeIf { it > 0L } ?: 0L,
+            positionMs = currentPosition.coerceAtLeast(0L),
+            updatedAt = System.currentTimeMillis(),
+        ),
+    )
+}
+
+private fun applyMediaWrite(context: Context, request: MediaWriteRequest): Boolean = runCatching {
+    when (request) {
+        is MediaWriteRequest.Rename -> {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, request.newName)
+                put(MediaStore.MediaColumns.TITLE, request.newName.substringBeforeLast('.'))
+            }
+            context.contentResolver.update(request.uri, values, null, null) > 0
+        }
+
+        // The system delete request removes the file itself after consent.
+        is MediaWriteRequest.Delete -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            true
+        } else {
+            context.contentResolver.delete(request.uri, null, null) > 0
+        }
+    }
+}.getOrDefault(false)
+
+private const val HISTORY_SAVE_INTERVAL_MS = 10_000L
+private const val RESUME_MARGIN_MS = 5_000L
 
 /** Keeps status/navigation bar icon colors in sync with the in-app theme. */
 @Composable

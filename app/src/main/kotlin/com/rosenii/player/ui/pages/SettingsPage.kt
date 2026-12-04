@@ -1,5 +1,8 @@
 package com.rosenii.player.ui.pages
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -7,22 +10,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.BuildConfig
 import com.rosenii.player.R
+import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.ui.LayoutSettings
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun SettingsPage(
@@ -30,10 +38,14 @@ fun SettingsPage(
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
     backdrop: Backdrop,
+    layout: LayoutSettings,
+    onLayoutChange: (LayoutSettings) -> Unit,
     themeMode: Int,
     onThemeModeChange: (Int) -> Unit,
     renderMode: Int,
     onRenderModeChange: (Int) -> Unit,
+    resumePlayback: Boolean,
+    onResumePlaybackChange: (Boolean) -> Unit,
 ) {
     val themeItems = listOf(
         stringResource(R.string.settings_theme_system),
@@ -44,8 +56,31 @@ fun SettingsPage(
         stringResource(R.string.settings_render_surface),
         stringResource(R.string.settings_render_texture),
     )
-    // TODO: persist with DataStore once there is more than one setting.
-    var resume by rememberSaveable { mutableStateOf(true) }
+    val fileLayoutItems = listOf(
+        stringResource(R.string.settings_file_list),
+        stringResource(R.string.settings_file_grid),
+    )
+    var showHomeContentSheet by remember { mutableStateOf(false) }
+
+    val recentValue = if (layout.homeRecentLimit == 0) {
+        stringResource(R.string.settings_hidden)
+    } else {
+        stringResource(R.string.settings_show_count, layout.homeRecentLimit)
+    }
+    val addedValue = if (layout.homeAddedLimit == 0) {
+        stringResource(R.string.settings_hidden)
+    } else {
+        stringResource(R.string.settings_show_count, layout.homeAddedLimit)
+    }
+    val libraryValue = stringResource(
+        if (layout.homeLibraryVisible) R.string.settings_shown else R.string.settings_hidden,
+    )
+    val homeContentSummary = stringResource(
+        R.string.settings_home_content_summary,
+        stringResource(R.string.settings_home_recent_value, recentValue),
+        stringResource(R.string.settings_home_added_value, addedValue),
+        stringResource(R.string.settings_home_library_value, libraryValue),
+    )
 
     PageList(state, scrollBehavior, contentPadding) {
         item(key = "appearance-title") { SmallTitle(text = stringResource(R.string.settings_appearance)) }
@@ -57,6 +92,25 @@ fun SettingsPage(
                     selectedIndex = themeMode,
                     onSelectedIndexChange = onThemeModeChange,
                     backdrop = backdrop,
+                )
+            }
+        }
+        item(key = "layout-title") { SmallTitle(text = stringResource(R.string.settings_layout)) }
+        item(key = "layout") {
+            Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_file_style),
+                    items = fileLayoutItems,
+                    selectedIndex = layout.fileLayout.ordinal,
+                    onSelectedIndexChange = { index ->
+                        onLayoutChange(layout.copy(fileLayout = FileLayout.entries[index]))
+                    },
+                    backdrop = backdrop,
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.settings_home_content),
+                    summary = homeContentSummary,
+                    onClick = { showHomeContentSheet = true },
                 )
             }
         }
@@ -74,8 +128,8 @@ fun SettingsPage(
                 SwitchPreference(
                     title = stringResource(R.string.settings_resume),
                     summary = stringResource(R.string.settings_resume_summary),
-                    checked = resume,
-                    onCheckedChange = { resume = it },
+                    checked = resumePlayback,
+                    onCheckedChange = onResumePlaybackChange,
                 )
             }
         }
@@ -87,6 +141,79 @@ fun SettingsPage(
                     summary = BuildConfig.VERSION_NAME,
                 )
             }
+        }
+    }
+
+    HomeContentSheet(
+        show = showHomeContentSheet,
+        layout = layout,
+        onLayoutChange = onLayoutChange,
+        onDismiss = { showHomeContentSheet = false },
+        backdrop = backdrop,
+    )
+}
+
+@Composable
+private fun HomeContentSheet(
+    show: Boolean,
+    layout: LayoutSettings,
+    onLayoutChange: (LayoutSettings) -> Unit,
+    onDismiss: () -> Unit,
+    backdrop: Backdrop,
+) {
+    // Option order: show 2 / 4 / 6, then hidden (limit 0).
+    val limits = listOf(2, 4, 6, 0)
+    val limitLabels = limits.map { limit ->
+        if (limit == 0) stringResource(R.string.settings_hidden) else stringResource(R.string.settings_show_count, limit)
+    }
+    val visibilityLabels = listOf(
+        stringResource(R.string.settings_shown),
+        stringResource(R.string.settings_hidden),
+    )
+    val recentIndex = limits.indexOf(layout.homeRecentLimit).takeIf { it >= 0 } ?: limits.indexOf(LayoutSettings.DEFAULT_LIMIT)
+    val addedIndex = limits.indexOf(layout.homeAddedLimit).takeIf { it >= 0 } ?: limits.indexOf(LayoutSettings.DEFAULT_LIMIT)
+
+    GlassBottomSheet(
+        show = show,
+        onDismissRequest = onDismiss,
+        backdrop = backdrop,
+        title = stringResource(R.string.settings_home_content),
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Card {
+                GlassDropdownPreference(
+                    title = stringResource(R.string.home_recent),
+                    items = limitLabels,
+                    selectedIndex = recentIndex,
+                    onSelectedIndexChange = { onLayoutChange(layout.copy(homeRecentLimit = limits[it])) },
+                    backdrop = backdrop,
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.home_recent_added),
+                    items = limitLabels,
+                    selectedIndex = addedIndex,
+                    onSelectedIndexChange = { onLayoutChange(layout.copy(homeAddedLimit = limits[it])) },
+                    backdrop = backdrop,
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.home_library),
+                    items = visibilityLabels,
+                    selectedIndex = if (layout.homeLibraryVisible) 0 else 1,
+                    onSelectedIndexChange = { onLayoutChange(layout.copy(homeLibraryVisible = it == 0)) },
+                    backdrop = backdrop,
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_home_content_hint),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                modifier = Modifier.padding(start = 12.dp, top = 16.dp),
+            )
         }
     }
 }

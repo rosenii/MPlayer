@@ -46,17 +46,27 @@ fun rememberMediaController(): State<Player?> {
     return state
 }
 
-/** Replaces the queue with [uri] and starts playback. */
-fun Player.playUri(context: Context, uri: Uri) {
+/** Replaces the queue with [uri] and starts playback, optionally resuming at [startPositionMs]. */
+fun Player.playUri(
+    context: Context,
+    uri: Uri,
+    title: String? = null,
+    startPositionMs: Long = 0L,
+) {
     runCatching {
         context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     val item = MediaItem.Builder()
         .setUri(uri)
         .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(displayName(context, uri)).build())
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title ?: displayName(context, uri))
+                .build(),
+        )
         .build()
     setMediaItem(item)
+    if (startPositionMs > 0L) seekTo(startPositionMs)
     prepare()
     play()
 }

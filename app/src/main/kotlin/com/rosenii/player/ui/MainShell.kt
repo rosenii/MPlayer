@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,6 +30,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
+import com.rosenii.player.library.LibraryKind
+import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.library.MediaLibrary
+import com.rosenii.player.library.RecentPlay
+import com.rosenii.player.ui.pages.BrowsePage
+import com.rosenii.player.ui.pages.HomePage
+import com.rosenii.player.ui.pages.NetworkPage
+import com.rosenii.player.ui.pages.NetworkPageOverlays
+import com.rosenii.player.ui.pages.rememberNetworkPageState
+import com.rosenii.player.ui.pages.SearchResults
+import com.rosenii.player.ui.pages.SearchResultsTopGap
+import com.rosenii.player.ui.pages.SettingsPage
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -37,21 +52,22 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.rosenii.player.ui.pages.BrowsePage
-import com.rosenii.player.ui.pages.HomePage
-import com.rosenii.player.ui.pages.SearchResults
-import com.rosenii.player.ui.pages.SettingsPage
 
 /**
  * Main shell: glass top bar + page content + floating glass navigation bar with a round search
@@ -63,7 +79,22 @@ fun MainShell(
     onThemeModeChange: (Int) -> Unit,
     renderMode: Int,
     onRenderModeChange: (Int) -> Unit,
+    layout: LayoutSettings,
+    onLayoutChange: (LayoutSettings) -> Unit,
+    resumePlayback: Boolean,
+    onResumePlaybackChange: (Boolean) -> Unit,
+    library: MediaLibrary,
+    recent: List<RecentPlay>,
+    libraryLoading: Boolean,
+    hasMediaPermission: Boolean,
+    onRequestMediaPermission: () -> Unit,
+    onRefreshLibrary: () -> Unit,
+    onOpenLibrary: (LibraryKind) -> Unit,
+    onPlayMedia: (MediaEntry) -> Unit,
+    onPlayRecent: (RecentPlay) -> Unit,
+    onRemoveRecent: (RecentPlay) -> Unit,
     onOpenFile: () -> Unit,
+    onPlayStream: (String) -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -84,17 +115,30 @@ fun MainShell(
     val homeList = rememberLazyListState()
     val browseList = rememberLazyListState()
     val settingsList = rememberLazyListState()
+    val networkList = rememberLazyListState()
+    val searchList = rememberLazyListState()
+    val networkState = rememberNetworkPageState()
 
     val destination = Destination.entries[selected]
+    val networkScroll = MiuixScrollBehavior()
     val scrollBehavior = when (destination) {
         Destination.Home -> homeScroll
         Destination.Browse -> browseScroll
+        Destination.Network -> networkScroll
         Destination.Settings -> settingsScroll
     }
     val listState = when (destination) {
         Destination.Home -> homeList
         Destination.Browse -> browseList
+        Destination.Network -> networkList
         Destination.Settings -> settingsList
+    }
+
+    LaunchedEffect(destination) {
+        if (destination != Destination.Network) {
+            networkState.showAddMenu = false
+            networkState.showMoreMenu = false
+        }
     }
     val contentUnderTopBar = remember(listState, scrollBehavior) {
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
@@ -123,13 +167,51 @@ fun MainShell(
                     progressiveBlur = true,
                     style = style,
                     actions = {
-                        GlassIconButton(onClick = openSearch) {
-                            Icon(
-                                imageVector = searchIcon,
-                                contentDescription = searchDescription,
-                                modifier = Modifier.size(28.dp),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
+                        if (destination == Destination.Network) {
+                            GlassIconButton(
+                                onClick = { networkState.showAddMenu = true },
+                                modifier = Modifier.glassPopupAnchor(
+                                    anchor = networkState.addAnchor,
+                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                    floating = true,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                                    contentDescription = stringResource(R.string.network_add),
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .glassPopupAnchorContent(networkState.addAnchor),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            GlassIconButton(
+                                onClick = { networkState.showMoreMenu = true },
+                                modifier = Modifier.glassPopupAnchor(
+                                    anchor = networkState.moreAnchor,
+                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                    floating = true,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                                    contentDescription = stringResource(R.string.network_more),
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .glassPopupAnchorContent(networkState.moreAnchor),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        } else {
+                            GlassIconButton(onClick = openSearch) {
+                                Icon(
+                                    imageVector = searchIcon,
+                                    contentDescription = searchDescription,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     },
                 )
@@ -172,40 +254,101 @@ fun MainShell(
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     when (destination) {
-                        Destination.Home -> HomePage(homeList, homeScroll, innerPadding)
-                        Destination.Browse -> BrowsePage(browseList, browseScroll, innerPadding, onOpenFile)
+                        Destination.Home -> HomePage(
+                            state = homeList,
+                            scrollBehavior = homeScroll,
+                            contentPadding = innerPadding,
+                            layout = layout,
+                            recent = recent,
+                            library = library,
+                            libraryLoading = libraryLoading,
+                            hasMediaPermission = hasMediaPermission,
+                            onRequestPermission = onRequestMediaPermission,
+                            onOpenLibrary = onOpenLibrary,
+                            onPlayRecent = onPlayRecent,
+                            onRemoveRecent = onRemoveRecent,
+                            onPlayMedia = onPlayMedia,
+                        )
+
+                        Destination.Browse -> BrowsePage(
+                            state = browseList,
+                            scrollBehavior = browseScroll,
+                            contentPadding = innerPadding,
+                            library = library,
+                            libraryLoading = libraryLoading,
+                            hasMediaPermission = hasMediaPermission,
+                            onRequestPermission = onRequestMediaPermission,
+                            onRefreshLibrary = onRefreshLibrary,
+                            onOpenLibrary = onOpenLibrary,
+                            onOpenFile = onOpenFile,
+                            onPlayStream = onPlayStream,
+                        )
+
+                        Destination.Network -> NetworkPage(
+                            state = networkState,
+                            layout = layout.fileLayout,
+                            listState = networkList,
+                            scrollBehavior = networkScroll,
+                            contentPadding = innerPadding,
+                        )
+
                         Destination.Settings -> SettingsPage(
                             state = settingsList,
                             scrollBehavior = settingsScroll,
                             contentPadding = innerPadding,
                             backdrop = backdrop,
+                            layout = layout,
+                            onLayoutChange = onLayoutChange,
                             themeMode = themeMode,
                             onThemeModeChange = onThemeModeChange,
                             renderMode = renderMode,
                             onRenderModeChange = onRenderModeChange,
+                            resumePlayback = resumePlayback,
+                            onResumePlaybackChange = onResumePlaybackChange,
                         )
                     }
                 }
             }
         }
 
+        if (destination == Destination.Network) {
+            NetworkPageOverlays(state = networkState, backdrop = backdrop)
+        }
+
         GlassSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
-            scrollMaterialThreshold = 0.dp,
+            label = stringResource(R.string.search_label),
+            scrollMaterialThreshold = SearchResultsTopGap,
+            scrollOffset = {
+                if (searchList.firstVisibleItemIndex > 0) {
+                    Float.MAX_VALUE
+                } else {
+                    searchList.firstVisibleItemScrollOffset.toFloat()
+                }
+            },
             blurEnabled = blurEnabled,
             style = style,
             searchIcon = searchIcon,
             closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
         ) { query ->
-            SearchResults(query)
+            SearchResults(
+                query = query,
+                state = searchList,
+                layout = layout.fileLayout,
+                library = library,
+                hasMediaPermission = hasMediaPermission,
+            ) { entry ->
+                searchExpanded = false
+                onPlayMedia(entry)
+            }
         }
     }
 }
 
 /** Outer Scaffold keeps the popup host outside the page that the glass bars record. */
 @Composable
-private fun ShellHost(
+fun ShellHost(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
