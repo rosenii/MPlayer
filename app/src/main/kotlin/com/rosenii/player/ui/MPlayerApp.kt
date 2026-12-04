@@ -136,6 +136,8 @@ fun MPlayerApp() {
     var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
     val player by rememberMediaController()
     var playerVisible by remember { mutableStateOf(false) }
+    // Where the player page grows from: the centre of the bottom bar's round button (window pixels).
+    var playerOrigin by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
 
     // Pages above the tabbed shell live in a miuix-nav back stack, so they slide in/out and follow the
@@ -625,6 +627,7 @@ fun MPlayerApp() {
                         onPullDownHome = if (layoutSettings.homePullPrivate) requestPrivateSpace else null,
                         nowPlaying = nowPlaying,
                         onOpenPlayer = { playerVisible = true },
+                        onPlayerOriginChange = { playerOrigin = it },
                     )
                 }
 
@@ -764,23 +767,12 @@ fun MPlayerApp() {
 
             val p = player
             BackHandler(enabled = playerVisible && p != null, onBack = closePlayer)
-            // Miuix-style page presentation: the player rises from the bottom edge on a soft spring and sinks
-            // back down on close (button, swipe-down on the cover, or the back gesture).
-            AnimatedVisibility(
+            // The player grows out of the bottom bar's round button and shrinks back into it on close (button,
+            // swipe-down on the cover, or the back gesture). Reversible mid-animation.
+            CircularReveal(
                 visible = playerVisible && p != null,
+                origin = playerOrigin,
                 modifier = Modifier.fillMaxSize(),
-                enter = slideInVertically(
-                    animationSpec = spring(
-                        dampingRatio = 0.92f,
-                        stiffness = 420f,
-                        visibilityThreshold = IntOffset.VisibilityThreshold,
-                    ),
-                    initialOffsetY = { it },
-                ) + fadeIn(tween(160, easing = FastOutSlowInEasing)),
-                exit = slideOutVertically(
-                    animationSpec = tween(260, easing = FastOutSlowInEasing),
-                    targetOffsetY = { it },
-                ) + fadeOut(tween(220, delayMillis = 40, easing = FastOutSlowInEasing)),
             ) {
                 if (p != null) {
                     PlayerScreen(

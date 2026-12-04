@@ -95,12 +95,15 @@ import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
 private const val ARTWORK_PX = 1024
 private val DefaultBase = Color(0xFF5E8F5A)
-private val SliderHeight = 12.dp
+private val SliderHeight = 8.dp
 
 /** Tags, artwork and the colour sampled from it for one audio file. */
 @Immutable
@@ -575,7 +578,7 @@ internal fun MusicPlayerScreen(
             style = style,
             enabled = knownDuration,
             thickness = SliderHeight,
-            draggingThickness = SliderHeight + 6.dp,
+            draggingThickness = SliderHeight + 4.dp,
             playedColor = accentLight,
             bufferedColor = accentLight.copy(alpha = 0.35f),
             fallbackColor = trackColor,
@@ -668,7 +671,7 @@ internal fun MusicPlayerScreen(
                 backdrop = backdrop,
                 style = style,
                 thickness = SliderHeight,
-                draggingThickness = SliderHeight + 6.dp,
+                draggingThickness = SliderHeight + 4.dp,
                 playedColor = accentLight,
                 fallbackColor = trackColor,
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
@@ -708,6 +711,8 @@ internal fun MusicPlayerScreen(
                     mode = playMode,
                     onModeChange = onPlayModeChange,
                     onColor = onColor,
+                    backdrop = backdrop,
+                    style = style,
                 )
             } else {
                 GlassIconButton(
@@ -946,9 +951,16 @@ private fun QueueMiniArtwork(artwork: ImageBitmap?, accent: Color, modifier: Mod
 /** How the queue continues after a track: in order, shuffled, looping the list or looping one track. */
 internal enum class PlayMode { Sequential, Shuffle, RepeatAll, RepeatOne }
 
-/** Three-segment pill (shuffle / repeat all / repeat one). Tapping the active segment switches back to in-order play. */
+/** Three-segment pill (shuffle / repeat all / repeat one). Tapping the active shuffle / repeat-one segment switches back to in-order play; tapping the active repeat-all segment switches to repeat-one. */
 @Composable
-private fun PlayModePill(mode: PlayMode, onModeChange: (PlayMode) -> Unit, onColor: Color) {
+private fun PlayModePill(
+    mode: PlayMode,
+    onModeChange: (PlayMode) -> Unit,
+    onColor: Color,
+    backdrop: Backdrop?,
+    style: GlassStyle,
+) {
+    val shape = remember { GlassShape(20.dp) }
     val segments = listOf(
         Triple(PlayMode.Shuffle, ShuffleIcon, R.string.music_mode_shuffle),
         Triple(PlayMode.RepeatAll, RepeatIcon, R.string.music_mode_repeat_all),
@@ -957,8 +969,15 @@ private fun PlayModePill(mode: PlayMode, onModeChange: (PlayMode) -> Unit, onCol
     Row(
         modifier = Modifier
             .height(40.dp)
-            .clip(CircleShape)
-            .background(onColor.copy(alpha = 0.14f)),
+            // One miuix-glass panel behind all three segments, same look as the round glass buttons.
+            .glassPanel(
+                backdrop = backdrop,
+                shape = shape,
+                style = style,
+                shadow = GlassShadows.Float,
+                fallback = Modifier.background(onColor.copy(alpha = 0.14f), shape),
+            )
+            .clip(shape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         segments.forEachIndexed { index, (segmentMode, icon, label) ->
@@ -971,7 +990,14 @@ private fun PlayModePill(mode: PlayMode, onModeChange: (PlayMode) -> Unit, onCol
                     .width(54.dp)
                     .fillMaxHeight()
                     .background(if (selected) onColor.copy(alpha = 0.2f) else Color.Transparent)
-                    .clickable { onModeChange(if (selected) PlayMode.Sequential else segmentMode) },
+                    .clickable { onModeChange(
+                        when {
+                            // Tapping the active loop-list segment moves on to single-track loop.
+                            selected && segmentMode == PlayMode.RepeatAll -> PlayMode.RepeatOne
+                            selected -> PlayMode.Sequential
+                            else -> segmentMode
+                        },
+                    ) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
