@@ -969,6 +969,7 @@ private fun PlayerContent(
             hud?.let { current ->
                 GestureHudPill(
                     hud = current,
+                    backdrop = backdrop,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -1014,13 +1015,26 @@ private fun PlayerContent(
     }
 }
 
-/** Small dark pill shown at the top while a gesture is in progress. */
+/** Glass pill shown at the top while a gesture is in progress (same material as the volume panel). */
 @Composable
-private fun GestureHudPill(hud: GestureHud, modifier: Modifier = Modifier) {
+private fun GestureHudPill(
+    hud: GestureHud,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    modifier: Modifier = Modifier,
+) {
+    val style = GlassDefaults.style(true)
+    val shape = remember { GlassShape(ButtonSize / 2) }
     Row(
         modifier = modifier
-            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .height(ButtonSize)
+            .glassPanel(
+                backdrop = backdrop,
+                shape = shape,
+                style = style,
+                shadow = GlassShadows.Float,
+                fallback = Modifier.background(Color.White.copy(alpha = 0.16f), shape),
+            )
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (hud) {
