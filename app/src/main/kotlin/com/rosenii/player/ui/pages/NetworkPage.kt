@@ -661,6 +661,7 @@ fun BoxScope.NetworkPageOverlays(
             !type.isBrowsable -> stringResource(R.string.network_demo_note)
             type == NetworkSourceType.OpenList -> stringResource(R.string.network_hint_openlist)
             type == NetworkSourceType.Smb -> stringResource(R.string.network_hint_smb)
+            type == NetworkSourceType.Ftp -> stringResource(R.string.network_hint_ftp)
             else -> null
         },
     ) {

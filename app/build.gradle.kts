@@ -83,4 +83,6 @@ dependencies {
     implementation(libs.okhttp)
     // SMB2/3 client for SMB network sources (pulls in BouncyCastle for NTLM, asn-one, mbassador, slf4j).
     implementation(libs.smbj)
+    // FTP/FTPS client for FTP network sources.
+    implementation(libs.commons.net)
 }

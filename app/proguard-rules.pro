@@ -23,3 +23,8 @@
 -dontwarn org.slf4j.impl.**
 -dontwarn org.bouncycastle.**
 -dontwarn sun.security.**
+
+# Apache Commons Net (FTP/FTPS network sources): the LIST parsers are chosen by server type, and the library
+# optionally references JDK classes that Android does not have.
+-keep class org.apache.commons.net.ftp.parser.** { *; }
+-dontwarn org.apache.commons.net.**

@@ -190,7 +190,8 @@ private fun PlayerContent(
         // ExoPlayer pre-loads ahead for local files too, but that is not a "download" the user cares about.
         val item = p.currentMediaItem
         val scheme = (item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri)?.scheme?.lowercase()
-        isStream = scheme == "http" || scheme == "https" || scheme == "rtsp" || scheme == "rtmp" || scheme == "smb"
+        isStream = scheme == "http" || scheme == "https" || scheme == "rtsp" || scheme == "rtmp" || scheme == "smb" ||
+            scheme == "ftp" || scheme == "ftpes" || scheme == "ftps"
     }
 
     DisposableEffect(player) {

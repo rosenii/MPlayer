@@ -4,7 +4,7 @@ import okhttp3.HttpUrl
 
 /**
  * Credentials and trusted certificates of the configured sources, used by every request to them
- * (browsing and playback, see [SourceAuth], [HttpClients] and [SmbDataSource]). Credentials are never put into the
+ * (browsing and playback, see [SourceAuth], [HttpClients], [SmbDataSource] and [FtpDataSource]). Credentials are never put into the
  * media URL, so they do not end up in playback history. The player service runs in the app
  * process, so a process-wide registry is enough.
  */
@@ -25,11 +25,26 @@ object NetworkAuthRegistry {
         val credentials: SmbCredentials,
     )
 
+    /** An FTP source: the account and pinned certificate for URLs `ftp://host:port/dir/…` below [directory]. */
+    private class FtpRule(
+        val scheme: String,
+        val host: String,
+        val port: Int,
+        val directory: String,
+        val access: FtpAccess,
+    )
+
     @Volatile
     private var rules: List<Rule> = emptyList()
 
     @Volatile
     private var smbRules: List<SmbRule> = emptyList()
+
+    @Volatile
+    private var ftpRules: List<FtpRule> = emptyList()
+
+    /** What playback of an FTP file needs besides its URL. */
+    class FtpAccess(val credentials: FtpCredentials, val certSha256: String)
 
     fun update(sources: List<NetworkSource>) {
         rules = sources.mapNotNull { source ->
@@ -72,7 +87,31 @@ object NetworkAuthRegistry {
             }.getOrNull() ?: return@mapNotNull null
             SmbRule(endpoint.host, endpoint.port, endpoint.share, endpoint.directory, endpoint.credentials)
         }
+        ftpRules = sources.filter { it.type == NetworkSourceType.Ftp }.mapNotNull { source ->
+            val endpoint = runCatching {
+                FtpEndpoint.parse(source.address, source.username, source.password, source.trustedCertSha256, source.rootPath)
+            }.getOrNull() ?: return@mapNotNull null
+            FtpRule(
+                endpoint.scheme,
+                endpoint.host,
+                endpoint.port,
+                endpoint.directory,
+                FtpAccess(endpoint.credentials, endpoint.certSha256),
+            )
+        }
     }
+
+    /**
+     * The account and pinned certificate for the FTP file at [path] ('/'-separated, no leading slash) of
+     * [host]:[port] reached with [scheme], from the most specific configured source that contains it; null when none does.
+     */
+    fun ftpAccessFor(scheme: String, host: String, port: Int, path: String): FtpAccess? =
+        ftpRules.filter { rule ->
+            rule.scheme == scheme &&
+                rule.host.equals(host, ignoreCase = true) &&
+                rule.port == port &&
+                (rule.directory.isEmpty() || path == rule.directory || path.startsWith(rule.directory + "/"))
+        }.maxByOrNull { it.directory.length }?.access
 
     /**
      * The account for the SMB file at [path] (inside [share], '/'-separated) of [host]:[port], from the

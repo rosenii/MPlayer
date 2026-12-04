@@ -8,6 +8,8 @@ androidx-navigationevent = "1.2.0"
 media3 = "1.12.0-rc01"
 okhttp = "5.5.1"
 smbj = "0.14.0"
+# 3.9.0 on purpose: from 3.10 the API uses java.time.Duration, which does not exist on Android 7.x (minSdk 24).
+commons-net = "3.9.0"
 
 [libraries]
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }
@@ -24,6 +26,7 @@ androidx-media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls
 androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
+commons-net = { module = "commons-net:commons-net", version.ref = "commons-net" }
 androidx-media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
 androidx-media3-ui-compose = { module = "androidx.media3:media3-ui-compose", version.ref = "media3" }
 

@@ -13,7 +13,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import com.rosenii.player.network.SmbAwareDataSourceFactory
+import com.rosenii.player.network.NetworkDataSourceFactory
 import com.rosenii.player.network.SourceCallFactory
 
 /**
@@ -30,8 +30,8 @@ class PlaybackService : MediaSessionService() {
         // answers Basic/Digest challenges for configured network sources (WebDAV, ...), exactly like the
         // file browser does. It follows redirects across http/https by default.
         val http = OkHttpDataSource.Factory(SourceCallFactory)
-        // smb:// goes to the SMB data source; every other scheme to ExoPlayer's default one.
-        val dataSources = SmbAwareDataSourceFactory(DefaultDataSource.Factory(this, http))
+        // smb:// goes to the SMB data source, ftp(es|s):// to the FTP one; every other scheme to ExoPlayer's default one.
+        val dataSources = NetworkDataSourceFactory(DefaultDataSource.Factory(this, http))
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))
             .setAudioAttributes(

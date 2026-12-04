@@ -5,10 +5,8 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
-import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.TransferListener
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ShareAccess
@@ -188,56 +186,5 @@ class SmbDataSource : BaseDataSource(/* isNetwork = */ true) {
             PlaybackException.ERROR_CODE_IO_NO_PERMISSION
 
         else -> PlaybackException.ERROR_CODE_IO_UNSPECIFIED
-    }
-}
-
-/**
- * Sends `smb://` to [SmbDataSource] and everything else to [fallback] (ExoPlayer's [DataSource] for
- * file, content, http(s) and so on). The scheme is only known at [open], so the right source is chosen then.
- */
-@UnstableApi
-class SmbAwareDataSourceFactory(private val fallback: DataSource.Factory) : DataSource.Factory {
-    override fun createDataSource(): DataSource = SchemeRoutingDataSource(fallback.createDataSource())
-}
-
-@UnstableApi
-private class SchemeRoutingDataSource(private val fallback: DataSource) : DataSource {
-    private val listeners = ArrayList<TransferListener>()
-    private var smb: SmbDataSource? = null
-    private var active: DataSource? = null
-
-    override fun addTransferListener(transferListener: TransferListener) {
-        listeners += transferListener
-        fallback.addTransferListener(transferListener)
-        smb?.addTransferListener(transferListener)
-    }
-
-    override fun open(dataSpec: DataSpec): Long {
-        check(active == null) { "Already open" }
-        val source = if (dataSpec.uri.scheme.equals("smb", ignoreCase = true)) {
-            smb ?: SmbDataSource().also { created ->
-                listeners.forEach(created::addTransferListener)
-                smb = created
-            }
-        } else {
-            fallback
-        }
-        active = source
-        return source.open(dataSpec)
-    }
-
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-        active?.read(buffer, offset, length) ?: throw IOException("Data source is not open")
-
-    override fun getUri(): Uri? = active?.uri
-
-    override fun getResponseHeaders(): Map<String, List<String>> = active?.responseHeaders ?: emptyMap()
-
-    override fun close() {
-        try {
-            active?.close()
-        } finally {
-            active = null
-        }
     }
 }

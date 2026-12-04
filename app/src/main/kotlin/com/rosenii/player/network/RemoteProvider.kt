@@ -58,7 +58,7 @@ class RemoteException(
 
 /**
  * A browsable remote file source. The shared remote browser page only talks to this interface, so a
- * new protocol (WebDAV, OpenList and SMB exist; FTP, Emby…) just implements it and is returned from
+ * new protocol (WebDAV, OpenList, SMB and FTP exist; Emby…) just implements it and is returned from
  * [createRemoteProvider].
  */
 interface RemoteProvider {
@@ -120,6 +120,20 @@ fun createRemoteProvider(source: NetworkSource): RemoteProvider? = when (source.
 
     NetworkSourceType.Smb -> try {
         SmbProvider(SmbEndpoint.parse(source.address, source.username, source.password, source.rootPath))
+    } catch (e: RemoteException) {
+        FailedProvider(e)
+    }
+
+    NetworkSourceType.Ftp -> try {
+        FtpProvider(
+            FtpEndpoint.parse(
+                source.address,
+                source.username,
+                source.password,
+                source.trustedCertSha256,
+                source.rootPath,
+            ),
+        )
     } catch (e: RemoteException) {
         FailedProvider(e)
     }

@@ -10,7 +10,7 @@ enum class NetworkSourceType(val label: String) {
     ;
 
     /** True once a [RemoteProvider] exists for this type, i.e. tapping the source opens its files. */
-    val isBrowsable: Boolean get() = this == WebDav || this == OpenList || this == Smb
+    val isBrowsable: Boolean get() = this == WebDav || this == OpenList || this == Smb || this == Ftp
 }
 
 data class NetworkSource(
@@ -25,6 +25,7 @@ data class NetworkSource(
     /**
      * Directory that browsing starts in; "/" is the address itself. WebDAV: relative to the address path.
      * OpenList: a path inside OpenList. SMB: appended to the address path, whose first segment is the share.
+     * FTP: appended to the address path.
      */
     val rootPath: String = "/",
 )

@@ -98,7 +98,7 @@ private fun platformTrustManager(): X509TrustManager {
 }
 
 /** The system trust store first; only if that rejects the chain is the pinned leaf certificate accepted. */
-private class PinnedTrustManager(private val pin: String) : X509TrustManager {
+internal class PinnedTrustManager(private val pin: String) : X509TrustManager {
     private val delegate = platformTrustManager()
 
     override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) =
@@ -117,7 +117,7 @@ private class PinnedTrustManager(private val pin: String) : X509TrustManager {
 }
 
 /** NAS certificates rarely match the address they are reached by (often a bare IP), so the pin also covers the host name. */
-private class PinnedHostnameVerifier(
+internal class PinnedHostnameVerifier(
     private val pin: String,
     private val fallback: HostnameVerifier,
 ) : HostnameVerifier {
@@ -148,8 +148,15 @@ fun Throwable.isCertificateProblem(): Boolean {
  * Reads the certificate a server presents, so the user can compare its fingerprint before trusting it.
  * Only the TLS handshake is performed (nothing is sent over it), so no credentials are exposed to an
  * untrusted server. The certificate is not validated here: validation is exactly what the user decides.
+ *
+ * [prepare] runs on the connected plain socket before the handshake, for protocols that upgrade to TLS
+ * in-band (FTP's `AUTH TLS`).
  */
-suspend fun fetchServerCertificate(host: String, port: Int): ServerCertificate = withContext(Dispatchers.IO) {
+suspend fun fetchServerCertificate(
+    host: String,
+    port: Int,
+    prepare: ((Socket) -> Unit)? = null,
+): ServerCertificate = withContext(Dispatchers.IO) {
     val captured = AtomicReference<Array<X509Certificate>?>(null)
     val recorder = object : X509TrustManager {
         override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
@@ -163,6 +170,7 @@ suspend fun fetchServerCertificate(host: String, port: Int): ServerCertificate =
     Socket().use { plain ->
         plain.connect(InetSocketAddress(host, port), 10_000)
         plain.soTimeout = 10_000
+        prepare?.invoke(plain)
         (context.socketFactory.createSocket(plain, host, port, true) as SSLSocket).use { it.startHandshake() }
     }
     val leaf = captured.get()?.firstOrNull() ?: throw IOException("No certificate presented")
