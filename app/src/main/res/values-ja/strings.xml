@@ -384,4 +384,20 @@
     <string name="music_mode_shuffle">シャッフル</string>
     <string name="music_mode_repeat_all">全曲リピート</string>
     <string name="music_mode_repeat_one">1曲リピート</string>
+
+    <!-- Video subtitles -->
+    <string name="player_subtitles">字幕</string>
+    <string name="subtitle_primary">メイン字幕</string>
+    <string name="subtitle_secondary">サブ字幕</string>
+    <string name="subtitle_style">字幕スタイル</string>
+    <string name="subtitle_primary_track">メイン字幕トラック</string>
+    <string name="subtitle_secondary_track">サブ字幕トラック</string>
+    <string name="subtitle_none">なし</string>
+    <string name="subtitle_track_n">字幕 %d</string>
+    <string name="subtitle_force_override">ASS 字幕スタイルを強制上書き</string>
+    <string name="subtitle_font_color">文字色</string>
+    <string name="subtitle_border_color">縁取りの色</string>
+    <string name="subtitle_border_width">縁取りの太さ</string>
+    <string name="subtitle_size">字幕サイズ</string>
+    <string name="subtitle_position">字幕位置</string>
 </resources>

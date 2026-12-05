@@ -432,4 +432,20 @@
     <string name="audio_channels_mono">单声道</string>
     <string name="audio_delay">音频延迟</string>
     <string name="audio_track_n">音轨 %d</string>
+
+    <!-- Video subtitles -->
+    <string name="player_subtitles">字幕</string>
+    <string name="subtitle_primary">主字幕</string>
+    <string name="subtitle_secondary">次字幕</string>
+    <string name="subtitle_style">字幕样式</string>
+    <string name="subtitle_primary_track">主字幕轨道</string>
+    <string name="subtitle_secondary_track">次字幕轨道</string>
+    <string name="subtitle_none">无</string>
+    <string name="subtitle_track_n">字幕 %d</string>
+    <string name="subtitle_force_override">强制覆盖 ASS 字幕样式</string>
+    <string name="subtitle_font_color">字体颜色</string>
+    <string name="subtitle_border_color">边框颜色</string>
+    <string name="subtitle_border_width">边框宽度</string>
+    <string name="subtitle_size">字幕尺寸</string>
+    <string name="subtitle_position">字幕位置</string>
 </resources>

@@ -31,6 +31,12 @@ object Media3Commands {
     const val KEY_CHANNEL_MODE = "channel_mode"
     const val KEY_DELAY_MS = "delay_ms"
 
+    /** Choose the primary / secondary subtitle track (arguments [KEY_PRIMARY_TEXT] and [KEY_SECONDARY_TEXT]). */
+    const val ACTION_SUBTITLE_SELECT = "com.rosenii.player.SUBTITLE_SELECT"
+    const val KEY_PRIMARY_TEXT = "primary_text"
+    const val KEY_SECONDARY_TEXT = "secondary_text"
+
+    val SubtitleSelect = SessionCommand(ACTION_SUBTITLE_SELECT, Bundle.EMPTY)
     val AudioTweak = SessionCommand(ACTION_AUDIO_TWEAK, Bundle.EMPTY)
     val VideoColorCommand = SessionCommand(ACTION_VIDEO_COLOR, Bundle.EMPTY)
     val Apply = SessionCommand(ACTION_APPLY, Bundle.EMPTY)
@@ -80,6 +86,19 @@ fun Player.applyAudioTweaks(channelMode: Int, delayMs: Long) {
         putLong(Media3Commands.KEY_DELAY_MS, delayMs)
     }
     controller.sendCustomCommand(Media3Commands.AudioTweak, args)
+}
+
+/**
+ * Selects which subtitle tracks the service decodes. Both arguments are indexes into the list of text track groups
+ * (in [androidx.media3.common.Tracks] order), -1 for "nothing". Both -1 turns subtitle decoding off.
+ */
+fun Player.applySubtitleSelection(primary: Int, secondary: Int) {
+    val controller = this as? MediaController ?: return
+    val args = Bundle().apply {
+        putInt(Media3Commands.KEY_PRIMARY_TEXT, primary)
+        putInt(Media3Commands.KEY_SECONDARY_TEXT, secondary)
+    }
+    controller.sendCustomCommand(Media3Commands.SubtitleSelect, args)
 }
 
 private const val APPLY_TIMEOUT_MS = 3_000L

@@ -396,4 +396,20 @@
     <string name="music_mode_shuffle">Перемешать</string>
     <string name="music_mode_repeat_all">Повтор всех</string>
     <string name="music_mode_repeat_one">Повтор трека</string>
+
+    <!-- Video subtitles -->
+    <string name="player_subtitles">Субтитры</string>
+    <string name="subtitle_primary">Основные субтитры</string>
+    <string name="subtitle_secondary">Дополнительные субтитры</string>
+    <string name="subtitle_style">Стиль субтитров</string>
+    <string name="subtitle_primary_track">Основная дорожка</string>
+    <string name="subtitle_secondary_track">Дополнительная дорожка</string>
+    <string name="subtitle_none">Нет</string>
+    <string name="subtitle_track_n">Субтитры %d</string>
+    <string name="subtitle_force_override">Принудительно заменять стиль ASS</string>
+    <string name="subtitle_font_color">Цвет текста</string>
+    <string name="subtitle_border_color">Цвет контура</string>
+    <string name="subtitle_border_width">Толщина контура</string>
+    <string name="subtitle_size">Размер субтитров</string>
+    <string name="subtitle_position">Положение субтитров</string>
 </resources>

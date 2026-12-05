@@ -3,11 +3,15 @@ package com.rosenii.player
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -18,11 +22,14 @@ import androidx.media3.effect.RgbAdjustment
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.exoplayer.text.TextRenderer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
@@ -40,6 +47,7 @@ import com.rosenii.player.player.DecoderMode
 import com.rosenii.player.player.Media3Commands
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.SeekPrecision
+import com.rosenii.player.player.SubtitleBus
 import com.rosenii.player.player.TriState
 import com.rosenii.player.player.VideoColor
 import okhttp3.Call
@@ -64,6 +72,10 @@ class PlaybackService : MediaSessionService() {
     private val audioTweak = AudioTweakProcessor()
 
     private val prefs by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
+
+    // The subtitle track groups the UI asked for as primary / secondary (see applySubtitleSelection).
+    private var wantPrimary: TrackGroup? = null
+    private var wantSecondary: TrackGroup? = null
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppLocale.wrap(base))
@@ -157,7 +169,49 @@ class PlaybackService : MediaSessionService() {
             )
             if (s.stuckRecover) player.addListener(StuckRecovery(player))
         }
+        player.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) = updateSubtitleSlots(player)
+        })
         return player
+    }
+
+    /** The text track groups that can be shown, in [Tracks] order. The UI builds the same list. */
+    private fun textGroups(player: ExoPlayer): List<Tracks.Group> =
+        player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT && it.length > 0 && it.isTrackSupported(0) }
+
+    /** Selects the primary and secondary subtitle track (indexes into [textGroups], -1 = none). */
+    @OptIn(UnstableApi::class)
+    private fun selectSubtitles(player: ExoPlayer, primary: Int, secondary: Int) {
+        val groups = textGroups(player)
+        val p = groups.getOrNull(primary)?.mediaTrackGroup
+        val s = groups.getOrNull(secondary)?.mediaTrackGroup?.takeIf { it != p }
+        wantPrimary = p
+        wantSecondary = s
+        val params = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, p == null && s == null)
+        p?.let { params.addOverride(TrackSelectionOverride(it, 0)) }
+        s?.let { params.addOverride(TrackSelectionOverride(it, 0)) }
+        player.trackSelectionParameters = params.build()
+        updateSubtitleSlots(player)
+    }
+
+    /** Works out which of the two text renderers ended up with the primary and which with the secondary track. */
+    @OptIn(UnstableApi::class)
+    private fun updateSubtitleSlots(player: ExoPlayer) {
+        val selections = player.currentTrackSelections
+        var primarySlot = -1
+        var secondarySlot = -1
+        var slot = 0
+        for (renderer in 0 until player.rendererCount) {
+            if (player.getRendererType(renderer) != C.TRACK_TYPE_TEXT) continue
+            val group = selections[renderer]?.trackGroup
+            if (group != null) {
+                if (group == wantPrimary) primarySlot = slot else if (group == wantSecondary) secondarySlot = slot
+            }
+            slot++
+        }
+        SubtitleBus.setSlots(primarySlot, secondarySlot)
     }
 
     /** Reorders MediaCodec's decoder list so hardware (or software) decoders are tried first. Nothing is removed. */
@@ -183,6 +237,21 @@ class PlaybackService : MediaSessionService() {
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioProcessors(arrayOf(audioTweak))
             .build()
+
+        /**
+         * Two text renderers instead of the default one, so a primary and a secondary subtitle track can be decoded
+         * together. Their cues go to [SubtitleBus]; the player screen draws them itself.
+         */
+        override fun buildTextRenderers(
+            context: Context,
+            output: TextOutput,
+            outputLooper: Looper,
+            extensionRendererMode: Int,
+            out: ArrayList<Renderer>,
+        ) {
+            out.add(TextRenderer(TextOutput { group -> SubtitleBus.publish(0, group.cues) }, outputLooper))
+            out.add(TextRenderer(TextOutput { group -> SubtitleBus.publish(1, group.cues) }, outputLooper))
+        }
     }
 
     /** Turns the saved colour equalizer into video effects; an unchanged picture uses no effects at all. */
@@ -216,6 +285,9 @@ class PlaybackService : MediaSessionService() {
         applyVideoColor(player)
         exoPlayer = player
         appliedKey = latest.engineKey()
+        wantPrimary = null
+        wantSecondary = null
+        SubtitleBus.clear()
         current.player = player
         old?.release()
     }
@@ -249,6 +321,7 @@ class PlaybackService : MediaSessionService() {
                 .add(Media3Commands.Scrubbing)
                 .add(Media3Commands.VideoColorCommand)
                 .add(Media3Commands.AudioTweak)
+                .add(Media3Commands.SubtitleSelect)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -269,6 +342,13 @@ class PlaybackService : MediaSessionService() {
                     audioTweak.delayMs = args.getLong(Media3Commands.KEY_DELAY_MS, 0L)
                 }
                 Media3Commands.ACTION_VIDEO_COLOR -> exoPlayer?.let { applyVideoColor(it) }
+                Media3Commands.ACTION_SUBTITLE_SELECT -> exoPlayer?.let {
+                    selectSubtitles(
+                        it,
+                        args.getInt(Media3Commands.KEY_PRIMARY_TEXT, -1),
+                        args.getInt(Media3Commands.KEY_SECONDARY_TEXT, -1),
+                    )
+                }
                 Media3Commands.ACTION_SCRUBBING ->
                     exoPlayer?.setScrubbingModeEnabled(args.getBoolean(Media3Commands.KEY_ENABLED, false))
             }

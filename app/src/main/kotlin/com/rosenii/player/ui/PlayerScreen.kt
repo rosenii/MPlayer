@@ -114,9 +114,11 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.rosenii.player.R
+import com.rosenii.player.player.SubtitleStyle
 import com.rosenii.player.player.VideoColor
 import com.rosenii.player.player.ChannelMode
 import com.rosenii.player.player.applyAudioTweaks
+import com.rosenii.player.player.applySubtitleSelection
 import com.rosenii.player.player.applyVideoColor
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -301,6 +303,7 @@ private fun PlayerContent(
     var hasVideoTrack by remember { mutableStateOf(false) }
     var hasAudioTrack by remember { mutableStateOf(false) }
     var audioTracks by remember { mutableStateOf<List<AudioTrackOption>>(emptyList()) }
+    var textTracks by remember { mutableStateOf<List<TextTrackOption>>(emptyList()) }
     var hasNext by remember { mutableStateOf(false) }
     var queueIndex by remember { mutableIntStateOf(0) }
     var queueSize by remember { mutableIntStateOf(0) }
@@ -337,6 +340,8 @@ private fun PlayerContent(
         val options = audioTrackOptions(p.currentTracks)
         fun signature(list: List<AudioTrackOption>) = list.map { Triple(it.group.mediaTrackGroup, it.index, it.selected) }
         if (signature(options) != signature(audioTracks)) audioTracks = options
+        val texts = textTrackOptions(p.currentTracks)
+        if (texts.map { it.group.mediaTrackGroup } != textTracks.map { it.group.mediaTrackGroup }) textTracks = texts
         hasNext = p.hasNextMediaItem()
         queueIndex = p.currentMediaItemIndex
         queueSize = p.mediaItemCount
@@ -414,6 +419,9 @@ private fun PlayerContent(
     var showColorDialog by remember { mutableStateOf(false) }
     var showAudioDelayDialog by remember { mutableStateOf(false) }
     var showAudioTrackDialog by remember { mutableStateOf(false) }
+    var showSubtitleStyleDialog by remember { mutableStateOf(false) }
+    var showPrimaryTrackDialog by remember { mutableStateOf(false) }
+    var showSecondaryTrackDialog by remember { mutableStateOf(false) }
     var showChannelDialog by remember { mutableStateOf(false) }
     var aspectMode by remember { mutableStateOf(AspectMode.Original) }
     var showVolume by remember { mutableStateOf(false) }
@@ -421,6 +429,25 @@ private fun PlayerContent(
     val settingsPrefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var skipIntroOutro by remember { mutableStateOf(settingsPrefs.getBoolean(PREF_SKIP_INTRO_OUTRO, false)) }
     var videoColor by remember { mutableStateOf(VideoColor.read(settingsPrefs)) }
+    var subtitleStyle by remember { mutableStateOf(SubtitleStyle.read(settingsPrefs)) }
+    // Which text track is the primary / secondary one: indexes into textTracks, -1 = none. Chosen per video.
+    var primaryTrack by remember { mutableIntStateOf(-1) }
+    var secondaryTrack by remember { mutableIntStateOf(-1) }
+    fun updateSubtitleStyle(new: SubtitleStyle) {
+        subtitleStyle = new
+        new.save(settingsPrefs)
+    }
+    val textTrackKey = textTracks.map { it.group.mediaTrackGroup }
+    LaunchedEffect(textTrackKey) {
+        primaryTrack = if (textTracks.isEmpty()) -1 else textTracks.indexOfFirst { it.selected }.takeIf { it >= 0 } ?: 0
+        secondaryTrack = textTracks.indices.firstOrNull { it != primaryTrack } ?: -1
+    }
+    LaunchedEffect(textTrackKey, subtitleStyle.primaryOn, subtitleStyle.secondaryOn, primaryTrack, secondaryTrack) {
+        player.applySubtitleSelection(
+            if (subtitleStyle.primaryOn) primaryTrack else -1,
+            if (subtitleStyle.secondaryOn) secondaryTrack else -1,
+        )
+    }
     var channelMode by remember { mutableIntStateOf(settingsPrefs.getInt(PREF_CHANNEL_MODE, ChannelMode.AUTO)) }
     // Positive: the sound comes later than the picture. Per item, so it starts at 0 for every video.
     var audioDelayMs by remember { mutableLongStateOf(0L) }
@@ -456,6 +483,11 @@ private fun PlayerContent(
     val modeUnknown = confirmedMusic == null && !settleTimedOut
     val ratio = if (videoWidth > 0 && videoHeight > 0) videoWidth * pixelRatio / videoHeight else 16f / 9f
     val barsVisible = controlsVisible || !isPlaying || !showSurface
+    // Subtitles move up while the control bar is on screen so it never covers them.
+    val subtitleLift by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (barsVisible && !inPip) 88.dp else 0.dp,
+        label = "subtitleLift",
+    )
     // The music screen shares nothing with the video gestures: drop any state they left behind.
     LaunchedEffect(musicMode) {
         if (musicMode) {
@@ -545,8 +577,8 @@ private fun PlayerContent(
     }
 
     // Auto-hide the controls during video playback.
-    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showColorDialog, showVolume, dragFraction, showSurface) {
-        val busy = showSpeedMenu || showMoreMenu || showColorDialog || showVolume || dragFraction != null
+    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showColorDialog, showSubtitleStyleDialog, showPrimaryTrackDialog, showSecondaryTrackDialog, showVolume, dragFraction, showSurface) {
+        val busy = showSpeedMenu || showMoreMenu || showColorDialog || showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showVolume || dragFraction != null
         if (controlsVisible && isPlaying && showSurface && !busy) {
             delay(AUTO_HIDE_MS)
             controlsVisible = false
@@ -776,24 +808,89 @@ private fun PlayerContent(
         stringResource(R.string.audio_channels_mono),
     )
     val trackFallback = stringResource(R.string.audio_track_n)
+    val subtitlesLabel = stringResource(R.string.player_subtitles)
+    val primarySubLabel = stringResource(R.string.subtitle_primary)
+    val secondarySubLabel = stringResource(R.string.subtitle_secondary)
+    val subStyleLabel = stringResource(R.string.subtitle_style)
+    val primaryTrackLabel = stringResource(R.string.subtitle_primary_track)
+    val secondaryTrackLabel = stringResource(R.string.subtitle_secondary_track)
+    val subNoneLabel = stringResource(R.string.subtitle_none)
+    val subFallback = stringResource(R.string.subtitle_track_n)
     val moreEntries = remember(
         loopOne, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, loopLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel,
         audioTracks, channelMode, audioDelayMs, audioLabel, trackLabel, channelsLabel, delayLabel, channelNames, trackFallback,
+        subtitleStyle.primaryOn, subtitleStyle.secondaryOn, textTrackKey, primaryTrack, secondaryTrack,
+        subtitlesLabel, primarySubLabel, secondarySubLabel, subStyleLabel, primaryTrackLabel, secondaryTrackLabel, subNoneLabel, subFallback,
     ) {
+        val aspectItem = DropdownItem(
+            text = aspectTitle,
+            summary = aspectLabels[aspectMode.ordinal],
+            children = AspectMode.entries.mapIndexed { index, mode ->
+                DropdownItem(
+                    text = aspectLabels[index],
+                    selected = mode == aspectMode,
+                    onClick = { aspectMode = mode },
+                )
+            },
+        )
+        val audioItem = DropdownItem(
+            text = audioLabel,
+            children = listOf(
+                DropdownItem(
+                    text = trackLabel,
+                    summary = audioTracks.firstOrNull { it.selected }?.label(trackFallback),
+                    onClick = { showAudioTrackDialog = true },
+                ),
+                DropdownItem(
+                    text = channelsLabel,
+                    summary = channelNames[channelMode.coerceIn(0, 2)],
+                    onClick = { showChannelDialog = true },
+                ),
+                DropdownItem(
+                    text = delayLabel,
+                    summary = "%+d ms".format(audioDelayMs),
+                    onClick = { showAudioDelayDialog = true },
+                ),
+            ),
+        )
+        val subtitleItem = DropdownItem(
+            text = subtitlesLabel,
+            children = listOf(
+                DropdownItem(
+                    text = primarySubLabel,
+                    selected = subtitleStyle.primaryOn,
+                    onClick = { updateSubtitleStyle(subtitleStyle.copy(primaryOn = !subtitleStyle.primaryOn)) },
+                ),
+                DropdownItem(
+                    text = secondarySubLabel,
+                    selected = subtitleStyle.secondaryOn,
+                    onClick = { updateSubtitleStyle(subtitleStyle.copy(secondaryOn = !subtitleStyle.secondaryOn)) },
+                ),
+                DropdownItem(text = subStyleLabel, onClick = { showSubtitleStyleDialog = true }),
+                DropdownItem(
+                    text = primaryTrackLabel,
+                    summary = textTracks.getOrNull(primaryTrack)?.label(subFallback, primaryTrack + 1) ?: subNoneLabel,
+                    onClick = { showPrimaryTrackDialog = true },
+                ),
+                DropdownItem(
+                    text = secondaryTrackLabel,
+                    summary = textTracks.getOrNull(secondaryTrack)?.label(subFallback, secondaryTrack + 1) ?: subNoneLabel,
+                    onClick = { showSecondaryTrackDialog = true },
+                ),
+            ),
+        )
+        // Order: aspect ratio, audio, subtitles, colour equalizer | skip intro/outro, loop, keep screen on.
         listOf(
             DropdownEntry(
                 listOf(
-                    DropdownItem(
-                        text = aspectTitle,
-                        summary = aspectLabels[aspectMode.ordinal],
-                        children = AspectMode.entries.mapIndexed { index, mode ->
-                            DropdownItem(
-                                text = aspectLabels[index],
-                                selected = mode == aspectMode,
-                                onClick = { aspectMode = mode },
-                            )
-                        },
-                    ),
+                    aspectItem,
+                    audioItem,
+                    subtitleItem,
+                    DropdownItem(text = colorLabel, onClick = { showColorDialog = true }),
+                ),
+            ),
+            DropdownEntry(
+                listOf(
                     DropdownItem(
                         text = skipLabel,
                         selected = skipIntroOutro,
@@ -802,31 +899,6 @@ private fun PlayerContent(
                             settingsPrefs.edit().putBoolean(PREF_SKIP_INTRO_OUTRO, skipIntroOutro).apply()
                         },
                     ),
-                    DropdownItem(text = colorLabel, onClick = { showColorDialog = true }),
-                    DropdownItem(
-                        text = audioLabel,
-                        children = listOf(
-                            DropdownItem(
-                                text = trackLabel,
-                                summary = audioTracks.firstOrNull { it.selected }?.label(trackFallback),
-                                onClick = { showAudioTrackDialog = true },
-                            ),
-                            DropdownItem(
-                                text = channelsLabel,
-                                summary = channelNames[channelMode.coerceIn(0, 2)],
-                                onClick = { showChannelDialog = true },
-                            ),
-                            DropdownItem(
-                                text = delayLabel,
-                                summary = "%+d ms".format(audioDelayMs),
-                                onClick = { showAudioDelayDialog = true },
-                            ),
-                        ),
-                    ),
-                ),
-            ),
-            DropdownEntry(
-                listOf(
                     DropdownItem(
                         text = loopLabel,
                         selected = loopOne,
@@ -1319,6 +1391,10 @@ private fun PlayerContent(
                 }
             }
 
+            if (showSurface) {
+                SubtitleOverlay(style = subtitleStyle, lift = subtitleLift)
+            }
+
             // The window keeps its system bars (hiding them resizes the page mid-expansion), so give the
             // status bar icons a constant dark backing even when the controls are hidden.
             if (showSurface && !inPip) {
@@ -1693,6 +1769,40 @@ private fun PlayerContent(
                     steps = listOf(-100L, -50L, 50L, 100L),
                     valueText = { "%+d ms".format(it) },
                     stepText = { "%+d".format(it) },
+                )
+                SubtitleStyleDialog(
+                    show = showSubtitleStyleDialog,
+                    onDismiss = { showSubtitleStyleDialog = false },
+                    backdrop = backdrop,
+                    style = subtitleStyle,
+                    onStyleChange = { updateSubtitleStyle(it) },
+                )
+                ChoiceDialog(
+                    show = showPrimaryTrackDialog,
+                    onDismiss = { showPrimaryTrackDialog = false },
+                    backdrop = backdrop,
+                    title = stringResource(R.string.subtitle_primary_track),
+                    options = textTracks.mapIndexed { n, option -> option.label(subFallback, n + 1) },
+                    selectedIndex = primaryTrack,
+                    onSelect = { i ->
+                        // One track cannot be both: the old primary becomes the secondary.
+                        if (i == secondaryTrack) secondaryTrack = primaryTrack
+                        primaryTrack = i
+                        showPrimaryTrackDialog = false
+                    },
+                )
+                ChoiceDialog(
+                    show = showSecondaryTrackDialog,
+                    onDismiss = { showSecondaryTrackDialog = false },
+                    backdrop = backdrop,
+                    title = stringResource(R.string.subtitle_secondary_track),
+                    options = textTracks.mapIndexed { n, option -> option.label(subFallback, n + 1) },
+                    selectedIndex = secondaryTrack,
+                    onSelect = { i ->
+                        if (i == primaryTrack) primaryTrack = secondaryTrack
+                        secondaryTrack = i
+                        showSecondaryTrackDialog = false
+                    },
                 )
                 ColorEqualizerDialog(
                     show = showColorDialog,
@@ -2260,6 +2370,28 @@ private fun audioTrackOptions(tracks: Tracks): List<AudioTrackOption> = buildLis
 }
 
 private const val PREF_CHANNEL_MODE = "audio_channel_mode"
+
+/** What the subtitle menu needs about one text track (one option per group, like the playback service). */
+private class TextTrackOption(val group: Tracks.Group) {
+    val selected: Boolean get() = group.isTrackSelected(0)
+
+    fun label(fallback: String, number: Int = 1): String {
+        val f = group.getTrackFormat(0)
+        val name = f.label?.takeIf { it.isNotBlank() }
+            ?: f.language?.takeIf { it.isNotBlank() && it != "und" }?.let { code ->
+                java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.getDefault()).takeIf { it.isNotBlank() }
+            }
+            ?: fallback.format(number)
+        val kind = f.sampleMimeType?.substringAfter('/')?.substringAfter("x-")?.uppercase()?.takeIf { it.isNotBlank() }
+        return listOfNotNull(name, kind).joinToString(" · ")
+    }
+}
+
+/** Must list the same groups, in the same order, as PlaybackService.textGroups: the indexes are sent to it. */
+private fun textTrackOptions(tracks: Tracks): List<TextTrackOption> =
+    tracks.groups
+        .filter { it.type == C.TRACK_TYPE_TEXT && it.length > 0 && it.isTrackSupported(0) }
+        .map { TextTrackOption(it) }
 
 /** Glass dialog that nudges a time offset with +/- buttons: the lyrics calibration, and the audio delay. */
 @Composable

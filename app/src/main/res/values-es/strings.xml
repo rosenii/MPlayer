@@ -392,4 +392,20 @@
     <string name="music_mode_shuffle">Reproducción aleatoria</string>
     <string name="music_mode_repeat_all">Repetir todo</string>
     <string name="music_mode_repeat_one">Repetir una</string>
+
+    <!-- Video subtitles -->
+    <string name="player_subtitles">Subtítulos</string>
+    <string name="subtitle_primary">Subtítulo principal</string>
+    <string name="subtitle_secondary">Subtítulo secundario</string>
+    <string name="subtitle_style">Estilo de subtítulos</string>
+    <string name="subtitle_primary_track">Pista principal</string>
+    <string name="subtitle_secondary_track">Pista secundaria</string>
+    <string name="subtitle_none">Ninguno</string>
+    <string name="subtitle_track_n">Subtítulo %d</string>
+    <string name="subtitle_force_override">Forzar estilo de subtítulos ASS</string>
+    <string name="subtitle_font_color">Color del texto</string>
+    <string name="subtitle_border_color">Color del borde</string>
+    <string name="subtitle_border_width">Grosor del borde</string>
+    <string name="subtitle_size">Tamaño de subtítulos</string>
+    <string name="subtitle_position">Posición de subtítulos</string>
 </resources>

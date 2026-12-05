@@ -436,4 +436,20 @@
     <string name="audio_channels_mono">Mono</string>
     <string name="audio_delay">Audio delay</string>
     <string name="audio_track_n">Track %d</string>
+
+    <!-- Video subtitles -->
+    <string name="player_subtitles">Subtitles</string>
+    <string name="subtitle_primary">Primary subtitle</string>
+    <string name="subtitle_secondary">Secondary subtitle</string>
+    <string name="subtitle_style">Subtitle style</string>
+    <string name="subtitle_primary_track">Primary track</string>
+    <string name="subtitle_secondary_track">Secondary track</string>
+    <string name="subtitle_none">None</string>
+    <string name="subtitle_track_n">Subtitle %d</string>
+    <string name="subtitle_force_override">Override ASS subtitle styles</string>
+    <string name="subtitle_font_color">Font color</string>
+    <string name="subtitle_border_color">Border color</string>
+    <string name="subtitle_border_width">Border width</string>
+    <string name="subtitle_size">Subtitle size</string>
+    <string name="subtitle_position">Subtitle position</string>
 </resources>
