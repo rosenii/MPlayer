@@ -65,10 +65,17 @@ fun Player.playUri(
                 .build(),
         )
         .build()
+    resetPlayMode()
     setMediaItem(item)
     if (startPositionMs > 0L) seekTo(startPositionMs)
     prepare()
     play()
+}
+
+/** A freshly started queue plays in list order: no shuffle, no looping (the service keeps the last mode otherwise). */
+private fun Player.resetPlayMode() {
+    shuffleModeEnabled = false
+    repeatMode = Player.REPEAT_MODE_OFF
 }
 
 /** One entry of a queue handed to [playQueue]. */
@@ -121,6 +128,7 @@ fun Player.playQueue(
         }
     }
     val mediaItems = items.map { it.toMediaItem() }
+    resetPlayMode()
     setMediaItems(mediaItems, startIndex.coerceIn(0, mediaItems.lastIndex), startPositionMs.coerceAtLeast(0L))
     prepare()
     play()

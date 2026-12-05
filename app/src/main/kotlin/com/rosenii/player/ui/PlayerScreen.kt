@@ -1570,12 +1570,15 @@ internal fun ControlButton(
     modifier: Modifier = Modifier,
     iconModifier: Modifier = Modifier,
     tint: Color = Color.White,
+    style: top.yukonga.miuix.kmp.material.GlassStyle = GlassDefaults.style(true),
+    material: top.yukonga.miuix.kmp.material.GlassMaterial? = null,
 ) {
     GlassIconButton(
         onClick = onClick,
         backdrop = backdrop,
         size = ButtonSize,
-        style = GlassDefaults.style(true),
+        style = style,
+        material = material,
         shadow = GlassShadows.Float,
         modifier = modifier,
     ) {

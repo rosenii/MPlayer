@@ -11,6 +11,7 @@ import android.os.Build
 import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -45,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -79,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -97,11 +101,9 @@ import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassStyle
-import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassColorLayer
 import top.yukonga.miuix.kmp.material.GlassColorBlendMode
-import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
@@ -440,6 +442,33 @@ internal fun MusicPlayerScreen(
         animationSpec = tween(380),
         label = "musicFocusMode",
     )
+    // Dragging the handle moves the whole player with the finger: down past the threshold closes it,
+    // up past the threshold (artwork view only) expands the play queue; otherwise it springs back.
+    val scope = rememberCoroutineScope()
+    val panY = remember { Animatable(0f) }
+    val density = LocalDensity.current
+    val panThreshold = with(density) { 96.dp.toPx() }
+    val handleDrag = Modifier.pointerInput(onClose, queueMode, lyricsMode) {
+        detectVerticalDragGestures(
+            onDragEnd = {
+                val offset = panY.value
+                when {
+                    offset > panThreshold -> onClose()
+                    offset < -panThreshold && !queueMode && !lyricsMode -> {
+                        scope.launch { panY.animateTo(0f) }
+                        onQueueClick()
+                    }
+                    else -> scope.launch { panY.animateTo(0f) }
+                }
+            },
+            onDragCancel = { scope.launch { panY.animateTo(0f) } },
+        ) { change: PointerInputChange, delta: Float ->
+            change.consume()
+            // Pulling up is damped: the player is already full screen.
+            val next = panY.value + if (delta < 0f) delta * 0.35f else delta
+            scope.launch { panY.snapTo(next.coerceIn(-panThreshold * 1.5f, Float.MAX_VALUE)) }
+        }
+    }
     var selecting by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(queueMode) {
@@ -462,8 +491,9 @@ internal fun MusicPlayerScreen(
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
+                        .then(handleDrag)
                         .clickable(onClick = onClose)
-                        .padding(horizontal = 32.dp, vertical = 8.dp),
+                        .padding(horizontal = 40.dp, vertical = 12.dp),
                 ) {
                     Box(
                         modifier = Modifier
@@ -530,6 +560,8 @@ internal fun MusicPlayerScreen(
                 description = stringResource(R.string.player_more),
                 backdrop = backdrop,
                 tint = onColor,
+                style = style,
+                material = glassMaterial,
                 modifier = moreButtonModifier,
                 iconModifier = moreContentModifier,
                 onClick = onMoreClick,
@@ -654,15 +686,18 @@ internal fun MusicPlayerScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 if (!queueMode) {
-                    Box(
-                        modifier = Modifier
-                            .then(speedButtonModifier)
-                            .clickable(onClick = onSpeedClick)
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    GlassIconButton(
+                        onClick = onSpeedClick,
+                        backdrop = backdrop,
+                        size = ButtonSize,
+                        style = style,
+                        material = glassMaterial,
+                        shadow = GlassShadows.Float,
+                        modifier = speedButtonModifier,
                     ) {
                         Text(
                             text = speedText,
-                            color = accentLight,
+                            color = onColor,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = speedContentModifier,
@@ -798,29 +833,30 @@ internal fun MusicPlayerScreen(
                 )
             }
             if (queueMode) {
-                PlayModePill(
+                PlayModeButtons(
                     mode = playMode,
                     onModeChange = onPlayModeChange,
                     onColor = onColor,
+                    activeColor = accentLight,
                     backdrop = backdrop,
                     style = style,
                     material = glassMaterial,
                 )
             }
             if (queueMode) {
-                // Queue is open: the button turns into a filled tile; tap it to go back to the artwork.
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(accentLight)
-                        .clickable(onClick = onQueueClick),
-                    contentAlignment = Alignment.Center,
+                // Queue is open: same glass button, lit with the accent colour; tap it to go back to the artwork.
+                GlassIconButton(
+                    onClick = onQueueClick,
+                    backdrop = backdrop,
+                    size = 40.dp,
+                    style = style,
+                    material = glassMaterial,
+                    shadow = GlassShadows.Float,
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
                         contentDescription = stringResource(R.string.music_queue),
-                        tint = if (darkTheme) Color(0xFF1C1C1E) else Color.White,
+                        tint = accentLight,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -846,7 +882,12 @@ internal fun MusicPlayerScreen(
 
     // Two layers: the artwork and colour wash are recorded as the glass backdrop, the controls sit on top
     // of them (glass buttons must not sample a layer that contains themselves).
-    BoxWithConstraints(modifier = modifier.fillMaxSize().background(accent)) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer { translationY = panY.value }
+            .background(accent),
+    ) {
         if (!isLandscape) {
             // The artwork is a square, but never takes more than about half of a short screen.
             // It folds away while the queue or lyrics are open and the colour wash takes the whole screen.
@@ -858,6 +899,7 @@ internal fun MusicPlayerScreen(
                     accent = accent,
                     horizontalFade = false,
                     onClose = onClose,
+                    dragModifier = handleDrag,
                     modifier = Modifier.fillMaxWidth().height(coverHeight).alpha(1f - focusProgress),
                 )
             }
@@ -882,6 +924,7 @@ internal fun MusicPlayerScreen(
                     accent = accent,
                     horizontalFade = true,
                     onClose = onClose,
+                    dragModifier = handleDrag,
                     modifier = Modifier.fillMaxHeight().width(coverSide).alpha(1f - focusProgress),
                 )
             }
@@ -931,19 +974,10 @@ private fun MusicCover(
     accent: Color,
     horizontalFade: Boolean,
     onClose: () -> Unit,
+    dragModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
-    val closeThreshold = with(LocalDensity.current) { 96.dp.toPx() }
-    Box(
-        modifier = modifier.clipToBounds().pointerInput(onClose) {
-            var total = 0f
-            detectVerticalDragGestures(
-                onDragStart = { total = 0f },
-                onDragEnd = { if (total > closeThreshold) onClose() },
-                onDragCancel = { total = 0f },
-            ) { _, delta -> total += delta }
-        },
-    ) {
+    Box(modifier = modifier.clipToBounds().then(dragModifier)) {
         // The artwork dissolves into the background wash behind it (mask instead of a flat colour).
         Box(
             modifier = Modifier
@@ -999,7 +1033,7 @@ private fun MusicCover(
             Box(
                 modifier = Modifier
                     .clickable(onClick = onClose)
-                    .padding(horizontal = 32.dp, vertical = 8.dp),
+                    .padding(horizontal = 40.dp, vertical = 12.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -1049,61 +1083,49 @@ private fun QueueMiniArtwork(artwork: ImageBitmap?, accent: Color, modifier: Mod
 /** How the queue continues after a track: in order, shuffled, looping the list or looping one track. */
 internal enum class PlayMode { Sequential, Shuffle, RepeatAll, RepeatOne }
 
-/** Three-segment pill (shuffle / repeat all / repeat one). Tapping the active shuffle / repeat-one segment switches back to in-order play; tapping the active repeat-all segment switches to repeat-one. */
+/**
+ * Shuffle / repeat all / repeat one as three separate glass buttons. The active one is lit with [activeColor].
+ * Tapping the active shuffle / repeat-one button switches back to in-order play; tapping the active
+ * repeat-all button switches to repeat-one.
+ */
 @Composable
-private fun PlayModePill(
+private fun PlayModeButtons(
     mode: PlayMode,
     onModeChange: (PlayMode) -> Unit,
     onColor: Color,
+    activeColor: Color,
     backdrop: Backdrop?,
     style: GlassStyle,
     material: GlassMaterial? = null,
 ) {
-    val shape = remember { GlassShape(20.dp) }
     val segments = listOf(
         Triple(PlayMode.Shuffle, ShuffleIcon, R.string.music_mode_shuffle),
         Triple(PlayMode.RepeatAll, RepeatIcon, R.string.music_mode_repeat_all),
         Triple(PlayMode.RepeatOne, InfinityIcon, R.string.music_mode_repeat_one),
     )
-    Row(
-        modifier = Modifier
-            .height(40.dp)
-            // One miuix-glass panel behind all three segments, same look as the round glass buttons.
-            .glassPanel(
-                backdrop = backdrop,
-                shape = shape,
-                style = style,
-                material = material,
-                shadow = GlassShadows.Float,
-                fallback = Modifier.background(onColor.copy(alpha = 0.14f), shape),
-            )
-            .clip(shape),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        segments.forEachIndexed { index, (segmentMode, icon, label) ->
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        segments.forEach { (segmentMode, icon, label) ->
             val selected = mode == segmentMode
-            if (index > 0 && !selected && mode != segments[index - 1].first) {
-                Box(Modifier.width(1.dp).height(40.dp).background(onColor.copy(alpha = 0.2f)))
-            }
-            Box(
-                modifier = Modifier
-                    .width(54.dp)
-                    .fillMaxHeight()
-                    .background(if (selected) onColor.copy(alpha = 0.2f) else Color.Transparent)
-                    .clickable { onModeChange(
+            GlassIconButton(
+                onClick = {
+                    onModeChange(
                         when {
-                            // Tapping the active loop-list segment moves on to single-track loop.
                             selected && segmentMode == PlayMode.RepeatAll -> PlayMode.RepeatOne
                             selected -> PlayMode.Sequential
                             else -> segmentMode
                         },
-                    ) },
-                contentAlignment = Alignment.Center,
+                    )
+                },
+                backdrop = backdrop,
+                size = 40.dp,
+                style = style,
+                material = material,
+                shadow = GlassShadows.Float,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = stringResource(label),
-                    tint = onColor.copy(alpha = if (selected) 1f else 0.7f),
+                    tint = if (selected) activeColor else onColor.copy(alpha = 0.7f),
                     modifier = Modifier.size(22.dp),
                 )
             }
