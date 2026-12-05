@@ -4,9 +4,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
@@ -39,7 +50,25 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * exactly as tall as a folder row. Single-line ellipsis keeps long names from growing the list.
  */
 private val MediaRowInsets = 16.dp
-private val MediaRowThumbnail = 36.dp
+
+/** Gap between the artwork and the card edge (top, bottom and start): the artwork nearly fills the row. */
+private val MediaRowArtworkInset = 6.dp
+
+/**
+ * Makes a child invisible to intrinsic measurement. The row height is taken from the text only; without
+ * this the artwork bitmap's own pixel size would be counted and stretch the row.
+ */
+private object NoIntrinsics : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) = 0
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) = 0
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) = 0
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) = 0
+}
 
 /** Queues a song as the next one to play; provided by the app root, null where there is no player. */
 val LocalPlayNext = compositionLocalOf<((MediaEntry) -> Unit)?> { null }
@@ -112,21 +141,29 @@ fun MediaRowCard(
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
+        // The text (with the usual 16 dp above and below) decides the row height; the artwork is a square
+        // as tall as the row minus a small inset, so it fills almost the whole row.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(MediaRowInsets),
+                .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MediaThumbnail(
+            MediaArtwork(
                 uri = entry.uri,
                 isVideo = entry.isVideo,
-                size = MediaRowThumbnail,
+                modifier = Modifier
+                    .then(NoIntrinsics)
+                    .padding(MediaRowArtworkInset)
+                    .fillMaxHeight()
+                    .aspectRatio(1f),
+                cornerRadius = 12.dp,
+                iconSize = 28.dp,
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 16.dp),
+                    .padding(start = 10.dp, top = MediaRowInsets, bottom = MediaRowInsets),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
@@ -145,7 +182,10 @@ fun MediaRowCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            EntryTrailing(entry, selected, showPlayNext, onToggle = onClick, modifier = Modifier.padding(start = 8.dp))
+            EntryTrailing(
+                entry, selected, showPlayNext, onToggle = onClick,
+                modifier = Modifier.padding(start = 8.dp, end = MediaRowInsets),
+            )
         }
     }
 }

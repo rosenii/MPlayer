@@ -126,6 +126,20 @@ private fun isMusicUri(context: Context, uri: String, library: MediaLibrary): Bo
     return false
 }
 
+/**
+ * True when two URIs name the same media. Network URLs may differ only by query (signature, session or
+ * token), so they are compared by host and path; everything else by the full string.
+ */
+private fun sameMedia(a: String?, b: String?): Boolean {
+    if (a == null || b == null) return false
+    if (a == b) return true
+    val ua = runCatching { Uri.parse(a) }.getOrNull() ?: return false
+    val ub = runCatching { Uri.parse(b) }.getOrNull() ?: return false
+    val web = setOf("http", "https")
+    return ua.scheme?.lowercase() in web && ub.scheme?.lowercase() in web &&
+        ua.host.equals(ub.host, ignoreCase = true) && ua.port == ub.port && ua.path == ub.path
+}
+
 /** A pending playback request, kept while the media controller is still connecting. */
 private data class PlayRequest(
     val uri: Uri,
@@ -133,6 +147,8 @@ private data class PlayRequest(
     val startPositionMs: Long,
     /** An explicit queue (play all); null = the song's folder when it comes from the library. */
     val queue: List<MediaEntry>? = null,
+    /** Tapping the song that is already playing keeps it going (queue taps) instead of replacing the queue (play all). */
+    val continueIfPlaying: Boolean = false,
 )
 
 /** One active Emby playback, so watch position can be written back to the server's Continue Watching. */
@@ -355,7 +371,8 @@ fun MPlayerApp() {
         val loaded = p.mediaItemCount > 0 &&
             p.playbackState != Player.STATE_IDLE &&
             p.playbackState != Player.STATE_ENDED
-        if (request.queue == null && loaded && loadedUri == request.uri.toString() &&
+        if ((request.queue == null || request.continueIfPlaying) && loaded &&
+            sameMedia(loadedUri, request.uri.toString()) &&
             isMusicUri(context, request.uri.toString(), publicLibrary)
         ) {
             if (!p.isPlaying) p.play()
@@ -672,6 +689,14 @@ fun MPlayerApp() {
         }
     }
 
+    // Network audio: the tapped file plays with the folder's other audio files queued after it.
+    val playRemoteQueue: (List<MediaEntry>, MediaEntry) -> Unit = { list, start ->
+        embyPlayback = null
+        pendingPlay = PlayRequest(Uri.parse(start.uri), start.title, 0L, queue = list, continueIfPlaying = true)
+        openRoute(Route.Player)
+        requestNotificationPermission()
+    }
+
     val closePlayer: () -> Unit = {
         // Video stops with its screen; audio keeps playing in the background service.
         player?.let { if (it.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) it.pause() }
@@ -964,6 +989,7 @@ fun MPlayerApp() {
                                 onBack = popRoute,
                                 onOpenFolder = { folderPath -> openRoute(Route.Remote(source.id, folderPath)) },
                                 onPlay = { url, name -> startMedia(url, name, history.positionFor(url)) },
+                                onPlayAudioQueue = playRemoteQueue,
                                 certificateTrusted = source.trustedCertSha256.isNotEmpty(),
                                 onTrustCertificate = { sha256 ->
                                     // Persist the pin, then reopen the source with it so the listing reloads.

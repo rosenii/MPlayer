@@ -781,8 +781,9 @@ private fun PlayerContent(
                     queueIndex = queueIndex,
                     onQueueItemClick = { index ->
                         touch()
-                        player.seekTo(index, 0L)
-                        player.play()
+                        // The song that is already playing just carries on: no jump back to its start.
+                        if (index != player.currentMediaItemIndex) player.seekTo(index, 0L)
+                        if (!player.isPlaying) player.play()
                     },
                     onQueueMove = { from, to -> player.moveMediaItem(from, to) },
                     onQueueRemove = { indices ->

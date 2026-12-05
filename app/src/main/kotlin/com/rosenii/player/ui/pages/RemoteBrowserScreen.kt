@@ -120,6 +120,7 @@ fun RemoteBrowserScreen(
     onBack: () -> Unit,
     onOpenFolder: (path: String) -> Unit,
     onPlay: (url: String, title: String) -> Unit,
+    onPlayAudioQueue: ((queue: List<MediaEntry>, start: MediaEntry) -> Unit)? = null,
     favorites: List<FavoriteItem>,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     privateKeys: Set<String>,
@@ -252,15 +253,32 @@ fun RemoteBrowserScreen(
     val playEntry: (MediaEntry) -> Unit = { entry ->
         val remote = filesByKey[entry.uri]
         if (remote != null) {
+            // Audio opens the music player with the folder's other audio files queued (like local music);
+            // `tappedUrl` is the resolved URL of the pressed file. Files whose URL needs a request are left out.
+            val playAudio: (String) -> Unit = { tappedUrl ->
+                val queue = files.mapIndexedNotNull { index, file ->
+                    if (file.mediaKind != RemoteMediaKind.Audio) return@mapIndexedNotNull null
+                    val url = if (file === remote) tappedUrl else provider.immediatePlaybackUrl(file) ?: file.url
+                    url?.let { mediaEntries[index].copy(uri = it) }
+                }
+                val start = queue.firstOrNull { it.uri == tappedUrl }
+                if (start != null && onPlayAudioQueue != null) {
+                    onPlayAudioQueue(queue, start)
+                } else {
+                    onPlay(tappedUrl, entry.title)
+                }
+            }
+            val isAudio = remote.mediaKind == RemoteMediaKind.Audio
             // Emby and similar sources already know the stream URL, so open the player from this row
             // right away (the card stays the active expansion source); otherwise resolve it first.
             val immediate = provider.immediatePlaybackUrl(remote)
             if (immediate != null) {
-                onPlay(immediate, entry.title)
+                if (isAudio) playAudio(immediate) else onPlay(immediate, entry.title)
             } else {
                 scope.launch {
                     try {
-                        onPlay(provider.playbackUrl(remote), entry.title)
+                        val url = provider.playbackUrl(remote)
+                        if (isAudio) playAudio(url) else onPlay(url, entry.title)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
