@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,9 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -425,14 +421,13 @@ private fun EmbyHomeView(
     val currentId = home.featured.getOrNull(pagerState.currentPage)?.id
     val tintTarget = currentId?.let { tints["$it:$isDark"] } ?: surface
     val tint by animateColorAsState(tintTarget, tween(300), label = "emby-home-tint")
-    Box(modifier = Modifier.fillMaxSize().background(surface)) {
+    // The whole page, not just the area under the hero, takes the cover's colour, so nothing turns plain
+    // white/black once the hero has scrolled away.
+    Box(modifier = Modifier.fillMaxSize().background(tint)) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = navBottom + 24.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .embyTintBackground(listState, tint, surface, HeroHeight + 760.dp),
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
         ) {
             if (home.featured.isNotEmpty()) {
                 item(key = "emby-hero") {
@@ -969,14 +964,11 @@ private fun EmbyDetailView(
     val surface = MiuixTheme.colorScheme.surface
     var coverTint by remember(item.id, isDark) { mutableStateOf<Color?>(null) }
     val tint by animateColorAsState(coverTint ?: surface, tween(300), label = "emby-detail-tint")
-    Box(modifier = Modifier.fillMaxSize().background(surface)) {
+    Box(modifier = Modifier.fillMaxSize().background(tint)) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = navBottom + 32.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .embyTintBackground(listState, tint, surface, 440.dp + 700.dp),
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
         ) {
             item(key = "emby-detail-hero") {
                 EmbyDetailHero(
@@ -1544,38 +1536,6 @@ private fun EmbyGlassButton(
             contentDescription = contentDescription,
             tint = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.size(24.dp),
-        )
-    }
-}
-
-/**
- * Paints a vertical gradient from [tint] to [surface] behind a scrolling list, moving with the list's
- * first screen, so a hero cover's colour continues into the page background under it.
- */
-private fun Modifier.embyTintBackground(
-    listState: LazyListState,
-    tint: Color,
-    surface: Color,
-    extent: Dp,
-): Modifier = drawBehind {
-    val offset = if (listState.firstVisibleItemIndex == 0) {
-        listState.firstVisibleItemScrollOffset.toFloat()
-    } else {
-        Float.MAX_VALUE
-    }
-    val height = extent.toPx()
-    if (offset < height) {
-        val top = -offset
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to tint,
-                0.45f to tint,
-                1f to surface,
-                startY = top,
-                endY = top + height,
-            ),
-            topLeft = Offset(0f, top),
-            size = Size(size.width, height),
         )
     }
 }
