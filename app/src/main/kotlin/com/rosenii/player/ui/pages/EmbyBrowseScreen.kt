@@ -2,6 +2,8 @@ package com.rosenii.player.ui.pages
 
 import android.app.Activity
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,10 +25,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -53,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -68,6 +77,7 @@ import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.ServerCertificate
 import com.rosenii.player.ui.EmbyImage
 import com.rosenii.player.ui.PageList
+import com.rosenii.player.ui.dominantTint
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.ShellHost
@@ -402,16 +412,27 @@ private fun EmbyHomeView(
     onOpenLibrary: (EmbyItem) -> Unit,
     onOpenDetail: (EmbyItem) -> Unit,
 ) {
-    EmbyStatusBarIcons(darkBackground = true)
+    EmbyStatusBarIcons(darkBackground = false)
     val listState = rememberLazyListState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val backdrop = rememberLayerBackdrop()
-    Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val surface = MiuixTheme.colorScheme.surface
+    val pagerState = rememberPagerState(pageCount = { home.featured.size })
+    // Tint of every hero cover, so the page background below the hero can continue the current cover's colour.
+    val tints = remember { mutableStateMapOf<String, Color>() }
+    val currentId = home.featured.getOrNull(pagerState.currentPage)?.id
+    val tintTarget = currentId?.let { tints["$it:$isDark"] } ?: surface
+    val tint by animateColorAsState(tintTarget, tween(300), label = "emby-home-tint")
+    Box(modifier = Modifier.fillMaxSize().background(surface)) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = navBottom + 24.dp),
-            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+                .embyTintBackground(listState, tint, surface, HeroHeight + 760.dp),
         ) {
             if (home.featured.isNotEmpty()) {
                 item(key = "emby-hero") {
@@ -419,6 +440,8 @@ private fun EmbyHomeView(
                         featured = home.featured,
                         provider = provider,
                         sourceId = sourceId,
+                        pagerState = pagerState,
+                        onTint = { id, color -> tints["$id:$isDark"] = color },
                         onOpenDetail = onOpenDetail,
                     )
                 }
@@ -451,7 +474,7 @@ private fun EmbyHomeView(
                 .height(statusTop + 100.dp)
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.55f),
+                        0f to (if (isDark) Color.Black else Color.White).copy(alpha = 0.5f),
                         1f to Color.Transparent,
                     ),
                 ),
@@ -474,8 +497,8 @@ private fun EmbyHomeView(
                 modifier = Modifier
                     .height(42.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.22f))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    .background(Color.White.copy(alpha = if (isDark) 0.22f else 0.55f))
+                    .border(0.8.dp, (if (isDark) Color.White else Color.Black).copy(alpha = if (isDark) 0.35f else 0.12f), CircleShape)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -496,7 +519,7 @@ private fun EmbyHomeView(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = title.take(12).ifBlank { "Emby" },
-                    color = Color.White,
+                    color = MiuixTheme.colorScheme.onSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -519,14 +542,16 @@ private fun EmbyHeroPager(
     featured: List<EmbyItem>,
     provider: EmbyProvider,
     sourceId: Long,
+    pagerState: PagerState,
+    onTint: (String, Color) -> Unit,
     onOpenDetail: (EmbyItem) -> Unit,
 ) {
-    val pagerState = rememberPagerState(pageCount = { featured.size })
     LaunchedEffect(featured.size) {
         if (featured.isNotEmpty() && pagerState.currentPage > featured.lastIndex) {
             pagerState.scrollToPage(0)
         }
     }
+    val dot = MiuixTheme.colorScheme.onSurface
     Box(modifier = Modifier.fillMaxWidth().height(HeroHeight)) {
         HorizontalPager(
             state = pagerState,
@@ -536,6 +561,7 @@ private fun EmbyHeroPager(
                 item = featured[index],
                 provider = provider,
                 sourceId = sourceId,
+                onTint = { onTint(featured[index].id, it) },
                 onClick = { onOpenDetail(featured[index]) },
             )
         }
@@ -551,8 +577,8 @@ private fun EmbyHeroPager(
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(
-                            if (index == pagerState.currentPage) Color.White
-                            else Color.White.copy(alpha = 0.35f),
+                            if (index == pagerState.currentPage) dot.copy(alpha = 0.9f)
+                            else dot.copy(alpha = 0.3f),
                         ),
                 )
             }
@@ -565,9 +591,14 @@ private fun EmbyHeroPage(
     item: EmbyItem,
     provider: EmbyProvider,
     sourceId: Long,
+    onTint: (Color) -> Unit,
     onClick: () -> Unit,
 ) {
     val surface = MiuixTheme.colorScheme.surface
+    val fg = MiuixTheme.colorScheme.onSurface
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    var coverTint by remember(item.id, isDark) { mutableStateOf(Color.Unspecified) }
+    val end = if (coverTint != Color.Unspecified) coverTint else surface
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -582,16 +613,23 @@ private fun EmbyHeroPage(
             cornerRadius = 0.dp,
             contentScale = ContentScale.Crop,
             iconSize = 64.dp,
+            onBitmap = { bitmap ->
+                val t = bitmap.dominantTint(isDark)
+                if (t != Color.Unspecified) {
+                    coverTint = t
+                    onTint(t)
+                }
+            },
         )
         Box(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.40f),
+                    0f to Color.Black.copy(alpha = if (isDark) 0.40f else 0.15f),
                     0.22f to Color.Transparent,
-                    0.46f to Color.Transparent,
-                    0.62f to surface.copy(alpha = 0.55f),
-                    0.9f to surface,
-                    1f to surface,
+                    0.38f to Color.Transparent,
+                    0.62f to end.copy(alpha = 0.8f),
+                    0.8f to end.copy(alpha = 0.96f),
+                    1f to end,
                 ),
             ),
         )
@@ -603,7 +641,8 @@ private fun EmbyHeroPage(
                 .padding(bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val logoUrl = provider.imageUrl(item, EmbyImageType.Logo, 640)
+            // Title logos are drawn for dark backgrounds, so they are only used on the dark theme.
+            val logoUrl = if (isDark) provider.imageUrl(item, EmbyImageType.Logo, 640) else null
             if (logoUrl != null) {
                 EmbyImage(
                     provider = provider,
@@ -616,7 +655,7 @@ private fun EmbyHeroPage(
             } else {
                 Text(
                     text = item.name,
-                    color = Color.White,
+                    color = fg,
                     fontSize = 30.sp,
                     lineHeight = 36.sp,
                     fontWeight = FontWeight.Bold,
@@ -626,12 +665,12 @@ private fun EmbyHeroPage(
                 )
             }
             Spacer(Modifier.height(14.dp))
-            EmbyHeroMetaLine(item)
+            EmbyHeroMetaLine(item, color = fg.copy(alpha = 0.9f))
             item.overview?.takeIf { it.isNotBlank() }?.let { overview ->
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = overview,
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = fg.copy(alpha = 0.82f),
                     fontSize = 13.sp,
                     lineHeight = 20.sp,
                     textAlign = TextAlign.Center,
@@ -641,7 +680,7 @@ private fun EmbyHeroPage(
             }
             if (item.communityRating > 0f) {
                 Spacer(Modifier.height(12.dp))
-                EmbyHeroRating(item.communityRating)
+                EmbyHeroRating(item.communityRating, color = fg)
             }
         }
     }
@@ -699,7 +738,7 @@ private fun EmbyHeroMetaLine(
 }
 
 @Composable
-private fun EmbyHeroRating(rating: Float) {
+private fun EmbyHeroRating(rating: Float, color: Color = Color.White) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "★",
@@ -709,7 +748,7 @@ private fun EmbyHeroRating(rating: Float) {
         Spacer(Modifier.width(6.dp))
         Text(
             text = "%.1f".format(rating),
-            color = Color.White,
+            color = color,
             fontSize = 18.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -919,21 +958,34 @@ private fun EmbyDetailView(
     onPlay: (EmbyItem) -> Unit,
     onPlayOrResolve: (EmbyItem) -> Unit,
 ) {
-    EmbyStatusBarIcons(darkBackground = true)
+    EmbyStatusBarIcons(darkBackground = false)
     val item = detail.item
     val listState = rememberLazyListState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val cards = if (detail.episodes.isNotEmpty()) detail.episodes else detail.children
     val backdrop = rememberLayerBackdrop()
-    Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val surface = MiuixTheme.colorScheme.surface
+    var coverTint by remember(item.id, isDark) { mutableStateOf<Color?>(null) }
+    val tint by animateColorAsState(coverTint ?: surface, tween(300), label = "emby-detail-tint")
+    Box(modifier = Modifier.fillMaxSize().background(surface)) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = navBottom + 32.dp),
-            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+                .embyTintBackground(listState, tint, surface, 440.dp + 700.dp),
         ) {
             item(key = "emby-detail-hero") {
-                EmbyDetailHero(item = item, provider = provider)
+                EmbyDetailHero(
+                    item = item,
+                    provider = provider,
+                    tint = tint,
+                    isDark = isDark,
+                    onTint = { coverTint = it },
+                )
             }
             item(key = "emby-detail-info") {
                 var overviewExpanded by remember(item.id) { mutableStateOf(false) }
@@ -1148,7 +1200,7 @@ private fun EmbyDetailView(
                 .height(statusTop + 92.dp)
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.5f),
+                        0f to (if (isDark) Color.Black else Color.White).copy(alpha = 0.5f),
                         1f to Color.Transparent,
                     ),
                 ),
@@ -1178,8 +1230,13 @@ private fun EmbyDetailView(
 }
 
 @Composable
-private fun EmbyDetailHero(item: EmbyItem, provider: EmbyProvider) {
-    val surface = MiuixTheme.colorScheme.surface
+private fun EmbyDetailHero(
+    item: EmbyItem,
+    provider: EmbyProvider,
+    tint: Color,
+    isDark: Boolean,
+    onTint: (Color) -> Unit,
+) {
     Box(modifier = Modifier.fillMaxWidth().height(440.dp)) {
         EmbyImage(
             provider = provider,
@@ -1189,15 +1246,20 @@ private fun EmbyDetailHero(item: EmbyItem, provider: EmbyProvider) {
             cornerRadius = 0.dp,
             contentScale = ContentScale.Crop,
             iconSize = 64.dp,
+            onBitmap = { bitmap ->
+                val t = bitmap.dominantTint(isDark)
+                if (t != Color.Unspecified) onTint(t)
+            },
         )
         Box(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.40f),
+                    0f to Color.Black.copy(alpha = if (isDark) 0.40f else 0.15f),
                     0.2f to Color.Transparent,
-                    0.5f to Color.Transparent,
-                    0.78f to surface.copy(alpha = 0.7f),
-                    1f to surface,
+                    0.45f to Color.Transparent,
+                    0.7f to tint.copy(alpha = 0.8f),
+                    0.88f to tint.copy(alpha = 0.97f),
+                    1f to tint,
                 ),
             ),
         )
@@ -1209,7 +1271,8 @@ private fun EmbyDetailHero(item: EmbyItem, provider: EmbyProvider) {
                 .padding(bottom = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val logoUrl = provider.imageUrl(item, EmbyImageType.Logo, 640)
+            // Title logos are drawn for dark backgrounds, so they are only used on the dark theme.
+            val logoUrl = if (isDark) provider.imageUrl(item, EmbyImageType.Logo, 640) else null
             if (logoUrl != null) {
                 EmbyImage(
                     provider = provider,
@@ -1467,19 +1530,52 @@ private fun EmbyGlassButton(
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     GlassIconButton(
         onClick = onClick,
         backdrop = backdrop,
         size = 42.dp,
-        style = GlassDefaults.style(true),
+        style = GlassDefaults.style(isDark),
         shadow = GlassShadows.Float,
         modifier = modifier,
     ) {
         Icon(
             imageVector = imageVector,
             contentDescription = contentDescription,
-            tint = Color.White,
+            tint = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/**
+ * Paints a vertical gradient from [tint] to [surface] behind a scrolling list, moving with the list's
+ * first screen, so a hero cover's colour continues into the page background under it.
+ */
+private fun Modifier.embyTintBackground(
+    listState: LazyListState,
+    tint: Color,
+    surface: Color,
+    extent: Dp,
+): Modifier = drawBehind {
+    val offset = if (listState.firstVisibleItemIndex == 0) {
+        listState.firstVisibleItemScrollOffset.toFloat()
+    } else {
+        Float.MAX_VALUE
+    }
+    val height = extent.toPx()
+    if (offset < height) {
+        val top = -offset
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to tint,
+                0.45f to tint,
+                1f to surface,
+                startY = top,
+                endY = top + height,
+            ),
+            topLeft = Offset(0f, top),
+            size = Size(size.width, height),
         )
     }
 }

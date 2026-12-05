@@ -12,13 +12,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
@@ -48,9 +51,15 @@ internal fun EmbyImage(
     cornerRadius: Dp = 12.dp,
     contentScale: ContentScale = ContentScale.Crop,
     iconSize: Dp = 28.dp,
+    onBitmap: ((ImageBitmap) -> Unit)? = null,
 ) {
     val key = url.orEmpty()
     var image by remember(key) { mutableStateOf(RemoteImageCache.get(key)) }
+
+    val currentOnBitmap by rememberUpdatedState(onBitmap)
+    LaunchedEffect(image) {
+        image?.let { currentOnBitmap?.invoke(it) }
+    }
 
     LaunchedEffect(provider, key) {
         if (image == null && url != null) {
@@ -101,4 +110,54 @@ private fun decodeArtwork(bytes: ByteArray): Bitmap? {
         bytes.size,
         BitmapFactory.Options().apply { inSampleSize = sample },
     )
+}
+
+/**
+ * A page tint taken from the lower part of the artwork: the average colour, pushed dark (for dark theme)
+ * or pastel (for light theme) so text drawn over it stays readable. [Color.Unspecified] when unreadable.
+ */
+internal fun ImageBitmap.dominantTint(dark: Boolean): Color {
+    val bitmap = try {
+        asAndroidBitmap()
+    } catch (_: Exception) {
+        return Color.Unspecified
+    }
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return Color.Unspecified
+    val startY = (h * 0.55f).toInt()
+    val stepX = maxOf(1, w / 24)
+    val stepY = maxOf(1, (h - startY) / 16)
+    var r = 0L
+    var g = 0L
+    var b = 0L
+    var n = 0
+    try {
+        var y = startY
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                val px = bitmap.getPixel(x, y)
+                r += (px shr 16) and 0xFF
+                g += (px shr 8) and 0xFF
+                b += px and 0xFF
+                n++
+                x += stepX
+            }
+            y += stepY
+        }
+    } catch (_: Exception) {
+        return Color.Unspecified
+    }
+    if (n == 0) return Color.Unspecified
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV((r / n).toInt(), (g / n).toInt(), (b / n).toInt(), hsv)
+    if (dark) {
+        hsv[1] = minOf(hsv[1] * 1.1f, 0.7f)
+        hsv[2] = 0.24f
+    } else {
+        hsv[1] = minOf(hsv[1] * 0.45f, 0.3f)
+        hsv[2] = 0.95f
+    }
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
