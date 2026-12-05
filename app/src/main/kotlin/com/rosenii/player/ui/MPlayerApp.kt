@@ -293,7 +293,7 @@ fun MPlayerApp() {
                 hasMediaPermission = context.hasMediaPermission()
             } else if (event == Lifecycle.Event.ON_STOP) {
                 // The private space locks again whenever the app leaves the foreground.
-                val index = backStack.indexOf(Route.Private)
+                val index = backStack.indexOfFirst { it is Route.Private }
                 if (index >= 0) {
                     while (backStack.size > index) backStack.removeAt(backStack.lastIndex)
                 }
@@ -524,16 +524,16 @@ fun MPlayerApp() {
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         authenticating = false
-        if (result.resultCode == Activity.RESULT_OK) openRoute(Route.Private)
+        if (result.resultCode == Activity.RESULT_OK) openRoute(Route.Private())
     }
     val requestPrivateSpace: () -> Unit = request@{
-        if (authenticating || Route.Private in backStack) return@request
+        if (authenticating || backStack.any { it is Route.Private }) return@request
         authenticating = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             PrivateAuth.prompt(context, authTitle, authSubtitle, authCancel) { result ->
                 authenticating = false
                 when (result) {
-                    PrivateAuthResult.Success -> openRoute(Route.Private)
+                    PrivateAuthResult.Success -> openRoute(Route.Private())
                     PrivateAuthResult.Cancelled -> Unit
                     PrivateAuthResult.Unavailable ->
                         Toast.makeText(context, authUnavailable, Toast.LENGTH_LONG).show()
@@ -851,7 +851,7 @@ fun MPlayerApp() {
                     )
                 }
 
-                entry<Route.Private> {
+                entry<Route.Private>(transition = NavTransitions.Expansion) { route ->
                     PrivateSpaceScreen(
                         store = privateStore,
                         library = mediaLibrary.library,
@@ -865,6 +865,8 @@ fun MPlayerApp() {
                         hasMediaPermission = hasMediaPermission,
                         onRefreshLibrary = mediaLibrary::refresh,
                         onBack = popRoute,
+                        onOpenFolder = { location -> openRoute(Route.Private(location)) },
+                        initialLocation = route.location,
                         onPlay = { entry ->
                             startMedia(
                                 uri = entry.uri,
@@ -888,7 +890,9 @@ fun MPlayerApp() {
                             EmbyBrowseScreen(
                                 title = source.name,
                                 provider = emby,
+                                sourceId = source.id,
                                 onBack = popRoute,
+                                onOpenFolder = { itemId -> openRoute(Route.Remote(source.id, itemId)) },
                                 onPlay = { itemId, url, name, startMs ->
                                     embyPlayback = EmbyPlaybackTarget(
                                         sourceId = source.id,
@@ -920,6 +924,7 @@ fun MPlayerApp() {
                                 provider = provider,
                                 fileLayout = layoutSettings.layoutFor(ViewPage.Network),
                                 onBack = popRoute,
+                                onOpenFolder = { folderPath -> openRoute(Route.Remote(source.id, folderPath)) },
                                 onPlay = { url, name -> startMedia(url, name, history.positionFor(url)) },
                                 certificateTrusted = source.trustedCertSha256.isNotEmpty(),
                                 onTrustCertificate = { sha256 ->

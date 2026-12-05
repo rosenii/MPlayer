@@ -12,9 +12,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -25,8 +28,8 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 /** Horizontal inset shared by cards and the glass top bar. */
 val PageHorizontalPadding = GlassTopAppBarDefaults.HorizontalPadding
 
-/** How far the page must be pulled down past its top edge for [PageList]'s `onPullDown` to fire on release. */
-private val PullDownThreshold = 40.dp
+/** Default distance past the top edge before [PageList]'s `onPullDown` fires on release. */
+private val DefaultPullDownThreshold = 40.dp
 
 /**
  * Scrolling page body wired to the collapsing glass top bar. When [onPullDown] is set, releasing the page
@@ -38,11 +41,14 @@ fun PageList(
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
     onPullDown: (() -> Unit)? = null,
+    pullDownThreshold: Dp = DefaultPullDownThreshold,
+    pullDownResistance: Float = 0f,
     content: LazyListScope.() -> Unit,
 ) {
     val barState = scrollBehavior.state
     val onOverscroll: (Float) -> Unit = remember(barState) { { barState.overscrollOffset = it } }
-    val thresholdPx = with(LocalDensity.current) { PullDownThreshold.toPx() }
+    val thresholdPx = with(LocalDensity.current) { pullDownThreshold.toPx() }
+    val resistance = pullDownResistance.coerceIn(0f, 0.95f)
     val currentOnPullDown by rememberUpdatedState(onPullDown)
     // Sits outside overScrollVertical, so it sees the release (the fling) while the page is still stretched.
     val pullDownConnection = remember(barState, thresholdPx) {
@@ -53,6 +59,18 @@ fun PageList(
             }
         }
     }
+    // A deliberate pull: consume part of the downward drag before the page overscrolls, so the
+    // gesture needs more travel instead of triggering on a small flick.
+    val pullDownDragConnection = remember(state, resistance) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0f || state.canScrollBackward) {
+                    return Offset.Zero
+                }
+                return Offset(0f, available.y * resistance)
+            }
+        }
+    }
     LazyColumn(
         state = state,
         modifier = Modifier
@@ -60,6 +78,13 @@ fun PageList(
             // Miuix: vibrate when a scroll/fling reaches the top or bottom edge.
             .scrollEndHaptic()
             .then(if (onPullDown != null) Modifier.nestedScroll(pullDownConnection) else Modifier)
+            .then(
+                if (onPullDown != null && resistance > 0f) {
+                    Modifier.nestedScroll(pullDownDragConnection)
+                } else {
+                    Modifier
+                },
+            )
             .overScrollVertical(onOffsetChanged = onOverscroll)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         overscrollEffect = null,

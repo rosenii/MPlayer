@@ -53,6 +53,7 @@ import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.PageView
 import com.rosenii.player.ui.sortedFor
 import com.rosenii.player.ui.PageHorizontalPadding
+import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.PageList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -60,6 +61,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -78,6 +80,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.More
@@ -396,7 +399,10 @@ fun NetworkPage(
         } else {
             items(shownSources, key = { it.id }) { source ->
                 Card(
-                    modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
+                    modifier = Modifier
+                        .padding(horizontal = PageHorizontalPadding)
+                        .padding(bottom = 8.dp)
+                        .then(networkSourceModifier(source)),
                     onClick = { openSource(source) },
                     onLongPress = { state.openEdit(source) },
                 ) {
@@ -459,6 +465,19 @@ private fun StatusDot(status: SourceStatus, modifier: Modifier = Modifier) {
             .semantics { contentDescription = description },
     )
 }
+
+@Composable
+private fun networkSourceModifier(source: NetworkSource): Modifier =
+    if (source.type.isBrowsable) {
+        Modifier.navTransitionSource(
+            route = Route.Remote(source.id),
+            cornerRadius = CardDefaults.CornerRadius,
+            containerColor = MiuixTheme.colorScheme.surfaceContainer,
+            sourceKey = "network-source-${source.id}",
+        )
+    } else {
+        Modifier
+    }
 
 @Composable
 private fun NetworkSourceRow(
@@ -527,7 +546,7 @@ private fun NetworkGridCard(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier,
+        modifier = modifier.then(networkSourceModifier(source)),
         onClick = onClick,
         onLongPress = onLongClick,
     ) {

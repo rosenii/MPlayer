@@ -616,8 +616,32 @@ internal fun MusicPlayerScreen(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(text = formatTime(shownPosition), color = accentLight, fontSize = 13.sp)
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!queueMode) {
+                    Box(
+                        modifier = Modifier
+                            .then(speedButtonModifier)
+                            .clickable(onClick = onSpeedClick)
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = speedText,
+                            color = accentLight,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = speedContentModifier,
+                        )
+                    }
+                }
+            }
             Text(
                 text = if (knownDuration) "-" + formatTime((durationMs - shownPosition).coerceAtLeast(0L)) else "--:--",
                 color = accentLight,
@@ -717,7 +741,7 @@ internal fun MusicPlayerScreen(
 
         Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
 
-        // Extra actions: lyrics stay at the bottom left, playback speed in the middle, queue at the bottom right.
+        // Extra actions: lyrics stay at the bottom left, play mode (queue open) in the middle, queue at the bottom right.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -749,23 +773,6 @@ internal fun MusicPlayerScreen(
                     backdrop = backdrop,
                     style = style,
                 )
-            } else {
-                GlassIconButton(
-                    onClick = onSpeedClick,
-                    backdrop = backdrop,
-                    size = 40.dp,
-                    style = style,
-                    shadow = GlassShadows.Float,
-                    modifier = speedButtonModifier,
-                ) {
-                    Text(
-                        text = speedText,
-                        color = onColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = speedContentModifier,
-                    )
-                }
             }
             if (queueMode) {
                 // Queue is open: the button turns into a filled tile; tap it to go back to the artwork.

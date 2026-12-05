@@ -50,6 +50,8 @@ fun LazyListScope.folderItems(
     layout: FileLayout,
     onClick: (FolderItem) -> Unit,
     onLongClick: ((FolderItem) -> Unit)? = null,
+    sourceRoute: ((FolderItem) -> NavKey?)? = null,
+    sourceKey: ((FolderItem) -> String?)? = null,
 ) {
     when (layout) {
         FileLayout.List -> items(folders, key = { "folder-${it.key}" }) { folder ->
@@ -58,6 +60,8 @@ fun LazyListScope.folderItems(
                 summary = folder.summary,
                 onClick = { onClick(folder) },
                 onLongClick = onLongClick?.let { { it(folder) } },
+                sourceRoute = sourceRoute?.invoke(folder),
+                sourceKey = sourceKey?.invoke(folder),
             )
         }
 
@@ -79,6 +83,8 @@ fun LazyListScope.folderItems(
                         onClick = { onClick(folder) },
                         onLongClick = onLongClick?.let { { it(folder) } },
                         modifier = Modifier.weight(1f),
+                        sourceRoute = sourceRoute?.invoke(folder),
+                        sourceKey = sourceKey?.invoke(folder),
                     )
                 }
                 if (chunk.size < FOLDER_GRID_COLUMNS) {

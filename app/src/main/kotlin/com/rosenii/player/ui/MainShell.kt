@@ -357,8 +357,8 @@ fun MainShell(
                         backdrop = backdrop,
                         modifier = Modifier.fillMaxWidth(),
                         style = style,
-                        // null removes the round button from the bar (Network / Settings).
-                        trailingAction = if (!searchAvailable) null else if (nowPlaying != null) ({
+                        // The spinning cover is always available while audio plays, including Network / Settings.
+                        trailingAction = if (nowPlaying != null) ({
                             GlassIconButton(
                                 onClick = onOpenPlayer,
                                 backdrop = backdrop,
@@ -379,7 +379,7 @@ fun MainShell(
                                     contentDescription = nowPlayingDescription,
                                 )
                             }
-                        }) else ({
+                        }) else if (searchAvailable) ({
                             GlassIconButton(
                                 onClick = openSearch,
                                 backdrop = backdrop,
@@ -394,7 +394,7 @@ fun MainShell(
                                     tint = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
-                        }),
+                        }) else null,
                     )
                 }
             },

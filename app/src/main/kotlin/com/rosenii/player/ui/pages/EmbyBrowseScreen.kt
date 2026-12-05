@@ -98,6 +98,8 @@ private sealed interface EmbyPage {
     data class Detail(val item: EmbyItem) : EmbyPage
 }
 
+private val EMBY_LIBRARY_TYPES = setOf("CollectionFolder", "UserView")
+
 private sealed interface EmbyLoad {
     data object Loading : EmbyLoad
     data class Failed(val reason: RemoteException.Reason, val detail: String?) : EmbyLoad
@@ -115,7 +117,9 @@ private sealed interface EmbyLoad {
 fun EmbyBrowseScreen(
     title: String,
     provider: EmbyProvider,
+    sourceId: Long,
     onBack: () -> Unit,
+    onOpenFolder: (itemId: String) -> Unit,
     onPlay: (itemId: String, url: String, title: String, startPositionMs: Long) -> Unit,
     initialPath: String = "",
     certificateTrusted: Boolean = false,
@@ -123,8 +127,7 @@ fun EmbyBrowseScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val pages = remember { mutableStateListOf<EmbyPage>(EmbyPage.Home) }
-    val page = pages.last()
+    var page by remember { mutableStateOf<EmbyPage>(EmbyPage.Home) }
     var openedInitialPath by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scrollBehavior = MiuixScrollBehavior()
@@ -155,7 +158,7 @@ fun EmbyBrowseScreen(
         }
     }
 
-    // A favorite folder opens directly on its detail page; it is loaded once per screen instance.
+    // A favorite or a folder card opens on its own page; selecting a library card pushes another route.
     LaunchedEffect(provider, initialPath, reload) {
         if (initialPath.isBlank() || openedInitialPath) return@LaunchedEffect
         val id = initialPath.substringAfterLast('/')
@@ -168,8 +171,11 @@ fun EmbyBrowseScreen(
         }
         if (detail != null) {
             openedInitialPath = true
-            pages.clear()
-            pages.add(EmbyPage.Detail(detail.item))
+            page = if (detail.item.type in EMBY_LIBRARY_TYPES) {
+                EmbyPage.Library(detail.item)
+            } else {
+                EmbyPage.Detail(detail.item)
+            }
         }
     }
     LaunchedEffect(provider, page, reload) {
@@ -214,20 +220,8 @@ fun EmbyBrowseScreen(
             }
         }
     }
-    val openDetail: (EmbyItem) -> Unit = { item -> pages.add(EmbyPage.Detail(item)) }
-    val openLibrary: (EmbyItem) -> Unit = { item -> pages.add(EmbyPage.Library(item)) }
-    val goBack: () -> Unit = {
-        if (pages.size > 1) {
-            pages.removeAt(pages.lastIndex)
-        } else {
-            onBack()
-        }
-    }
-    NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = pages.size > 1,
-        onBackCompleted = { if (pages.size > 1) pages.removeAt(pages.lastIndex) },
-    )
+    val openFolder: (EmbyItem) -> Unit = { item -> onOpenFolder(item.id) }
+    val goBack: () -> Unit = onBack
 
     val pageTitle = when (page) {
         EmbyPage.Home -> title
@@ -308,29 +302,32 @@ fun EmbyBrowseScreen(
                             listState = listState,
                             scrollBehavior = scrollBehavior,
                             contentPadding = innerPadding,
-                            onOpenLibrary = openLibrary,
+                            sourceId = sourceId,
+                            onOpenLibrary = openFolder,
                             onPlay = playItem,
-                            onOpenDetail = openDetail,
+                            onOpenDetail = openFolder,
                         )
 
                         is EmbyLoad.Children -> EmbyLibraryContent(
                             entries = current.items,
                             provider = provider,
+                            sourceId = sourceId,
                             listState = listState,
                             scrollBehavior = scrollBehavior,
                             contentPadding = innerPadding,
                             onPlay = playItem,
-                            onOpenDetail = openDetail,
+                            onOpenDetail = openFolder,
                         )
 
                         is EmbyLoad.DetailData -> EmbyDetailContent(
                             detail = current.detail,
                             provider = provider,
+                            sourceId = sourceId,
                             listState = listState,
                             scrollBehavior = scrollBehavior,
                             contentPadding = innerPadding,
                             onPlay = playItem,
-                            onOpenDetail = openDetail,
+                            onOpenDetail = openFolder,
                         )
                     }
                 }
@@ -390,6 +387,7 @@ fun EmbyBrowseScreen(
 private fun EmbyHomeContent(
     home: EmbyHome,
     provider: EmbyProvider,
+    sourceId: Long,
     listState: LazyListState,
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
@@ -445,6 +443,7 @@ private fun EmbyHomeContent(
                         EmbyLibraryCard(
                             item = item,
                             provider = provider,
+                            sourceId = sourceId,
                             onClick = { onOpenLibrary(item) },
                             modifier = Modifier.weight(1f),
                         )
@@ -461,6 +460,7 @@ private fun EmbyHomeContent(
 private fun EmbyLibraryContent(
     entries: List<EmbyItem>,
     provider: EmbyProvider,
+    sourceId: Long,
     listState: LazyListState,
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
@@ -494,6 +494,7 @@ private fun EmbyLibraryContent(
                         EmbyPosterCard(
                             item = item,
                             provider = provider,
+                            sourceId = sourceId,
                             onClick = { if (item.isPlayable) onPlay(item) else onOpenDetail(item) },
                             onLongClick = { onOpenDetail(item) },
                             modifier = Modifier.weight(1f),
@@ -511,6 +512,7 @@ private fun EmbyLibraryContent(
 private fun EmbyDetailContent(
     detail: EmbyDetail,
     provider: EmbyProvider,
+    sourceId: Long,
     listState: LazyListState,
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
@@ -611,6 +613,7 @@ private fun EmbyDetailContent(
                 EmbyChildRow(
                     item = child,
                     provider = provider,
+                    sourceId = sourceId,
                     onClick = { if (child.isPlayable) onPlay(child) else onOpenDetail(child) },
                 )
             }
@@ -745,10 +748,11 @@ private fun EmbyResumeCard(
 private fun EmbyLibraryCard(
     item: EmbyItem,
     provider: EmbyProvider,
+    sourceId: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier, onClick = onClick) {
+    Card(modifier = modifier.then(embyCardSource(item, sourceId)), onClick = onClick) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
                 EmbyImage(
@@ -774,13 +778,14 @@ private fun EmbyLibraryCard(
 private fun EmbyPosterCard(
     item: EmbyItem,
     provider: EmbyProvider,
+    sourceId: Long,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val progress = resumeFraction(item)
     Card(
-        modifier = modifier.then(embyPlayerSource(item)),
+        modifier = modifier.then(embyCardSource(item, sourceId)),
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
@@ -823,6 +828,7 @@ private fun EmbyPosterCard(
 private fun EmbyChildRow(
     item: EmbyItem,
     provider: EmbyProvider,
+    sourceId: Long,
     onClick: () -> Unit,
 ) {
     val progress = resumeFraction(item)
@@ -831,7 +837,7 @@ private fun EmbyChildRow(
             .fillMaxWidth()
             .padding(horizontal = PageHorizontalPadding)
             .padding(bottom = 8.dp)
-            .then(embyPlayerSource(item)),
+            .then(embyCardSource(item, sourceId)),
         onClick = onClick,
     ) {
         Row(
@@ -872,6 +878,19 @@ private fun EmbyChildRow(
             }
         }
     }
+}
+
+@Composable
+private fun embyCardSource(item: EmbyItem, sourceId: Long): Modifier = when {
+    item.isPlayable -> embyPlayerSource(item)
+    item.isFolder -> Modifier.navTransitionSource(
+        route = Route.Remote(sourceId, item.id),
+        cornerRadius = 16.dp,
+        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+        sourceKey = "emby-folder-${item.id}",
+    )
+
+    else -> Modifier
 }
 
 @Composable

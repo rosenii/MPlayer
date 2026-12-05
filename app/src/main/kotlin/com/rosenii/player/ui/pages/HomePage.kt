@@ -102,7 +102,14 @@ fun HomePage(
         layout.homeAddedLimit == 0 &&
         !layout.homeLibraryVisible
 
-    PageList(state, scrollBehavior, contentPadding, onPullDown = onPullDown) {
+    PageList(
+        state = state,
+        scrollBehavior = scrollBehavior,
+        contentPadding = contentPadding,
+        onPullDown = onPullDown,
+        pullDownThreshold = 88.dp,
+        pullDownResistance = 0.5f,
+    ) {
         if (layout.homeRecentLimit > 0) {
             item(key = "recent-title") { SmallTitle(text = stringResource(R.string.home_recent)) }
             if (recent.isEmpty()) {

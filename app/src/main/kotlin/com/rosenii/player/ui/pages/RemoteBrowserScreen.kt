@@ -55,6 +55,7 @@ import com.rosenii.player.ui.FolderItem
 import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
+import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.folderItems
 import com.rosenii.player.ui.mediaItems
@@ -117,6 +118,7 @@ fun RemoteBrowserScreen(
     provider: RemoteProvider,
     fileLayout: FileLayout,
     onBack: () -> Unit,
+    onOpenFolder: (path: String) -> Unit,
     onPlay: (url: String, title: String) -> Unit,
     favorites: List<FavoriteItem>,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
@@ -130,7 +132,7 @@ fun RemoteBrowserScreen(
     val scope = rememberCoroutineScope()
 
     // Path relative to the source root; "" is the root.
-    var path by rememberSaveable { mutableStateOf(initialPath) }
+    val path = initialPath
     // Providers with opaque paths (Emby item ids) supply a display name; path-shaped ones fall back
     // to their last segment.
     var folderTitle by remember {
@@ -201,14 +203,6 @@ fun RemoteBrowserScreen(
     // What the user is asked to type after an OtpRequired / PasswordRequired failure (a two-factor code or a folder password).
     var pendingSecret by remember { mutableStateOf<RemoteException.Reason?>(null) }
     var secretInput by remember { mutableStateOf("") }
-    val goUp: () -> Unit = { if (path.isNotEmpty()) path = path.substringBeforeLast('/', "") else onBack() }
-    // Only enabled below the source root; at the root the back gesture falls through to NavDisplay.
-    NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = path.isNotEmpty(),
-        onBackCompleted = { path = path.substringBeforeLast('/', "") },
-    )
-
     val entries = (loadState as? RemoteLoadState.Loaded)?.entries.orEmpty()
     // Folders and files moved into the private space are hidden here like everywhere else.
     val folders = remember(entries, privateKeys) {
@@ -325,7 +319,7 @@ fun RemoteBrowserScreen(
                     progressiveBlur = blurEnabled,
                     style = style,
                     navigationIcon = {
-                        GlassIconButton(onClick = goUp) {
+                        GlassIconButton(onClick = onBack) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                                 contentDescription = stringResource(R.string.player_back),
@@ -428,11 +422,10 @@ fun RemoteBrowserScreen(
                                     folderItems(
                                         folders = folderRows,
                                         layout = fileLayout,
-                                        onClick = { folder ->
-                                            folderTitle = folder.name
-                                            path = folder.key
-                                        },
+                                        onClick = { folder -> onOpenFolder(folder.key) },
                                         onLongClick = manageFolder,
+                                        sourceRoute = { folder -> Route.Remote(sourceId, folder.key) },
+                                        sourceKey = { folder -> "remote-folder-${sourceId}-${folder.key}" },
                                     )
                                 }
                                 if (mediaEntries.isNotEmpty()) {

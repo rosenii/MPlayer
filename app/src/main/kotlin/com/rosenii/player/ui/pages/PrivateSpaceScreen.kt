@@ -53,6 +53,7 @@ import com.rosenii.player.ui.MediaRowCard
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.PageView
+import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.PageViewMenu
 import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.ViewPage
@@ -126,25 +127,21 @@ fun PrivateSpaceScreen(
     hasMediaPermission: Boolean,
     onRefreshLibrary: () -> Unit,
     onBack: () -> Unit,
+    onOpenFolder: (String) -> Unit = {},
+    initialLocation: String? = null,
     onPlay: (MediaEntry) -> Unit,
     onOpenItem: (FavoriteItem) -> Unit,
     favorites: List<FavoriteItem>,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
 ) {
-    // Where the user is: nothing = the private root; "v:<id>" = a folder made here; "l:<path>" = a device folder
-    // that was imported (its files are listed from the library).
-    val stack = remember { mutableStateListOf<String>() }
-    val current = stack.lastOrNull()
+    // Where the user is: null = the private root; "v:<id>" = a folder made here; "l:<path>" = a device
+    // folder that was imported (its files are listed from the library). Each folder is its own nav page.
+    val current = initialLocation
     val folderId = current?.takeIf { it.startsWith(LOCATION_FOLDER) }?.removePrefix(LOCATION_FOLDER)
     val localPath = current?.takeIf { it.startsWith(LOCATION_LOCAL) }?.removePrefix(LOCATION_LOCAL)
     val parentId = folderId ?: PRIVATE_ROOT
 
-    val goUp: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else onBack() }
-    NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = stack.isNotEmpty(),
-        onBackCompleted = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) },
-    )
+    val goUp: () -> Unit = onBack
 
     var selectionMode by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -223,10 +220,14 @@ fun PrivateSpaceScreen(
     }
     val openRow: (PrivateRow) -> Unit = { row ->
         when (row) {
-            is PrivateRow.Folder -> stack.add(LOCATION_FOLDER + row.folder.id)
+            is PrivateRow.Folder -> onOpenFolder(LOCATION_FOLDER + row.folder.id)
             is PrivateRow.Entry -> {
                 val item = row.entry.item
-                if (item.kind == FavoriteKind.LocalFolder) stack.add(LOCATION_LOCAL + item.target) else onOpenItem(item)
+                if (item.kind == FavoriteKind.LocalFolder) {
+                    onOpenFolder(LOCATION_LOCAL + item.target)
+                } else {
+                    onOpenItem(item)
+                }
             }
         }
     }
@@ -675,6 +676,18 @@ private fun PrivateRowView(
 ) {
     val unknownFolder = stringResource(R.string.media_unknown_folder)
     val cardModifier = Modifier.fillMaxWidth()
+    val folderRoute = when (row) {
+        is PrivateRow.Folder -> Route.Private(LOCATION_FOLDER + row.folder.id)
+        is PrivateRow.Entry -> {
+            val item = row.entry.item
+            when (item.kind) {
+                FavoriteKind.LocalFolder -> Route.Private(LOCATION_LOCAL + item.target)
+                FavoriteKind.RemoteFolder -> Route.Remote(item.sourceId, item.target)
+                else -> null
+            }
+        }
+    }
+    val folderSourceKey = "private-folder-${row.key}"
     Box(modifier = modifier) {
         when (row) {
             is PrivateRow.Folder -> {
@@ -686,6 +699,8 @@ private fun PrivateRowView(
                         onClick = onClick,
                         onLongClick = onLongClick,
                         modifier = cardModifier,
+                        sourceRoute = folderRoute,
+                        sourceKey = folderSourceKey,
                     )
                 } else {
                     FolderRowCard(
@@ -694,6 +709,8 @@ private fun PrivateRowView(
                         onClick = onClick,
                         onLongClick = onLongClick,
                         modifier = cardModifier,
+                        sourceRoute = folderRoute,
+                        sourceKey = folderSourceKey,
                     )
                 }
             }
@@ -709,6 +726,8 @@ private fun PrivateRowView(
                             onClick = onClick,
                             onLongClick = onLongClick,
                             modifier = cardModifier,
+                            sourceRoute = folderRoute,
+                            sourceKey = folderSourceKey,
                         )
                     } else {
                         FolderRowCard(
@@ -717,6 +736,8 @@ private fun PrivateRowView(
                             onClick = onClick,
                             onLongClick = onLongClick,
                             modifier = cardModifier,
+                            sourceRoute = folderRoute,
+                            sourceKey = folderSourceKey,
                         )
                     }
                 } else {
