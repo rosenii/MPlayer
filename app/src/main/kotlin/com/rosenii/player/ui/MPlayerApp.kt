@@ -25,7 +25,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -92,6 +91,7 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -103,6 +103,8 @@ private data class PlayRequest(
     val startPositionMs: Long,
     /** An explicit queue (play all); null = the song's folder when it comes from the library. */
     val queue: List<MediaEntry>? = null,
+    /** Where the click came from, so the player can grow out of that card and return into it. */
+    val source: PlayerOpenSource? = null,
 )
 
 /** A MediaStore write that waits for the system consent request on Android 11+. */
@@ -137,10 +139,10 @@ fun MPlayerApp() {
     var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
     val player by rememberMediaController()
     var playerVisible by remember { mutableStateOf(false) }
-    // Where the player page grows from: the centre of the bottom bar's round button (window pixels).
-    var playerOrigin by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
-    // The tapped file card the player grows from (window rect); null falls back to the round-button reveal.
-    var playerRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // Where the player page grows from (clicked media card or the bottom bar's cover button).
+    var playerSource by remember { mutableStateOf<PlayerOpenSource?>(null) }
+    // Set by a media card right before it starts playback, then carried into the pending request.
+    var pendingPlayerSource by remember { mutableStateOf<PlayerOpenSource?>(null) }
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
 
     // Pages above the tabbed shell live in a miuix-nav back stack, so they slide in/out and follow the
@@ -303,8 +305,8 @@ fun MPlayerApp() {
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pendingPlayerSource = null
         if (uri != null) {
-            playerRect = null
             pendingPlay = PlayRequest(uri, null, 0L)
         }
     }
@@ -343,8 +345,12 @@ fun MPlayerApp() {
                 p.playUri(context, request.uri, request.title, request.startPositionMs)
             }
         }
+        val wasVisible = playerVisible
         pendingPlay = null
-        playerVisible = true
+        if (!wasVisible) {
+            playerSource = request.source
+            playerVisible = true
+        }
     }
 
     // Keeps the playback history up to date so Home can offer continue-watching.
@@ -419,6 +425,8 @@ fun MPlayerApp() {
     }
 
     fun startMedia(uri: String, title: String?, startPositionMs: Long, durationMs: Long = 0L) {
+        val source = pendingPlayerSource
+        pendingPlayerSource = null
         // Do not resume an item that was already watched to the end: play it from the start.
         val position = when {
             !resumePlayback -> 0L
@@ -426,8 +434,7 @@ fun MPlayerApp() {
             durationMs > 0L && startPositionMs >= durationMs - RESUME_MARGIN_MS -> 0L
             else -> startPositionMs
         }
-        playerRect = TapOrigin.consume()
-        pendingPlay = PlayRequest(Uri.parse(uri), title, position)
+        pendingPlay = PlayRequest(Uri.parse(uri), title, position, source = source)
         requestNotificationPermission()
     }
 
@@ -527,8 +534,8 @@ fun MPlayerApp() {
         }
     }
     val playAll: (List<MediaEntry>) -> Unit = { list ->
+        pendingPlayerSource = null
         list.firstOrNull()?.let { first ->
-            playerRect = TapOrigin.consume()
             pendingPlay = PlayRequest(Uri.parse(first.uri), first.title, 0L, queue = list)
             requestNotificationPermission()
         }
@@ -553,13 +560,19 @@ fun MPlayerApp() {
     MiuixTheme(controller = controller) {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         SystemBarsAppearance(isDark || playerVisible)
-        CompositionLocalProvider(LocalPlayNext provides playNext) {
+        CompositionLocalProvider(
+            LocalPlayNext provides playNext,
+            LocalPlayerOpenSource provides { source -> pendingPlayerSource = source },
+        ) {
         Box(modifier = Modifier.fillMaxSize()) {
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.fillMaxSize(),
                 onBack = popRoute,
-                effects = NavDisplayEffects(cornerClipRadius = rememberNavSystemCornerRadius()),
+                effects = NavDisplayEffects(
+                    cornerClipRadius = rememberNavSystemCornerRadius(),
+                    backdropColor = MiuixTheme.colorScheme.surface,
+                ),
             ) {
                 entry<Route.Main> {
                     MainShell(
@@ -619,6 +632,7 @@ fun MPlayerApp() {
                         onRemoveRecent = { entry -> history.remove(entry.uri) },
                         onOpenFile = { filePicker.launch(arrayOf("video/*", "audio/*")) },
                         onPlayStream = { url ->
+                            pendingPlayerSource = null
                             startMedia(url, url, 0L)
                         },
                         onOpenNetworkSource = { source ->
@@ -632,11 +646,11 @@ fun MPlayerApp() {
                         onSetPrivate = privateStore::setPrivate,
                         onPullDownHome = if (layoutSettings.homePullPrivate) requestPrivateSpace else null,
                         nowPlaying = nowPlaying,
-                        onOpenPlayer = {
-                            playerRect = null
+                        onOpenPlayer = { source ->
+                            pendingPlayerSource = null
+                            playerSource = source
                             playerVisible = true
                         },
-                        onPlayerOriginChange = { playerOrigin = it },
                     )
                 }
 
@@ -662,7 +676,7 @@ fun MPlayerApp() {
                     )
                 }
 
-                entry<Route.Library> { route ->
+                entry<Route.Library>(transition = NavTransitions.Expansion) { route ->
                     // Videos, Music and Folders each keep their own sort / list-grid choice.
                     val viewPage = when (route.kind) {
                         LibraryKind.Videos -> ViewPage.Videos
@@ -695,6 +709,7 @@ fun MPlayerApp() {
                         onRequestPermission = requestMediaPermission,
                         onRefreshLibrary = mediaLibrary::refresh,
                         onBack = popRoute,
+                        onOpenFolder = { path -> openRoute(Route.Library(LibraryKind.Folders, path)) },
                         onPlay = { entry ->
                             startMedia(
                                 uri = entry.uri,
@@ -747,7 +762,7 @@ fun MPlayerApp() {
                     )
                 }
 
-                entry<Route.Remote> { route ->
+                entry<Route.Remote>(transition = NavTransitions.Expansion) { route ->
                     val source = remoteSources[route.sourceId]
                     val provider = source?.let { remember(it) { createRemoteProvider(it) } }
                     if (source != null && provider != null) {
@@ -776,9 +791,13 @@ fun MPlayerApp() {
 
             val p = player
             BackHandler(enabled = playerVisible && p != null, onBack = closePlayer)
-            // The player grows out of the bottom bar's round button and shrinks back into it on close (button,
-            // swipe-down on the cover, or the back gesture). Reversible mid-animation.
-            val playerContent: @Composable BoxScope.() -> Unit = {
+            // The player grows out of the media card / cover button that was pressed and shrinks back into
+            // that same place on close (button, swipe-down on the cover, or the back gesture). Reversible.
+            PageExpansion(
+                visible = playerVisible && p != null,
+                source = playerSource,
+                modifier = Modifier.fillMaxSize(),
+            ) {
                 if (p != null) {
                     PlayerScreen(
                         player = p,
@@ -797,23 +816,6 @@ fun MPlayerApp() {
                         },
                     )
                 }
-            }
-            val rect = playerRect
-            // A file card opens it as a container transform from that card; the bottom bar's button keeps the circle.
-            if (rect != null) {
-                ContainerReveal(
-                    visible = playerVisible && p != null,
-                    origin = rect,
-                    modifier = Modifier.fillMaxSize(),
-                    content = playerContent,
-                )
-            } else {
-                CircularReveal(
-                    visible = playerVisible && p != null,
-                    origin = playerOrigin,
-                    modifier = Modifier.fillMaxSize(),
-                    content = playerContent,
-                )
             }
         }
         }

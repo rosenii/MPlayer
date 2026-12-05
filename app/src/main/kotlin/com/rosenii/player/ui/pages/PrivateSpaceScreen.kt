@@ -56,7 +56,6 @@ import com.rosenii.player.ui.PageView
 import com.rosenii.player.ui.PageViewMenu
 import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.ViewPage
-import com.rosenii.player.ui.FolderStack
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.sortedFor
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -132,62 +131,19 @@ fun PrivateSpaceScreen(
     favorites: List<FavoriteItem>,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
 ) {
-    // Where the user is: nothing = the private root; each pushed location is one folder level that grows out of
-    // the tapped card and shrinks back into it ([FolderStack]).
-    val stack = remember { mutableStateListOf<String>() }
-    FolderStack(stack = stack.toList()) { _, item, active ->
-        PrivateSpacePage(
-                store = store,
-                library = library,
-                fileLayout = fileLayout,
-                view = view,
-                onViewChange = onViewChange,
-                hasMediaPermission = hasMediaPermission,
-                onRefreshLibrary = onRefreshLibrary,
-                onBack = onBack,
-                onPlay = onPlay,
-                onOpenItem = onOpenItem,
-                favorites = favorites,
-                onSetFavorite = onSetFavorite,
-                location = item,
-                onPush = { stack.add(it) },
-                onPop = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) },
-                active = active,
-        )
-    }
-}
-
-@Composable
-private fun PrivateSpacePage(
-    store: PrivateSpaceStore,
-    library: MediaLibrary,
-    fileLayout: FileLayout,
-    view: PageView,
-    onViewChange: (PageView) -> Unit,
-    hasMediaPermission: Boolean,
-    onRefreshLibrary: () -> Unit,
-    onBack: () -> Unit,
-    onPlay: (MediaEntry) -> Unit,
-    onOpenItem: (FavoriteItem) -> Unit,
-    favorites: List<FavoriteItem>,
-    onSetFavorite: (FavoriteItem, Boolean) -> Unit,
-    location: String?,
-    onPush: (String) -> Unit,
-    onPop: () -> Unit,
-    active: Boolean,
-) {
     // Where the user is: nothing = the private root; "v:<id>" = a folder made here; "l:<path>" = a device folder
     // that was imported (its files are listed from the library).
-    val current = location
+    val stack = remember { mutableStateListOf<String>() }
+    val current = stack.lastOrNull()
     val folderId = current?.takeIf { it.startsWith(LOCATION_FOLDER) }?.removePrefix(LOCATION_FOLDER)
     val localPath = current?.takeIf { it.startsWith(LOCATION_LOCAL) }?.removePrefix(LOCATION_LOCAL)
     val parentId = folderId ?: PRIVATE_ROOT
 
-    val goUp: () -> Unit = { if (location != null) onPop() else onBack() }
+    val goUp: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else onBack() }
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = location != null && active,
-        onBackCompleted = onPop,
+        isBackEnabled = stack.isNotEmpty(),
+        onBackCompleted = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) },
     )
 
     var selectionMode by remember { mutableStateOf(false) }
@@ -267,10 +223,10 @@ private fun PrivateSpacePage(
     }
     val openRow: (PrivateRow) -> Unit = { row ->
         when (row) {
-            is PrivateRow.Folder -> onPush(LOCATION_FOLDER + row.folder.id)
+            is PrivateRow.Folder -> stack.add(LOCATION_FOLDER + row.folder.id)
             is PrivateRow.Entry -> {
                 val item = row.entry.item
-                if (item.kind == FavoriteKind.LocalFolder) onPush(LOCATION_LOCAL + item.target) else onOpenItem(item)
+                if (item.kind == FavoriteKind.LocalFolder) stack.add(LOCATION_LOCAL + item.target) else onOpenItem(item)
             }
         }
     }

@@ -20,16 +20,12 @@ import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.LibraryKind
@@ -40,7 +36,6 @@ import com.rosenii.player.library.toFavorite
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.FolderGridCard
 import com.rosenii.player.ui.FolderRowCard
-import com.rosenii.player.ui.FolderStack
 import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.PageHorizontalPadding
@@ -48,6 +43,7 @@ import com.rosenii.player.ui.PageView
 import com.rosenii.player.ui.PageViewMenu
 import com.rosenii.player.ui.ViewPage
 import com.rosenii.player.ui.PageList
+import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.ShellHost
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -84,8 +80,9 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Full-screen second-level library page opened from Home or Browse. Opening a folder grows it out of the tapped
- * card and closing it shrinks back into that card ([FolderStack]); a favorite folder opened directly is just the page.
+ * Full-screen library page opened from Home or Browse. Every folder is pushed as its own nav page, so
+ * opening and closing it runs the miuix expansion from the pressed folder card; back pops to the page
+ * that opened it.
  */
 @Composable
 fun LibraryScreen(
@@ -102,6 +99,8 @@ fun LibraryScreen(
     onRequestPermission: () -> Unit,
     onRefreshLibrary: () -> Unit,
     onBack: () -> Unit,
+    /** Opens a sibling folder as a new miuix-nav page, so it expands from the pressed folder card. */
+    onOpenFolder: (String) -> Unit,
     onPlay: (MediaEntry) -> Unit,
     onRenameMedia: (MediaEntry, String) -> Unit,
     onDeleteMedia: (MediaEntry) -> Unit,
@@ -110,91 +109,7 @@ fun LibraryScreen(
     privateKeys: Set<String>,
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
 ) {
-    if (initialFolderPath != null) {
-        LibraryPage(
-                kind = kind,
-                library = library,
-                fileLayout = fileLayout,
-                view = view,
-                onViewChange = onViewChange,
-                onPlayAll = onPlayAll,
-                onPlayAllNext = onPlayAllNext,
-                loading = loading,
-                hasMediaPermission = hasMediaPermission,
-                onRequestPermission = onRequestPermission,
-                onRefreshLibrary = onRefreshLibrary,
-                onBack = onBack,
-                onPlay = onPlay,
-                onRenameMedia = onRenameMedia,
-                onDeleteMedia = onDeleteMedia,
-                favorites = favorites,
-                onSetFavorite = onSetFavorite,
-                privateKeys = privateKeys,
-                onSetPrivate = onSetPrivate,
-                initialFolderPath = initialFolderPath,
-                folderPath = initialFolderPath,
-                onFolderPathChange = {},
-                active = true,
-        )
-        return
-    }
-    var openFolder by rememberSaveable(kind) { mutableStateOf<String?>(null) }
-    FolderStack(stack = listOfNotNull(openFolder)) { _, item, active ->
-        LibraryPage(
-                kind = kind,
-                library = library,
-                fileLayout = fileLayout,
-                view = view,
-                onViewChange = onViewChange,
-                onPlayAll = onPlayAll,
-                onPlayAllNext = onPlayAllNext,
-                loading = loading,
-                hasMediaPermission = hasMediaPermission,
-                onRequestPermission = onRequestPermission,
-                onRefreshLibrary = onRefreshLibrary,
-                onBack = onBack,
-                onPlay = onPlay,
-                onRenameMedia = onRenameMedia,
-                onDeleteMedia = onDeleteMedia,
-                favorites = favorites,
-                onSetFavorite = onSetFavorite,
-                privateKeys = privateKeys,
-                onSetPrivate = onSetPrivate,
-                initialFolderPath = null,
-                folderPath = item,
-                onFolderPathChange = { openFolder = it },
-                active = active,
-        )
-    }
-}
-
-/** One level of [LibraryScreen]: the folder list (or videos / music) when [folderPath] is null, a folder's files otherwise. */
-@Composable
-private fun LibraryPage(
-    kind: LibraryKind,
-    initialFolderPath: String?,
-    library: MediaLibrary,
-    fileLayout: FileLayout,
-    view: PageView,
-    onViewChange: (PageView) -> Unit,
-    onPlayAll: (List<MediaEntry>) -> Unit,
-    onPlayAllNext: (List<MediaEntry>) -> Unit,
-    loading: Boolean,
-    hasMediaPermission: Boolean,
-    onRequestPermission: () -> Unit,
-    onRefreshLibrary: () -> Unit,
-    onBack: () -> Unit,
-    onPlay: (MediaEntry) -> Unit,
-    onRenameMedia: (MediaEntry, String) -> Unit,
-    onDeleteMedia: (MediaEntry) -> Unit,
-    favorites: List<FavoriteItem>,
-    onSetFavorite: (FavoriteItem, Boolean) -> Unit,
-    privateKeys: Set<String>,
-    onSetPrivate: (FavoriteItem, Boolean) -> Unit,
-    folderPath: String?,
-    onFolderPathChange: (String?) -> Unit,
-    active: Boolean,
-) {
+    val folderPath = initialFolderPath
     var editingEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deletingEntry by remember { mutableStateOf<MediaEntry?>(null) }
@@ -224,16 +139,8 @@ private fun LibraryPage(
         ?: folderPath?.substringAfterLast('/')?.ifBlank { stringResource(R.string.media_unknown_folder) }
     val title = if (folderPath != null) folderTitle ?: kindTitle else kindTitle
 
-    // Opened straight into a favorite folder: back leaves the page instead of showing the folder list.
-    val canGoUp = folderPath != null && initialFolderPath == null
-    val closeOrGoUp: () -> Unit = { if (canGoUp) onFolderPathChange(null) else onBack() }
-    // Only enabled inside a folder: at the top level the back gesture falls through to NavDisplay, which
-    // plays the predictive slide-out for the whole page.
-    NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = canGoUp && active,
-        onBackCompleted = { onFolderPathChange(null) },
-    )
+    // Every folder is its own nav page; back always leaves this page (to the folder list, Home, ...).
+    val closeOrGoUp: () -> Unit = onBack
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -354,8 +261,10 @@ private fun LibraryPage(
                                                 FolderGridCard(
                                                     name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
                                                     summary = pluralStringResource(R.plurals.media_count_items, item.items.size, item.items.size),
-                                                    onClick = { onFolderPathChange(item.path) },
+                                                    onClick = { onOpenFolder(item.path) },
                                                     onLongClick = { managingFolder = item },
+                                                    sourceRoute = Route.Library(LibraryKind.Folders, item.path),
+                                                    sourceKey = "library-folder-${item.path}",
                                                     modifier = Modifier.weight(1f),
                                                 )
                                             }
@@ -369,8 +278,10 @@ private fun LibraryPage(
                                         FolderRowCard(
                                             name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
                                             summary = pluralStringResource(R.plurals.media_count_items, item.items.size, item.items.size),
-                                            onClick = { onFolderPathChange(item.path) },
+                                            onClick = { onOpenFolder(item.path) },
                                             onLongClick = { managingFolder = item },
+                                            sourceRoute = Route.Library(LibraryKind.Folders, item.path),
+                                            sourceKey = "library-folder-${item.path}",
                                         )
                                     }
                                 }

@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.rosenii.player.ui.mediaItems
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +33,9 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +50,8 @@ import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.LayoutSettings
+import com.rosenii.player.ui.LocalPlayerOpenSource
+import com.rosenii.player.ui.PlayerOpenSource
 import com.rosenii.player.ui.FolderGridCard
 import com.rosenii.player.ui.FolderRowCard
 import com.rosenii.player.ui.MediaArtwork
@@ -53,10 +61,12 @@ import com.rosenii.player.ui.MediaRowCard
 import com.rosenii.player.ui.MediaThumbnail
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
+import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.recentDescription
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -383,6 +393,8 @@ private fun FavoritesPageContent(
                         summary = favorite.folderSummary,
                         onClick = { onOpen(item) },
                         onLongClick = { onManage(item) },
+                        sourceRoute = folderSourceRoute(item),
+                        sourceKey = "favorite-folder-${item.key}",
                     )
                 } else {
                     favorite.media?.let { media ->
@@ -413,6 +425,8 @@ private fun FavoritesPageContent(
                                 summary = favorite.folderSummary,
                                 onClick = { onOpen(item) },
                                 onLongClick = { onManage(item) },
+                                sourceRoute = folderSourceRoute(item),
+                                sourceKey = "favorite-folder-${item.key}",
                                 modifier = Modifier.weight(1f),
                             )
                         } else if (media != null) {
@@ -473,7 +487,15 @@ private fun RecentGridCard(
     } else {
         null
     }
-    Card(modifier = modifier, onClick = onClick) {
+    var cardBounds by remember { mutableStateOf<Rect?>(null) }
+    val reportSource = LocalPlayerOpenSource.current
+    Card(
+        modifier = modifier.onGloballyPositioned { cardBounds = it.boundsInRoot() },
+        onClick = {
+            cardBounds?.let { reportSource(PlayerOpenSource(it, CardDefaults.CornerRadius)) }
+            onClick()
+        },
+    ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 MediaArtwork(
@@ -537,10 +559,16 @@ private fun RecentRow(
     } else {
         null
     }
+    var rowBounds by remember { mutableStateOf<Rect?>(null) }
+    val reportSource = LocalPlayerOpenSource.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onPlay),
+            .onGloballyPositioned { rowBounds = it.boundsInRoot() }
+            .clickable {
+                rowBounds?.let { reportSource(PlayerOpenSource(it, CardDefaults.CornerRadius)) }
+                onPlay()
+            },
     ) {
         Row(
             modifier = Modifier
@@ -715,6 +743,8 @@ fun HomeSearchResults(
                                     name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
                                     summary = favorite.folderSummary,
                                     onClick = { onOpenFavorite(item) },
+                                    sourceRoute = folderSourceRoute(item),
+                                    sourceKey = "search-folder-${item.key}",
                                     modifier = Modifier.weight(1f),
                                 )
                             } else if (media != null) {
@@ -738,6 +768,8 @@ fun HomeSearchResults(
                             name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
                             summary = favorite.folderSummary,
                             onClick = { onOpenFavorite(item) },
+                            sourceRoute = folderSourceRoute(item),
+                            sourceKey = "search-folder-${item.key}",
                         )
                     } else if (media != null) {
                         MediaRowCard(
@@ -754,4 +786,11 @@ fun HomeSearchResults(
             mediaItems(entries = addedHits, layout = layout.fileLayout, onClick = onPlayMedia)
         }
     }
+}
+
+/** The page a favorite folder opens, used as the shared-element source for its expansion. */
+private fun folderSourceRoute(item: FavoriteItem): Route? = when (item.kind) {
+    FavoriteKind.LocalFolder -> Route.Library(LibraryKind.Folders, item.target)
+    FavoriteKind.RemoteFolder -> Route.Remote(item.sourceId, item.target)
+    else -> null
 }

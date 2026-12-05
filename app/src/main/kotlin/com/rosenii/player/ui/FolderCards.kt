@@ -22,10 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -93,9 +96,15 @@ fun FolderRowCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    sourceRoute: NavKey? = null,
+    sourceKey: String? = null,
 ) {
+    val source = navSource(sourceRoute, sourceKey)
     Card(
-        modifier = modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp).tapOriginSource(),
+        modifier = modifier
+            .padding(horizontal = PageHorizontalPadding)
+            .padding(bottom = 8.dp)
+            .then(source),
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
@@ -127,8 +136,15 @@ fun FolderGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    sourceRoute: NavKey? = null,
+    sourceKey: String? = null,
 ) {
-    Card(modifier = modifier.tapOriginSource(), onClick = onClick, onLongPress = onLongClick) {
+    val source = navSource(sourceRoute, sourceKey)
+    Card(
+        modifier = modifier.then(source),
+        onClick = onClick,
+        onLongPress = onLongClick,
+    ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box(
                 modifier = Modifier
@@ -165,3 +181,17 @@ fun FolderGridCard(
         }
     }
 }
+
+/** Binds a folder card to the nav page it opens; the page then expands from (and back into) this card. */
+@Composable
+private fun navSource(route: NavKey?, key: String?): Modifier =
+    if (route == null) {
+        Modifier
+    } else {
+        Modifier.navTransitionSource(
+            route = route,
+            cornerRadius = CardDefaults.CornerRadius,
+            containerColor = MiuixTheme.colorScheme.surfaceContainer,
+            sourceKey = key,
+        )
+    }

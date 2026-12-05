@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.isActive
@@ -131,8 +132,8 @@ fun MainShell(
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
     onPullDownHome: (() -> Unit)?,
     nowPlaying: NowPlaying?,
-    onOpenPlayer: () -> Unit,
-    onPlayerOriginChange: (androidx.compose.ui.geometry.Offset) -> Unit = {},
+    /** Opens the player; the source is the cover button's bounds (null if it was not laid out yet). */
+    onOpenPlayer: (PlayerOpenSource?) -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -341,6 +342,7 @@ fun MainShell(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    var playerButtonBounds by remember { mutableStateOf<Rect?>(null) }
                     GlassNavigationBar(
                         items = navItems,
                         selectedIndex = selected,
@@ -351,13 +353,18 @@ fun MainShell(
                         // null removes the round button from the bar (Network / Settings).
                         trailingAction = if (!searchAvailable) null else if (nowPlaying != null) ({
                             GlassIconButton(
-                                onClick = onOpenPlayer,
+                                onClick = {
+                                    onOpenPlayer(
+                                        playerButtonBounds?.let {
+                                            PlayerOpenSource(it, GlassNavigationBarDefaults.Height * 0.5f)
+                                        },
+                                    )
+                                },
                                 backdrop = backdrop,
                                 size = GlassNavigationBarDefaults.Height,
                                 style = style,
                                 shadow = GlassShadows.Float,
-                                // The player page grows out of this button.
-                                modifier = Modifier.onGloballyPositioned { onPlayerOriginChange(it.boundsInRoot().center) },
+                                modifier = Modifier.onGloballyPositioned { playerButtonBounds = it.boundsInRoot() },
                             ) {
                                 SpinningCover(
                                     nowPlaying = nowPlaying,
@@ -538,9 +545,11 @@ fun MainShell(
                         onPlayRecent(it)
                     },
                     onRemoveRecent = onRemoveRecent,
-                    onOpenFavorite = {
-                        searchExpanded = false
-                        onOpenFavorite(it)
+                    onOpenFavorite = { item ->
+                        // Keep the results visible for folders: the folder page expands from the pressed
+                        // card and closing it returns to these results. Media only needs the stored rect.
+                        if (!item.isFolder) searchExpanded = false
+                        onOpenFavorite(item)
                     },
                     onPlayMedia = {
                         searchExpanded = false
