@@ -24,6 +24,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -33,6 +40,11 @@ import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.QuotationMarks
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -136,10 +148,39 @@ private fun LyricsList(
                 }
             }
         }
+        // The current line sits at 34 % of the panel. Above it and (past the room a two-line lyric needs)
+        // below it, the lines dissolve into a progressive blur that is strongest at the panel's edges.
+        val blurSupported = isRuntimeShaderSupported()
+        val lyricsBackdrop = rememberLayerBackdrop()
+        val topBand = maxHeight * 0.34f
+        val bottomBandStart = (maxHeight * 0.34f + 112.dp).coerceAtMost(maxHeight)
+        val bottomBand = maxHeight - bottomBandStart
+        val topBandPx = with(density) { topBand.toPx() }
+        val bottomStartPx = with(density) { bottomBandStart.toPx() }
+        val listModifier = if (blurSupported) {
+            // The sharp lines are cut out of both bands; the blur overlays below redraw them (blurred toward
+            // the edges, pixel-sharp at the inner end). The recording sits inside the cut, so it stays whole.
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(Color.Black, Offset.Zero, Size(size.width, topBandPx), blendMode = BlendMode.DstOut)
+                    drawRect(
+                        Color.Black,
+                        Offset(0f, bottomStartPx),
+                        Size(size.width, size.height - bottomStartPx),
+                        blendMode = BlendMode.DstOut,
+                    )
+                }
+                .layerBackdrop(lyricsBackdrop)
+        } else {
+            Modifier.fillMaxSize()
+        }
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = 4.dp, bottom = maxHeight * 0.52f),
-            modifier = Modifier.fillMaxSize(),
+            modifier = listModifier,
         ) {
             itemsIndexed(
                 items = lyrics.lines,
@@ -172,5 +213,37 @@ private fun LyricsList(
                 )
             }
         }
+        if (blurSupported) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(topBand)
+                    .progressiveTextureBlur(
+                        backdrop = lyricsBackdrop,
+                        shape = RectangleShape,
+                        blurRadius = LyricsBlurRadius,
+                        gradient = ProgressiveBlur.Top,
+                    ),
+            )
+            if (bottomBand > 0.dp) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .height(bottomBand)
+                        .progressiveTextureBlur(
+                            backdrop = lyricsBackdrop,
+                            shape = RectangleShape,
+                            blurRadius = LyricsBlurRadius,
+                            gradient = ProgressiveBlur.Bottom,
+                        ),
+                )
+            }
+        }
     }
 }
+
+/** Blur radius in dp at the outer edge of the lyrics' progressive blur. */
+private const val LyricsBlurRadius = 26f
+

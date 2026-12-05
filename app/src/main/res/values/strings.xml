@@ -389,4 +389,23 @@
     <string name="music_mode_shuffle">Shuffle</string>
     <string name="music_mode_repeat_all">Repeat all</string>
     <string name="music_mode_repeat_one">Repeat one</string>
+    <string name="music_info">Song info</string>
+    <string name="music_sleep_timer">Sleep timer</string>
+    <string name="music_sleep_off">Turn off timer</string>
+    <string name="music_sleep_minutes">%d min</string>
+    <string name="music_sleep_running">Pausing in %d min</string>
+    <string name="music_automix">Automix overview</string>
+    <string name="music_lyrics_offset">Lyrics offset</string>
+    <string name="music_info_artist">Artist</string>
+    <string name="music_info_album">Album</string>
+    <string name="music_info_duration">Duration</string>
+    <string name="music_info_source">Source</string>
+    <string name="music_automix_current">Now playing</string>
+    <string name="music_automix_next">Up next</string>
+    <string name="music_automix_none">End of queue</string>
+    <string name="music_automix_queue">Tracks in queue</string>
+    <string name="music_automix_mode">Play mode</string>
+    <string name="music_reset">Reset</string>
+    <string name="music_mode_sequential">In order</string>
+    <string name="music_info_title">Title</string>
 </resources>

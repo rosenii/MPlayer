@@ -346,7 +346,7 @@ private fun MusicBackground(palette: List<Color>, dark: Boolean, modifier: Modif
  * two strong white colour layers. On the pastel colour wash of the player that reads as milky white, so in
  * the light theme the tint is pulled darker and weaker and the white layers are thinned out.
  */
-private fun musicGlassStyle(dark: Boolean): GlassStyle {
+internal fun musicGlassStyle(dark: Boolean): GlassStyle {
     val base = GlassDefaults.style(dark)
     if (dark) return base
     return base.copy(
@@ -357,8 +357,8 @@ private fun musicGlassStyle(dark: Boolean): GlassStyle {
 }
 
 /** Null (the default thin glass) in the dark theme; a much less white thin glass in the light theme. */
-private fun musicGlassMaterial(dark: Boolean): GlassMaterial? = if (dark) null else GlassMaterial(
-    blurRadius = 20.dp,
+internal fun musicGlassMaterial(dark: Boolean, blurRadius: Dp = 20.dp): GlassMaterial? = if (dark) null else GlassMaterial(
+    blurRadius = blurRadius,
     first = GlassColorLayer(Color(0x14000000), GlassColorBlendMode.PlusDarker),
     second = GlassColorLayer(Color(0x33FFFFFF), GlassColorBlendMode.SoftLight),
     third = GlassColorLayer(Color(0x1AFFFFFF), GlassColorBlendMode.HardLight),
@@ -380,6 +380,8 @@ internal fun MusicPlayerScreen(
     title: String,
     info: TrackInfo?,
     lyrics: LyricsState,
+    /** Shifts the lyric timeline: positive shows later lines sooner. */
+    lyricsOffsetMs: Long = 0L,
     isPlaying: Boolean,
     positionMs: Long,
     durationMs: Long,
@@ -582,8 +584,8 @@ internal fun MusicPlayerScreen(
             Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
             LyricsPanel(
                 state = lyrics,
-                positionMs = shownPosition,
-                onSeek = onSeekTo,
+                positionMs = shownPosition + lyricsOffsetMs,
+                onSeek = { onSeekTo((it - lyricsOffsetMs).coerceAtLeast(0L)) },
                 onColor = onColor,
                 secondaryColor = accentLight,
                 modifier = Modifier.fillMaxWidth().weight(1f),

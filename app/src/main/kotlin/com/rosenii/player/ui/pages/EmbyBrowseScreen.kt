@@ -96,6 +96,8 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import com.rosenii.player.ui.musicGlassMaterial
+import com.rosenii.player.ui.musicGlassStyle
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -1626,11 +1628,16 @@ private fun EmbyGlassButton(
     modifier: Modifier = Modifier,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    // The stock light glass re-maps the colour behind it, so text or posters passing under a floating button
+    // showed up as dark / white blotches. The calmer light style with a wide blur keeps the button even.
+    val style = remember(isDark) { musicGlassStyle(isDark) }
+    val material = remember(isDark) { musicGlassMaterial(isDark, blurRadius = 32.dp) }
     GlassIconButton(
         onClick = onClick,
         backdrop = backdrop,
         size = 42.dp,
-        style = GlassDefaults.style(isDark),
+        style = style,
+        material = material,
         shadow = GlassShadows.Float,
         modifier = modifier,
     ) {

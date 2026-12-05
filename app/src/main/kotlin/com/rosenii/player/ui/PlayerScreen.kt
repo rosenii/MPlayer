@@ -108,7 +108,16 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.icon.symbol.DisplayBrightness
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Sleep
+import top.yukonga.miuix.kmp.icon.symbol.SoundWave
+import top.yukonga.miuix.kmp.icon.symbol.Tune
+import com.rosenii.player.player.SleepTimer
+import android.os.SystemClock
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
@@ -725,6 +734,71 @@ private fun PlayerContent(
         )
     }
 
+    // ---- Music "more" menu ----------------------------------------------------------------
+    var showInfoDialog by remember { mutableStateOf(false) }
+    var showAutomixDialog by remember { mutableStateOf(false) }
+    var showOffsetDialog by remember { mutableStateOf(false) }
+    // Positive: lyrics show later lines earlier. Per track, so it starts at 0 for every song.
+    var lyricsOffsetMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(mediaUri) { lyricsOffsetMs = 0L }
+    val sleepEndAt = SleepTimer.endAt
+    val sleepTitle = stringResource(R.string.music_sleep_timer)
+    val sleepOffLabel = stringResource(R.string.music_sleep_off)
+    val sleepMinuteLabels = SleepMinutes.map { stringResource(R.string.music_sleep_minutes, it) }
+    val sleepRunningLabel = if (sleepEndAt > 0L) {
+        val left = ((sleepEndAt - SystemClock.elapsedRealtime()) / 60_000L + 1).toInt().coerceAtLeast(1)
+        stringResource(R.string.music_sleep_running, left)
+    } else {
+        null
+    }
+    val infoLabel = stringResource(R.string.music_info)
+    val automixLabel = stringResource(R.string.music_automix)
+    val offsetLabel = stringResource(R.string.music_lyrics_offset)
+    val musicMoreEntries = remember(
+        keepScreenOn, sleepEndAt, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels,
+        automixLabel, offsetLabel, keepOnLabel,
+    ) {
+        fun menuIcon(symbol: top.yukonga.miuix.kmp.symbol.VariableSymbol): @Composable (Modifier) -> Unit = { modifier ->
+            Icon(
+                imageVector = symbol.toImageVector(),
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurface,
+                modifier = modifier.size(22.dp),
+            )
+        }
+        val sleepChildren = buildList {
+            SleepMinutes.forEachIndexed { i, minutes ->
+                add(DropdownItem(text = sleepMinuteLabels[i], onClick = { SleepTimer.start(player, minutes) }))
+            }
+            if (sleepEndAt > 0L) add(DropdownItem(text = sleepOffLabel, onClick = { SleepTimer.cancel() }))
+        }
+        listOf(
+            DropdownEntry(
+                listOf(
+                    DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }),
+                ),
+            ),
+            DropdownEntry(
+                listOf(
+                    DropdownItem(
+                        text = sleepTitle,
+                        summary = sleepRunningLabel,
+                        icon = menuIcon(MiuixIcons.Symbol.Sleep),
+                        children = sleepChildren,
+                    ),
+                    DropdownItem(text = automixLabel, icon = menuIcon(MiuixIcons.Symbol.SoundWave), onClick = { showAutomixDialog = true }),
+                    DropdownItem(text = offsetLabel, icon = menuIcon(MiuixIcons.Symbol.Tune), onClick = { showOffsetDialog = true }),
+                    DropdownItem(
+                        text = keepOnLabel,
+                        selected = keepScreenOn,
+                        icon = menuIcon(MiuixIcons.Symbol.DisplayBrightness),
+                        onClick = { keepScreenOn = !keepScreenOn },
+                    ),
+                ),
+            ),
+        )
+    }
+
     // ---- Layout -------------------------------------------------------------------------
     if (modeUnknown) {
         Box(modifier = modifier.fillMaxSize().background(Color.Black))
@@ -744,6 +818,7 @@ private fun PlayerContent(
                     title = musicTitle,
                     info = trackInfo,
                     lyrics = lyricsState,
+                    lyricsOffsetMs = lyricsOffsetMs,
                     isPlaying = isPlaying,
                     positionMs = position,
                     durationMs = duration,
@@ -852,10 +927,29 @@ private fun PlayerContent(
                             modifier = Modifier.size(ButtonIconSize),
                         )
                     },
-                    entries = moreEntries,
+                    entries = musicMoreEntries,
                     backdrop = backdrop,
                     visuals = musicPopupVisuals,
                     collapseOnSelection = false,
+                )
+                MusicMoreDialogs(
+                    player = player,
+                    backdrop = backdrop,
+                    title = musicTitle,
+                    info = trackInfo,
+                    mediaUri = mediaUri,
+                    duration = duration,
+                    playMode = playMode,
+                    queueIndex = queueIndex,
+                    queueSize = queueSize,
+                    showInfo = showInfoDialog,
+                    onDismissInfo = { showInfoDialog = false },
+                    showAutomix = showAutomixDialog,
+                    onDismissAutomix = { showAutomixDialog = false },
+                    showOffset = showOffsetDialog,
+                    onDismissOffset = { showOffsetDialog = false },
+                    offsetMs = lyricsOffsetMs,
+                    onOffsetChange = { lyricsOffsetMs = it },
                 )
             }
         }
@@ -1703,4 +1797,107 @@ private fun Context.findActivity(): Activity? {
         ctx = ctx.baseContext
     }
     return null
+}
+
+private val SleepMinutes = listOf(15, 30, 45, 60, 90)
+
+/** The three dialogs behind the music "more" menu: song info, Automix overview and the lyrics offset. */
+@Composable
+private fun MusicMoreDialogs(
+    player: Player,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    title: String,
+    info: TrackInfo?,
+    mediaUri: Uri?,
+    duration: Long,
+    playMode: PlayMode,
+    queueIndex: Int,
+    queueSize: Int,
+    showInfo: Boolean,
+    onDismissInfo: () -> Unit,
+    showAutomix: Boolean,
+    onDismissAutomix: () -> Unit,
+    showOffset: Boolean,
+    onDismissOffset: () -> Unit,
+    offsetMs: Long,
+    onOffsetChange: (Long) -> Unit,
+) {
+    @Composable
+    fun Row2(label: String, value: String) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            Text(text = label, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
+            Text(text = value, color = MiuixTheme.colorScheme.onSurface, fontSize = 15.sp)
+        }
+    }
+
+    GlassDialog(show = showInfo, onDismissRequest = onDismissInfo, backdrop = backdrop, title = stringResource(R.string.music_info)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row2(stringResource(R.string.music_info_title), title)
+            info?.artist?.let { Row2(stringResource(R.string.music_info_artist), it) }
+            info?.album?.let { Row2(stringResource(R.string.music_info_album), it) }
+            if (duration > 0L) Row2(stringResource(R.string.music_info_duration), formatTime(duration))
+            mediaUri?.let { Row2(stringResource(R.string.music_info_source), Uri.decode(it.toString())) }
+            GlassDialogButton(onClick = onDismissInfo, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text(text = stringResource(R.string.action_done))
+            }
+        }
+    }
+
+    GlassDialog(show = showAutomix, onDismissRequest = onDismissAutomix, backdrop = backdrop, title = stringResource(R.string.music_automix)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            val nextTitle = if (player.hasNextMediaItem()) {
+                val next = player.getMediaItemAt(player.nextMediaItemIndex).mediaMetadata
+                next.title?.toString().orEmpty()
+            } else {
+                stringResource(R.string.music_automix_none)
+            }
+            Row2(stringResource(R.string.music_automix_current), title)
+            Row2(stringResource(R.string.music_automix_next), nextTitle)
+            Row2(stringResource(R.string.music_automix_queue), "${queueIndex + 1} / $queueSize")
+            Row2(
+                stringResource(R.string.music_automix_mode),
+                stringResource(
+                    when (playMode) {
+                        PlayMode.Sequential -> R.string.music_mode_sequential
+                        PlayMode.Shuffle -> R.string.music_mode_shuffle
+                        PlayMode.RepeatAll -> R.string.music_mode_repeat_all
+                        PlayMode.RepeatOne -> R.string.music_mode_repeat_one
+                    },
+                ),
+            )
+            GlassDialogButton(onClick = onDismissAutomix, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text(text = stringResource(R.string.action_done))
+            }
+        }
+    }
+
+    GlassDialog(show = showOffset, onDismissRequest = onDismissOffset, backdrop = backdrop, title = stringResource(R.string.music_lyrics_offset)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "%+.1f s".format(offsetMs / 1000f),
+                color = MiuixTheme.colorScheme.onSurface,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp),
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(-500L, -100L, 100L, 500L).forEach { step ->
+                    GlassDialogButton(
+                        onClick = { onOffsetChange((offsetMs + step).coerceIn(-10_000L, 10_000L)) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(text = "%+.1f".format(step / 1000f), maxLines = 1)
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassDialogButton(onClick = { onOffsetChange(0L) }, modifier = Modifier.weight(1f)) {
+                    Text(text = stringResource(R.string.music_reset))
+                }
+                GlassDialogButton(onClick = onDismissOffset, modifier = Modifier.weight(1f)) {
+                    Text(text = stringResource(R.string.action_done))
+                }
+            }
+        }
+    }
 }

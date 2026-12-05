@@ -385,4 +385,23 @@
     <string name="music_mode_shuffle">隨機播放</string>
     <string name="music_mode_repeat_all">列表循環</string>
     <string name="music_mode_repeat_one">單曲循環</string>
+    <string name="music_info">歌曲資訊</string>
+    <string name="music_sleep_timer">睡眠定時器</string>
+    <string name="music_sleep_off">關閉定時</string>
+    <string name="music_sleep_minutes">%d 分鐘</string>
+    <string name="music_sleep_running">%d 分鐘後暫停</string>
+    <string name="music_automix">Automix 概覽</string>
+    <string name="music_lyrics_offset">Lyrics offset</string>
+    <string name="music_info_artist">歌手</string>
+    <string name="music_info_album">專輯</string>
+    <string name="music_info_duration">時長</string>
+    <string name="music_info_source">來源</string>
+    <string name="music_automix_current">正在播放</string>
+    <string name="music_automix_next">下一首</string>
+    <string name="music_automix_none">佇列已到末尾</string>
+    <string name="music_automix_queue">佇列曲目數</string>
+    <string name="music_automix_mode">播放模式</string>
+    <string name="music_reset">重設</string>
+    <string name="music_mode_sequential">順序播放</string>
+    <string name="music_info_title">標題</string>
 </resources>
