@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
@@ -32,11 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.isActive
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -85,6 +85,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
@@ -132,8 +133,8 @@ fun MainShell(
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
     onPullDownHome: (() -> Unit)?,
     nowPlaying: NowPlaying?,
-    /** Opens the player; the source is the cover button's bounds (null if it was not laid out yet). */
-    onOpenPlayer: (PlayerOpenSource?) -> Unit,
+    /** Opens the player page; the button itself is the expansion source. */
+    onOpenPlayer: () -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -158,6 +159,13 @@ fun MainShell(
     }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
+    // Navigation keeps the result list composed for the expansion, but the keyboard must go away.
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val dismissSearchInput: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
     // The search overlay searches whatever the tab it was opened from shows.
     var searchTarget by rememberSaveable { mutableIntStateOf(Destination.Home.ordinal) }
 
@@ -342,7 +350,6 @@ fun MainShell(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    var playerButtonBounds by remember { mutableStateOf<Rect?>(null) }
                     GlassNavigationBar(
                         items = navItems,
                         selectedIndex = selected,
@@ -353,18 +360,18 @@ fun MainShell(
                         // null removes the round button from the bar (Network / Settings).
                         trailingAction = if (!searchAvailable) null else if (nowPlaying != null) ({
                             GlassIconButton(
-                                onClick = {
-                                    onOpenPlayer(
-                                        playerButtonBounds?.let {
-                                            PlayerOpenSource(it, GlassNavigationBarDefaults.Height * 0.5f)
-                                        },
-                                    )
-                                },
+                                onClick = onOpenPlayer,
                                 backdrop = backdrop,
                                 size = GlassNavigationBarDefaults.Height,
                                 style = style,
                                 shadow = GlassShadows.Float,
-                                modifier = Modifier.onGloballyPositioned { playerButtonBounds = it.boundsInRoot() },
+                                modifier = Modifier.navTransitionSource(
+                                    route = Route.Player,
+                                    cornerRadius = GlassNavigationBarDefaults.Height * 0.5f,
+                                    containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                    shape = CircleShape,
+                                    sourceKey = "now-playing-cover",
+                                ),
                             ) {
                                 SpinningCover(
                                     nowPlaying = nowPlaying,
@@ -540,19 +547,19 @@ fun MainShell(
                     recent = homeRecent,
                     favorites = homeFavorites,
                     hasMediaPermission = hasMediaPermission,
+                    // Keep the search results composed under the pushed page: it expands from the
+                    // pressed card and closing it returns to exactly these results.
                     onPlayRecent = {
-                        searchExpanded = false
+                        dismissSearchInput()
                         onPlayRecent(it)
                     },
                     onRemoveRecent = onRemoveRecent,
-                    onOpenFavorite = { item ->
-                        // Keep the results visible for folders: the folder page expands from the pressed
-                        // card and closing it returns to these results. Media only needs the stored rect.
-                        if (!item.isFolder) searchExpanded = false
-                        onOpenFavorite(item)
+                    onOpenFavorite = {
+                        dismissSearchInput()
+                        onOpenFavorite(it)
                     },
                     onPlayMedia = {
-                        searchExpanded = false
+                        dismissSearchInput()
                         onPlayMedia(it)
                     },
                 )
@@ -564,7 +571,7 @@ fun MainShell(
                     library = library,
                     hasMediaPermission = hasMediaPermission,
                 ) { entry ->
-                    searchExpanded = false
+                    dismissSearchInput()
                     onPlayMedia(entry)
                 }
             }

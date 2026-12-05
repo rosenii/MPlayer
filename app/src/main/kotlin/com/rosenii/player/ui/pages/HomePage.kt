@@ -14,10 +14,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import com.rosenii.player.ui.mediaItems
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,9 +30,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,8 +44,6 @@ import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.LayoutSettings
-import com.rosenii.player.ui.LocalPlayerOpenSource
-import com.rosenii.player.ui.PlayerOpenSource
 import com.rosenii.player.ui.FolderGridCard
 import com.rosenii.player.ui.FolderRowCard
 import com.rosenii.player.ui.MediaArtwork
@@ -67,6 +59,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -487,14 +480,14 @@ private fun RecentGridCard(
     } else {
         null
     }
-    var cardBounds by remember { mutableStateOf<Rect?>(null) }
-    val reportSource = LocalPlayerOpenSource.current
     Card(
-        modifier = modifier.onGloballyPositioned { cardBounds = it.boundsInRoot() },
-        onClick = {
-            cardBounds?.let { reportSource(PlayerOpenSource(it, CardDefaults.CornerRadius)) }
-            onClick()
-        },
+        modifier = modifier.navTransitionSource(
+            route = Route.Player,
+            cornerRadius = CardDefaults.CornerRadius,
+            containerColor = MiuixTheme.colorScheme.surfaceContainer,
+            sourceKey = entry.uri,
+        ),
+        onClick = onClick,
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box(modifier = Modifier.fillMaxWidth()) {
@@ -559,16 +552,16 @@ private fun RecentRow(
     } else {
         null
     }
-    var rowBounds by remember { mutableStateOf<Rect?>(null) }
-    val reportSource = LocalPlayerOpenSource.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { rowBounds = it.boundsInRoot() }
-            .clickable {
-                rowBounds?.let { reportSource(PlayerOpenSource(it, CardDefaults.CornerRadius)) }
-                onPlay()
-            },
+            .navTransitionSource(
+                route = Route.Player,
+                cornerRadius = CardDefaults.CornerRadius,
+                containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                sourceKey = entry.uri,
+            )
+            .clickable(onClick = onPlay),
     ) {
         Row(
             modifier = Modifier

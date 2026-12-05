@@ -13,6 +13,12 @@ sealed interface Route : NavKey {
     data object Main : Route
 
     /**
+     * Full-screen player. Pushed like any other page so it expands out of the clicked media card (or the
+     * bottom bar's cover button) with the same miuix expansion as folders, and returns there on close.
+     */
+    data object Player : Route
+
+    /**
      * Second-level library page opened from Home or Browse. A favorite folder opens it directly inside
      * [folderPath] (a MediaStore folder path); null shows the normal top level.
      */

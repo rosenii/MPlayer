@@ -567,8 +567,9 @@ private fun PlayerContent(
         val window = activity?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        // The music screen draws under the status bar like a normal page; video goes fully immersive.
-        if (musicMode) controller?.show(WindowInsetsCompat.Type.systemBars()) else controller?.hide(WindowInsetsCompat.Type.systemBars())
+        // Keep the system bars in place while the player expands out of a card. Hiding them resizes the
+        // whole window mid-transition, which shifts the page behind and breaks the shared-element geometry.
+        controller?.show(WindowInsetsCompat.Type.systemBars())
         onDispose {
             controller?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -1095,6 +1096,18 @@ private fun PlayerContent(
                         AudioScene(title)
                     }
                 }
+            }
+
+            // The window keeps its system bars (hiding them resizes the page mid-expansion), so give the
+            // status bar icons a constant dark backing even when the controls are hidden.
+            if (showSurface && !inPip) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(96.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))),
+                )
             }
 
             if (!inPip) {

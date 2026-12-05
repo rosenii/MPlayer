@@ -10,7 +10,6 @@ import android.os.Build
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -103,8 +104,6 @@ private data class PlayRequest(
     val startPositionMs: Long,
     /** An explicit queue (play all); null = the song's folder when it comes from the library. */
     val queue: List<MediaEntry>? = null,
-    /** Where the click came from, so the player can grow out of that card and return into it. */
-    val source: PlayerOpenSource? = null,
 )
 
 /** A MediaStore write that waits for the system consent request on Android 11+. */
@@ -113,7 +112,7 @@ private sealed interface MediaWriteRequest {
     data class Delete(val uri: Uri) : MediaWriteRequest
 }
 
-/** App root: owns theme, permission, library, playback history and the player overlay. */
+/** App root: owns theme, permission, library, playback history and the player nav page. */
 @Composable
 fun MPlayerApp() {
     val context = LocalContext.current
@@ -138,16 +137,13 @@ fun MPlayerApp() {
     var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
     var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
     val player by rememberMediaController()
-    var playerVisible by remember { mutableStateOf(false) }
-    // Where the player page grows from (clicked media card or the bottom bar's cover button).
-    var playerSource by remember { mutableStateOf<PlayerOpenSource?>(null) }
-    // Set by a media card right before it starts playback, then carried into the pending request.
-    var pendingPlayerSource by remember { mutableStateOf<PlayerOpenSource?>(null) }
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
 
     // Pages above the tabbed shell live in a miuix-nav back stack, so they slide in/out and follow the
     // system predictive back gesture. In-memory on purpose: these pages were never restored either.
     val backStack = remember { navBackStackOf(Route.Main) }
+    // The player is a normal nav page: it expands from the card/cover that opened it and pops back to it.
+    val playerOpen = backStack.lastOrNull() is Route.Player
     // The source a Route.Remote shows; kept here so the route only carries the id (no password in the key).
     val remoteSources = remember { mutableStateMapOf<Long, NetworkSource>() }
     // Idempotent push: a double tap must not push the same route twice (duplicate keys are rejected).
@@ -305,9 +301,9 @@ fun MPlayerApp() {
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        pendingPlayerSource = null
         if (uri != null) {
             pendingPlay = PlayRequest(uri, null, 0L)
+            openRoute(Route.Player)
         }
     }
 
@@ -345,12 +341,7 @@ fun MPlayerApp() {
                 p.playUri(context, request.uri, request.title, request.startPositionMs)
             }
         }
-        val wasVisible = playerVisible
         pendingPlay = null
-        if (!wasVisible) {
-            playerSource = request.source
-            playerVisible = true
-        }
     }
 
     // Keeps the playback history up to date so Home can offer continue-watching.
@@ -425,8 +416,6 @@ fun MPlayerApp() {
     }
 
     fun startMedia(uri: String, title: String?, startPositionMs: Long, durationMs: Long = 0L) {
-        val source = pendingPlayerSource
-        pendingPlayerSource = null
         // Do not resume an item that was already watched to the end: play it from the start.
         val position = when {
             !resumePlayback -> 0L
@@ -434,7 +423,10 @@ fun MPlayerApp() {
             durationMs > 0L && startPositionMs >= durationMs - RESUME_MARGIN_MS -> 0L
             else -> startPositionMs
         }
-        pendingPlay = PlayRequest(Uri.parse(uri), title, position, source = source)
+        pendingPlay = PlayRequest(Uri.parse(uri), title, position)
+        // Push right away, while the pressed card is still the active expansion source; the page shows a
+        // black loading surface until the pending playback has been handed to the player.
+        openRoute(Route.Player)
         requestNotificationPermission()
     }
 
@@ -534,9 +526,9 @@ fun MPlayerApp() {
         }
     }
     val playAll: (List<MediaEntry>) -> Unit = { list ->
-        pendingPlayerSource = null
         list.firstOrNull()?.let { first ->
             pendingPlay = PlayRequest(Uri.parse(first.uri), first.title, 0L, queue = list)
+            openRoute(Route.Player)
             requestNotificationPermission()
         }
     }
@@ -554,16 +546,14 @@ fun MPlayerApp() {
     val closePlayer: () -> Unit = {
         // Video stops with its screen; audio keeps playing in the background service.
         player?.let { if (it.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) it.pause() }
-        playerVisible = false
+        val index = backStack.indexOf(Route.Player)
+        if (index >= 0) backStack.removeAt(index)
     }
 
     MiuixTheme(controller = controller) {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-        SystemBarsAppearance(isDark || playerVisible)
-        CompositionLocalProvider(
-            LocalPlayNext provides playNext,
-            LocalPlayerOpenSource provides { source -> pendingPlayerSource = source },
-        ) {
+        SystemBarsAppearance(isDark || playerOpen)
+        CompositionLocalProvider(LocalPlayNext provides playNext) {
         Box(modifier = Modifier.fillMaxSize()) {
             NavDisplay(
                 backStack = backStack,
@@ -632,7 +622,6 @@ fun MPlayerApp() {
                         onRemoveRecent = { entry -> history.remove(entry.uri) },
                         onOpenFile = { filePicker.launch(arrayOf("video/*", "audio/*")) },
                         onPlayStream = { url ->
-                            pendingPlayerSource = null
                             startMedia(url, url, 0L)
                         },
                         onOpenNetworkSource = { source ->
@@ -646,12 +635,49 @@ fun MPlayerApp() {
                         onSetPrivate = privateStore::setPrivate,
                         onPullDownHome = if (layoutSettings.homePullPrivate) requestPrivateSpace else null,
                         nowPlaying = nowPlaying,
-                        onOpenPlayer = { source ->
-                            pendingPlayerSource = null
-                            playerSource = source
-                            playerVisible = true
-                        },
+                        onOpenPlayer = { openRoute(Route.Player) },
                     )
+                }
+
+                entry<Route.Player>(transition = NavTransitions.Expansion) {
+                    val p = player
+                    DisposableEffect(Unit) {
+                        onDispose {
+                            // Leaving while the black loading page is up cancels the queued playback instead
+                            // of letting it start invisibly and reopen the player later.
+                            pendingPlay = null
+                        }
+                    }
+                    if (p != null) {
+                        DisposableEffect(p) {
+                            onDispose {
+                                // System back pops the route without going through closePlayer.
+                                if (p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) p.pause()
+                            }
+                        }
+                    }
+                    if (pendingPlay != null) {
+                        // The route expands from the clicked card while playback is still being handed to
+                        // the service; keep the destination a plain dark surface so no stale item flashes.
+                        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+                    } else if (p != null) {
+                        PlayerScreen(
+                            player = p,
+                            renderMode = renderMode,
+                            gestures = gestureSettings,
+                            media3 = media3Settings,
+                            onClose = closePlayer,
+                            appDark = isDark,
+                            // The music screen's star: only for local files, which is what the Home favorites hold.
+                            isFavorite = { uri -> favoritesStore.isFavorite(favoriteKey(FavoriteKind.LocalMedia, 0L, uri)) },
+                            onSetFavorite = { uri, name, favorite ->
+                                favoritesStore.setFavorite(
+                                    FavoriteItem(kind = FavoriteKind.LocalMedia, name = name, target = uri, isVideo = false),
+                                    favorite,
+                                )
+                            },
+                        )
+                    }
                 }
 
                 entry<Route.PlayerGestures> {
@@ -789,34 +815,6 @@ fun MPlayerApp() {
                 }
             }
 
-            val p = player
-            BackHandler(enabled = playerVisible && p != null, onBack = closePlayer)
-            // The player grows out of the media card / cover button that was pressed and shrinks back into
-            // that same place on close (button, swipe-down on the cover, or the back gesture). Reversible.
-            PageExpansion(
-                visible = playerVisible && p != null,
-                source = playerSource,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                if (p != null) {
-                    PlayerScreen(
-                        player = p,
-                        renderMode = renderMode,
-                        gestures = gestureSettings,
-                        media3 = media3Settings,
-                        onClose = closePlayer,
-                        appDark = isDark,
-                        // The music screen's star: only for local files, which are what the Home favorites hold.
-                        isFavorite = { uri -> favoritesStore.isFavorite(favoriteKey(FavoriteKind.LocalMedia, 0L, uri)) },
-                        onSetFavorite = { uri, name, favorite ->
-                            favoritesStore.setFavorite(
-                                FavoriteItem(kind = FavoriteKind.LocalMedia, name = name, target = uri, isVideo = false),
-                                favorite,
-                            )
-                        },
-                    )
-                }
-            }
         }
         }
     }

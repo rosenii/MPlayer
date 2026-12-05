@@ -11,14 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,6 +19,7 @@ import com.rosenii.player.library.MediaEntry
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val GRID_COLUMNS = 2
@@ -112,16 +106,14 @@ fun MediaGridCard(
     selected: Boolean? = null,
     showPlayNext: Boolean = true,
 ) {
-    var cardBounds by remember { mutableStateOf<Rect?>(null) }
-    val reportSource = LocalPlayerOpenSource.current
     Card(
-        modifier = modifier.onGloballyPositioned { cardBounds = it.boundsInRoot() },
-        onClick = {
-            if (selected == null) {
-                cardBounds?.let { reportSource(PlayerOpenSource(it, CardDefaults.CornerRadius)) }
-            }
-            onClick()
-        },
+        modifier = modifier.navTransitionSource(
+            route = Route.Player,
+            cornerRadius = CardDefaults.CornerRadius,
+            containerColor = MiuixTheme.colorScheme.surfaceContainer,
+            sourceKey = entry.uri,
+        ),
+        onClick = onClick,
         onLongPress = onLongClick,
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
