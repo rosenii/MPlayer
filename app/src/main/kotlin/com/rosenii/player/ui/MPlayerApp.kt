@@ -64,6 +64,7 @@ import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.PrivateSpaceStore
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.hasMediaPermission
+import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.rememberMediaLibrary
 import com.rosenii.player.library.requiredMediaPermissions
 import com.rosenii.player.network.EmbyProvider
@@ -102,6 +103,28 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+
+private val MUSIC_EXTENSIONS = setOf(
+    "mp3", "flac", "m4a", "aac", "wav", "ogg", "oga", "opus", "wma", "ape", "aif", "aiff", "amr", "mka", "alac",
+)
+
+/** True for audio-only items: library songs, audio file names/URLs, Emby `/Audio/` streams, audio MIME types. */
+private fun isMusicUri(context: Context, uri: String, library: MediaLibrary): Boolean {
+    if (library.music.any { it.uri == uri }) return true
+    val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return false
+    if (parsed.pathSegments.any { it.equals("Audio", ignoreCase = true) } &&
+        parsed.pathSegments.lastOrNull().equals("stream", ignoreCase = true)
+    ) {
+        return true
+    }
+    val ext = parsed.lastPathSegment?.substringAfterLast('.', "")?.lowercase().orEmpty()
+    if (ext in MUSIC_EXTENSIONS) return true
+    if (parsed.scheme == "content") {
+        val type = runCatching { context.contentResolver.getType(parsed) }.getOrNull()
+        if (type != null && type.startsWith("audio/")) return true
+    }
+    return false
+}
 
 /** A pending playback request, kept while the media controller is still connecting. */
 private data class PlayRequest(
@@ -326,6 +349,19 @@ fun MPlayerApp() {
     LaunchedEffect(pendingPlay, player) {
         val request = pendingPlay ?: return@LaunchedEffect
         val p = player ?: return@LaunchedEffect
+        // Tapping the song that is already loaded (playing or paused) must not restart or rewind it:
+        // just make sure it is playing and open the player.
+        val loadedUri = p.currentMediaItem?.let { (it.localConfiguration?.uri ?: it.requestMetadata.mediaUri)?.toString() }
+        val loaded = p.mediaItemCount > 0 &&
+            p.playbackState != Player.STATE_IDLE &&
+            p.playbackState != Player.STATE_ENDED
+        if (request.queue == null && loaded && loadedUri == request.uri.toString() &&
+            isMusicUri(context, request.uri.toString(), publicLibrary)
+        ) {
+            if (!p.isPlaying) p.play()
+            pendingPlay = null
+            return@LaunchedEffect
+        }
         // Pick up changed Media3 settings first: the service swaps its player while nothing is on screen.
         p.applyMedia3Settings()
         // Whatever the previous item left on the player (video gesture speed, listen-only mode) must not
@@ -501,6 +537,8 @@ fun MPlayerApp() {
         if (embyPlayback != null && embyPlayback?.url != uri) embyPlayback = null
         // Do not resume an item that was already watched to the end: play it from the start.
         val position = when {
+            // Remembered positions are for video only: music always starts from the beginning.
+            isMusicUri(context, uri, publicLibrary) -> 0L
             !resumePlayback -> 0L
             startPositionMs <= 0L -> 0L
             durationMs > 0L && startPositionMs >= durationMs - RESUME_MARGIN_MS -> 0L

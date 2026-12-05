@@ -98,6 +98,9 @@ import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassMaterial
+import top.yukonga.miuix.kmp.material.GlassColorLayer
+import top.yukonga.miuix.kmp.material.GlassColorBlendMode
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -336,6 +339,29 @@ private fun MusicBackground(palette: List<Color>, dark: Boolean, modifier: Modif
 }
 
 /** Text / icon colour that reads on the tuned background. */
+/**
+ * The stock light glass is built for a plain page: a mid-grey tint at full strength, +0.2 brightness and
+ * two strong white colour layers. On the pastel colour wash of the player that reads as milky white, so in
+ * the light theme the tint is pulled darker and weaker and the white layers are thinned out.
+ */
+private fun musicGlassStyle(dark: Boolean): GlassStyle {
+    val base = GlassDefaults.style(dark)
+    if (dark) return base
+    return base.copy(
+        blend = base.blend.copy(brightness = 0f, saturation = 1.5f),
+        inner = base.inner.copy(tint = Color(0.45f, 0.45f, 0.45f), tintStrength = 0.3f),
+        reflect = base.reflect.copy(lighten = 0.5f),
+    )
+}
+
+/** Null (the default thin glass) in the dark theme; a much less white thin glass in the light theme. */
+private fun musicGlassMaterial(dark: Boolean): GlassMaterial? = if (dark) null else GlassMaterial(
+    blurRadius = 20.dp,
+    first = GlassColorLayer(Color(0x14000000), GlassColorBlendMode.PlusDarker),
+    second = GlassColorLayer(Color(0x33FFFFFF), GlassColorBlendMode.SoftLight),
+    third = GlassColorLayer(Color(0x1AFFFFFF), GlassColorBlendMode.HardLight),
+)
+
 internal fun musicOnColor(dark: Boolean): Color = if (dark) Color.White else Color(0xFF1C1C1E)
 
 /**
@@ -403,7 +429,8 @@ internal fun MusicPlayerScreen(
     val palette = info?.palette ?: remember { variantsOf(DefaultBase) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     // Glass follows the light / dark theme (seek bar, volume bar, buttons).
-    val style = GlassDefaults.style(darkTheme)
+    val style = remember(darkTheme) { musicGlassStyle(darkTheme) }
+    val glassMaterial = remember(darkTheme) { musicGlassMaterial(darkTheme) }
     val artist = info?.artist
     val album = info?.album
     val shownPosition = dragFraction?.let { (it * durationMs).toLong() } ?: positionMs
@@ -486,6 +513,7 @@ internal fun MusicPlayerScreen(
                     backdrop = backdrop,
                     size = ButtonSize,
                     style = style,
+                    material = glassMaterial,
                     shadow = GlassShadows.Float,
                 ) {
                     Icon(
@@ -668,6 +696,7 @@ internal fun MusicPlayerScreen(
                 backdrop = backdrop,
                 size = sideSize,
                 style = style,
+                material = glassMaterial,
                 shadow = GlassShadows.Float,
             ) {
                 Icon(
@@ -683,6 +712,7 @@ internal fun MusicPlayerScreen(
                 backdrop = backdrop,
                 size = playSize,
                 style = style,
+                material = glassMaterial,
                 shadow = GlassShadows.Float,
             ) {
                 Icon(
@@ -698,6 +728,7 @@ internal fun MusicPlayerScreen(
                 backdrop = backdrop,
                 size = sideSize,
                 style = style,
+                material = glassMaterial,
                 shadow = GlassShadows.Float,
             ) {
                 Icon(
@@ -756,6 +787,7 @@ internal fun MusicPlayerScreen(
                 backdrop = backdrop,
                 size = 40.dp,
                 style = style,
+                material = glassMaterial,
                 shadow = GlassShadows.Float,
             ) {
                 Icon(
@@ -772,6 +804,7 @@ internal fun MusicPlayerScreen(
                     onColor = onColor,
                     backdrop = backdrop,
                     style = style,
+                    material = glassMaterial,
                 )
             }
             if (queueMode) {
@@ -797,6 +830,7 @@ internal fun MusicPlayerScreen(
                     backdrop = backdrop,
                     size = 40.dp,
                     style = style,
+                    material = glassMaterial,
                     shadow = GlassShadows.Float,
                 ) {
                     Icon(
@@ -869,6 +903,7 @@ internal fun MusicPlayerScreen(
                 backdrop = backdrop,
                 size = 44.dp,
                 style = style,
+                material = glassMaterial,
                 shadow = GlassShadows.Float,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -1022,6 +1057,7 @@ private fun PlayModePill(
     onColor: Color,
     backdrop: Backdrop?,
     style: GlassStyle,
+    material: GlassMaterial? = null,
 ) {
     val shape = remember { GlassShape(20.dp) }
     val segments = listOf(
@@ -1037,6 +1073,7 @@ private fun PlayModePill(
                 backdrop = backdrop,
                 shape = shape,
                 style = style,
+                material = glassMaterial,
                 shadow = GlassShadows.Float,
                 fallback = Modifier.background(onColor.copy(alpha = 0.14f), shape),
             )
