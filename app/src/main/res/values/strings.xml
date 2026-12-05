@@ -420,7 +420,7 @@
     <string name="music_info_lyricist">Lyricist</string>
     <string name="music_info_composer">Composer</string>
     <string name="music_info_genre">Genre</string>
-    <string name="player_skip_intro_outro">Skip intro & outro</string>
+    <string name="player_skip_intro_outro">Skip intro &amp; outro</string>
     <string name="player_color_equalizer">Color equalizer</string>
     <string name="color_brightness">Brightness</string>
     <string name="color_contrast">Contrast</string>
