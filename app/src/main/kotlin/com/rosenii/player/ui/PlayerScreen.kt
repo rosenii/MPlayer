@@ -745,15 +745,6 @@ private fun PlayerContent(
     LaunchedEffect(mediaUri) { lyricsOffsetMs = 0L }
     val sleepEndAt = SleepTimer.endAt
     val sleepMinutes = SleepTimer.minutes
-    // The glass menu has no "close only the submenu" switch, and collapseOnSelection would take the main menu
-    // with it. A row without children makes it hide its submenu, so picking an option briefly empties them.
-    var sleepSubmenuHidden by remember { mutableStateOf(false) }
-    LaunchedEffect(sleepSubmenuHidden) {
-        if (sleepSubmenuHidden) {
-            kotlinx.coroutines.delay(450L)
-            sleepSubmenuHidden = false
-        }
-    }
     val sleepTitle = stringResource(R.string.music_sleep_timer)
     val sleepOffLabel = stringResource(R.string.music_sleep_off)
     val sleepMinuteLabels = SleepMinutes.map { stringResource(R.string.music_sleep_minutes, it) }
@@ -767,7 +758,7 @@ private fun PlayerContent(
     val automixLabel = stringResource(R.string.music_automix)
     val offsetLabel = stringResource(R.string.music_lyrics_offset)
     val musicMoreEntries = remember(
-        keepScreenOn, sleepEndAt, sleepMinutes, sleepSubmenuHidden, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels,
+        keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels,
         automixLabel, offsetLabel, keepOnLabel,
     ) {
         fun menuIcon(symbol: top.yukonga.miuix.kmp.symbol.VariableSymbol): @Composable (Modifier) -> Unit = { modifier ->
@@ -784,32 +775,16 @@ private fun PlayerContent(
                     DropdownItem(
                         text = sleepMinuteLabels[i],
                         selected = sleepEndAt > 0L && sleepMinutes == minutes,
-                        onClick = {
-                            SleepTimer.start(player, minutes)
-                            sleepSubmenuHidden = true
-                        },
+                        onClick = { SleepTimer.start(player, minutes) },
                     ),
                 )
             }
-            if (sleepEndAt > 0L) {
-                add(
-                    DropdownItem(
-                        text = sleepOffLabel,
-                        onClick = {
-                            SleepTimer.cancel()
-                            sleepSubmenuHidden = true
-                        },
-                    ),
-                )
-            }
+            if (sleepEndAt > 0L) add(DropdownItem(text = sleepOffLabel, onClick = { SleepTimer.cancel() }))
         }
         listOf(
             DropdownEntry(
                 listOf(
-                    DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = {
-                        showMoreMenu = false
-                        showInfoDialog = true
-                    }),
+                    DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }),
                 ),
             ),
             DropdownEntry(
@@ -818,16 +793,10 @@ private fun PlayerContent(
                         text = sleepTitle,
                         summary = sleepRunningLabel,
                         icon = menuIcon(MiuixIcons.Symbol.Sleep),
-                        children = if (sleepSubmenuHidden) emptyList() else sleepChildren,
+                        children = sleepChildren,
                     ),
-                    DropdownItem(text = automixLabel, icon = menuIcon(MiuixIcons.Symbol.SoundWave), onClick = {
-                    showMoreMenu = false
-                    showAutomixDialog = true
-                }),
-                    DropdownItem(text = offsetLabel, icon = menuIcon(MiuixIcons.Symbol.Tune), onClick = {
-                    showMoreMenu = false
-                    showOffsetDialog = true
-                }),
+                    DropdownItem(text = automixLabel, icon = menuIcon(MiuixIcons.Symbol.SoundWave), onClick = { showAutomixDialog = true }),
+                    DropdownItem(text = offsetLabel, icon = menuIcon(MiuixIcons.Symbol.Tune), onClick = { showOffsetDialog = true }),
                     DropdownItem(
                         text = keepOnLabel,
                         selected = keepScreenOn,

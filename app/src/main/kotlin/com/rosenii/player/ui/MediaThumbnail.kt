@@ -118,6 +118,10 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
     if (uri.scheme != ContentResolver.SCHEME_CONTENT && uri.scheme != ContentResolver.SCHEME_FILE) {
         return null
     }
+    // The system's audio thumbnail letterboxes non-square artwork inside the bitmap itself (white / grey bars),
+    // which no ContentScale can crop away. The embedded picture is the real artwork, so read that first and
+    // let the row's centre-crop fill the square.
+    if (!isVideo) loadEmbeddedArtwork(context, uri)?.let { return it }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         runCatching {
             context.contentResolver.loadThumbnail(uri, Size(THUMBNAIL_PX, THUMBNAIL_PX), null)
@@ -131,6 +135,25 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
         } else {
             retriever.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         }
+    } catch (_: RuntimeException) {
+        null
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+/** The picture embedded in an audio file, decoded down to roughly [THUMBNAIL_PX] on its short side. */
+private fun loadEmbeddedArtwork(context: Context, uri: Uri): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        val bytes = retriever.embeddedPicture ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        val shortSide = minOf(bounds.outWidth, bounds.outHeight)
+        while (shortSide / (sample * 2) >= THUMBNAIL_PX) sample *= 2
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     } catch (_: RuntimeException) {
         null
     } finally {
