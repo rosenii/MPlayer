@@ -140,6 +140,8 @@ data class EmbyItem(
     val resumeMs: Long,
     val playedPercentage: Float,
     val logoTag: String? = null,
+    /** Item that owns the logo when it is inherited (a season or episode shows its series' logo). */
+    val logoItemId: String? = null,
 ) {
     /** True when the item can be handed to the player directly. */
     val isPlayable: Boolean
@@ -348,7 +350,8 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
             EmbyImageType.Backdrop -> item.backdropTag
             EmbyImageType.Logo -> item.logoTag
         } ?: return null
-        return endpoint.apiUrl("Items", item.id, "Images", type.apiValue)
+        val owner = if (type == EmbyImageType.Logo) item.logoItemId ?: item.id else item.id
+        return endpoint.apiUrl("Items", owner, "Images", type.apiValue)
             .newBuilder()
             .addQueryParameter("maxWidth", maxWidth.toString())
             .addQueryParameter("tag", tag)
@@ -606,7 +609,11 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         val mediaType = item.optString("MediaType").takeIf { it.isNotBlank() }
         val folder = forceFolder || item.optBoolean("IsFolder", false) || type in FOLDER_TYPES
         val imageTag = item.optJSONObject("ImageTags")?.optString("Primary")?.takeIf { it.isNotBlank() }
-        val logoTag = item.optJSONObject("ImageTags")?.optString("Logo")?.takeIf { it.isNotBlank() }
+        val ownLogoTag = item.optJSONObject("ImageTags")?.optString("Logo")?.takeIf { it.isNotBlank() }
+        val parentLogoTag = item.optString("ParentLogoImageTag").takeIf { it.isNotBlank() }
+        val parentLogoItem = item.optString("ParentLogoItemId").takeIf { it.isNotBlank() }
+        val logoTag = ownLogoTag ?: parentLogoTag.takeIf { parentLogoItem != null }
+        val logoItemId = if (ownLogoTag == null && logoTag != null) parentLogoItem else null
         val backdrops = item.optJSONArray("BackdropImageTags")
         val backdropTag = if (backdrops != null && backdrops.length() > 0) {
             backdrops.optString(0).takeIf { it.isNotBlank() }
@@ -646,6 +653,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
             resumeMs = (resumeTicks / 10_000L).coerceAtLeast(0L),
             playedPercentage = userData?.optDouble("PlayedPercentage", 0.0)?.toFloat() ?: 0f,
             logoTag = logoTag,
+            logoItemId = logoItemId,
         )
     }
 

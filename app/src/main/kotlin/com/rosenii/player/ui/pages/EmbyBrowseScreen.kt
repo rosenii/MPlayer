@@ -48,6 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -559,6 +562,60 @@ private fun EmbyHomeView(
     }
 }
 
+/**
+ * The title logo over the cover. Logos are usually white, which vanishes on a light page; when the logo's
+ * brightness would clash with the text colour of this page it is drawn as a single-colour silhouette in
+ * [textColor] instead, so it is readable on both themes and never replaced by plain text.
+ */
+@Composable
+private fun EmbyTitleLogo(
+    provider: EmbyProvider,
+    url: String,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    var logo by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    var brightness by remember(url) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(logo) {
+        val bitmap = logo ?: return@LaunchedEffect
+        brightness = withContext(Dispatchers.Default) { logoBrightness(bitmap) }
+    }
+    val backgroundDark = textColor.luminance() > 0.5f
+    val b = brightness
+    val clash = b != null && ((backgroundDark && b < 0.4f) || (!backgroundDark && b > 0.6f))
+    EmbyImage(
+        provider = provider,
+        url = url,
+        modifier = modifier,
+        cornerRadius = 0.dp,
+        contentScale = ContentScale.Fit,
+        iconSize = 0.dp,
+        transparentBackground = true,
+        colorFilter = if (clash) ColorFilter.tint(textColor) else null,
+        onBitmap = { logo = it },
+    )
+}
+
+/** Average brightness (0..1) of the visible pixels of a logo. */
+private fun logoBrightness(image: ImageBitmap): Float {
+    val side = 48
+    val small = android.graphics.Bitmap.createScaledBitmap(image.asAndroidBitmap(), side, side, true)
+    val pixels = IntArray(side * side)
+    small.getPixels(pixels, 0, side, 0, 0, side, side)
+    var sum = 0.0
+    var weight = 0.0
+    for (c in pixels) {
+        val a = (c ushr 24) / 255.0
+        if (a < 0.1) continue
+        val r = ((c shr 16) and 0xFF) / 255.0
+        val g = ((c shr 8) and 0xFF) / 255.0
+        val bl = (c and 0xFF) / 255.0
+        sum += a * (0.299 * r + 0.587 * g + 0.114 * bl)
+        weight += a
+    }
+    return if (weight == 0.0) 0.5f else (sum / weight).toFloat()
+}
+
 @Composable
 private fun EmbyHeroPager(
     featured: List<EmbyItem>,
@@ -663,17 +720,13 @@ private fun EmbyHeroPage(
                 .padding(bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Title logos are drawn for dark backgrounds, so they are only used on the dark theme.
-            val logoUrl = if (isDark) provider.imageUrl(item, EmbyImageType.Logo, 640) else null
+            val logoUrl = provider.imageUrl(item, EmbyImageType.Logo, 640)
             if (logoUrl != null) {
-                EmbyImage(
+                EmbyTitleLogo(
                     provider = provider,
                     url = logoUrl,
+                    textColor = fg,
                     modifier = Modifier.fillMaxWidth(0.74f).height(88.dp),
-                    cornerRadius = 0.dp,
-                    contentScale = ContentScale.Fit,
-                    iconSize = 0.dp,
-                    transparentBackground = true,
                 )
             } else {
                 Text(
@@ -1316,17 +1369,13 @@ private fun EmbyDetailHero(
                 .padding(bottom = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            // Title logos are drawn for dark backgrounds, so they are only used on the dark theme.
-            val logoUrl = if (isDark) provider.imageUrl(item, EmbyImageType.Logo, 640) else null
+            val logoUrl = provider.imageUrl(item, EmbyImageType.Logo, 640)
             if (logoUrl != null) {
-                EmbyImage(
+                EmbyTitleLogo(
                     provider = provider,
                     url = logoUrl,
+                    textColor = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth(0.72f).height(84.dp),
-                    cornerRadius = 0.dp,
-                    contentScale = ContentScale.Fit,
-                    iconSize = 0.dp,
-                    transparentBackground = true,
                 )
             } else {
                 Text(

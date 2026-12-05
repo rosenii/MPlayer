@@ -216,6 +216,7 @@ object EmbyCache {
         .put("played", played).put("resumeMs", resumeMs)
         .put("playedPct", playedPercentage.toDouble())
         .put("logoTag", logoTag ?: JSONObject.NULL)
+        .put("logoItemId", logoItemId ?: JSONObject.NULL)
 
     private fun JSONObject.str(key: String): String? =
         if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
@@ -245,6 +246,7 @@ object EmbyCache {
             resumeMs = o.optLong("resumeMs"),
             playedPercentage = o.optDouble("playedPct", 0.0).toFloat(),
             logoTag = o.str("logoTag"),
+            logoItemId = o.str("logoItemId"),
         )
     }
 }

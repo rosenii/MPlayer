@@ -54,6 +54,7 @@ internal fun EmbyImage(
     contentScale: ContentScale = ContentScale.Crop,
     iconSize: Dp = 28.dp,
     transparentBackground: Boolean = false,
+    colorFilter: androidx.compose.ui.graphics.ColorFilter? = null,
     onBitmap: ((ImageBitmap) -> Unit)? = null,
 ) {
     EmbyCache.init(LocalContext.current)
@@ -100,6 +101,7 @@ internal fun EmbyImage(
                 bitmap = bitmap,
                 contentDescription = null,
                 contentScale = contentScale,
+                colorFilter = colorFilter,
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (!transparentBackground) {
