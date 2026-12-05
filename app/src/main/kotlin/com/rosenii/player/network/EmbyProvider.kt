@@ -306,6 +306,64 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         return playUrl(item)
     }
 
+    // ---- Playback reporting (Continue Watching) ---------------------------------------------
+
+    suspend fun reportPlaying(itemId: String, positionMs: Long, playSessionId: String) {
+        report("", itemId, positionMs, paused = false, playSessionId = playSessionId)
+    }
+
+    suspend fun reportProgress(itemId: String, positionMs: Long, paused: Boolean, playSessionId: String) {
+        report("Progress", itemId, positionMs, paused = paused, playSessionId = playSessionId)
+    }
+
+    suspend fun reportStopped(itemId: String, positionMs: Long, playSessionId: String) {
+        report("Stopped", itemId, positionMs, paused = false, playSessionId = playSessionId)
+    }
+
+    private suspend fun report(
+        kind: String,
+        itemId: String,
+        positionMs: Long,
+        paused: Boolean,
+        playSessionId: String,
+    ) {
+        val body = JSONObject()
+            .put("ItemId", itemId)
+            .put("MediaSourceId", itemId)
+            .put("PositionTicks", (positionMs.coerceAtLeast(0L)) * 10_000L)
+            .put("IsPaused", paused)
+            .put("CanSeek", true)
+            .put("PlayMethod", "DirectPlay")
+            .put("PlaySessionId", playSessionId)
+        val segments = if (kind.isBlank()) {
+            arrayOf("Sessions", "Playing")
+        } else {
+            arrayOf("Sessions", "Playing", kind)
+        }
+        authedPostJson(segments, body)
+    }
+
+    private suspend fun authedPostJson(segments: Array<String>, body: JSONObject): JSONObject {
+        var retried = false
+        while (true) {
+            val session = tokenOrLogin()
+            val request = Request.Builder()
+                .url(endpoint.apiUrl(*segments))
+                .post(body.toString().toRequestBody(JSON))
+                .header(EMBY_TOKEN_HEADER, session.token)
+                .header(EMBY_AUTHORIZATION_HEADER, embyAuthorization())
+                .build()
+            val response = execute(request)
+            if (response.code == 401 && !retried) {
+                response.close()
+                invalidate()
+                retried = true
+                continue
+            }
+            return responseJson(response)
+        }
+    }
+
     private suspend fun fetchViewsItems(): List<EmbyItem> {
         val json = authedJson { session ->
             get(

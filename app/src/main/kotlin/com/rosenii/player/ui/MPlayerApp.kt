@@ -70,6 +70,7 @@ import com.rosenii.player.network.EmbyProvider
 import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.RemoteException
+import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.player.QueueItem
@@ -87,10 +88,12 @@ import com.rosenii.player.ui.pages.PrivateSpaceScreen
 import com.rosenii.player.ui.pages.EmbyBrowseScreen
 import com.rosenii.player.ui.pages.RemoteBrowserScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
@@ -107,6 +110,14 @@ private data class PlayRequest(
     val startPositionMs: Long,
     /** An explicit queue (play all); null = the song's folder when it comes from the library. */
     val queue: List<MediaEntry>? = null,
+)
+
+/** One active Emby playback, so watch position can be written back to the server's Continue Watching. */
+private data class EmbyPlaybackTarget(
+    val sourceId: Long,
+    val itemId: String,
+    val url: String,
+    val playSessionId: String,
 )
 
 /** A MediaStore write that waits for the system consent request on Android 11+. */
@@ -141,6 +152,7 @@ fun MPlayerApp() {
     var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
     val player by rememberMediaController()
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
+    var embyPlayback by remember { mutableStateOf<EmbyPlaybackTarget?>(null) }
 
     // Pages above the tabbed shell live in a miuix-nav back stack, so they slide in/out and follow the
     // system predictive back gesture. In-memory on purpose: these pages were never restored either.
@@ -380,6 +392,72 @@ fun MPlayerApp() {
         }
     }
 
+    // Writes the current position of an Emby item back to the server, so Continue Watching and played
+    // states stay in sync. Direct-play URLs are opaque, so the target is armed when the Emby screen asks
+    // to play an item and matched against the player's current URI.
+    LaunchedEffect(player, embyPlayback) {
+        val p = player ?: return@LaunchedEffect
+        val target = embyPlayback ?: return@LaunchedEffect
+        val source = remoteSources[target.sourceId]
+        val provider = source?.let { createRemoteProvider(it) } as? EmbyProvider
+        if (provider == null) {
+            embyPlayback = null
+            return@LaunchedEffect
+        }
+        var started = false
+        try {
+            // The pending playback is handed to the controller a frame or two after the card is pressed.
+            var waited = 0
+            while (isActive && p.currentUriString() != target.url && waited < 60) {
+                delay(500L)
+                waited++
+            }
+            if (p.currentUriString() != target.url) {
+                embyPlayback = null
+                return@LaunchedEffect
+            }
+            while (isActive) {
+                if (p.currentUriString() != target.url) {
+                    embyPlayback = null
+                    return@LaunchedEffect
+                }
+                val position = p.currentPosition.coerceAtLeast(0L)
+                val paused = !p.isPlaying
+                if (!started && p.playbackState == Player.STATE_READY) {
+                    reportEmbyQuietly {
+                        provider.reportPlaying(target.itemId, position, target.playSessionId)
+                    }
+                    started = true
+                } else if (started) {
+                    reportEmbyQuietly {
+                        provider.reportProgress(target.itemId, position, paused, target.playSessionId)
+                    }
+                }
+                if (p.playbackState == Player.STATE_ENDED) {
+                    reportEmbyQuietly {
+                        provider.reportStopped(target.itemId, position, target.playSessionId)
+                    }
+                    started = false
+                    embyPlayback = null
+                    return@LaunchedEffect
+                }
+                delay(HISTORY_SAVE_INTERVAL_MS)
+            }
+        } finally {
+            if (started) {
+                withContext(NonCancellable) {
+                    reportEmbyQuietly {
+                        provider.reportStopped(
+                            target.itemId,
+                            p.currentPosition.coerceAtLeast(0L),
+                            target.playSessionId,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     // Audio that is playing right now (music, or a video played as audio only) for the bottom bar's cover
     // button. Null once playback stops, so the bar goes back to its search button.
     var nowPlaying by remember { mutableStateOf<NowPlaying?>(null) }
@@ -419,6 +497,8 @@ fun MPlayerApp() {
     }
 
     fun startMedia(uri: String, title: String?, startPositionMs: Long, durationMs: Long = 0L) {
+        // Starting anything other than the armed Emby item ends its progress session.
+        if (embyPlayback != null && embyPlayback?.url != uri) embyPlayback = null
         // Do not resume an item that was already watched to the end: play it from the start.
         val position = when {
             !resumePlayback -> 0L
@@ -507,6 +587,14 @@ fun MPlayerApp() {
                         val file = provider.list(parent).firstOrNull { it.path == item.target }
                             ?: throw RemoteException(RemoteException.Reason.NotFound)
                         val url = provider.playbackUrl(file)
+                        if (source.type == NetworkSourceType.Emby) {
+                            embyPlayback = EmbyPlaybackTarget(
+                                sourceId = source.id,
+                                itemId = item.target.substringAfterLast('/'),
+                                url = url,
+                                playSessionId = UUID.randomUUID().toString(),
+                            )
+                        }
                         startMedia(url, item.name, history.positionFor(url))
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -801,14 +889,23 @@ fun MPlayerApp() {
                                 title = source.name,
                                 provider = emby,
                                 onBack = popRoute,
-                                onPlay = { url, name, startMs ->
+                                onPlay = { itemId, url, name, startMs ->
+                                    embyPlayback = EmbyPlaybackTarget(
+                                        sourceId = source.id,
+                                        itemId = itemId,
+                                        url = url,
+                                        playSessionId = UUID.randomUUID().toString(),
+                                    )
                                     startMedia(url, name, startMs)
                                 },
                                 initialPath = route.path,
                                 certificateTrusted = source.trustedCertSha256.isNotEmpty(),
                                 onTrustCertificate = { sha256 ->
                                     NetworkSourceStore(context).setTrustedCert(source.id, sha256)
-                                        ?.let { remoteSources[source.id] = it }
+                                        ?.let {
+                                            remoteSources[source.id] = it
+                                            NetworkAuthRegistry.update(NetworkSourceStore(context).load())
+                                        }
                                 },
                             )
                         } else {
@@ -828,7 +925,10 @@ fun MPlayerApp() {
                                 onTrustCertificate = { sha256 ->
                                     // Persist the pin, then reopen the source with it so the listing reloads.
                                     NetworkSourceStore(context).setTrustedCert(source.id, sha256)
-                                        ?.let { remoteSources[source.id] = it }
+                                        ?.let {
+                                            remoteSources[source.id] = it
+                                            NetworkAuthRegistry.update(NetworkSourceStore(context).load())
+                                        }
                                 },
                             )
                         }
@@ -838,6 +938,19 @@ fun MPlayerApp() {
 
         }
         }
+    }
+}
+
+private fun Player.currentUriString(): String? =
+    (currentMediaItem?.localConfiguration?.uri ?: currentMediaItem?.requestMetadata?.mediaUri)?.toString()
+
+private suspend fun reportEmbyQuietly(block: suspend () -> Unit) {
+    try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Progress reporting is best effort; playback must not fail because the server is unreachable.
     }
 }
 

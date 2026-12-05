@@ -116,7 +116,7 @@ fun EmbyBrowseScreen(
     title: String,
     provider: EmbyProvider,
     onBack: () -> Unit,
-    onPlay: (url: String, title: String, startPositionMs: Long) -> Unit,
+    onPlay: (itemId: String, url: String, title: String, startPositionMs: Long) -> Unit,
     initialPath: String = "",
     certificateTrusted: Boolean = false,
     onTrustCertificate: (String) -> Unit = {},
@@ -200,11 +200,11 @@ fun EmbyBrowseScreen(
             val start = if (item.played) 0L else item.resumeMs
             val immediate = provider.immediatePlaybackUrl(item)
             if (immediate != null) {
-                onPlay(immediate, item.displayTitle, start)
+                onPlay(item.id, immediate, item.displayTitle, start)
             } else {
                 scope.launch {
                     try {
-                        onPlay(provider.playbackUrl(item), item.displayTitle, start)
+                        onPlay(item.id, provider.playbackUrl(item), item.displayTitle, start)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
