@@ -1018,6 +1018,8 @@ private fun PlayerContent(
     if (modeUnknown) {
         Box(modifier = modifier.fillMaxSize().background(Color.Black))
     } else if (musicMode) {
+        // The grey underlay is only for a SurfaceView video; clear it so the music glass never inherits it.
+        SideEffect { solidBackdrop = false }
         // Own theme: the music screen follows the app's light / dark mode instead of the forced dark of video.
         val musicController = remember(appDark) {
             ThemeController(if (appDark) ColorSchemeMode.Dark else ColorSchemeMode.Light)
