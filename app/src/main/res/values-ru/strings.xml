@@ -102,6 +102,7 @@
     <string name="settings_about">О приложении</string>
     <string name="settings_version">Версия</string>
     <string name="player_audio_only">Только звук</string>
+    <string name="player_listening">Идёт прослушивание…</string>
     <string name="player_speed">Скорость воспроизведения</string>
     <string name="player_more">Ещё</string>
     <string name="player_pip">Картинка в картинке</string>

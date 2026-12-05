@@ -94,6 +94,7 @@
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
     <string name="player_audio_only">Listen only</string>
+    <string name="player_listening">Listening…</string>
     <string name="player_speed">Playback speed</string>
     <string name="player_more">More</string>
     <string name="player_pip">Picture-in-picture</string>

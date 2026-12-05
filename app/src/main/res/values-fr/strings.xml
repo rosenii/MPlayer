@@ -98,6 +98,7 @@
     <string name="settings_about">À propos</string>
     <string name="settings_version">Version</string>
     <string name="player_audio_only">Audio uniquement</string>
+    <string name="player_listening">Écoute en cours…</string>
     <string name="player_speed">Vitesse de lecture</string>
     <string name="player_more">Plus</string>
     <string name="player_pip">Image dans l\'image</string>

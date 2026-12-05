@@ -90,6 +90,7 @@
     <string name="settings_about">このアプリについて</string>
     <string name="settings_version">バージョン</string>
     <string name="player_audio_only">音声のみ</string>
+    <string name="player_listening">聴いています…</string>
     <string name="player_speed">再生速度</string>
     <string name="player_more">その他</string>
     <string name="player_pip">ピクチャーインピクチャー</string>

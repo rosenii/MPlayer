@@ -90,6 +90,7 @@
     <string name="settings_about">정보</string>
     <string name="settings_version">버전</string>
     <string name="player_audio_only">소리만 듣기</string>
+    <string name="player_listening">듣는 중…</string>
     <string name="player_speed">재생 속도</string>
     <string name="player_more">더보기</string>
     <string name="player_pip">화면 속 화면</string>

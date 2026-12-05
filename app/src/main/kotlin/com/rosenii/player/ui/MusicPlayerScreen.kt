@@ -22,6 +22,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -826,14 +827,16 @@ internal fun MusicPlayerScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 if (!queueMode) {
-                    GlassIconButton(
-                        onClick = onSpeedClick,
-                        backdrop = backdrop,
-                        size = ButtonSize,
-                        style = style,
-                        material = glassMaterial,
-                        shadow = GlassShadows.Float,
-                        modifier = speedButtonModifier,
+                    // Text only, no glass circle; the same-sized box keeps the popup anchor and the tap target.
+                    Box(
+                        modifier = speedButtonModifier
+                            .size(ButtonSize)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onSpeedClick,
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = speedText,

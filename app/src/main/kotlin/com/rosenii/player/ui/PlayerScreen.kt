@@ -22,6 +22,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -968,6 +972,9 @@ private fun PlayerContent(
             }
         }
     } else {
+        // A SurfaceView is not part of the recorded layer, so glass over it shows nothing behind it: use a solid
+        // grey fill for the video controls then.
+        val solidButtons = renderMode != RenderMode.Texture && showSurface
         Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
             // The scene the glass controls sample.
             Box(
@@ -1202,7 +1209,7 @@ private fun PlayerContent(
                             surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
                         )
                     } else {
-                        AudioScene(title)
+                        AudioScene()
                     }
                 }
             }
@@ -1246,19 +1253,25 @@ private fun PlayerContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ControlButton(
+                                solid = solidButtons,
                                 icon = MiuixIcons.Symbol.Back,
                                 description = stringResource(R.string.player_back),
                                 backdrop = backdrop,
                                 onClick = onClose,
                             )
-                            Text(
-                                text = title,
-                                color = Color.White,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                            )
+                            if (audioOnly) {
+                                Spacer(Modifier.weight(1f))
+                            } else {
+                                Text(
+                                    text = title,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                                )
+                            }
                             if (showSurface) {
                                 ControlButton(
+                                solid = solidButtons,
                                     icon = MiuixIcons.Symbol.FitToScreen,
                                     description = stringResource(R.string.player_aspect_ratio),
                                     backdrop = backdrop,
@@ -1275,6 +1288,7 @@ private fun PlayerContent(
                             // have nothing to disable.
                             if (hasVideoTrack) {
                                 ControlButton(
+                                solid = solidButtons,
                                     icon = MiuixIcons.Symbol.Earphones,
                                     description = stringResource(R.string.player_audio_only),
                                     backdrop = backdrop,
@@ -1290,6 +1304,7 @@ private fun PlayerContent(
                             }
                             Spacer(Modifier.width(8.dp))
                             ControlButton(
+                                solid = solidButtons,
                                 icon = MiuixIcons.Symbol.More,
                                 description = stringResource(R.string.player_more),
                                 backdrop = backdrop,
@@ -1308,7 +1323,8 @@ private fun PlayerContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(32.dp),
                         ) {
-                            GlassIconButton(
+                            PlayerIconButton(
+                                solid = solidButtons,
                                 onClick = {
                                     touch()
                                     seekBy(-SEEK_STEP_MS)
@@ -1318,7 +1334,8 @@ private fun PlayerContent(
                                 style = style,
                                 shadow = GlassShadows.Float,
                             ) { SeekIcon(forward = false, description = stringResource(R.string.player_seek_back)) }
-                            GlassIconButton(
+                            PlayerIconButton(
+                                solid = solidButtons,
                                 onClick = { togglePlayPause() },
                                 backdrop = backdrop,
                                 size = PlayButtonSize,
@@ -1332,7 +1349,8 @@ private fun PlayerContent(
                                     modifier = Modifier.size(PlayIconSize),
                                 )
                             }
-                            GlassIconButton(
+                            PlayerIconButton(
+                                solid = solidButtons,
                                 onClick = {
                                     touch()
                                     seekBy(SEEK_STEP_MS)
@@ -1383,6 +1401,7 @@ private fun PlayerContent(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 ControlButton(
+                                solid = solidButtons,
                                     icon = if (volume <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp,
                                     description = stringResource(R.string.player_volume),
                                     backdrop = backdrop,
@@ -1393,7 +1412,8 @@ private fun PlayerContent(
                                     },
                                 )
                                 Spacer(Modifier.weight(1f))
-                                GlassIconButton(
+                                PlayerIconButton(
+                                solid = solidButtons,
                                     onClick = {
                                         touch()
                                         showSpeedMenu = !showSpeedMenu
@@ -1415,6 +1435,7 @@ private fun PlayerContent(
                                 if (pipSupported && showSurface) {
                                     Spacer(Modifier.width(8.dp))
                                     ControlButton(
+                                solid = solidButtons,
                                         icon = MiuixIcons.Symbol.SmallWindow,
                                         description = stringResource(R.string.player_pip),
                                         backdrop = backdrop,
@@ -1426,7 +1447,8 @@ private fun PlayerContent(
                                     )
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                GlassIconButton(
+                                PlayerIconButton(
+                                solid = solidButtons,
                                     onClick = {
                                         touch()
                                         activity?.requestedOrientation = if (isLandscape) {
@@ -1668,6 +1690,49 @@ private fun BrightnessIcon() {
     }
 }
 
+/** The flat grey the video controls use instead of glass while a SurfaceView is the video renderer. */
+private val SolidButtonColor = Color(0xFF3A3A3C)
+
+/** A glass icon button, or (with [solid]) a plain grey circle with the same size, anchor and tap target. */
+@Composable
+internal fun PlayerIconButton(
+    solid: Boolean,
+    onClick: () -> Unit,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    size: androidx.compose.ui.unit.Dp,
+    style: top.yukonga.miuix.kmp.material.GlassStyle,
+    modifier: Modifier = Modifier,
+    material: top.yukonga.miuix.kmp.material.GlassMaterial? = null,
+    shadow: top.yukonga.miuix.kmp.material.GlassShadow? = GlassShadows.Float,
+    content: @Composable () -> Unit,
+) {
+    if (solid) {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(SolidButtonColor)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    } else {
+        GlassIconButton(
+            onClick = onClick,
+            backdrop = backdrop,
+            size = size,
+            style = style,
+            material = material,
+            shadow = shadow,
+            modifier = modifier,
+            content = content,
+        )
+    }
+}
+
 /** A round glass button holding one Miuix symbol. */
 @Composable
 internal fun ControlButton(
@@ -1680,8 +1745,10 @@ internal fun ControlButton(
     tint: Color = Color.White,
     style: top.yukonga.miuix.kmp.material.GlassStyle = GlassDefaults.style(true),
     material: top.yukonga.miuix.kmp.material.GlassMaterial? = null,
+    solid: Boolean = false,
 ) {
-    GlassIconButton(
+    PlayerIconButton(
+        solid = solid,
         onClick = onClick,
         backdrop = backdrop,
         size = ButtonSize,
@@ -1761,9 +1828,9 @@ internal fun SeekIcon(forward: Boolean, description: String) {
     }
 }
 
-/** Backdrop for audio-only playback: a gradient with the title, so the glass has something to sample. */
+/** Backdrop for audio-only playback: a gradient with a large earphones icon and "listening" caption. */
 @Composable
-private fun AudioScene(title: String) {
+private fun AudioScene() {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1771,16 +1838,24 @@ private fun AudioScene(title: String) {
         contentAlignment = Alignment.Center,
     ) {
         // Sits in the upper half so the centred play / seek controls never cover it.
-        Text(
-            text = title,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(BiasAlignment(0f, -0.5f))
-                .padding(horizontal = 48.dp),
-        )
+        Column(
+            modifier = Modifier.align(BiasAlignment(0f, -0.5f)).padding(horizontal = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Earphones.toImageVector(),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(96.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.player_listening),
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 

@@ -90,6 +90,7 @@
     <string name="settings_about">關於</string>
     <string name="settings_version">版本</string>
     <string name="player_audio_only">僅聽音訊</string>
+    <string name="player_listening">正在聆聽中...</string>
     <string name="player_speed">倍速</string>
     <string name="player_more">更多</string>
     <string name="player_pip">子母畫面</string>
@@ -99,7 +100,7 @@
     <string name="player_seek_forward">快轉 10 秒</string>
     <string name="player_aspect_ratio">畫面比例</string>
     <string name="player_aspect_original">原比例</string>
-    <string name="player_aspect_fill">填滿螢幕</string>
+    <string name="player_aspect_fill">拉伸填充</string>
     <string name="player_aspect_crop">裁切填滿</string>
     <string name="player_loop">循環播放</string>
     <string name="player_keep_screen_on">螢幕保持開啟</string>
