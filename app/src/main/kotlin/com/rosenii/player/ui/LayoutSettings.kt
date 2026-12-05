@@ -31,7 +31,15 @@ data class LayoutSettings(
     val foldersView: PageView = PageView(),
     val networkView: PageView = PageView(),
     val privateView: PageView = PageView(),
+    /** Music player: animated "flowing light" colour wash instead of a still gradient. */
+    val musicFlowBackground: Boolean = false,
+    /** Music player: progressive blur above and below the current lyric line. */
+    val musicLyricsBlur: Boolean = true,
+    /** Music player: one lyric line above the seek bar. */
+    val musicMiniLyrics: Boolean = false,
 ) {
+    val musicEffects: MusicEffects get() = MusicEffects(musicFlowBackground, musicLyricsBlur, musicMiniLyrics)
+
     fun view(page: ViewPage): PageView = when (page) {
         ViewPage.Home -> homeView
         ViewPage.Videos -> videosView
@@ -80,6 +88,9 @@ data class LayoutSettings(
         private const val KEY_VIEW_FOLDERS = "view_folders"
         private const val KEY_VIEW_NETWORK = "view_network"
         private const val KEY_VIEW_PRIVATE = "view_private"
+        private const val KEY_MUSIC_FLOW = "music_flow_background"
+        private const val KEY_MUSIC_BLUR = "music_lyrics_blur"
+        private const val KEY_MUSIC_MINI = "music_mini_lyrics"
 
         private fun validLimit(value: Int): Int =
             if (value == 0 || value in HomeContentLimits) value else DEFAULT_LIMIT
@@ -99,6 +110,9 @@ data class LayoutSettings(
             foldersView = PageView.decode(prefs.getString(KEY_VIEW_FOLDERS, null) ?: prefs.getString(KEY_VIEW_MEDIA, null)),
             networkView = PageView.decode(prefs.getString(KEY_VIEW_NETWORK, null)),
             privateView = PageView.decode(prefs.getString(KEY_VIEW_PRIVATE, null)),
+            musicFlowBackground = prefs.getBoolean(KEY_MUSIC_FLOW, false),
+            musicLyricsBlur = prefs.getBoolean(KEY_MUSIC_BLUR, true),
+            musicMiniLyrics = prefs.getBoolean(KEY_MUSIC_MINI, false),
         )
 
         fun write(prefs: SharedPreferences, settings: LayoutSettings) {
@@ -115,7 +129,18 @@ data class LayoutSettings(
                 .putString(KEY_VIEW_FOLDERS, settings.foldersView.encode())
                 .putString(KEY_VIEW_NETWORK, settings.networkView.encode())
                 .putString(KEY_VIEW_PRIVATE, settings.privateView.encode())
+                .putBoolean(KEY_MUSIC_FLOW, settings.musicFlowBackground)
+                .putBoolean(KEY_MUSIC_BLUR, settings.musicLyricsBlur)
+                .putBoolean(KEY_MUSIC_MINI, settings.musicMiniLyrics)
                 .apply()
         }
     }
 }
+
+/** The music player's optional effects, from Settings. */
+@Immutable
+data class MusicEffects(
+    val flowBackground: Boolean = false,
+    val lyricsBlur: Boolean = true,
+    val miniLyrics: Boolean = false,
+)

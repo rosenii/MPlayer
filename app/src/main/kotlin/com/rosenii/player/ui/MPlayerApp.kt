@@ -822,6 +822,7 @@ fun MPlayerApp() {
                             media3 = media3Settings,
                             onClose = closePlayer,
                             appDark = isDark,
+                            musicEffects = layoutSettings.musicEffects,
                             // The music screen's star: only for local files, which is what the Home favorites hold.
                             isFavorite = { uri -> favoritesStore.isFavorite(favoriteKey(FavoriteKind.LocalMedia, 0L, uri)) },
                             onSetFavorite = { uri, name, favorite ->

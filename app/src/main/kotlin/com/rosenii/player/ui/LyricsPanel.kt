@@ -62,6 +62,7 @@ internal fun LyricsPanel(
     onSeek: (Long) -> Unit,
     onColor: Color,
     secondaryColor: Color,
+    progressiveBlur: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
@@ -92,6 +93,7 @@ internal fun LyricsPanel(
                 currentIndex = currentIndex,
                 onSeek = onSeek,
                 onColor = onColor,
+                progressiveBlur = progressiveBlur,
                 modifier = modifier,
             )
         }
@@ -129,6 +131,7 @@ private fun LyricsList(
     currentIndex: Int,
     onSeek: (Long) -> Unit,
     onColor: Color,
+    progressiveBlur: Boolean,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -150,7 +153,7 @@ private fun LyricsList(
         }
         // The current line sits at 34 % of the panel. Above it and (past the room a two-line lyric needs)
         // below it, the lines dissolve into a progressive blur that is strongest at the panel's edges.
-        val blurSupported = isRuntimeShaderSupported()
+        val blurSupported = progressiveBlur && isRuntimeShaderSupported()
         val lyricsBackdrop = rememberLayerBackdrop()
         val topBand = maxHeight * 0.34f
         val bottomBandStart = (maxHeight * 0.34f + 112.dp).coerceAtMost(maxHeight)

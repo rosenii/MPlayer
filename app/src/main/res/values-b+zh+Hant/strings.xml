@@ -404,4 +404,10 @@
     <string name="music_reset">重設</string>
     <string name="music_mode_sequential">順序播放</string>
     <string name="music_info_title">標題</string>
+    <string name="settings_music_flow">動態流光背景</string>
+    <string name="settings_music_flow_summary">開啟後，音樂播放器頁面的漸層色彩效果改為動態流光效果，渲染色仍由封面決定。</string>
+    <string name="settings_music_lyrics_blur">歌詞漸進模糊效果</string>
+    <string name="settings_music_lyrics_blur_summary">控制歌詞的漸進模糊效果：當前行上下的歌詞越靠近邊緣越模糊。</string>
+    <string name="settings_music_mini_lyrics">播放頁小歌詞</string>
+    <string name="settings_music_mini_lyrics_summary">開啟後，在進度條左上方顯示當前歌詞行，點擊可開啟歌詞。</string>
 </resources>

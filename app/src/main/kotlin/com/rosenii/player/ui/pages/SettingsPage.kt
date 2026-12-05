@@ -169,6 +169,24 @@ fun SettingsPage(
                     checked = filterShortAudio,
                     onCheckedChange = onFilterShortAudioChange,
                 )
+                SwitchPreference(
+                    title = stringResource(R.string.settings_music_flow),
+                    summary = stringResource(R.string.settings_music_flow_summary),
+                    checked = layout.musicFlowBackground,
+                    onCheckedChange = { onLayoutChange(layout.copy(musicFlowBackground = it)) },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.settings_music_lyrics_blur),
+                    summary = stringResource(R.string.settings_music_lyrics_blur_summary),
+                    checked = layout.musicLyricsBlur,
+                    onCheckedChange = { onLayoutChange(layout.copy(musicLyricsBlur = it)) },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.settings_music_mini_lyrics),
+                    summary = stringResource(R.string.settings_music_mini_lyrics_summary),
+                    checked = layout.musicMiniLyrics,
+                    onCheckedChange = { onLayoutChange(layout.copy(musicMiniLyrics = it)) },
+                )
             }
         }
         item(key = "advanced-title") { SmallTitle(text = stringResource(R.string.settings_advanced)) }

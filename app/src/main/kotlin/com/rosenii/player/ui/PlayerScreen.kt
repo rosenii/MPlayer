@@ -189,6 +189,7 @@ fun PlayerScreen(
     onSetFavorite: ((uri: String, title: String, favorite: Boolean) -> Unit)? = null,
     // The app's light / dark mode. Video controls are always dark; the music screen follows the app.
     appDark: Boolean = true,
+    musicEffects: MusicEffects = MusicEffects(),
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
@@ -204,6 +205,7 @@ fun PlayerScreen(
             isFavorite = isFavorite,
             onSetFavorite = onSetFavorite,
             appDark = appDark,
+            musicEffects = musicEffects,
         )
     }
 }
@@ -258,6 +260,7 @@ private fun PlayerContent(
     isFavorite: (String) -> Boolean,
     onSetFavorite: ((uri: String, title: String, favorite: Boolean) -> Unit)?,
     appDark: Boolean,
+    musicEffects: MusicEffects,
     modifier: Modifier = Modifier,
 ) {
     // While the master switch is off the Media3 options do nothing.
@@ -819,6 +822,7 @@ private fun PlayerContent(
                     info = trackInfo,
                     lyrics = lyricsState,
                     lyricsOffsetMs = lyricsOffsetMs,
+                    effects = musicEffects,
                     isPlaying = isPlaying,
                     positionMs = position,
                     durationMs = duration,

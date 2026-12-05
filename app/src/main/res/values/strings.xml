@@ -408,4 +408,10 @@
     <string name="music_reset">Reset</string>
     <string name="music_mode_sequential">In order</string>
     <string name="music_info_title">Title</string>
+    <string name="settings_music_flow">Flowing light background</string>
+    <string name="settings_music_flow_summary">When on, the colour wash of the music player becomes an animated flowing light. The colours still come from the cover.</string>
+    <string name="settings_music_lyrics_blur">Lyrics progressive blur</string>
+    <string name="settings_music_lyrics_blur_summary">Blurs the lyric lines above and below the current line, strongest toward the edges.</string>
+    <string name="settings_music_mini_lyrics">Mini lyrics on the player page</string>
+    <string name="settings_music_mini_lyrics_summary">Shows the current lyric line above the seek bar; tap it to open the lyrics.</string>
 </resources>

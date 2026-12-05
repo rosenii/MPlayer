@@ -11,6 +11,7 @@ import android.os.Build
 import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -89,6 +90,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
 import top.yukonga.miuix.kmp.icon.symbol.Music1
@@ -121,6 +123,10 @@ internal class TrackInfo(
     val base: Color,
     /** Four distinct colours taken from the artwork (always four), used for the mesh-like background. */
     val palette: List<Color>,
+    /** Plain average colours of the artwork's bottom strip, left / middle / right (the wash continues them). */
+    val bottomEdge: List<Color>,
+    /** Same for the right-hand strip, top / middle / bottom (landscape, where the artwork sits on the left). */
+    val rightEdge: List<Color>,
 )
 
 private val TrackInfoCache = LruCache<String, TrackInfo>(24)
@@ -167,8 +173,38 @@ private fun loadTrackInfo(context: Context, uri: Uri): TrackInfo {
     }
     val base = bitmap?.let { averageOf(it) } ?: DefaultBase
     val palette = bitmap?.let { paletteOf(it, base) } ?: variantsOf(base)
-    return TrackInfo(artist, album, bitmap?.asImageBitmap(), base, palette)
+    val bottomEdge = bitmap?.let { edgeColors(it, bottom = true) } ?: palette.take(3)
+    val rightEdge = bitmap?.let { edgeColors(it, bottom = false) } ?: palette.take(3)
+    return TrackInfo(artist, album, bitmap?.asImageBitmap(), base, palette, bottomEdge, rightEdge)
 }
+
+/** Plain average of the outer quarter of one edge in three parts: bottom → left / middle / right, right → top / middle / bottom. */
+private fun edgeColors(source: Bitmap, bottom: Boolean): List<Color> = runCatching {
+    val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
+    val n = 24
+    val small = Bitmap.createScaledBitmap(soft, n, n, true)
+    val strip = n / 4
+    List(3) { part ->
+        val from = part * n / 3
+        val to = (part + 1) * n / 3
+        var r = 0L
+        var g = 0L
+        var b = 0L
+        var count = 0
+        for (along in from until to) {
+            for (depth in 0 until strip) {
+                val x = if (bottom) along else n - 1 - depth
+                val y = if (bottom) n - 1 - depth else along
+                val pixel = small.getPixel(x, y)
+                r += android.graphics.Color.red(pixel)
+                g += android.graphics.Color.green(pixel)
+                b += android.graphics.Color.blue(pixel)
+                count++
+            }
+        }
+        Color(android.graphics.Color.rgb((r / count).toInt(), (g / count).toInt(), (b / count).toInt()))
+    }
+}.getOrElse { listOf(DefaultBase, DefaultBase, DefaultBase) }
 
 private fun decodeSampled(bytes: ByteArray): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -279,8 +315,8 @@ private fun tuneBlob(color: Color, dark: Boolean): Color {
         hsv[1] = if (neutral) hsv[1] else hsv[1].coerceIn(0.45f, 0.80f)
         hsv[2] = (0.30f + 0.32f * hsv[2]).coerceIn(0.30f, 0.62f)
     } else {
-        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 0.55f).coerceIn(0.22f, 0.50f)
-        hsv[2] = (0.90f + 0.08f * hsv[2]).coerceIn(0.90f, 0.98f)
+        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 0.75f).coerceIn(0.24f, 0.62f)
+        hsv[2] = (0.84f + 0.12f * hsv[2]).coerceIn(0.84f, 0.98f)
     }
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
@@ -290,18 +326,36 @@ private fun tuneBlob(color: Color, dark: Boolean): Color {
  * colours that drift slowly. Dark mode is deep with coloured glows, light mode is pastel and airy.
  */
 @Composable
-private fun MusicBackground(palette: List<Color>, dark: Boolean, modifier: Modifier = Modifier) {
+private fun MusicBackground(
+    palette: List<Color>,
+    edge: List<Color>,
+    /** Where the artwork ends, as a fraction of the height (portrait) or of the width (landscape). */
+    coverEnd: Float,
+    landscape: Boolean,
+    dark: Boolean,
+    flow: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // The colours right at the artwork's edge, only nudged toward the theme, so the fade has no seam.
+    val edgeTuned = remember(edge, dark) {
+        edge.map { if (dark) lerp(it, Color.Black, 0.30f) else lerp(it, Color.White, 0.30f) }
+    }
     val blobs = remember(palette, dark) { palette.take(4).map { tuneBlob(it, dark) } }
     val baseColor = remember(blobs, dark) {
         if (dark) lerp(blobs[0], Color.Black, 0.72f) else lerp(blobs[0], Color.White, 0.55f)
     }
-    val transition = rememberInfiniteTransition(label = "musicBackground")
-    val drift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(36_000, easing = LinearEasing)),
-        label = "musicBackgroundDrift",
-    )
+    // Still gradient by default; "flowing light" lets the glows orbit quickly and wide, and breathe.
+    val drift by if (flow) {
+        rememberInfiniteTransition(label = "musicBackground").animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(14_000, easing = LinearEasing)),
+            label = "musicBackgroundDrift",
+        )
+    } else {
+        remember { mutableStateOf(0f) }
+    }
+    val sway = if (flow) 1f else 0f
     // Anchor (fraction of width / height) and phase of each glow.
     val anchors = remember {
         listOf(
@@ -317,9 +371,10 @@ private fun MusicBackground(palette: List<Color>, dark: Boolean, modifier: Modif
             val reach = maxOf(size.width, size.height)
             blobs.forEachIndexed { i, color ->
                 val a = anchors[i]
-                val cx = size.width * (a[0] + 0.06f * kotlin.math.sin(drift + a[2]))
-                val cy = size.height * (a[1] + 0.05f * kotlin.math.cos(drift * 1.3f + a[2]))
-                val radius = reach * (0.62f + 0.06f * i)
+                val cx = size.width * (a[0] + sway * 0.22f * kotlin.math.sin(drift + a[2]))
+                val cy = size.height * (a[1] + sway * 0.16f * kotlin.math.cos(drift * (1f + 0.15f * i) + a[2]))
+                val breathe = 1f + sway * 0.14f * kotlin.math.sin(drift * 2f + a[2])
+                val radius = reach * (0.62f + 0.06f * i) * breathe
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(color.copy(alpha = if (dark) 0.85f else 0.90f), color.copy(alpha = 0f)),
@@ -329,6 +384,35 @@ private fun MusicBackground(palette: List<Color>, dark: Boolean, modifier: Modif
                     radius = radius,
                     center = Offset(cx, cy),
                 )
+            }
+            // Continue the artwork: its edge colours spread out from where it ends and thin out over a wide band.
+            if (coverEnd > 0.02f && edgeTuned.size >= 3) {
+                val along = if (landscape) size.height else size.width
+                val across = if (landscape) size.width else size.height
+                val end = coverEnd * across
+                val avg = lerp(lerp(edgeTuned[0], edgeTuned[1], 0.5f), edgeTuned[2], 0.34f)
+                val from = (end - 0.30f * across).coerceAtLeast(0f)
+                val to = end + 0.50f * across
+                val mid = (end - from) / (to - from)
+                val stops = arrayOf(0f to avg.copy(alpha = 0f), mid to avg.copy(alpha = 0.95f), 1f to avg.copy(alpha = 0f))
+                drawRect(
+                    if (landscape) Brush.horizontalGradient(colorStops = stops, startX = from, endX = to)
+                    else Brush.verticalGradient(colorStops = stops, startY = from, endY = to),
+                )
+                edgeTuned.forEachIndexed { i, color ->
+                    val pos = along * (i * 0.5f / 1f * 0.8f + 0.1f)
+                    val center = if (landscape) Offset(end, pos) else Offset(pos, end)
+                    val radius = along * 0.62f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(color.copy(alpha = 0.95f), color.copy(alpha = 0f)),
+                            center = center,
+                            radius = radius,
+                        ),
+                        radius = radius,
+                        center = center,
+                    )
+                }
             }
             // Soft scrim toward the bottom keeps the controls readable.
             drawRect(
@@ -382,6 +466,7 @@ internal fun MusicPlayerScreen(
     lyrics: LyricsState,
     /** Shifts the lyric timeline: positive shows later lines sooner. */
     lyricsOffsetMs: Long = 0L,
+    effects: MusicEffects = MusicEffects(),
     isPlaying: Boolean,
     positionMs: Long,
     durationMs: Long,
@@ -588,6 +673,7 @@ internal fun MusicPlayerScreen(
                 onSeek = { onSeekTo((it - lyricsOffsetMs).coerceAtLeast(0L)) },
                 onColor = onColor,
                 secondaryColor = accentLight,
+                progressiveBlur = effects.lyricsBlur,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
             return@controls
@@ -662,6 +748,37 @@ internal fun MusicPlayerScreen(
             Spacer(Modifier.weight(1f))
         }
 
+        // One lyric line above the seek bar (opt-in); tap to open the full lyrics.
+        if (effects.miniLyrics && !queueMode && lyrics is LyricsState.Ready && lyrics.synced) {
+            val at = shownPosition + lyricsOffsetMs
+            val line = lyrics.lines.lastOrNull { it.timeMs <= at + 120L }?.text.orEmpty()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { lyricsMode = true }
+                    .padding(bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Crossfade(targetState = line, animationSpec = tween(240), modifier = Modifier.weight(1f, fill = false), label = "miniLyric") { text ->
+                    Text(
+                        text = text.ifBlank { "♪" },
+                        color = onColor.copy(alpha = 0.6f),
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 2.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                    contentDescription = stringResource(R.string.music_lyrics),
+                    tint = onColor.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
         // Seek bar with elapsed / remaining time.
         GlassSlider(
             fraction = dragFraction ?: if (knownDuration) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
@@ -894,8 +1011,17 @@ internal fun MusicPlayerScreen(
             // The artwork is a square, but never takes more than about half of a short screen.
             // It folds away while the queue or lyrics are open and the colour wash takes the whole screen.
             val coverHeight = minOf(maxWidth, maxHeight * 0.47f) * (1f - focusProgress)
+            val coverEndFraction = coverHeight / maxHeight
             Box(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
-                MusicBackground(palette = palette, dark = darkTheme, modifier = Modifier.fillMaxSize())
+                MusicBackground(
+                    palette = palette,
+                    edge = info?.bottomEdge ?: palette.take(3),
+                    coverEnd = coverEndFraction,
+                    landscape = false,
+                    dark = darkTheme,
+                    flow = effects.flowBackground,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 MusicCover(
                     artwork = info?.artwork,
                     accent = accent,
@@ -919,8 +1045,17 @@ internal fun MusicPlayerScreen(
         } else {
             // Read here: inside the Row lambda the scope's maxHeight is not reachable (DSL scope rule).
             val coverSide = maxHeight * (1f - focusProgress)
+            val coverEndFraction = coverSide / maxWidth
             Box(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
-                MusicBackground(palette = palette, dark = darkTheme, modifier = Modifier.fillMaxSize())
+                MusicBackground(
+                    palette = palette,
+                    edge = info?.rightEdge ?: palette.take(3),
+                    coverEnd = coverEndFraction,
+                    landscape = true,
+                    dark = darkTheme,
+                    flow = effects.flowBackground,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 MusicCover(
                     artwork = info?.artwork,
                     accent = accent,
