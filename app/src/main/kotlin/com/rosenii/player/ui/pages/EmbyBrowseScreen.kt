@@ -182,13 +182,14 @@ fun EmbyBrowseScreen(
         }
     }
     LaunchedEffect(provider, page, reload) {
+        val current = page
         load = EmbyLoad.Loading
         load = try {
-            when (page) {
+            when (current) {
                 EmbyPage.Home -> EmbyLoad.HomeData(provider.home())
-                is EmbyPage.Library -> EmbyLoad.Children(provider.children(page.item.id))
+                is EmbyPage.Library -> EmbyLoad.Children(provider.children(current.item.id))
                 is EmbyPage.Detail -> {
-                    val detail = provider.detail(page.item.id)
+                    val detail = provider.detail(current.item.id)
                         ?: throw RemoteException(RemoteException.Reason.NotFound)
                     EmbyLoad.DetailData(detail)
                 }
