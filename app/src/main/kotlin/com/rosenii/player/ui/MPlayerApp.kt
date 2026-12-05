@@ -66,7 +66,9 @@ import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.hasMediaPermission
 import com.rosenii.player.library.rememberMediaLibrary
 import com.rosenii.player.library.requiredMediaPermissions
+import com.rosenii.player.network.EmbyProvider
 import com.rosenii.player.network.NetworkSource
+import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.createRemoteProvider
@@ -82,6 +84,7 @@ import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.applyMedia3Settings
 import com.rosenii.player.ui.pages.LibraryScreen
 import com.rosenii.player.ui.pages.PrivateSpaceScreen
+import com.rosenii.player.ui.pages.EmbyBrowseScreen
 import com.rosenii.player.ui.pages.RemoteBrowserScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -792,25 +795,43 @@ fun MPlayerApp() {
                     val source = remoteSources[route.sourceId]
                     val provider = source?.let { remember(it) { createRemoteProvider(it) } }
                     if (source != null && provider != null) {
-                        RemoteBrowserScreen(
-                            title = source.name,
-                            sourceId = source.id,
-                            initialPath = route.path,
-                            favorites = favoritesStore.items,
-                            onSetFavorite = favoritesStore::setFavorite,
-                            privateKeys = privateKeys,
-                            onSetPrivate = privateStore::setPrivate,
-                            provider = provider,
-                            fileLayout = layoutSettings.layoutFor(ViewPage.Network),
-                            onBack = popRoute,
-                            onPlay = { url, name -> startMedia(url, name, history.positionFor(url)) },
-                            certificateTrusted = source.trustedCertSha256.isNotEmpty(),
-                            onTrustCertificate = { sha256 ->
-                                // Persist the pin, then reopen the source with it so the listing reloads.
-                                NetworkSourceStore(context).setTrustedCert(source.id, sha256)
-                                    ?.let { remoteSources[source.id] = it }
-                            },
-                        )
+                        val emby = provider as? EmbyProvider
+                        if (source.type == NetworkSourceType.Emby && emby != null) {
+                            EmbyBrowseScreen(
+                                title = source.name,
+                                provider = emby,
+                                onBack = popRoute,
+                                onPlay = { url, name, startMs ->
+                                    startMedia(url, name, startMs)
+                                },
+                                initialPath = route.path,
+                                certificateTrusted = source.trustedCertSha256.isNotEmpty(),
+                                onTrustCertificate = { sha256 ->
+                                    NetworkSourceStore(context).setTrustedCert(source.id, sha256)
+                                        ?.let { remoteSources[source.id] = it }
+                                },
+                            )
+                        } else {
+                            RemoteBrowserScreen(
+                                title = source.name,
+                                sourceId = source.id,
+                                initialPath = route.path,
+                                favorites = favoritesStore.items,
+                                onSetFavorite = favoritesStore::setFavorite,
+                                privateKeys = privateKeys,
+                                onSetPrivate = privateStore::setPrivate,
+                                provider = provider,
+                                fileLayout = layoutSettings.layoutFor(ViewPage.Network),
+                                onBack = popRoute,
+                                onPlay = { url, name -> startMedia(url, name, history.positionFor(url)) },
+                                certificateTrusted = source.trustedCertSha256.isNotEmpty(),
+                                onTrustCertificate = { sha256 ->
+                                    // Persist the pin, then reopen the source with it so the listing reloads.
+                                    NetworkSourceStore(context).setTrustedCert(source.id, sha256)
+                                        ?.let { remoteSources[source.id] = it }
+                                },
+                            )
+                        }
                     }
                 }
             }

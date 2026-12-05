@@ -108,6 +108,65 @@ private object EmbySessions {
     }
 }
 
+/** Which Emby image endpoint to load. */
+enum class EmbyImageType(val apiValue: String) {
+    Primary("Primary"),
+    Backdrop("Backdrop"),
+}
+
+/** One Emby library item with the metadata the native browser cards need. */
+data class EmbyItem(
+    val id: String,
+    val name: String,
+    val type: String,
+    val isFolder: Boolean,
+    val mediaType: String?,
+    val overview: String?,
+    val productionYear: Int,
+    val runtimeMs: Long,
+    val officialRating: String?,
+    val communityRating: Float,
+    val imageTag: String?,
+    val backdropTag: String?,
+    val parentId: String?,
+    val seriesName: String?,
+    val seasonNumber: Int,
+    val episodeNumber: Int,
+    val played: Boolean,
+    val resumeMs: Long,
+    val playedPercentage: Float,
+) {
+    /** True when the item can be handed to the player directly. */
+    val isPlayable: Boolean
+        get() = !isFolder && (
+            mediaType.equals("Audio", ignoreCase = true) ||
+                mediaType.equals("Video", ignoreCase = true) ||
+                type in PLAYABLE_TYPES
+            )
+
+    /** "S01E02 Name" for episodes, otherwise [name]. */
+    val displayTitle: String
+        get() = when {
+            type.equals("Episode", ignoreCase = true) && seasonNumber > 0 && episodeNumber > 0 ->
+                "S%02dE%02d %s".format(seasonNumber, episodeNumber, name)
+
+            type.equals("Episode", ignoreCase = true) && episodeNumber > 0 ->
+                "E%02d %s".format(episodeNumber, name)
+
+            else -> name
+        }
+
+    private companion object {
+        val PLAYABLE_TYPES = setOf("Movie", "Episode", "Video", "MusicVideo", "Trailer", "Recording", "Audio", "AudioBook")
+    }
+}
+
+/** What the Emby home screen needs: resumable items and the user's libraries. */
+data class EmbyHome(val resume: List<EmbyItem>, val libraries: List<EmbyItem>)
+
+/** One item plus its direct children (seasons, episodes, tracks or subfolders). */
+data class EmbyDetail(val item: EmbyItem, val children: List<EmbyItem>)
+
 /**
  * Emby / Jellyfin through its HTTP API: sign in with `/Users/AuthenticateByName`, list libraries with
  * `/Users/{uid}/Views`, list an item's children with `/Users/{uid}/Items?ParentId=…`, and play the
@@ -156,6 +215,220 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
 
     override suspend fun list(path: String): List<RemoteEntry> =
         if (path.isBlank()) views() else items(path)
+
+    // ---- Native Emby home / library / detail ------------------------------------------------
+
+    /** The native Emby home: resumable items and the user's libraries. */
+    suspend fun home(): EmbyHome {
+        val libraries = fetchViewsItems()
+        // Older servers may not have the Resume endpoint; a missing row must not hide the libraries.
+        val resume = try {
+            fetchResume()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return EmbyHome(resume = resume, libraries = libraries)
+    }
+
+    /** Direct children of a library, folder, series, season or album, for the native poster grid. */
+    suspend fun children(parentId: String): List<EmbyItem> = fetchChildren(parentId, INCLUDE_TYPES)
+
+    /** One item plus the children the detail page should list. */
+    suspend fun detail(id: String): EmbyDetail? {
+        val item = fetchItem(id) ?: return null
+        val children = if (item.isFolder) {
+            fetchChildren(item.id, childTypesFor(item))
+        } else {
+            emptyList()
+        }
+        return EmbyDetail(item, children)
+    }
+
+    /** Image URL, or null when the item has no artwork of that kind. */
+    fun imageUrl(item: EmbyItem, type: EmbyImageType, maxWidth: Int = 640): String? {
+        val tag = when (type) {
+            EmbyImageType.Primary -> item.imageTag
+            EmbyImageType.Backdrop -> item.backdropTag
+        } ?: return null
+        return endpoint.apiUrl("Items", item.id, "Images", type.apiValue)
+            .newBuilder()
+            .addQueryParameter("maxWidth", maxWidth.toString())
+            .addQueryParameter("tag", tag)
+            .addQueryParameter("quality", "90")
+            .build()
+            .toString()
+    }
+
+    /** Raw image bytes through the source's pinned HTTP client (which adds the Emby token). */
+    suspend fun imageBytes(url: String): ByteArray? {
+        val request = Request.Builder().url(url).build()
+        val response = execute(request)
+        if (!response.isSuccessful) {
+            response.close()
+            return null
+        }
+        return response.use { reply ->
+            withContext(Dispatchers.IO) {
+                try {
+                    reply.body?.bytes()
+                } catch (e: IOException) {
+                    null
+                }
+            }
+        }
+    }
+
+    /** Direct-play URL for an item; no network round trip and no token in the URL. */
+    fun playUrl(item: EmbyItem): String {
+        val kind = if (item.mediaType.equals("Audio", ignoreCase = true) || item.type in AUDIO_TYPES) {
+            "Audio"
+        } else {
+            "Videos"
+        }
+        return endpoint.apiUrl(kind, item.id, "stream")
+            .newBuilder()
+            .addQueryParameter("static", "true")
+            .build()
+            .toString()
+    }
+
+    suspend fun playbackUrl(item: EmbyItem): String {
+        tokenOrLogin()
+        return playUrl(item)
+    }
+
+    /** Opens the player from a card immediately after browsing signed in. */
+    fun immediatePlaybackUrl(item: EmbyItem): String? {
+        val session = EmbySessions.get(endpoint.sessionKey) ?: return null
+        NetworkAuthRegistry.setEmbyToken(endpoint.base, session.token)
+        return playUrl(item)
+    }
+
+    private suspend fun fetchViewsItems(): List<EmbyItem> {
+        val json = authedJson { session ->
+            get(
+                endpoint.apiUrl("Users", session.userId, "Views")
+                    .newBuilder()
+                    .addQueryParameter("Fields", "Name,CollectionType,ImageTags,BackdropImageTags,PrimaryImageAspectRatio")
+                    .build(),
+                session,
+            )
+        }
+        return parseItems(json.optJSONArray("Items"), forceFolder = true)
+    }
+
+    private suspend fun fetchResume(): List<EmbyItem> {
+        val json = authedJson { session ->
+            get(
+                endpoint.apiUrl("Users", session.userId, "Items", "Resume")
+                    .newBuilder()
+                    .addQueryParameter("Limit", "12")
+                    .addQueryParameter("MediaTypes", "Video,Audio")
+                    .addQueryParameter("Fields", FIELDS)
+                    .addQueryParameter("ImageTypeLimit", "1")
+                    .addQueryParameter("EnableImageTypes", "Primary,Backdrop")
+                    .build(),
+                session,
+            )
+        }
+        return parseItems(json.optJSONArray("Items"), forceFolder = false)
+    }
+
+    private suspend fun fetchChildren(parentId: String, includeTypes: String): List<EmbyItem> {
+        val json = authedJson { session ->
+            val url = endpoint.apiUrl("Users", session.userId, "Items")
+                .newBuilder()
+                .addQueryParameter("ParentId", parentId)
+                .addQueryParameter("Recursive", "false")
+                .addQueryParameter("IncludeItemTypes", includeTypes)
+                .addQueryParameter("SortBy", "SortName")
+                .addQueryParameter("SortOrder", "Ascending")
+                .addQueryParameter("Fields", FIELDS)
+                .addQueryParameter("ImageTypeLimit", "1")
+                .addQueryParameter("EnableImageTypes", "Primary,Backdrop")
+                .build()
+            get(url, session)
+        }
+        return parseItems(json.optJSONArray("Items"), forceFolder = false)
+    }
+
+    private suspend fun fetchItem(id: String): EmbyItem? {
+        val json = authedJson { session ->
+            get(
+                endpoint.apiUrl("Users", session.userId, "Items", id)
+                    .newBuilder()
+                    .addQueryParameter("Fields", FIELDS)
+                    .addQueryParameter("ImageTypeLimit", "1")
+                    .addQueryParameter("EnableImageTypes", "Primary,Backdrop")
+                    .build(),
+                session,
+            )
+        }
+        return parseEmbyItem(json, forceFolder = false)
+    }
+
+    private fun parseItems(items: org.json.JSONArray?, forceFolder: Boolean): List<EmbyItem> {
+        if (items == null) return emptyList()
+        val result = ArrayList<EmbyItem>(items.length())
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val parsed = parseEmbyItem(item, forceFolder) ?: continue
+            result += parsed
+        }
+        return result
+    }
+
+    private fun parseEmbyItem(item: JSONObject, forceFolder: Boolean): EmbyItem? {
+        val id = item.optString("Id").takeIf { it.isNotBlank() } ?: return null
+        val name = item.optString("Name").ifBlank { id }
+        val type = item.optString("Type")
+        val mediaType = item.optString("MediaType").takeIf { it.isNotBlank() }
+        val folder = forceFolder || item.optBoolean("IsFolder", false) || type in FOLDER_TYPES
+        val imageTag = item.optJSONObject("ImageTags")?.optString("Primary")?.takeIf { it.isNotBlank() }
+        val backdrops = item.optJSONArray("BackdropImageTags")
+        val backdropTag = if (backdrops != null && backdrops.length() > 0) {
+            backdrops.optString(0).takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+        val userData = item.optJSONObject("UserData")
+        val runtimeTicks = item.optLong("RunTimeTicks", 0L)
+        val resumeTicks = userData?.optLong("PlaybackPositionTicks", 0L) ?: 0L
+        itemNames[id] = name
+        return EmbyItem(
+            id = id,
+            name = name,
+            type = type,
+            isFolder = folder,
+            mediaType = mediaType,
+            overview = item.optString("Overview").takeIf { it.isNotBlank() },
+            productionYear = item.optInt("ProductionYear", 0),
+            runtimeMs = (runtimeTicks / 10_000L).coerceAtLeast(0L),
+            officialRating = item.optString("OfficialRating").takeIf { it.isNotBlank() },
+            communityRating = item.optDouble("CommunityRating", 0.0).toFloat(),
+            imageTag = imageTag,
+            backdropTag = backdropTag,
+            parentId = item.optString("ParentId").takeIf { it.isNotBlank() },
+            seriesName = item.optString("SeriesName").takeIf { it.isNotBlank() }
+                ?: item.optString("Album").takeIf { it.isNotBlank() },
+            seasonNumber = item.optInt("ParentIndexNumber", 0),
+            episodeNumber = item.optInt("IndexNumber", 0),
+            played = userData?.optBoolean("Played", false) ?: false,
+            resumeMs = (resumeTicks / 10_000L).coerceAtLeast(0L),
+            playedPercentage = userData?.optDouble("PlayedPercentage", 0.0)?.toFloat() ?: 0f,
+        )
+    }
+
+    private fun childTypesFor(item: EmbyItem): String = when (item.type) {
+        "Series" -> "Season"
+        "Season" -> "Episode"
+        "MusicAlbum" -> "Audio"
+        "MusicArtist" -> "MusicAlbum"
+        "BoxSet" -> "Movie,Series"
+        else -> INCLUDE_TYPES
+    }
 
     /** The user's libraries (Movies, TV Shows, Music, …), each a browsable folder at the root. */
     private suspend fun views(): List<RemoteEntry> {
