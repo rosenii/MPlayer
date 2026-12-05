@@ -1178,9 +1178,10 @@ private fun PlayerContent(
         // grey fill for the video controls then.
         val solidButtons = renderMode != RenderMode.Texture && showSurface
         SideEffect { solidBackdrop = solidButtons }
-        // ShellHost supplies the popup host the glass dialog (colour equalizer) renders into.
-        ShellHost(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        // The video scene is laid out exactly as before the Scaffold was introduced: a plain full-window Box.
+        // A Scaffold around it changed the video frame and what the glass samples; only the dialogs below sit
+        // in a (transparent) ShellHost, because that is all that needs the Scaffold's popup host.
+        Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
             // The scene the glass controls sample.
             Box(
                 modifier = Modifier
@@ -1757,94 +1758,96 @@ private fun PlayerContent(
                     visuals = popupVisuals,
                     collapseOnSelection = false,
                 )
-                ChoiceDialog(
-                    show = showAudioTrackDialog,
-                    onDismiss = { showAudioTrackDialog = false },
-                    backdrop = backdrop,
-                    title = stringResource(R.string.audio_track),
-                    options = audioTracks.mapIndexed { n, option -> option.label(trackFallback, n + 1) },
-                    selectedIndex = audioTracks.indexOfFirst { it.selected },
-                    onSelect = { i ->
-                        audioTracks.getOrNull(i)?.let { option ->
-                            player.trackSelectionParameters = player.trackSelectionParameters
-                                .buildUpon()
-                                .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
-                                .build()
-                        }
-                        showAudioTrackDialog = false
-                    },
-                )
-                ChoiceDialog(
-                    show = showChannelDialog,
-                    onDismiss = { showChannelDialog = false },
-                    backdrop = backdrop,
-                    title = stringResource(R.string.audio_channels),
-                    options = channelNames,
-                    selectedIndex = channelMode,
-                    onSelect = { mode ->
-                        channelMode = mode
-                        settingsPrefs.edit().putInt(PREF_CHANNEL_MODE, mode).apply()
-                        showChannelDialog = false
-                    },
-                )
-                OffsetAdjustDialog(
-                    show = showAudioDelayDialog,
-                    onDismiss = { showAudioDelayDialog = false },
-                    backdrop = backdrop,
-                    title = stringResource(R.string.audio_delay),
-                    offsetMs = audioDelayMs,
-                    onOffsetChange = { audioDelayMs = it },
-                    steps = listOf(-100L, -50L, 50L, 100L),
-                    valueText = { "%+d ms".format(it) },
-                    stepText = { "%+d".format(it) },
-                )
-                SubtitleStyleDialog(
-                    show = showSubtitleStyleDialog,
-                    onDismiss = { showSubtitleStyleDialog = false },
-                    backdrop = backdrop,
-                    style = subtitleStyle,
-                    onStyleChange = { updateSubtitleStyle(it) },
-                )
-                ChoiceDialog(
-                    show = showPrimaryTrackDialog,
-                    onDismiss = { showPrimaryTrackDialog = false },
-                    backdrop = backdrop,
-                    title = stringResource(R.string.subtitle_primary_track),
-                    options = textTracks.mapIndexed { n, option -> option.label(subFallback, n + 1) },
-                    selectedIndex = primaryTrack,
-                    onSelect = { i ->
-                        // One track cannot be both: the old primary becomes the secondary.
-                        if (i == secondaryTrack) secondaryTrack = primaryTrack
-                        primaryTrack = i
-                        showPrimaryTrackDialog = false
-                    },
-                )
-                ChoiceDialog(
-                    show = showSecondaryTrackDialog,
-                    onDismiss = { showSecondaryTrackDialog = false },
-                    backdrop = backdrop,
-                    title = stringResource(R.string.subtitle_secondary_track),
-                    options = textTracks.mapIndexed { n, option -> option.label(subFallback, n + 1) },
-                    selectedIndex = secondaryTrack,
-                    onSelect = { i ->
-                        if (i == primaryTrack) primaryTrack = secondaryTrack
-                        secondaryTrack = i
-                        showSecondaryTrackDialog = false
-                    },
-                )
-                ColorEqualizerDialog(
-                    show = showColorDialog,
-                    onDismiss = { showColorDialog = false },
-                    backdrop = backdrop,
-                    color = videoColor,
-                    onColorChange = { videoColor = it },
-                    onCommit = {
-                        videoColor.save(settingsPrefs)
-                        player.applyVideoColor()
-                    },
-                )
+                // Transparent: it only provides the popup host the glass dialogs render into.
+                ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
+                    ChoiceDialog(
+                        show = showAudioTrackDialog,
+                        onDismiss = { showAudioTrackDialog = false },
+                        backdrop = backdrop,
+                        title = stringResource(R.string.audio_track),
+                        options = audioTracks.mapIndexed { n, option -> option.label(trackFallback, n + 1) },
+                        selectedIndex = audioTracks.indexOfFirst { it.selected },
+                        onSelect = { i ->
+                            audioTracks.getOrNull(i)?.let { option ->
+                                player.trackSelectionParameters = player.trackSelectionParameters
+                                    .buildUpon()
+                                    .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
+                                    .build()
+                            }
+                            showAudioTrackDialog = false
+                        },
+                    )
+                    ChoiceDialog(
+                        show = showChannelDialog,
+                        onDismiss = { showChannelDialog = false },
+                        backdrop = backdrop,
+                        title = stringResource(R.string.audio_channels),
+                        options = channelNames,
+                        selectedIndex = channelMode,
+                        onSelect = { mode ->
+                            channelMode = mode
+                            settingsPrefs.edit().putInt(PREF_CHANNEL_MODE, mode).apply()
+                            showChannelDialog = false
+                        },
+                    )
+                    OffsetAdjustDialog(
+                        show = showAudioDelayDialog,
+                        onDismiss = { showAudioDelayDialog = false },
+                        backdrop = backdrop,
+                        title = stringResource(R.string.audio_delay),
+                        offsetMs = audioDelayMs,
+                        onOffsetChange = { audioDelayMs = it },
+                        steps = listOf(-100L, -50L, 50L, 100L),
+                        valueText = { "%+d ms".format(it) },
+                        stepText = { "%+d".format(it) },
+                    )
+                    SubtitleStyleDialog(
+                        show = showSubtitleStyleDialog,
+                        onDismiss = { showSubtitleStyleDialog = false },
+                        backdrop = backdrop,
+                        style = subtitleStyle,
+                        onStyleChange = { updateSubtitleStyle(it) },
+                    )
+                    ChoiceDialog(
+                        show = showPrimaryTrackDialog,
+                        onDismiss = { showPrimaryTrackDialog = false },
+                        backdrop = backdrop,
+                        title = stringResource(R.string.subtitle_primary_track),
+                        options = textTracks.mapIndexed { n, option -> option.label(subFallback, n + 1) },
+                        selectedIndex = primaryTrack,
+                        onSelect = { i ->
+                            // One track cannot be both: the old primary becomes the secondary.
+                            if (i == secondaryTrack) secondaryTrack = primaryTrack
+                            primaryTrack = i
+                            showPrimaryTrackDialog = false
+                        },
+                    )
+                    ChoiceDialog(
+                        show = showSecondaryTrackDialog,
+                        onDismiss = { showSecondaryTrackDialog = false },
+                        backdrop = backdrop,
+                        title = stringResource(R.string.subtitle_secondary_track),
+                        options = textTracks.mapIndexed { n, option -> option.label(subFallback, n + 1) },
+                        selectedIndex = secondaryTrack,
+                        onSelect = { i ->
+                            if (i == primaryTrack) primaryTrack = secondaryTrack
+                            secondaryTrack = i
+                            showSecondaryTrackDialog = false
+                        },
+                    )
+                    ColorEqualizerDialog(
+                        show = showColorDialog,
+                        onDismiss = { showColorDialog = false },
+                        backdrop = backdrop,
+                        color = videoColor,
+                        onColorChange = { videoColor = it },
+                        onCommit = {
+                            videoColor.save(settingsPrefs)
+                            player.applyVideoColor()
+                        },
+                    )
+                }
             }
-        }
         }
     }
 }

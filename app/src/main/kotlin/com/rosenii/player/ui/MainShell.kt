@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.isActive
 import androidx.compose.ui.graphics.luminance
@@ -583,9 +584,10 @@ fun MainShell(
 @Composable
 fun ShellHost(
     modifier: Modifier = Modifier,
+    containerColor: Color = MiuixTheme.colorScheme.surface,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Scaffold(modifier = modifier, contentWindowInsets = WindowInsets(0)) {
+    Scaffold(modifier = modifier, containerColor = containerColor, contentWindowInsets = WindowInsets(0)) {
         Box(modifier = Modifier.fillMaxSize(), content = content)
     }
 }

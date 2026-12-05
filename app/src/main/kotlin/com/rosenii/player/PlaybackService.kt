@@ -272,8 +272,15 @@ class PlaybackService : MediaSessionService() {
                 )
             }
         }
+        // An empty list still routes every frame through the effect pipeline, which re-sizes the output surface
+        // and changes the video frame. Only touch the player when effects are needed, or when they must be cleared.
+        if (effects.isEmpty() && !videoEffectsActive) return
         player.setVideoEffects(effects)
+        videoEffectsActive = effects.isNotEmpty()
     }
+
+    /** True while the current player carries colour effects (a rebuilt player starts clean). */
+    private var videoEffectsActive = false
 
     /** Rebuilds the player when the saved engine settings changed since it was built. Nothing is on screen at this point. */
     private fun applyIfChanged() {
@@ -282,6 +289,7 @@ class PlaybackService : MediaSessionService() {
         if (latest.engineKey() == appliedKey) return
         val old = exoPlayer
         val player = buildPlayer(latest)
+        videoEffectsActive = false
         applyVideoColor(player)
         exoPlayer = player
         appliedKey = latest.engineKey()
