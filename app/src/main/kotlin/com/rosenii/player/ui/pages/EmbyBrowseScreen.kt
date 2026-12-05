@@ -179,13 +179,14 @@ fun EmbyBrowseScreen(
         }
     }
     LaunchedEffect(provider, page, reload) {
+        val current = page
         load = EmbyLoad.Loading
         load = try {
-            when (page) {
+            when (current) {
                 EmbyPage.Home -> EmbyLoad.HomeData(provider.home())
-                is EmbyPage.Library -> EmbyLoad.Children(provider.children(page.item.id))
+                is EmbyPage.Library -> EmbyLoad.Children(provider.children(current.item.id))
                 is EmbyPage.Detail -> {
-                    val detail = provider.detail(page.item.id)
+                    val detail = provider.detail(current.item.id)
                         ?: throw RemoteException(RemoteException.Reason.NotFound)
                     EmbyLoad.DetailData(detail)
                 }
@@ -223,10 +224,11 @@ fun EmbyBrowseScreen(
     val openFolder: (EmbyItem) -> Unit = { item -> onOpenFolder(item.id) }
     val goBack: () -> Unit = onBack
 
-    val pageTitle = when (page) {
+    val currentPage = page
+    val pageTitle = when (currentPage) {
         EmbyPage.Home -> title
-        is EmbyPage.Library -> page.item.name
-        is EmbyPage.Detail -> page.item.displayTitle
+        is EmbyPage.Library -> currentPage.item.name
+        is EmbyPage.Detail -> currentPage.item.displayTitle
     }
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
