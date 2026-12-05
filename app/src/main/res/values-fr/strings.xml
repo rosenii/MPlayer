@@ -137,6 +137,7 @@
     <string name="settings_on">Activé</string>
     <string name="settings_off">Désactivé</string>
     <string name="action_done">Terminé</string>
+    <string name="action_save">Enregistrer</string>
 
     <string name="network_title">Sources réseau</string>
     <string name="network_empty">Aucune source réseau</string>

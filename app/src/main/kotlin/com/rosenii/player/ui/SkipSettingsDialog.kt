@@ -2,19 +2,14 @@ package com.rosenii.player.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
 import com.rosenii.player.player.SkipSettings
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import kotlin.math.roundToInt
 
@@ -42,7 +37,6 @@ fun SkipSettingsDialog(
                 fraction = settings.introSeconds / SkipSettings.MAX_SECONDS.toFloat(),
                 glass = glass,
                 onFraction = { onSettingsChange(settings.copy(introSeconds = seconds(it))) },
-                onReset = { onSettingsChange(settings.copy(introSeconds = SkipSettings.DEFAULT_SECONDS)) },
             )
             SliderRow(
                 label = stringResource(R.string.skip_outro),
@@ -50,16 +44,13 @@ fun SkipSettingsDialog(
                 fraction = settings.outroSeconds / SkipSettings.MAX_SECONDS.toFloat(),
                 glass = glass,
                 onFraction = { onSettingsChange(settings.copy(outroSeconds = seconds(it))) },
-                onReset = { onSettingsChange(settings.copy(outroSeconds = SkipSettings.DEFAULT_SECONDS)) },
             )
             SwitchRow(
                 title = stringResource(R.string.skip_prefer_source),
                 checked = settings.preferSource,
                 onCheckedChange = { onSettingsChange(settings.copy(preferSource = it)) },
             )
-            GlassDialogButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(text = stringResource(R.string.action_done), fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            }
+            ResetSaveButtons(onReset = { onSettingsChange(SkipSettings()) }, onSave = onDismiss)
         }
     }
 }

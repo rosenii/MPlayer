@@ -5,6 +5,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,7 +121,6 @@ fun SubtitleStyleDialog(
                     fraction = (style.sizeDelta + 1f) / 2f,
                     glass = glass,
                     onFraction = { f -> onStyleChange(style.copy(sizeDelta = ((f * 2f - 1f) * 10f).roundToInt() / 10f)) },
-                    onReset = { onStyleChange(style.copy(sizeDelta = 0f)) },
                 )
                 SliderRow(
                     label = stringResource(R.string.subtitle_position),
@@ -123,12 +128,12 @@ fun SubtitleStyleDialog(
                     fraction = style.position,
                     glass = glass,
                     onFraction = { f -> onStyleChange(style.copy(position = (f * 100f).roundToInt() / 100f)) },
-                    onReset = { onStyleChange(style.copy(position = SubtitleStyle.DEFAULT_POSITION)) },
                 )
             }
-            GlassDialogButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(text = stringResource(R.string.action_done), fontSize = RowTitleSize, fontWeight = RowTitleWeight)
-            }
+            ResetSaveButtons(
+                onReset = { onStyleChange(SubtitleStyle(primaryOn = style.primaryOn, secondaryOn = style.secondaryOn)) },
+                onSave = onDismiss,
+            )
         }
     }
 }
@@ -151,11 +156,14 @@ private fun ColorRow(label: String, color: Int, onPick: (Int) -> Unit) {
             )
         }
         AnimatedVisibility(visible = open) {
-            ColorPalette(
-                color = Color(color),
-                onColorChanged = { onPick(it.toArgb()) },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                ColorPalette(
+                    color = Color(color),
+                    onColorChanged = { onPick(it.toArgb()) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                HexField(color = color, onPick = onPick)
+            }
         }
     }
 }
@@ -195,7 +203,7 @@ private fun BorderWidthRow(width: Float, onChange: (Float) -> Unit) {
     }
 }
 
-/** Label (with an optional value under it), a glass slider and a reset button. */
+/** Label (with an optional value under it) and a glass slider. */
 @Composable
 internal fun SliderRow(
     label: String,
@@ -203,7 +211,6 @@ internal fun SliderRow(
     fraction: Float,
     glass: top.yukonga.miuix.kmp.material.GlassStyle,
     onFraction: (Float) -> Unit,
-    onReset: () -> Unit,
 ) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.width(LabelWidth)) {
@@ -222,18 +229,60 @@ internal fun SliderRow(
             playedColor = MiuixTheme.colorScheme.primary,
             fallbackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.15f),
         )
-        GlassDialogButton(onClick = onReset, modifier = Modifier.padding(start = 8.dp).width(64.dp)) {
-            // Unbounded width: the button's inner padding is tight and the text got clipped.
-            Text(
-                text = stringResource(R.string.music_reset),
-                maxLines = 1,
-                softWrap = false,
-                fontSize = RowTitleSize,
-                fontWeight = RowTitleWeight,
-                modifier = Modifier.wrapContentWidth(unbounded = true),
-            )
+    }
+}
+
+/** Bottom buttons of both dialogs: reset on the left, save (closes the dialog) on the right. */
+@Composable
+internal fun ResetSaveButtons(onReset: () -> Unit, onSave: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GlassDialogButton(onClick = onReset, modifier = Modifier.weight(1f)) {
+            Text(text = stringResource(R.string.music_reset), fontSize = RowTitleSize, fontWeight = RowTitleWeight)
+        }
+        GlassDialogButton(onClick = onSave, modifier = Modifier.weight(1f)) {
+            Text(text = stringResource(R.string.action_save), fontSize = RowTitleSize, fontWeight = RowTitleWeight)
         }
     }
+}
+
+/** "HEX: #AARRGGBB" field under the palette. Applies as soon as 6 (opaque) or 8 hex digits are typed. */
+@Composable
+private fun HexField(color: Int, onPick: (Int) -> Unit) {
+    var text by remember(color) { mutableStateOf("%08X".format(color)) }
+    val textStyle = TextStyle(color = MiuixTheme.colorScheme.onSurface, fontSize = RowTitleSize, fontWeight = RowTitleWeight)
+    BasicTextField(
+        value = text,
+        onValueChange = { input ->
+            val clean = input.filter { it.isDigit() || it.uppercaseChar() in 'A'..'F' }.take(8).uppercase()
+            text = clean
+            when (clean.length) {
+                8 -> onPick(clean.toLong(16).toInt())
+                6 -> onPick((0xFF000000L or clean.toLong(16)).toInt())
+            }
+        },
+        singleLine = true,
+        textStyle = textStyle,
+        cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        decorationBox = { inner ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RowShape)
+                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = "HEX: #", fontSize = RowTitleSize, fontWeight = RowTitleWeight, color = MiuixTheme.colorScheme.onSurface)
+                Box(modifier = Modifier.weight(1f)) { inner() }
+            }
+        },
+    )
 }
 
 private const val MAX_BORDER = 4f

@@ -137,6 +137,7 @@
     <string name="settings_on">Activado</string>
     <string name="settings_off">Desactivado</string>
     <string name="action_done">Hecho</string>
+    <string name="action_save">Guardar</string>
 
     <string name="network_title">Fuentes de red</string>
     <string name="network_empty">No hay fuentes de red</string>

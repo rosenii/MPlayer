@@ -133,6 +133,7 @@
     <string name="settings_on">Ein</string>
     <string name="settings_off">Aus</string>
     <string name="action_done">Fertig</string>
+    <string name="action_save">Speichern</string>
 
     <string name="network_title">Netzwerkquellen</string>
     <string name="network_empty">Keine Netzwerkquellen</string>

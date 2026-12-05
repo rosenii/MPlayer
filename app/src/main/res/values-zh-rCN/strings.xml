@@ -131,6 +131,7 @@
     <string name="settings_on">开启</string>
     <string name="settings_off">关闭</string>
     <string name="action_done">完成</string>
+    <string name="action_save">保存</string>
 
     <string name="network_title">网络源</string>
     <string name="network_empty">还没有网络源</string>

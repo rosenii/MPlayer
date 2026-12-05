@@ -129,6 +129,7 @@
     <string name="settings_on">켜기</string>
     <string name="settings_off">끄기</string>
     <string name="action_done">완료</string>
+    <string name="action_save">저장</string>
 
     <string name="network_title">네트워크 소스</string>
     <string name="network_empty">네트워크 소스가 없습니다</string>

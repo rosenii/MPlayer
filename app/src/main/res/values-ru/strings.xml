@@ -141,6 +141,7 @@
     <string name="settings_on">Вкл.</string>
     <string name="settings_off">Выкл.</string>
     <string name="action_done">Готово</string>
+    <string name="action_save">Сохранить</string>
 
     <string name="network_title">Сетевые источники</string>
     <string name="network_empty">Нет сетевых источников</string>

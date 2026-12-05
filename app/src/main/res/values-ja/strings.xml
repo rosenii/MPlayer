@@ -129,6 +129,7 @@
     <string name="settings_on">オン</string>
     <string name="settings_off">オフ</string>
     <string name="action_done">完了</string>
+    <string name="action_save">保存</string>
 
     <string name="network_title">ネットワークソース</string>
     <string name="network_empty">ネットワークソースがありません</string>

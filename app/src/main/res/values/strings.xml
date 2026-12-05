@@ -135,6 +135,7 @@
     <string name="settings_on">On</string>
     <string name="settings_off">Off</string>
     <string name="action_done">Done</string>
+    <string name="action_save">Save</string>
 
     <string name="network_title">Network sources</string>
     <string name="network_empty">No network sources</string>
