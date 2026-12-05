@@ -28,16 +28,20 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
@@ -69,6 +73,10 @@ internal fun LyricsPanel(
     progressiveBlur: Boolean = true,
     /** The player's opaque background; the blur needs it underneath the (transparent) lyrics layer. */
     background: Backdrop? = null,
+    /** How far the panel may grow past its slot (the parent's padding) so the blur reaches the screen edges. */
+    bleedStart: Dp = 0.dp,
+    bleedEnd: Dp = 0.dp,
+    bleedBottom: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
@@ -101,6 +109,9 @@ internal fun LyricsPanel(
                 onColor = onColor,
                 progressiveBlur = progressiveBlur,
                 background = background,
+                bleedStart = bleedStart,
+                bleedEnd = bleedEnd,
+                bleedBottom = bleedBottom,
                 modifier = modifier,
             )
         }
@@ -140,16 +151,24 @@ private fun LyricsList(
     onColor: Color,
     progressiveBlur: Boolean,
     background: Backdrop?,
+    bleedStart: Dp,
+    bleedEnd: Dp,
+    bleedBottom: Dp,
     modifier: Modifier = Modifier,
 ) {
     var panelCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize().onGloballyPositioned { panelCoordinates = it },
+        modifier = modifier
+            .bleed(bleedStart, bleedEnd, bleedBottom)
+            .fillMaxSize()
+            .onGloballyPositioned { panelCoordinates = it },
     ) {
+        // Height of the slot the parent actually gave us; the bottom bleed is extra blur-only room.
+        val viewHeight = maxHeight - bleedBottom
         val listState = rememberLazyListState()
         val density = LocalDensity.current
         // Distance in pixels from the top of the viewport where the current line should sit.
-        val focusOffset = with(density) { (maxHeight * 0.34f).roundToPx() }
+        val focusOffset = with(density) { (viewHeight * 0.34f).roundToPx() }
         // Jump straight to the current line when the panel opens, animate between lines afterwards.
         var firstScroll by remember(lyrics) { mutableStateOf(true) }
         LaunchedEffect(currentIndex, lyrics) {
@@ -181,8 +200,8 @@ private fun LyricsList(
             null
         }
         val lyricsBackdrop = rememberLayerBackdrop(onDrawUnderlay = underlay)
-        val topBand = maxHeight * 0.34f
-        val bottomBandStart = (maxHeight * 0.34f + 112.dp).coerceAtMost(maxHeight)
+        val topBand = viewHeight * 0.34f
+        val bottomBandStart = (viewHeight * 0.34f + 112.dp).coerceAtMost(viewHeight)
         val bottomBand = maxHeight - bottomBandStart
         val topBandPx = with(density) { topBand.toPx() }
         val bottomStartPx = with(density) { bottomBandStart.toPx() }
@@ -208,7 +227,7 @@ private fun LyricsList(
         }
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = 4.dp, bottom = maxHeight * 0.52f),
+            contentPadding = PaddingValues(start = bleedStart, end = bleedEnd, top = 4.dp, bottom = viewHeight * 0.52f),
             modifier = listModifier,
         ) {
             itemsIndexed(
@@ -243,11 +262,23 @@ private fun LyricsList(
             }
         }
         if (blurSupported) {
+            val fadePx = with(density) { TopFadeHeight.toPx() }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()
                     .height(topBand)
+                    // The blur is strongest right at the top edge; fade it in so no hard seam shows under the header.
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fadePx),
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, fadePx),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
                     .progressiveTextureBlur(
                         backdrop = lyricsBackdrop,
                         shape = RectangleShape,
@@ -274,5 +305,19 @@ private fun LyricsList(
 }
 
 /** Blur radius in dp at the outer edge of the lyrics' progressive blur. */
-private const val LyricsBlurRadius = 26f
+private const val LyricsBlurRadius = 10f
+
+/** Height of the transparent-to-opaque ramp at the top edge of the blur. */
+private val TopFadeHeight = 40.dp
+
+/** Lets a layout grow past the constraints it was given (start / end / bottom) without moving its slot. */
+private fun Modifier.bleed(start: Dp, end: Dp, bottom: Dp): Modifier = layout { measurable, constraints ->
+    val s = start.roundToPx()
+    val e = end.roundToPx()
+    val b = bottom.roundToPx()
+    val width = constraints.maxWidth + s + e
+    val height = constraints.maxHeight + b
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-s, 0) }
+}
 

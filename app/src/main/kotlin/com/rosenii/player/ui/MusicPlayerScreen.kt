@@ -32,10 +32,12 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -696,6 +698,10 @@ internal fun MusicPlayerScreen(
                 secondaryColor = accentLight,
                 progressiveBlur = effects.lyricsBlur,
                 background = backdrop,
+                // Reach the screen's left / right / bottom edges (the column pads 28dp sides + nav bar).
+                bleedStart = if (compact) 8.dp else 28.dp,
+                bleedEnd = 28.dp,
+                bleedBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (compact) 8.dp else 12.dp,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
             return@controls
