@@ -19,6 +19,8 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -33,6 +35,7 @@ import com.rosenii.player.network.HttpClients
 import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetworkDataSourceFactory
 import com.rosenii.player.network.SourceCallFactory
+import com.rosenii.player.player.AudioTweakProcessor
 import com.rosenii.player.player.DecoderMode
 import com.rosenii.player.player.Media3Commands
 import com.rosenii.player.player.Media3Settings
@@ -56,6 +59,9 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var exoPlayer: ExoPlayer? = null
     private var appliedKey: Media3Settings? = null
+
+    /** Channel mode and audio delay; one instance shared by every player this service builds. */
+    private val audioTweak = AudioTweakProcessor()
 
     private val prefs by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
 
@@ -98,10 +104,11 @@ class PlaybackService : MediaSessionService() {
                 /* handleAudioFocus = */ s.audioFocus,
             )
             .setHandleAudioBecomingNoisy(s.pauseOnNoisy)
+            .setRenderersFactory(TweakedRenderersFactory())
 
         if (custom) {
             // Decoding.
-            val renderers = DefaultRenderersFactory(this)
+            val renderers = TweakedRenderersFactory()
                 .setEnableDecoderFallback(s.decoderFallback)
                 .setEnableAudioFloatOutput(s.audioFloatOutput)
             if (s.decoderMode != DecoderMode.Auto) renderers.setMediaCodecSelector(codecSelector(s.decoderMode))
@@ -162,6 +169,20 @@ class PlaybackService : MediaSessionService() {
             DecoderMode.SoftwareFirst -> all.sortedBy { it.hardwareAccelerated }
             DecoderMode.Auto -> all
         }
+    }
+
+    /** Default renderers, with the channel-mode / delay stage in the audio sink. */
+    @OptIn(UnstableApi::class)
+    private inner class TweakedRenderersFactory : DefaultRenderersFactory(this@PlaybackService) {
+        override fun buildAudioSink(
+            context: Context,
+            enableFloatOutput: Boolean,
+            enableAudioTrackPlaybackParams: Boolean,
+        ): AudioSink = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioProcessors(arrayOf(audioTweak))
+            .build()
     }
 
     /** Turns the saved colour equalizer into video effects; an unchanged picture uses no effects at all. */
@@ -227,6 +248,7 @@ class PlaybackService : MediaSessionService() {
                 .add(Media3Commands.Apply)
                 .add(Media3Commands.Scrubbing)
                 .add(Media3Commands.VideoColorCommand)
+                .add(Media3Commands.AudioTweak)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -242,6 +264,10 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
                 Media3Commands.ACTION_APPLY -> applyIfChanged()
+                Media3Commands.ACTION_AUDIO_TWEAK -> {
+                    audioTweak.channelMode = args.getInt(Media3Commands.KEY_CHANNEL_MODE, 0)
+                    audioTweak.delayMs = args.getLong(Media3Commands.KEY_DELAY_MS, 0L)
+                }
                 Media3Commands.ACTION_VIDEO_COLOR -> exoPlayer?.let { applyVideoColor(it) }
                 Media3Commands.ACTION_SCRUBBING ->
                     exoPlayer?.setScrubbingModeEnabled(args.getBoolean(Media3Commands.KEY_ENABLED, false))

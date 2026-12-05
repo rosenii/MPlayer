@@ -428,4 +428,12 @@
     <string name="color_red">Red</string>
     <string name="color_green">Green</string>
     <string name="color_blue">Blue</string>
+    <string name="player_audio">Audio</string>
+    <string name="audio_track">Audio track</string>
+    <string name="audio_channels">Channels</string>
+    <string name="audio_channels_auto">Auto</string>
+    <string name="audio_channels_stereo">Stereo</string>
+    <string name="audio_channels_mono">Mono</string>
+    <string name="audio_delay">Audio delay</string>
+    <string name="audio_track_n">Track %d</string>
 </resources>

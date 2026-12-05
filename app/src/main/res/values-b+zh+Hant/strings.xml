@@ -424,4 +424,12 @@
     <string name="color_red">紅</string>
     <string name="color_green">綠</string>
     <string name="color_blue">藍</string>
+    <string name="player_audio">音訊</string>
+    <string name="audio_track">音軌</string>
+    <string name="audio_channels">聲道</string>
+    <string name="audio_channels_auto">自動</string>
+    <string name="audio_channels_stereo">立體聲</string>
+    <string name="audio_channels_mono">單聲道</string>
+    <string name="audio_delay">音訊延遲</string>
+    <string name="audio_track_n">音軌 %d</string>
 </resources>

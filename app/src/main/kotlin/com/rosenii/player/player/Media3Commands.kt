@@ -26,6 +26,12 @@ object Media3Commands {
     /** Re-read the saved [VideoColor] and apply it as video effects. */
     const val ACTION_VIDEO_COLOR = "com.rosenii.player.VIDEO_COLOR"
 
+    /** Live audio controls (arguments [KEY_CHANNEL_MODE] and [KEY_DELAY_MS]). */
+    const val ACTION_AUDIO_TWEAK = "com.rosenii.player.AUDIO_TWEAK"
+    const val KEY_CHANNEL_MODE = "channel_mode"
+    const val KEY_DELAY_MS = "delay_ms"
+
+    val AudioTweak = SessionCommand(ACTION_AUDIO_TWEAK, Bundle.EMPTY)
     val VideoColorCommand = SessionCommand(ACTION_VIDEO_COLOR, Bundle.EMPTY)
     val Apply = SessionCommand(ACTION_APPLY, Bundle.EMPTY)
     val Scrubbing = SessionCommand(ACTION_SCRUBBING, Bundle.EMPTY)
@@ -64,6 +70,16 @@ fun Player.setScrubbingMode(enabled: Boolean) {
 fun Player.applyVideoColor() {
     val controller = this as? MediaController ?: return
     controller.sendCustomCommand(Media3Commands.VideoColorCommand, Bundle.EMPTY)
+}
+
+/** Sets the channel mode ([ChannelMode]) and audio delay of the playback service. */
+fun Player.applyAudioTweaks(channelMode: Int, delayMs: Long) {
+    val controller = this as? MediaController ?: return
+    val args = Bundle().apply {
+        putInt(Media3Commands.KEY_CHANNEL_MODE, channelMode)
+        putLong(Media3Commands.KEY_DELAY_MS, delayMs)
+    }
+    controller.sendCustomCommand(Media3Commands.AudioTweak, args)
 }
 
 private const val APPLY_TIMEOUT_MS = 3_000L

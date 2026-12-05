@@ -99,18 +99,23 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import com.rosenii.player.player.DragPreview
 import com.rosenii.player.player.DragSeek
 import com.rosenii.player.player.HdrStrategy
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.setScrubbingMode
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.rosenii.player.R
 import com.rosenii.player.player.VideoColor
+import com.rosenii.player.player.ChannelMode
+import com.rosenii.player.player.applyAudioTweaks
 import com.rosenii.player.player.applyVideoColor
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -294,6 +299,7 @@ private fun PlayerContent(
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
     var hasVideoTrack by remember { mutableStateOf(false) }
     var hasAudioTrack by remember { mutableStateOf(false) }
+    var audioTracks by remember { mutableStateOf<List<AudioTrackOption>>(emptyList()) }
     var hasNext by remember { mutableStateOf(false) }
     var queueIndex by remember { mutableIntStateOf(0) }
     var queueSize by remember { mutableIntStateOf(0) }
@@ -326,6 +332,10 @@ private fun PlayerContent(
         isPlaying = p.isPlaying
         hasVideoTrack = p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)
         hasAudioTrack = p.currentTracks.containsType(C.TRACK_TYPE_AUDIO)
+        // sync runs often; only replace the list when a track or the selection really changed (the open menu is built from it).
+        val options = audioTrackOptions(p.currentTracks)
+        fun signature(list: List<AudioTrackOption>) = list.map { Triple(it.group.mediaTrackGroup, it.index, it.selected) }
+        if (signature(options) != signature(audioTracks)) audioTracks = options
         hasNext = p.hasNextMediaItem()
         queueIndex = p.currentMediaItemIndex
         queueSize = p.mediaItemCount
@@ -401,12 +411,18 @@ private fun PlayerContent(
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showColorDialog by remember { mutableStateOf(false) }
+    var showAudioDelayDialog by remember { mutableStateOf(false) }
     var aspectMode by remember { mutableStateOf(AspectMode.Original) }
     var showVolume by remember { mutableStateOf(false) }
     var keepScreenOn by remember { mutableStateOf(true) }
     val settingsPrefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var skipIntroOutro by remember { mutableStateOf(settingsPrefs.getBoolean(PREF_SKIP_INTRO_OUTRO, false)) }
     var videoColor by remember { mutableStateOf(VideoColor.read(settingsPrefs)) }
+    var channelMode by remember { mutableIntStateOf(settingsPrefs.getInt(PREF_CHANNEL_MODE, ChannelMode.AUTO)) }
+    // Positive: the sound comes later than the picture. Per item, so it starts at 0 for every video.
+    var audioDelayMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(mediaUri) { audioDelayMs = 0L }
+    LaunchedEffect(channelMode, audioDelayMs) { player.applyAudioTweaks(channelMode, audioDelayMs) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
     var hud by remember { mutableStateOf<GestureHud?>(null) }
@@ -747,7 +763,20 @@ private fun PlayerContent(
     val aspectTitle = stringResource(R.string.player_aspect_ratio)
     val skipLabel = stringResource(R.string.player_skip_intro_outro)
     val colorLabel = stringResource(R.string.player_color_equalizer)
-    val moreEntries = remember(loopOne, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, loopLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel) {
+    val audioLabel = stringResource(R.string.player_audio)
+    val trackLabel = stringResource(R.string.audio_track)
+    val channelsLabel = stringResource(R.string.audio_channels)
+    val delayLabel = stringResource(R.string.audio_delay)
+    val channelNames = listOf(
+        stringResource(R.string.audio_channels_auto),
+        stringResource(R.string.audio_channels_stereo),
+        stringResource(R.string.audio_channels_mono),
+    )
+    val trackFallback = stringResource(R.string.audio_track_n)
+    val moreEntries = remember(
+        loopOne, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, loopLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel,
+        audioTracks, channelMode, audioDelayMs, audioLabel, trackLabel, channelsLabel, delayLabel, channelNames, trackFallback,
+    ) {
         listOf(
             DropdownEntry(
                 listOf(
@@ -771,6 +800,46 @@ private fun PlayerContent(
                         },
                     ),
                     DropdownItem(text = colorLabel, onClick = { showColorDialog = true }),
+                    DropdownItem(
+                        text = audioLabel,
+                        children = listOf(
+                            DropdownItem(
+                                text = trackLabel,
+                                summary = audioTracks.firstOrNull { it.selected }?.label(trackFallback),
+                                children = audioTracks.mapIndexed { n, option ->
+                                    DropdownItem(
+                                        text = option.label(trackFallback, n + 1),
+                                        selected = option.selected,
+                                        onClick = {
+                                            player.trackSelectionParameters = player.trackSelectionParameters
+                                                .buildUpon()
+                                                .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
+                                                .build()
+                                        },
+                                    )
+                                },
+                            ),
+                            DropdownItem(
+                                text = channelsLabel,
+                                summary = channelNames[channelMode.coerceIn(0, 2)],
+                                children = channelNames.mapIndexed { mode, name ->
+                                    DropdownItem(
+                                        text = name,
+                                        selected = channelMode == mode,
+                                        onClick = {
+                                            channelMode = mode
+                                            settingsPrefs.edit().putInt(PREF_CHANNEL_MODE, mode).apply()
+                                        },
+                                    )
+                                },
+                            ),
+                            DropdownItem(
+                                text = delayLabel,
+                                summary = "%+d ms".format(audioDelayMs),
+                                onClick = { showAudioDelayDialog = true },
+                            ),
+                        ),
+                    ),
                 ),
             ),
             DropdownEntry(
@@ -1601,6 +1670,17 @@ private fun PlayerContent(
                     visuals = popupVisuals,
                     collapseOnSelection = false,
                 )
+                OffsetAdjustDialog(
+                    show = showAudioDelayDialog,
+                    onDismiss = { showAudioDelayDialog = false },
+                    backdrop = backdrop,
+                    title = stringResource(R.string.audio_delay),
+                    offsetMs = audioDelayMs,
+                    onOffsetChange = { audioDelayMs = it },
+                    steps = listOf(-100L, -50L, 50L, 100L),
+                    valueText = { "%+d ms".format(it) },
+                    stepText = { "%+d".format(it) },
+                )
                 ColorEqualizerDialog(
                     show = showColorDialog,
                     onDismiss = { showColorDialog = false },
@@ -2125,24 +2205,80 @@ private fun MusicMoreDialogs(
         }
     }
 
-    GlassDialog(show = showOffset, onDismissRequest = onDismissOffset, backdrop = backdrop, title = stringResource(R.string.music_lyrics_offset)) {
+    OffsetAdjustDialog(
+        show = showOffset,
+        onDismiss = onDismissOffset,
+        backdrop = backdrop,
+        title = stringResource(R.string.music_lyrics_offset),
+        offsetMs = offsetMs,
+        onOffsetChange = onOffsetChange,
+    )
+}
+
+/** What the track menu needs about one selectable audio track. */
+private class AudioTrackOption(val group: Tracks.Group, val index: Int, val selected: Boolean) {
+    fun label(fallback: String, number: Int = 1): String {
+        val f = group.getTrackFormat(index)
+        val name = f.label?.takeIf { it.isNotBlank() }
+            ?: f.language?.takeIf { it.isNotBlank() && it != "und" }?.let { code ->
+                java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.getDefault()).takeIf { it.isNotBlank() }
+            }
+            ?: fallback.format(number)
+        val codec = f.sampleMimeType?.substringAfter('/')?.uppercase()?.takeIf { it.isNotBlank() }
+        val channels = when (f.channelCount) {
+            Format.NO_VALUE -> null
+            1 -> "1.0"
+            2 -> "2.0"
+            6 -> "5.1"
+            8 -> "7.1"
+            else -> "${f.channelCount}ch"
+        }
+        return listOfNotNull(name, codec, channels).joinToString(" · ")
+    }
+}
+
+private fun audioTrackOptions(tracks: Tracks): List<AudioTrackOption> = buildList {
+    for (group in tracks.groups) {
+        if (group.type != C.TRACK_TYPE_AUDIO) continue
+        for (i in 0 until group.length) {
+            if (group.isTrackSupported(i)) add(AudioTrackOption(group, i, group.isTrackSelected(i)))
+        }
+    }
+}
+
+private const val PREF_CHANNEL_MODE = "audio_channel_mode"
+
+/** Glass dialog that nudges a time offset with +/- buttons: the lyrics calibration, and the audio delay. */
+@Composable
+private fun OffsetAdjustDialog(
+    show: Boolean,
+    onDismiss: () -> Unit,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    title: String,
+    offsetMs: Long,
+    onOffsetChange: (Long) -> Unit,
+    steps: List<Long> = listOf(-500L, -100L, 100L, 500L),
+    valueText: (Long) -> String = { "%+.1f s".format(it / 1000f) },
+    stepText: (Long) -> String = { "%+.1f".format(it / 1000f) },
+) {
+    GlassDialog(show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "%+.1f s".format(offsetMs / 1000f),
+                text = valueText(offsetMs),
                 color = MiuixTheme.colorScheme.onSurface,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp),
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(-500L, -100L, 100L, 500L).forEach { step ->
+                steps.forEach { step ->
                     GlassDialogButton(
                         onClick = { onOffsetChange((offsetMs + step).coerceIn(-10_000L, 10_000L)) },
                         modifier = Modifier.weight(1f),
                     ) {
-                        // Unbounded width: the button's inner padding is tight, and "-0.5" / "+0.5" got clipped.
+                        // Unbounded width: the button's inner padding is tight and the text got clipped.
                         Text(
-                            text = "%+.1f".format(step / 1000f),
+                            text = stepText(step),
                             maxLines = 1,
                             softWrap = false,
                             fontSize = 15.sp,
@@ -2155,7 +2291,7 @@ private fun MusicMoreDialogs(
                 GlassDialogButton(onClick = { onOffsetChange(0L) }, modifier = Modifier.weight(1f)) {
                     Text(text = stringResource(R.string.music_reset))
                 }
-                GlassDialogButton(onClick = onDismissOffset, modifier = Modifier.weight(1f)) {
+                GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
                     Text(text = stringResource(R.string.action_done))
                 }
             }
