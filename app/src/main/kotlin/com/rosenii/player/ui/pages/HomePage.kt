@@ -26,6 +26,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -102,13 +107,17 @@ fun HomePage(
         layout.homeAddedLimit == 0 &&
         !layout.homeLibraryVisible
 
+    var pullProgress by remember { mutableFloatStateOf(0f) }
+    Box(modifier = Modifier.fillMaxSize()) {
     PageList(
         state = state,
         scrollBehavior = scrollBehavior,
         contentPadding = contentPadding,
         onPullDown = onPullDown,
-        pullDownThreshold = 88.dp,
-        pullDownResistance = 0.5f,
+        // A deliberate, long pull: the hint appears first, and the verification only starts on release.
+        pullDownThreshold = 150.dp,
+        pullDownResistance = 0.6f,
+        onPullProgress = { pullProgress = it },
     ) {
         if (layout.homeRecentLimit > 0) {
             item(key = "recent-title") { SmallTitle(text = stringResource(R.string.home_recent)) }
@@ -269,10 +278,28 @@ fun HomePage(
             }
         }
     }
+    if (onPullDown != null && pullProgress > 0.3f) {
+        Text(
+            text = stringResource(
+                if (pullProgress >= 1f) R.string.home_pull_release else R.string.home_pull_keep,
+            ),
+            color = MiuixTheme.colorScheme.primary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = contentPadding.calculateTopPadding() + 12.dp)
+                .alpha(((pullProgress - 0.3f) / 0.5f).coerceIn(0f, 1f)),
+        )
+    }
+    }
 }
 
 /** Most pages a Home section can swipe through, so a huge library never builds an endless pager. */
 private const val HOME_MAX_PAGES = 8
+
+/** Width reserved on the right of a multi-page Home section so part of the next page peeks in. */
+private val HOME_PEEK = 40.dp
 
 /**
  * Horizontal pager for a Home section. Each page holds exactly the section's visible count
@@ -288,6 +315,9 @@ private fun HomePager(
     HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxWidth(),
+        // Each page already pads itself by PageHorizontalPadding on both sides, so the peek has to cover
+        // that gap too before a sliver of the next page shows up on the right.
+        contentPadding = PaddingValues(end = if (pageCount > 1) HOME_PEEK else 0.dp),
         verticalAlignment = Alignment.Top,
     ) { page ->
         content(page)

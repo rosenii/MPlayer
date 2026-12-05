@@ -125,6 +125,8 @@
     <string name="settings_hidden">隱藏</string>
     <string name="settings_shown">顯示</string>
     <string name="home_pull_private">下拉進入隱私空間</string>
+    <string name="home_pull_release">鬆手進入隱私空間</string>
+    <string name="home_pull_keep">繼續下拉進入隱私空間</string>
     <string name="settings_on">開啟</string>
     <string name="settings_off">關閉</string>
     <string name="action_done">完成</string>

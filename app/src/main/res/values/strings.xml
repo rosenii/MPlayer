@@ -129,6 +129,8 @@
     <string name="settings_hidden">Hidden</string>
     <string name="settings_shown">Shown</string>
     <string name="home_pull_private">Pull down to open private space</string>
+    <string name="home_pull_release">Release to open private space</string>
+    <string name="home_pull_keep">Keep pulling to open private space</string>
     <string name="settings_on">On</string>
     <string name="settings_off">Off</string>
     <string name="action_done">Done</string>

@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import com.rosenii.player.network.EmbyCache
 import com.rosenii.player.network.EmbyProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,8 +53,10 @@ internal fun EmbyImage(
     cornerRadius: Dp = 12.dp,
     contentScale: ContentScale = ContentScale.Crop,
     iconSize: Dp = 28.dp,
+    transparentBackground: Boolean = false,
     onBitmap: ((ImageBitmap) -> Unit)? = null,
 ) {
+    EmbyCache.init(LocalContext.current)
     val key = url.orEmpty()
     var image by remember(key) { mutableStateOf(RemoteImageCache.get(key)) }
 
@@ -64,7 +68,15 @@ internal fun EmbyImage(
     LaunchedEffect(provider, key) {
         if (image == null && url != null) {
             val decoded = withContext(Dispatchers.IO) {
-                provider.imageBytes(url)?.let(::decodeArtwork)
+                val cached = EmbyCache.readImage(url)?.let(::decodeArtwork)
+                if (cached != null) {
+                    cached
+                } else {
+                    provider.imageBytes(url)?.let { bytes ->
+                        EmbyCache.writeImage(url, bytes)
+                        decodeArtwork(bytes)
+                    }
+                }
             }
             if (decoded != null) {
                 val bitmap = decoded.asImageBitmap()
@@ -77,7 +89,9 @@ internal fun EmbyImage(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
-            .background(MiuixTheme.colorScheme.secondaryContainer),
+            .then(
+                if (transparentBackground) Modifier else Modifier.background(MiuixTheme.colorScheme.secondaryContainer),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         val bitmap = image
@@ -88,7 +102,7 @@ internal fun EmbyImage(
                 contentScale = contentScale,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else {
+        } else if (!transparentBackground) {
             Icon(
                 imageVector = MiuixIcons.Symbol.Photos.toImageVector(),
                 contentDescription = null,

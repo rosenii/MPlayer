@@ -1,6 +1,8 @@
 package com.rosenii.player.network
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -196,6 +198,9 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
     private val client = HttpClients.forPin(endpoint.certSha256)
     private val itemNames = ConcurrentHashMap<String, String>()
 
+    /** Stable key for the persistent page/image cache (address + account, no password). */
+    val cacheKey: String = "${endpoint.base}|${endpoint.username}"
+
     override suspend fun inspectCertificate(): ServerCertificate? {
         if (!endpoint.base.isHttps) return null
         return fetchServerCertificate(endpoint.base.host, endpoint.base.port)
@@ -255,14 +260,21 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
             }
             if (latest.isEmpty()) null else EmbySection(library, latest)
         }
-        val heroTypes = setOf("Movie", "Series", "Episode", "Video", "MusicVideo", "BoxSet")
-        val candidates = (resume + sections.flatMap { it.items })
-            .distinctBy { it.id }
-            .filter { it.backdropTag != null || it.imageTag != null }
-            .filter { it.mediaType.equals("Video", ignoreCase = true) || it.type in heroTypes }
-        val featured = (candidates.filter { it.backdropTag != null } + candidates)
-            .distinctBy { it.id }
-            .take(5)
+        val logoFeatured = try {
+            fetchFeatured(libraries)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val featured = logoFeatured.ifEmpty {
+            val heroTypes = setOf("Movie", "Series", "Episode", "Video", "MusicVideo", "BoxSet")
+            (resume + sections.flatMap { it.items })
+                .distinctBy { it.id }
+                .filter { it.backdropTag != null || it.imageTag != null }
+                .filter { it.mediaType.equals("Video", ignoreCase = true) || it.type in heroTypes }
+                .take(10)
+        }
         return EmbyHome(featured = featured, libraries = libraries, sections = sections)
     }
 
@@ -443,6 +455,50 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         }
     }
 
+    /**
+     * Hero candidates: from every library take the newest titles that have a logo image, then keep the
+     * ten with the highest community rating.
+     */
+    private suspend fun fetchFeatured(libraries: List<EmbyItem>): List<EmbyItem> = coroutineScope {
+        libraries.map { library ->
+            async {
+                try {
+                    fetchLogoPool(library.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+        }.flatMap { it.await() }
+            .distinctBy { it.id }
+            .filter { it.logoTag != null && (it.backdropTag != null || it.imageTag != null) }
+            .sortedByDescending { it.communityRating }
+            .take(10)
+    }
+
+    private suspend fun fetchLogoPool(parentId: String): List<EmbyItem> {
+        val json = authedJson { session ->
+            get(
+                endpoint.apiUrl("Users", session.userId, "Items")
+                    .newBuilder()
+                    .addQueryParameter("ParentId", parentId)
+                    .addQueryParameter("Recursive", "true")
+                    .addQueryParameter("IncludeItemTypes", "Movie,Series")
+                    .addQueryParameter("ImageTypes", "Logo")
+                    .addQueryParameter("SortBy", "DateCreated")
+                    .addQueryParameter("SortOrder", "Descending")
+                    .addQueryParameter("Limit", "40")
+                    .addQueryParameter("Fields", FIELDS)
+                    .addQueryParameter("ImageTypeLimit", "1")
+                    .addQueryParameter("EnableImageTypes", "Primary,Backdrop,Logo")
+                    .build(),
+                session,
+            )
+        }
+        return parseItems(json.optJSONArray("Items"), forceFolder = false)
+    }
+
     private suspend fun fetchLatest(parentId: String): List<EmbyItem> {
         val json = authedJson { session ->
             get(
@@ -456,7 +512,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
                     .addQueryParameter("Limit", "12")
                     .addQueryParameter("Fields", FIELDS)
                     .addQueryParameter("ImageTypeLimit", "1")
-                    .addQueryParameter("EnableImageTypes", "Primary,Backdrop")
+                    .addQueryParameter("EnableImageTypes", "Primary,Backdrop,Logo")
                     .build(),
                 session,
             )
@@ -486,7 +542,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
                     .addQueryParameter("MediaTypes", "Video,Audio")
                     .addQueryParameter("Fields", FIELDS)
                     .addQueryParameter("ImageTypeLimit", "1")
-                    .addQueryParameter("EnableImageTypes", "Primary,Backdrop")
+                    .addQueryParameter("EnableImageTypes", "Primary,Backdrop,Logo")
                     .build(),
                 session,
             )
@@ -505,7 +561,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
                 .addQueryParameter("SortOrder", "Ascending")
                 .addQueryParameter("Fields", FIELDS)
                 .addQueryParameter("ImageTypeLimit", "1")
-                .addQueryParameter("EnableImageTypes", "Primary,Backdrop")
+                .addQueryParameter("EnableImageTypes", "Primary,Backdrop,Logo")
                 .build()
             get(url, session)
         }
@@ -519,7 +575,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
                     .newBuilder()
                     .addQueryParameter("Fields", FIELDS)
                     .addQueryParameter("ImageTypeLimit", "1")
-                    .addQueryParameter("EnableImageTypes", "Primary,Backdrop")
+                    .addQueryParameter("EnableImageTypes", "Primary,Backdrop,Logo")
                     .build(),
                 session,
             )

@@ -79,7 +79,10 @@ import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.formatDuration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.rosenii.player.network.EmbyCache
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -98,6 +101,9 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.CollapseList
+import top.yukonga.miuix.kmp.icon.symbol.ExpendList
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -194,23 +200,41 @@ fun EmbyBrowseScreen(
     }
     LaunchedEffect(provider, page, reload) {
         val current = page
-        load = EmbyLoad.Loading
-        load = try {
+        val source = provider.cacheKey
+        EmbyCache.init(context)
+        // Show the last saved result at once (also after an app restart), then refresh in the background.
+        val cached: EmbyLoad? = withContext(Dispatchers.IO) {
             when (current) {
-                EmbyPage.Home -> EmbyLoad.HomeData(provider.home())
-                is EmbyPage.Library -> EmbyLoad.Children(provider.children(current.item.id))
+                EmbyPage.Home -> EmbyCache.loadHome(source)?.let { EmbyLoad.HomeData(it) }
+                is EmbyPage.Library -> EmbyCache.loadChildren(source, current.item.id)?.let { EmbyLoad.Children(it) }
+                is EmbyPage.Detail -> EmbyCache.loadDetail(source, current.item.id)?.let { EmbyLoad.DetailData(it) }
+            }
+        }
+        load = cached ?: EmbyLoad.Loading
+        try {
+            val fresh: EmbyLoad = when (current) {
+                EmbyPage.Home -> provider.home().also { h ->
+                    withContext(Dispatchers.IO) { EmbyCache.saveHome(source, h) }
+                }.let { EmbyLoad.HomeData(it) }
+
+                is EmbyPage.Library -> provider.children(current.item.id).also { list ->
+                    withContext(Dispatchers.IO) { EmbyCache.saveChildren(source, current.item.id, list) }
+                }.let { EmbyLoad.Children(it) }
+
                 is EmbyPage.Detail -> {
                     val detail = provider.detail(current.item.id)
                         ?: throw RemoteException(RemoteException.Reason.NotFound)
+                    withContext(Dispatchers.IO) { EmbyCache.saveDetail(source, detail) }
                     EmbyLoad.DetailData(detail)
                 }
             }
+            load = fresh
         } catch (e: CancellationException) {
             throw e
         } catch (e: RemoteException) {
-            EmbyLoad.Failed(e.reason, e.message)
+            if (cached == null) load = EmbyLoad.Failed(e.reason, e.message)
         } catch (e: Exception) {
-            EmbyLoad.Failed(RemoteException.Reason.Server, e.message)
+            if (cached == null) load = EmbyLoad.Failed(RemoteException.Reason.Server, e.message)
         }
     }
 
@@ -646,6 +670,7 @@ private fun EmbyHeroPage(
                     cornerRadius = 0.dp,
                     contentScale = ContentScale.Fit,
                     iconSize = 0.dp,
+                    transparentBackground = true,
                 )
             } else {
                 Text(
@@ -813,17 +838,27 @@ private fun EmbySectionRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = stringResource(R.string.emby_view_all) + "  \u203A",
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = 15.sp,
-                maxLines = 1,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .then(embyCategorySource(section.library, sourceId))
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onViewAll)
                     .padding(vertical = 6.dp, horizontal = 2.dp),
-            )
+            ) {
+                Text(
+                    text = stringResource(R.string.emby_view_all),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                )
+                Icon(
+                    imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(start = 2.dp).size(16.dp),
+                )
+            }
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
@@ -1067,26 +1102,38 @@ private fun EmbyDetailView(
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (canPickSeason) {
-                                    Text(
-                                        text = if (seasonMenu) "  \u2303" else "  \u2304",
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
+                                    Icon(
+                                        imageVector = (
+                                            if (seasonMenu) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpendList
+                                            ).toImageVector(),
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(start = 6.dp).size(18.dp),
                                     )
                                 }
                             }
                             if (seasonTarget != null) {
-                                Text(
-                                    text = stringResource(R.string.emby_view_all) + "  \u203A",
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .then(embyDetailSource(seasonTarget, sourceId))
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable { onOpenFolder(seasonTarget) }
                                         .padding(vertical = 6.dp, horizontal = 2.dp),
-                                )
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.emby_view_all),
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        fontSize = 15.sp,
+                                        maxLines = 1,
+                                    )
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.padding(start = 2.dp).size(16.dp),
+                                    )
+                                }
                             }
                         }
                         if (canPickSeason && seasonMenu) {
@@ -1273,6 +1320,7 @@ private fun EmbyDetailHero(
                     cornerRadius = 0.dp,
                     contentScale = ContentScale.Fit,
                     iconSize = 0.dp,
+                    transparentBackground = true,
                 )
             } else {
                 Text(

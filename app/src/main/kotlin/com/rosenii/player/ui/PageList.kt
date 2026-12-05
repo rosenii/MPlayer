@@ -8,6 +8,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,6 +46,7 @@ fun PageList(
     onPullDown: (() -> Unit)? = null,
     pullDownThreshold: Dp = DefaultPullDownThreshold,
     pullDownResistance: Float = 0f,
+    onPullProgress: ((Float) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val barState = scrollBehavior.state
@@ -50,6 +54,15 @@ fun PageList(
     val thresholdPx = with(LocalDensity.current) { pullDownThreshold.toPx() }
     val resistance = pullDownResistance.coerceIn(0f, 0.95f)
     val currentOnPullDown by rememberUpdatedState(onPullDown)
+    val currentOnProgress by rememberUpdatedState(onPullProgress)
+    // Reports how far the pull has gone (1f = release now to trigger), so the page can show a hint.
+    if (onPullDown != null) {
+        LaunchedEffect(barState, thresholdPx) {
+            snapshotFlow { (barState.overscrollOffset / thresholdPx).coerceIn(0f, 1.5f) }
+                .distinctUntilChanged()
+                .collect { currentOnProgress?.invoke(it) }
+        }
+    }
     // Sits outside overScrollVertical, so it sees the release (the fling) while the page is still stretched.
     val pullDownConnection = remember(barState, thresholdPx) {
         object : NestedScrollConnection {
