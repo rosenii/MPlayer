@@ -250,15 +250,20 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         } catch (_: Exception) {
             emptyList()
         }
-        val sections = libraries.take(4).mapNotNull { library ->
-            val latest = try {
-                fetchLatest(library.id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
-            }
-            if (latest.isEmpty()) null else EmbySection(library, latest)
+        // Every library gets its row (loaded in parallel); empty ones are skipped.
+        val sections = coroutineScope {
+            libraries.map { library ->
+                async {
+                    val latest = try {
+                        fetchLatest(library.id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    if (latest.isEmpty()) null else EmbySection(library, latest)
+                }
+            }.mapNotNull { it.await() }
         }
         val logoFeatured = try {
             fetchFeatured(libraries)

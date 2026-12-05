@@ -860,6 +860,8 @@ private fun EmbySectionRow(
                 )
             }
         }
+        // Same breathing room under the title as "My media" has above its cards.
+        Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
