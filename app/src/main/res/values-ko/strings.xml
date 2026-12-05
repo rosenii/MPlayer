@@ -189,6 +189,11 @@
     <string name="network_hint_ftp">주소는 ftp://192.168.1.2 형식입니다. 명시적 TLS는 ftpes://, 암시적 TLS(990번 포트)는 ftps://를 사용하며, 포트는 :2121처럼 덧붙일 수 있습니다. 루트 디렉터리로 서버의 폴더를 지정할 수 있습니다. 사용자 이름을 비워 두면 익명 접근입니다.</string>
     <string name="network_hint_emby">Emby 서버 주소(예: http://192.168.1.2:8096). 서버 계정으로 로그인하면 라이브러리부터 표시됩니다.</string>
     <string name="emby_continue_watching">이어서 보기</string>
+    <string name="emby_my_media">내 미디어</string>
+    <string name="emby_view_all">모두 보기</string>
+    <string name="emby_episodes">에피소드</string>
+    <string name="emby_seasons">시즌</string>
+    <string name="emby_genres">장르</string>
     <string name="network_status_connected">연결됨</string>
     <string name="network_status_failed">연결 실패</string>
     <string name="action_confirm">확인</string>

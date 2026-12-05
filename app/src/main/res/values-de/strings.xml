@@ -193,6 +193,11 @@
     <string name="network_hint_ftp">Adresse im Format ftp://192.168.1.2. Verwende ftpes:// für FTP mit explizitem TLS oder ftps:// für implizites TLS (Port 990); den Port kannst du als :2121 anhängen. Mit dem Stammverzeichnis kannst du einen Ordner auf dem Server auswählen. Lass den Benutzernamen für anonymen Zugriff leer.</string>
     <string name="network_hint_emby">Adresse des Emby-Servers, z. B. http://192.168.1.2:8096. Mit dem Serverkonto anmelden; die Bibliotheken werden angezeigt.</string>
     <string name="emby_continue_watching">Weiterschauen</string>
+    <string name="emby_my_media">Meine Medien</string>
+    <string name="emby_view_all">Alle anzeigen</string>
+    <string name="emby_episodes">Folgen</string>
+    <string name="emby_seasons">Staffeln</string>
+    <string name="emby_genres">Genres</string>
     <string name="network_status_connected">Verbunden</string>
     <string name="network_status_failed">Verbindung fehlgeschlagen</string>
     <string name="action_confirm">OK</string>

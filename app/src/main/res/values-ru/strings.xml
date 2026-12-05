@@ -201,6 +201,11 @@
     <string name="network_hint_ftp">Адрес в формате ftp://192.168.1.2. Для FTP с явным TLS используйте ftpes://, для неявного TLS (порт 990) — ftps://; порт можно указать как :2121. Корневая папка позволяет выбрать папку на сервере. Оставьте имя пользователя пустым для анонимного доступа.</string>
     <string name="network_hint_emby">Адрес сервера Emby, например http://192.168.1.2:8096. Войдите с учётной записью сервера — откроются медиатеки.</string>
     <string name="emby_continue_watching">Продолжить просмотр</string>
+    <string name="emby_my_media">Мои медиа</string>
+    <string name="emby_view_all">Смотреть все</string>
+    <string name="emby_episodes">Эпизоды</string>
+    <string name="emby_seasons">Сезоны</string>
+    <string name="emby_genres">Жанры</string>
     <string name="network_status_connected">Подключено</string>
     <string name="network_status_failed">Не удалось подключиться</string>
     <string name="action_confirm">ОК</string>

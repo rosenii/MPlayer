@@ -122,6 +122,7 @@ data class EmbyItem(
     val isFolder: Boolean,
     val mediaType: String?,
     val overview: String?,
+    val genres: List<String>,
     val productionYear: Int,
     val runtimeMs: Long,
     val officialRating: String?,
@@ -161,11 +162,24 @@ data class EmbyItem(
     }
 }
 
-/** What the Emby home screen needs: resumable items and the user's libraries. */
-data class EmbyHome(val resume: List<EmbyItem>, val libraries: List<EmbyItem>)
+/** A home shelf for one library. */
+data class EmbySection(val library: EmbyItem, val items: List<EmbyItem>)
 
-/** One item plus its direct children (seasons, episodes, tracks or subfolders). */
-data class EmbyDetail(val item: EmbyItem, val children: List<EmbyItem>)
+/** What the native Emby home needs: hero candidates, libraries and one shelf per library. */
+data class EmbyHome(
+    val featured: List<EmbyItem>,
+    val libraries: List<EmbyItem>,
+    val sections: List<EmbySection>,
+)
+
+/** One item plus its direct children, the series seasons and the episodes/tracks to show. */
+data class EmbyDetail(
+    val item: EmbyItem,
+    val children: List<EmbyItem>,
+    val seasons: List<EmbyItem>,
+    val episodes: List<EmbyItem>,
+    val selectedSeason: EmbyItem?,
+)
 
 /**
  * Emby / Jellyfin through its HTTP API: sign in with `/Users/AuthenticateByName`, list libraries with
@@ -218,7 +232,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
 
     // ---- Native Emby home / library / detail ------------------------------------------------
 
-    /** The native Emby home: resumable items and the user's libraries. */
+    /** The native Emby home: hero candidates, libraries and a latest shelf for each library. */
     suspend fun home(): EmbyHome {
         val libraries = fetchViewsItems()
         // Older servers may not have the Resume endpoint; a missing row must not hide the libraries.
@@ -229,13 +243,31 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         } catch (_: Exception) {
             emptyList()
         }
-        return EmbyHome(resume = resume, libraries = libraries)
+        val sections = libraries.take(4).mapNotNull { library ->
+            val latest = try {
+                fetchLatest(library.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (latest.isEmpty()) null else EmbySection(library, latest)
+        }
+        val heroTypes = setOf("Movie", "Series", "Episode", "Video", "MusicVideo", "BoxSet")
+        val candidates = (resume + sections.flatMap { it.items })
+            .distinctBy { it.id }
+            .filter { it.backdropTag != null || it.imageTag != null }
+            .filter { it.mediaType.equals("Video", ignoreCase = true) || it.type in heroTypes }
+        val featured = (candidates.filter { it.backdropTag != null } + candidates)
+            .distinctBy { it.id }
+            .take(5)
+        return EmbyHome(featured = featured, libraries = libraries, sections = sections)
     }
 
     /** Direct children of a library, folder, series, season or album, for the native poster grid. */
     suspend fun children(parentId: String): List<EmbyItem> = fetchChildren(parentId, INCLUDE_TYPES)
 
-    /** One item plus the children the detail page should list. */
+    /** One item plus the children, seasons and episodes/tracks the detail page should list. */
     suspend fun detail(id: String): EmbyDetail? {
         val item = fetchItem(id) ?: return null
         val children = if (item.isFolder) {
@@ -243,7 +275,51 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         } else {
             emptyList()
         }
-        return EmbyDetail(item, children)
+        val seasons = if (item.type == "Series") {
+            children.filter { it.type == "Season" }.ifEmpty { children }
+        } else {
+            emptyList()
+        }
+        val selectedSeason = when {
+            item.type == "Series" -> seasons.firstOrNull()
+            item.type == "Season" -> item
+            else -> null
+        }
+        val episodes = when {
+            item.type == "Series" -> selectedSeason?.let { season ->
+                try {
+                    fetchChildren(season.id, "Episode")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }.orEmpty()
+
+            item.type == "Season" -> children
+            item.type == "MusicAlbum" -> children
+            else -> emptyList()
+        }
+        return EmbyDetail(
+            item = item,
+            children = children,
+            seasons = seasons,
+            episodes = episodes,
+            selectedSeason = selectedSeason,
+        )
+    }
+
+    /** Resolves the first playable episode/track under a folder; null when there is none. */
+    suspend fun firstPlayable(item: EmbyItem): EmbyItem? {
+        if (item.isPlayable) return item
+        if (!item.isFolder) return null
+        var current = item
+        repeat(3) {
+            val children = fetchChildren(current.id, childTypesFor(current))
+            children.firstOrNull { it.isPlayable }?.let { return it }
+            current = children.firstOrNull { it.isFolder } ?: return null
+        }
+        return null
     }
 
     /** Image URL, or null when the item has no artwork of that kind. */
@@ -364,6 +440,27 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         }
     }
 
+    private suspend fun fetchLatest(parentId: String): List<EmbyItem> {
+        val json = authedJson { session ->
+            get(
+                endpoint.apiUrl("Users", session.userId, "Items")
+                    .newBuilder()
+                    .addQueryParameter("ParentId", parentId)
+                    .addQueryParameter("Recursive", "true")
+                    .addQueryParameter("IncludeItemTypes", "Movie,Series,MusicAlbum,Audio,Video,BoxSet")
+                    .addQueryParameter("SortBy", "DateCreated")
+                    .addQueryParameter("SortOrder", "Descending")
+                    .addQueryParameter("Limit", "12")
+                    .addQueryParameter("Fields", FIELDS)
+                    .addQueryParameter("ImageTypeLimit", "1")
+                    .addQueryParameter("EnableImageTypes", "Primary,Backdrop")
+                    .build(),
+                session,
+            )
+        }
+        return parseItems(json.optJSONArray("Items"), forceFolder = false)
+    }
+
     private suspend fun fetchViewsItems(): List<EmbyItem> {
         val json = authedJson { session ->
             get(
@@ -453,6 +550,12 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         }
         val userData = item.optJSONObject("UserData")
         val runtimeTicks = item.optLong("RunTimeTicks", 0L)
+        val genresArray = item.optJSONArray("Genres")
+        val genres = if (genresArray == null) emptyList() else buildList {
+            for (i in 0 until genresArray.length()) {
+                genresArray.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
         val resumeTicks = userData?.optLong("PlaybackPositionTicks", 0L) ?: 0L
         itemNames[id] = name
         return EmbyItem(
@@ -462,6 +565,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
             isFolder = folder,
             mediaType = mediaType,
             overview = item.optString("Overview").takeIf { it.isNotBlank() },
+            genres = genres,
             productionYear = item.optInt("ProductionYear", 0),
             runtimeMs = (runtimeTicks / 10_000L).coerceAtLeast(0L),
             officialRating = item.optString("OfficialRating").takeIf { it.isNotBlank() },
@@ -750,7 +854,8 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
             "MusicVideo,Trailer,MusicAlbum,MusicArtist,Audio,AudioBook,BoxSet,Playlist"
 
         const val FIELDS = "Name,Path,MediaSources,MediaType,Container,Type,DateCreated,Size," +
-            "IndexNumber,ParentIndexNumber,SeriesName,Album,Artist"
+            "IndexNumber,ParentIndexNumber,SeriesName,Album,Artist,Overview,ProductionYear," +
+            "CommunityRating,OfficialRating,Genres,ImageTags,BackdropImageTags,RunTimeTicks,UserData"
 
         val FOLDER_TYPES = setOf(
             "Folder", "CollectionFolder", "UserView", "Series", "Season", "MusicAlbum", "MusicArtist",

@@ -189,6 +189,11 @@
     <string name="network_hint_ftp">位址格式為 ftp://192.168.1.2。明確 TLS 加密請用 ftpes://，隱含 TLS（990 連接埠）請用 ftps://，連接埠可寫成 :2121。根目錄可指定伺服器上的資料夾。使用者名稱留空為匿名存取。</string>
     <string name="network_hint_emby">填寫 Emby 伺服器位址，例如 http://192.168.1.2:8096。使用伺服器帳號登入，瀏覽從媒體庫開始。</string>
     <string name="emby_continue_watching">繼續觀看</string>
+    <string name="emby_my_media">我的媒體</string>
+    <string name="emby_view_all">查看全部</string>
+    <string name="emby_episodes">劇集</string>
+    <string name="emby_seasons">季</string>
+    <string name="emby_genres">類型</string>
     <string name="network_status_connected">已連線</string>
     <string name="network_status_failed">連線失敗</string>
     <string name="action_confirm">確定</string>
