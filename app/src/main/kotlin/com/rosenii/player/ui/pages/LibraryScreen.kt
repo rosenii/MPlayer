@@ -40,6 +40,7 @@ import com.rosenii.player.library.toFavorite
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.FolderGridCard
 import com.rosenii.player.ui.FolderRowCard
+import com.rosenii.player.ui.FolderStack
 import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.PageHorizontalPadding
