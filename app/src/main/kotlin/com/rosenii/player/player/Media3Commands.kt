@@ -23,6 +23,10 @@ object Media3Commands {
     const val ACTION_SCRUBBING = "com.rosenii.player.SCRUBBING_MODE"
     const val KEY_ENABLED = "enabled"
 
+    /** Re-read the saved [VideoColor] and apply it as video effects. */
+    const val ACTION_VIDEO_COLOR = "com.rosenii.player.VIDEO_COLOR"
+
+    val VideoColorCommand = SessionCommand(ACTION_VIDEO_COLOR, Bundle.EMPTY)
     val Apply = SessionCommand(ACTION_APPLY, Bundle.EMPTY)
     val Scrubbing = SessionCommand(ACTION_SCRUBBING, Bundle.EMPTY)
 }
@@ -54,6 +58,12 @@ fun Player.setScrubbingMode(enabled: Boolean) {
     val controller = this as? MediaController ?: return
     val args = Bundle().apply { putBoolean(Media3Commands.KEY_ENABLED, enabled) }
     controller.sendCustomCommand(Media3Commands.Scrubbing, args)
+}
+
+/** Tells the playback service that the saved [VideoColor] changed (save it first). */
+fun Player.applyVideoColor() {
+    val controller = this as? MediaController ?: return
+    controller.sendCustomCommand(Media3Commands.VideoColorCommand, Bundle.EMPTY)
 }
 
 private const val APPLY_TIMEOUT_MS = 3_000L

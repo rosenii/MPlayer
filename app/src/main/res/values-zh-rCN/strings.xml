@@ -416,4 +416,12 @@
     <string name="music_info_lyricist">词作者</string>
     <string name="music_info_composer">曲作者</string>
     <string name="music_info_genre">流派</string>
+    <string name="player_skip_intro_outro">跳过片头片尾</string>
+    <string name="player_color_equalizer">色彩均衡器</string>
+    <string name="color_brightness">亮度</string>
+    <string name="color_contrast">对比度</string>
+    <string name="color_saturation">饱和度</string>
+    <string name="color_red">红</string>
+    <string name="color_green">绿</string>
+    <string name="color_blue">蓝</string>
 </resources>

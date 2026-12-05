@@ -11,6 +11,10 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.effect.Brightness
+import androidx.media3.effect.Contrast
+import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.RgbAdjustment
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -34,6 +38,7 @@ import com.rosenii.player.player.Media3Commands
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.SeekPrecision
 import com.rosenii.player.player.TriState
+import com.rosenii.player.player.VideoColor
 import okhttp3.Call
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -62,6 +67,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val settings = Media3Settings.read(prefs)
         val player = buildPlayer(settings)
+        applyVideoColor(player)
         exoPlayer = player
         appliedKey = settings.engineKey()
         session = MediaSession.Builder(this, player).setCallback(ServiceCallback()).build()
@@ -158,6 +164,27 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** Turns the saved colour equalizer into video effects; an unchanged picture uses no effects at all. */
+    @OptIn(UnstableApi::class)
+    private fun applyVideoColor(player: ExoPlayer) {
+        val c = VideoColor.read(prefs)
+        val effects = buildList<androidx.media3.common.Effect> {
+            if (c.brightness != 0f) add(Brightness(c.brightness * 0.5f))
+            if (c.contrast != 0f) add(Contrast(c.contrast))
+            if (c.saturation != 0f) add(HslAdjustment.Builder().adjustSaturation(c.saturation * 100f).build())
+            if (c.red != 0f || c.green != 0f || c.blue != 0f) {
+                add(
+                    RgbAdjustment.Builder()
+                        .setRedScale(1f + c.red * 0.5f)
+                        .setGreenScale(1f + c.green * 0.5f)
+                        .setBlueScale(1f + c.blue * 0.5f)
+                        .build(),
+                )
+            }
+        }
+        player.setVideoEffects(effects)
+    }
+
     /** Rebuilds the player when the saved engine settings changed since it was built. Nothing is on screen at this point. */
     private fun applyIfChanged() {
         val current = session ?: return
@@ -165,6 +192,7 @@ class PlaybackService : MediaSessionService() {
         if (latest.engineKey() == appliedKey) return
         val old = exoPlayer
         val player = buildPlayer(latest)
+        applyVideoColor(player)
         exoPlayer = player
         appliedKey = latest.engineKey()
         current.player = player
@@ -198,6 +226,7 @@ class PlaybackService : MediaSessionService() {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(Media3Commands.Apply)
                 .add(Media3Commands.Scrubbing)
+                .add(Media3Commands.VideoColorCommand)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -213,6 +242,7 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
                 Media3Commands.ACTION_APPLY -> applyIfChanged()
+                Media3Commands.ACTION_VIDEO_COLOR -> exoPlayer?.let { applyVideoColor(it) }
                 Media3Commands.ACTION_SCRUBBING ->
                     exoPlayer?.setScrubbingModeEnabled(args.getBoolean(Media3Commands.KEY_ENABLED, false))
             }

@@ -56,6 +56,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -109,6 +110,8 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.rosenii.player.R
+import com.rosenii.player.player.VideoColor
+import com.rosenii.player.player.applyVideoColor
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -278,7 +281,13 @@ private fun PlayerContent(
     val view = LocalView.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val style = GlassDefaults.style(true)
-    val backdrop = rememberLayerBackdrop()
+    // A SurfaceView is never captured by the recorded layer, so glass popups over the video sampled
+    // "nothing" and came out see-through. In that mode a solid grey is drawn under the layer instead
+    // (inside the recording only, never on screen), so the menus read the same as the solid buttons.
+    var solidBackdrop by remember { mutableStateOf(false) }
+    val backdrop = rememberLayerBackdrop(
+        onDrawUnderlay = { if (solidBackdrop) drawRect(SolidButtonColor) },
+    )
     val haptic = LocalHapticFeedback.current
 
     // ---- Player state -------------------------------------------------------------------
@@ -391,10 +400,13 @@ private fun PlayerContent(
     var interaction by remember { mutableIntStateOf(0) }
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
-    var showAspectMenu by remember { mutableStateOf(false) }
+    var showColorDialog by remember { mutableStateOf(false) }
     var aspectMode by remember { mutableStateOf(AspectMode.Original) }
     var showVolume by remember { mutableStateOf(false) }
     var keepScreenOn by remember { mutableStateOf(true) }
+    val settingsPrefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    var skipIntroOutro by remember { mutableStateOf(settingsPrefs.getBoolean(PREF_SKIP_INTRO_OUTRO, false)) }
+    var videoColor by remember { mutableStateOf(VideoColor.read(settingsPrefs)) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
     var hud by remember { mutableStateOf<GestureHud?>(null) }
@@ -412,7 +424,6 @@ private fun PlayerContent(
     val gs by rememberUpdatedState(gestures)
     val speedAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
-    val aspectAnchor = rememberGlassPopupAnchor()
     fun touch() {
         interaction++
     }
@@ -437,7 +448,6 @@ private fun PlayerContent(
             zoom = 1f
             panX = 0f
             panY = 0f
-            showAspectMenu = false
             controlsVisible = true
         }
     }
@@ -516,8 +526,8 @@ private fun PlayerContent(
     }
 
     // Auto-hide the controls during video playback.
-    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showAspectMenu, showVolume, dragFraction, showSurface) {
-        val busy = showSpeedMenu || showMoreMenu || showAspectMenu || showVolume || dragFraction != null
+    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showColorDialog, showVolume, dragFraction, showSurface) {
+        val busy = showSpeedMenu || showMoreMenu || showColorDialog || showVolume || dragFraction != null
         if (controlsVisible && isPlaying && showSurface && !busy) {
             delay(AUTO_HIDE_MS)
             controlsVisible = false
@@ -598,6 +608,30 @@ private fun PlayerContent(
     DisposableEffect(view, keepScreenOn, isPlaying, showSurface) {
         view.keepScreenOn = keepScreenOn && isPlaying && showSurface
         onDispose { view.keepScreenOn = false }
+    }
+
+    // Skip intro / outro: with no chapter data to go by, a fixed stretch at the start and end of every long
+    // video is skipped, once per item (seeking back by hand is never overridden).
+    LaunchedEffect(skipIntroOutro, mediaUri, musicMode) {
+        if (!skipIntroOutro || musicMode) return@LaunchedEffect
+        var introHandled = false
+        var outroHandled = false
+        while (true) {
+            delay(500)
+            val total = player.duration
+            if (total == C.TIME_UNSET || total < SKIP_MIN_DURATION_MS) continue
+            if (player.playbackState != Player.STATE_READY) continue
+            val now = player.currentPosition
+            if (!introHandled) {
+                introHandled = true
+                if (now < SKIP_INTRO_MS) player.seekTo(SKIP_INTRO_MS)
+                continue
+            }
+            if (!outroHandled && now >= total - SKIP_OUTRO_MS) {
+                outroHandled = true
+                if (player.hasNextMediaItem()) player.seekToNextMediaItem() else player.seekTo(total)
+            }
+        }
     }
     // HDR strategy: Auto leaves the window alone; Hdr asks for the HDR colour mode while an HDR video plays;
     // Sdr pins the default colour mode so the system tone-maps HDR content.
@@ -710,24 +744,35 @@ private fun PlayerContent(
             AspectMode.Ratio1x1 -> "1:1"
         }
     }
-    val aspectEntries = remember(aspectMode, aspectLabels) {
+    val aspectTitle = stringResource(R.string.player_aspect_ratio)
+    val skipLabel = stringResource(R.string.player_skip_intro_outro)
+    val colorLabel = stringResource(R.string.player_color_equalizer)
+    val moreEntries = remember(loopOne, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, loopLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel) {
         listOf(
             DropdownEntry(
-                AspectMode.entries.mapIndexed { index, mode ->
+                listOf(
                     DropdownItem(
-                        text = aspectLabels[index],
-                        selected = mode == aspectMode,
-                        onClick = {
-                            aspectMode = mode
-                            showAspectMenu = false
+                        text = aspectTitle,
+                        summary = aspectLabels[aspectMode.ordinal],
+                        children = AspectMode.entries.mapIndexed { index, mode ->
+                            DropdownItem(
+                                text = aspectLabels[index],
+                                selected = mode == aspectMode,
+                                onClick = { aspectMode = mode },
+                            )
                         },
-                    )
-                },
+                    ),
+                    DropdownItem(
+                        text = skipLabel,
+                        selected = skipIntroOutro,
+                        onClick = {
+                            skipIntroOutro = !skipIntroOutro
+                            settingsPrefs.edit().putBoolean(PREF_SKIP_INTRO_OUTRO, skipIntroOutro).apply()
+                        },
+                    ),
+                    DropdownItem(text = colorLabel, onClick = { showColorDialog = true }),
+                ),
             ),
-        )
-    }
-    val moreEntries = remember(loopOne, keepScreenOn, loopLabel, keepOnLabel) {
-        listOf(
             DropdownEntry(
                 listOf(
                     DropdownItem(
@@ -980,7 +1025,10 @@ private fun PlayerContent(
         // A SurfaceView is not part of the recorded layer, so glass over it shows nothing behind it: use a solid
         // grey fill for the video controls then.
         val solidButtons = renderMode != RenderMode.Texture && showSurface
-        Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+        SideEffect { solidBackdrop = solidButtons }
+        // ShellHost supplies the popup host the glass dialog (colour equalizer) renders into.
+        ShellHost(modifier = modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             // The scene the glass controls sample.
             Box(
                 modifier = Modifier
@@ -1270,21 +1318,6 @@ private fun PlayerContent(
                                 maxLines = 1,
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                             )
-                            if (showSurface) {
-                                ControlButton(
-                                solid = solidButtons,
-                                    icon = MiuixIcons.Symbol.FitToScreen,
-                                    description = stringResource(R.string.player_aspect_ratio),
-                                    backdrop = backdrop,
-                                    modifier = Modifier.glassPopupAnchor(aspectAnchor, cornerRadius = ButtonSize / 2, floating = true),
-                                    iconModifier = Modifier.glassPopupAnchorContent(aspectAnchor),
-                                    onClick = {
-                                        touch()
-                                        showAspectMenu = !showAspectMenu
-                                    },
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
                             // "Listen only" only makes sense while a video track exists; audio files
                             // have nothing to disable.
                             if (hasVideoTrack) {
@@ -1552,23 +1585,6 @@ private fun PlayerContent(
                     collapseOnSelection = true,
                 )
                 GlassIconDropdownMenu(
-                    show = showAspectMenu,
-                    onDismissRequest = { showAspectMenu = false },
-                    anchor = aspectAnchor,
-                    anchorContent = {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.FitToScreen.toImageVector(),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(ButtonIconSize),
-                        )
-                    },
-                    entries = aspectEntries,
-                    backdrop = backdrop,
-                    visuals = popupVisuals,
-                    collapseOnSelection = true,
-                )
-                GlassIconDropdownMenu(
                     show = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false },
                     anchor = moreAnchor,
@@ -1585,7 +1601,19 @@ private fun PlayerContent(
                     visuals = popupVisuals,
                     collapseOnSelection = false,
                 )
+                ColorEqualizerDialog(
+                    show = showColorDialog,
+                    onDismiss = { showColorDialog = false },
+                    backdrop = backdrop,
+                    color = videoColor,
+                    onColorChange = { videoColor = it },
+                    onCommit = {
+                        videoColor.save(settingsPrefs)
+                        player.applyVideoColor()
+                    },
+                )
             }
+        }
         }
     }
 }
@@ -1926,6 +1954,70 @@ private fun Context.findActivity(): Activity? {
 }
 
 private val SleepMinutes = listOf(15, 30, 45, 60, 90)
+
+private const val PREF_SKIP_INTRO_OUTRO = "skip_intro_outro"
+private const val SKIP_INTRO_MS = 90_000L
+private const val SKIP_OUTRO_MS = 90_000L
+/** Shorter videos (clips, music videos) are never trimmed. */
+private const val SKIP_MIN_DURATION_MS = 10 * 60_000L
+
+/** Glass dialog with one slider per colour channel; the picture updates when a slider is released. */
+@Composable
+private fun ColorEqualizerDialog(
+    show: Boolean,
+    onDismiss: () -> Unit,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    color: VideoColor,
+    onColorChange: (VideoColor) -> Unit,
+    onCommit: () -> Unit,
+) {
+    val style = GlassDefaults.style(true)
+    GlassDialog(show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.player_color_equalizer)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            @Composable
+            fun Channel(label: String, value: Float, set: (Float) -> Unit) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = label, color = MiuixTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.width(56.dp))
+                    GlassSlider(
+                        fraction = (value + 1f) / 2f,
+                        onFractionChange = { f -> set(((f * 2f - 1f) * 100f).roundToInt() / 100f) },
+                        onFractionChangeFinished = onCommit,
+                        backdrop = null,
+                        style = style,
+                        modifier = Modifier.weight(1f),
+                        playedColor = MiuixTheme.colorScheme.primary,
+                        fallbackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.15f),
+                    )
+                    Text(
+                        text = "%+d".format((value * 100).roundToInt()),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(44.dp),
+                    )
+                }
+            }
+            Channel(stringResource(R.string.color_brightness), color.brightness) { onColorChange(color.copy(brightness = it)) }
+            Channel(stringResource(R.string.color_contrast), color.contrast) { onColorChange(color.copy(contrast = it)) }
+            Channel(stringResource(R.string.color_saturation), color.saturation) { onColorChange(color.copy(saturation = it)) }
+            Channel(stringResource(R.string.color_red), color.red) { onColorChange(color.copy(red = it)) }
+            Channel(stringResource(R.string.color_green), color.green) { onColorChange(color.copy(green = it)) }
+            Channel(stringResource(R.string.color_blue), color.blue) { onColorChange(color.copy(blue = it)) }
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassDialogButton(
+                    onClick = {
+                        onColorChange(VideoColor())
+                        onCommit()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text(text = stringResource(R.string.music_reset)) }
+                GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text(text = stringResource(R.string.action_done))
+                }
+            }
+        }
+    }
+}
 
 /** The three dialogs behind the music "more" menu: song info, Automix overview and the lyrics offset. */
 @Composable
