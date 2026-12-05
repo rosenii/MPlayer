@@ -415,4 +415,36 @@
     <string name="skip_outro">Omitir créditos</string>
     <string name="skip_seconds">%d s</string>
     <string name="skip_prefer_source">Priorizar los tiempos marcados por la fuente de red</string>
+    <!-- Emby detail: audio / video / subtitle info -->
+    <string name="emby_media_info">Información de audio, vídeo y subtítulos</string>
+    <string name="emby_media_video">Vídeo</string>
+    <string name="emby_media_audio">Audio</string>
+    <string name="emby_media_subtitle">Subtítulos</string>
+    <string name="emby_media_title">Título</string>
+    <string name="emby_media_codec">Códec</string>
+    <string name="emby_media_profile">Perfil</string>
+    <string name="emby_media_level">Nivel</string>
+    <string name="emby_media_resolution">Resolución</string>
+    <string name="emby_media_aspect">Relación de aspecto</string>
+    <string name="emby_media_interlaced">Entrelazado</string>
+    <string name="emby_media_framerate">Velocidad de fotogramas</string>
+    <string name="emby_media_bitrate">Tasa de bits</string>
+    <string name="emby_media_range">Rango de vídeo</string>
+    <string name="emby_media_primaries">Primarios de color</string>
+    <string name="emby_media_space">Espacio de color</string>
+    <string name="emby_media_transfer">Transferencia de color</string>
+    <string name="emby_media_bitdepth">Profundidad de bits</string>
+    <string name="emby_media_pixfmt">Formato de píxel</string>
+    <string name="emby_media_refframes">Fotogramas de referencia</string>
+    <string name="emby_media_language">Idioma</string>
+    <string name="emby_media_layout">Distribución de canales</string>
+    <string name="emby_media_channels">Canales</string>
+    <string name="emby_media_samplerate">Frecuencia de muestreo</string>
+    <string name="emby_media_default">Predeterminado</string>
+    <string name="emby_media_forced">Forzado</string>
+    <string name="emby_media_external">Externo</string>
+    <string name="emby_media_yes">Sí</string>
+    <string name="emby_media_no">No</string>
+    <string name="emby_media_minutes">%1$d min</string>
+    <string name="emby_media_hours_minutes">%1$d h %2$d min</string>
 </resources>

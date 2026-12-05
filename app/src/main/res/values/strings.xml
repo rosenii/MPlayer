@@ -459,4 +459,36 @@
     <string name="skip_outro">Skip outro</string>
     <string name="skip_seconds">%d s</string>
     <string name="skip_prefer_source">Prefer skip times marked by the network source</string>
+    <!-- Emby detail: audio / video / subtitle info -->
+    <string name="emby_media_info">Audio, video &amp; subtitle info</string>
+    <string name="emby_media_video">Video</string>
+    <string name="emby_media_audio">Audio</string>
+    <string name="emby_media_subtitle">Subtitles</string>
+    <string name="emby_media_title">Title</string>
+    <string name="emby_media_codec">Codec</string>
+    <string name="emby_media_profile">Profile</string>
+    <string name="emby_media_level">Level</string>
+    <string name="emby_media_resolution">Resolution</string>
+    <string name="emby_media_aspect">Aspect ratio</string>
+    <string name="emby_media_interlaced">Interlaced</string>
+    <string name="emby_media_framerate">Frame rate</string>
+    <string name="emby_media_bitrate">Bitrate</string>
+    <string name="emby_media_range">Video range</string>
+    <string name="emby_media_primaries">Color primaries</string>
+    <string name="emby_media_space">Color space</string>
+    <string name="emby_media_transfer">Color transfer</string>
+    <string name="emby_media_bitdepth">Bit depth</string>
+    <string name="emby_media_pixfmt">Pixel format</string>
+    <string name="emby_media_refframes">Reference frames</string>
+    <string name="emby_media_language">Language</string>
+    <string name="emby_media_layout">Channel layout</string>
+    <string name="emby_media_channels">Channels</string>
+    <string name="emby_media_samplerate">Sample rate</string>
+    <string name="emby_media_default">Default</string>
+    <string name="emby_media_forced">Forced</string>
+    <string name="emby_media_external">External</string>
+    <string name="emby_media_yes">Yes</string>
+    <string name="emby_media_no">No</string>
+    <string name="emby_media_minutes">%1$d min</string>
+    <string name="emby_media_hours_minutes">%1$d h %2$d min</string>
 </resources>

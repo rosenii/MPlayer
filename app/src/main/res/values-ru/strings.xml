@@ -419,4 +419,36 @@
     <string name="skip_outro">Пропуск титров</string>
     <string name="skip_seconds">%d с</string>
     <string name="skip_prefer_source">Приоритет отметок сетевого источника</string>
+    <!-- Emby detail: audio / video / subtitle info -->
+    <string name="emby_media_info">Сведения об аудио, видео и субтитрах</string>
+    <string name="emby_media_video">Видео</string>
+    <string name="emby_media_audio">Аудио</string>
+    <string name="emby_media_subtitle">Субтитры</string>
+    <string name="emby_media_title">Название</string>
+    <string name="emby_media_codec">Кодек</string>
+    <string name="emby_media_profile">Профиль</string>
+    <string name="emby_media_level">Уровень</string>
+    <string name="emby_media_resolution">Разрешение</string>
+    <string name="emby_media_aspect">Соотношение сторон</string>
+    <string name="emby_media_interlaced">Чересстрочная развёртка</string>
+    <string name="emby_media_framerate">Частота кадров</string>
+    <string name="emby_media_bitrate">Битрейт</string>
+    <string name="emby_media_range">Диапазон видео</string>
+    <string name="emby_media_primaries">Цветовые координаты</string>
+    <string name="emby_media_space">Цветовое пространство</string>
+    <string name="emby_media_transfer">Передача цвета</string>
+    <string name="emby_media_bitdepth">Разрядность</string>
+    <string name="emby_media_pixfmt">Формат пикселей</string>
+    <string name="emby_media_refframes">Опорные кадры</string>
+    <string name="emby_media_language">Язык</string>
+    <string name="emby_media_layout">Схема каналов</string>
+    <string name="emby_media_channels">Каналы</string>
+    <string name="emby_media_samplerate">Частота дискретизации</string>
+    <string name="emby_media_default">По умолчанию</string>
+    <string name="emby_media_forced">Принудительные</string>
+    <string name="emby_media_external">Внешние</string>
+    <string name="emby_media_yes">Да</string>
+    <string name="emby_media_no">Нет</string>
+    <string name="emby_media_minutes">%1$d мин</string>
+    <string name="emby_media_hours_minutes">%1$d ч %2$d мин</string>
 </resources>

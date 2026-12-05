@@ -455,4 +455,36 @@
     <string name="skip_outro">跳过片尾</string>
     <string name="skip_seconds">%d 秒</string>
     <string name="skip_prefer_source">优先使用网络源标记的跳过时长</string>
+    <!-- Emby detail: audio / video / subtitle info -->
+    <string name="emby_media_info">音视频字幕信息</string>
+    <string name="emby_media_video">视频</string>
+    <string name="emby_media_audio">音频</string>
+    <string name="emby_media_subtitle">字幕</string>
+    <string name="emby_media_title">标题</string>
+    <string name="emby_media_codec">编码</string>
+    <string name="emby_media_profile">配置文件</string>
+    <string name="emby_media_level">等级</string>
+    <string name="emby_media_resolution">分辨率</string>
+    <string name="emby_media_aspect">宽高比</string>
+    <string name="emby_media_interlaced">隔行扫描</string>
+    <string name="emby_media_framerate">帧率</string>
+    <string name="emby_media_bitrate">比特率</string>
+    <string name="emby_media_range">视频范围</string>
+    <string name="emby_media_primaries">基色</string>
+    <string name="emby_media_space">色域</string>
+    <string name="emby_media_transfer">色偏</string>
+    <string name="emby_media_bitdepth">位深度</string>
+    <string name="emby_media_pixfmt">像素格式</string>
+    <string name="emby_media_refframes">参考帧</string>
+    <string name="emby_media_language">语言</string>
+    <string name="emby_media_layout">声道布局</string>
+    <string name="emby_media_channels">声道数</string>
+    <string name="emby_media_samplerate">采样率</string>
+    <string name="emby_media_default">默认</string>
+    <string name="emby_media_forced">强制</string>
+    <string name="emby_media_external">外挂</string>
+    <string name="emby_media_yes">是</string>
+    <string name="emby_media_no">否</string>
+    <string name="emby_media_minutes">%1$d分钟</string>
+    <string name="emby_media_hours_minutes">%1$d小时%2$d分钟</string>
 </resources>

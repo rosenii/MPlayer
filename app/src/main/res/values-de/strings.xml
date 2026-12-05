@@ -411,4 +411,36 @@
     <string name="skip_outro">Abspann überspringen</string>
     <string name="skip_seconds">%d s</string>
     <string name="skip_prefer_source">Von der Netzwerkquelle markierte Zeiten bevorzugen</string>
+    <!-- Emby detail: audio / video / subtitle info -->
+    <string name="emby_media_info">Audio-, Video- &amp; Untertitelinfo</string>
+    <string name="emby_media_video">Video</string>
+    <string name="emby_media_audio">Audio</string>
+    <string name="emby_media_subtitle">Untertitel</string>
+    <string name="emby_media_title">Titel</string>
+    <string name="emby_media_codec">Codec</string>
+    <string name="emby_media_profile">Profil</string>
+    <string name="emby_media_level">Level</string>
+    <string name="emby_media_resolution">Auflösung</string>
+    <string name="emby_media_aspect">Seitenverhältnis</string>
+    <string name="emby_media_interlaced">Zeilensprung</string>
+    <string name="emby_media_framerate">Bildrate</string>
+    <string name="emby_media_bitrate">Bitrate</string>
+    <string name="emby_media_range">Videobereich</string>
+    <string name="emby_media_primaries">Primärfarben</string>
+    <string name="emby_media_space">Farbraum</string>
+    <string name="emby_media_transfer">Farbtransfer</string>
+    <string name="emby_media_bitdepth">Bittiefe</string>
+    <string name="emby_media_pixfmt">Pixelformat</string>
+    <string name="emby_media_refframes">Referenzbilder</string>
+    <string name="emby_media_language">Sprache</string>
+    <string name="emby_media_layout">Kanallayout</string>
+    <string name="emby_media_channels">Kanäle</string>
+    <string name="emby_media_samplerate">Abtastrate</string>
+    <string name="emby_media_default">Standard</string>
+    <string name="emby_media_forced">Erzwungen</string>
+    <string name="emby_media_external">Extern</string>
+    <string name="emby_media_yes">Ja</string>
+    <string name="emby_media_no">Nein</string>
+    <string name="emby_media_minutes">%1$d Min.</string>
+    <string name="emby_media_hours_minutes">%1$d Std. %2$d Min.</string>
 </resources>

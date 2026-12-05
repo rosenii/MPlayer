@@ -407,4 +407,36 @@
     <string name="skip_outro">엔딩 건너뛰기</string>
     <string name="skip_seconds">%d초</string>
     <string name="skip_prefer_source">네트워크 소스에 표시된 건너뛰기 시간 우선</string>
+    <!-- Emby detail: audio / video / subtitle info -->
+    <string name="emby_media_info">오디오·비디오·자막 정보</string>
+    <string name="emby_media_video">비디오</string>
+    <string name="emby_media_audio">오디오</string>
+    <string name="emby_media_subtitle">자막</string>
+    <string name="emby_media_title">제목</string>
+    <string name="emby_media_codec">코덱</string>
+    <string name="emby_media_profile">프로필</string>
+    <string name="emby_media_level">레벨</string>
+    <string name="emby_media_resolution">해상도</string>
+    <string name="emby_media_aspect">화면비</string>
+    <string name="emby_media_interlaced">인터레이스</string>
+    <string name="emby_media_framerate">프레임 속도</string>
+    <string name="emby_media_bitrate">비트레이트</string>
+    <string name="emby_media_range">비디오 범위</string>
+    <string name="emby_media_primaries">기본 색상</string>
+    <string name="emby_media_space">색 공간</string>
+    <string name="emby_media_transfer">색상 전송</string>
+    <string name="emby_media_bitdepth">비트 심도</string>
+    <string name="emby_media_pixfmt">픽셀 형식</string>
+    <string name="emby_media_refframes">참조 프레임</string>
+    <string name="emby_media_language">언어</string>
+    <string name="emby_media_layout">채널 레이아웃</string>
+    <string name="emby_media_channels">채널 수</string>
+    <string name="emby_media_samplerate">샘플링 레이트</string>
+    <string name="emby_media_default">기본값</string>
+    <string name="emby_media_forced">강제</string>
+    <string name="emby_media_external">외부</string>
+    <string name="emby_media_yes">예</string>
+    <string name="emby_media_no">아니요</string>
+    <string name="emby_media_minutes">%1$d분</string>
+    <string name="emby_media_hours_minutes">%1$d시간 %2$d분</string>
 </resources>

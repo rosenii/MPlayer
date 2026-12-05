@@ -139,7 +139,8 @@ object EmbyCache {
             .put("children", items(detail.children))
             .put("seasons", items(detail.seasons))
             .put("episodes", items(detail.episodes))
-            .put("selected", detail.selectedSeason?.toJson() ?: JSONObject.NULL),
+            .put("selected", detail.selectedSeason?.toJson() ?: JSONObject.NULL)
+            .put("media", detail.media?.toJson() ?: JSONObject.NULL),
     )
 
     fun loadDetail(source: String, id: String): EmbyDetail? {
@@ -151,6 +152,7 @@ object EmbyCache {
                 seasons = parseItems(json.optJSONArray("seasons")),
                 episodes = parseItems(json.optJSONArray("episodes")),
                 selectedSeason = json.optJSONObject("selected")?.let(::itemFromJson),
+                media = json.optJSONObject("media")?.let(::mediaFromJson),
             )
         } catch (_: Exception) {
             null
@@ -217,6 +219,64 @@ object EmbyCache {
         .put("playedPct", playedPercentage.toDouble())
         .put("logoTag", logoTag ?: JSONObject.NULL)
         .put("logoItemId", logoItemId ?: JSONObject.NULL)
+
+    private fun EmbyMediaInfo.toJson(): JSONObject = JSONObject()
+        .put("fileName", fileName ?: JSONObject.NULL)
+        .put("size", sizeBytes)
+        .put("streams", JSONArray().also { array -> streams.forEach { array.put(it.toJson()) } })
+
+    private fun EmbyStream.toJson(): JSONObject = JSONObject()
+        .put("type", type).put("title", title ?: JSONObject.NULL).put("language", language ?: JSONObject.NULL)
+        .put("codec", codec ?: JSONObject.NULL).put("profile", profile ?: JSONObject.NULL)
+        .put("level", level ?: JSONObject.NULL)
+        .put("width", width).put("height", height).put("aspect", aspectRatio ?: JSONObject.NULL)
+        .put("interlaced", interlaced ?: JSONObject.NULL)
+        .put("fps", frameRate.toDouble()).put("bitRate", bitRate)
+        .put("range", videoRange ?: JSONObject.NULL).put("primaries", colorPrimaries ?: JSONObject.NULL)
+        .put("space", colorSpace ?: JSONObject.NULL).put("transfer", colorTransfer ?: JSONObject.NULL)
+        .put("bitDepth", bitDepth).put("pixelFormat", pixelFormat ?: JSONObject.NULL)
+        .put("refFrames", refFrames).put("layout", channelLayout ?: JSONObject.NULL)
+        .put("channels", channels).put("sampleRate", sampleRate)
+        .put("default", isDefault).put("forced", isForced).put("external", isExternal)
+
+    private fun mediaFromJson(o: JSONObject): EmbyMediaInfo? {
+        val array = o.optJSONArray("streams") ?: return null
+        val streams = buildList {
+            for (i in 0 until array.length()) {
+                val s = array.optJSONObject(i) ?: continue
+                add(
+                    EmbyStream(
+                        type = s.optString("type"),
+                        title = s.str("title"),
+                        language = s.str("language"),
+                        codec = s.str("codec"),
+                        profile = s.str("profile"),
+                        level = s.str("level"),
+                        width = s.optInt("width"),
+                        height = s.optInt("height"),
+                        aspectRatio = s.str("aspect"),
+                        interlaced = if (s.isNull("interlaced")) null else s.optBoolean("interlaced"),
+                        frameRate = s.optDouble("fps", 0.0).toFloat(),
+                        bitRate = s.optLong("bitRate"),
+                        videoRange = s.str("range"),
+                        colorPrimaries = s.str("primaries"),
+                        colorSpace = s.str("space"),
+                        colorTransfer = s.str("transfer"),
+                        bitDepth = s.optInt("bitDepth"),
+                        pixelFormat = s.str("pixelFormat"),
+                        refFrames = s.optInt("refFrames"),
+                        channelLayout = s.str("layout"),
+                        channels = s.optInt("channels"),
+                        sampleRate = s.optInt("sampleRate"),
+                        isDefault = s.optBoolean("default"),
+                        isForced = s.optBoolean("forced"),
+                        isExternal = s.optBoolean("external"),
+                    ),
+                )
+            }
+        }
+        return if (streams.isEmpty()) null else EmbyMediaInfo(o.str("fileName"), o.optLong("size"), streams)
+    }
 
     private fun JSONObject.str(key: String): String? =
         if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }

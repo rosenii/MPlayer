@@ -178,6 +178,43 @@ data class EmbyHome(
     val sections: List<EmbySection>,
 )
 
+/** One video, audio or subtitle stream of the file behind a playable item; unknown values are null / 0. */
+data class EmbyStream(
+    /** "Video", "Audio" or "Subtitle". */
+    val type: String,
+    val title: String? = null,
+    val language: String? = null,
+    val codec: String? = null,
+    val profile: String? = null,
+    val level: String? = null,
+    val width: Int = 0,
+    val height: Int = 0,
+    val aspectRatio: String? = null,
+    val interlaced: Boolean? = null,
+    val frameRate: Float = 0f,
+    val bitRate: Long = 0L,
+    val videoRange: String? = null,
+    val colorPrimaries: String? = null,
+    val colorSpace: String? = null,
+    val colorTransfer: String? = null,
+    val bitDepth: Int = 0,
+    val pixelFormat: String? = null,
+    val refFrames: Int = 0,
+    val channelLayout: String? = null,
+    val channels: Int = 0,
+    val sampleRate: Int = 0,
+    val isDefault: Boolean = false,
+    val isForced: Boolean = false,
+    val isExternal: Boolean = false,
+)
+
+/** The file behind a playable item: its name, size and streams. */
+data class EmbyMediaInfo(
+    val fileName: String?,
+    val sizeBytes: Long,
+    val streams: List<EmbyStream>,
+)
+
 /** One item plus its direct children, the series seasons and the episodes/tracks to show. */
 data class EmbyDetail(
     val item: EmbyItem,
@@ -185,6 +222,8 @@ data class EmbyDetail(
     val seasons: List<EmbyItem>,
     val episodes: List<EmbyItem>,
     val selectedSeason: EmbyItem?,
+    /** Audio / video / subtitle info of a playable item; null for folders or when the server sent none. */
+    val media: EmbyMediaInfo? = null,
 )
 
 /**
@@ -290,7 +329,9 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
 
     /** One item plus the children, seasons and episodes/tracks the detail page should list. */
     suspend fun detail(id: String): EmbyDetail? {
-        val item = fetchItem(id) ?: return null
+        val json = fetchItemJson(id) ?: return null
+        val item = parseEmbyItem(json, forceFolder = false) ?: return null
+        val media = if (item.isPlayable) parseMediaInfo(json) else null
         val children = if (item.isFolder) {
             fetchChildren(item.id, childTypesFor(item))
         } else {
@@ -327,6 +368,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
             seasons = seasons,
             episodes = episodes,
             selectedSeason = selectedSeason,
+            media = media,
         )
     }
 
@@ -576,7 +618,10 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         return parseItems(json.optJSONArray("Items"), forceFolder = false)
     }
 
-    private suspend fun fetchItem(id: String): EmbyItem? {
+    private suspend fun fetchItem(id: String): EmbyItem? =
+        fetchItemJson(id)?.let { parseEmbyItem(it, forceFolder = false) }
+
+    private suspend fun fetchItemJson(id: String): JSONObject? {
         val json = authedJson { session ->
             get(
                 endpoint.apiUrl("Users", session.userId, "Items", id)
@@ -588,7 +633,68 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
                 session,
             )
         }
-        return parseEmbyItem(json, forceFolder = false)
+        return json
+    }
+
+    /** Streams of the first media source (video, audio and subtitle tracks) plus the file name and size. */
+    private fun parseMediaInfo(item: JSONObject): EmbyMediaInfo? {
+        val source = item.optJSONArray("MediaSources")?.optJSONObject(0)
+        val array = source?.optJSONArray("MediaStreams") ?: item.optJSONArray("MediaStreams") ?: return null
+        val streams = buildList {
+            for (i in 0 until array.length()) {
+                val s = array.optJSONObject(i) ?: continue
+                val type = s.optString("Type")
+                if (type != "Video" && type != "Audio" && type != "Subtitle") continue
+                add(
+                    EmbyStream(
+                        type = type,
+                        title = s.text("DisplayTitle") ?: s.text("Title"),
+                        language = s.text("DisplayLanguage") ?: s.text("Language"),
+                        codec = s.text("Codec"),
+                        profile = s.text("Profile"),
+                        level = s.number("Level"),
+                        width = s.optInt("Width", 0),
+                        height = s.optInt("Height", 0),
+                        aspectRatio = s.text("AspectRatio"),
+                        interlaced = if (s.has("IsInterlaced") && !s.isNull("IsInterlaced")) s.optBoolean("IsInterlaced") else null,
+                        frameRate = s.optDouble("RealFrameRate", s.optDouble("AverageFrameRate", 0.0)).toFloat()
+                            .let { if (it.isNaN()) 0f else it },
+                        bitRate = s.optLong("BitRate", 0L),
+                        videoRange = s.text("VideoRange"),
+                        colorPrimaries = s.text("ColorPrimaries"),
+                        colorSpace = s.text("ColorSpace"),
+                        colorTransfer = s.text("ColorTransfer"),
+                        bitDepth = s.optInt("BitDepth", 0),
+                        pixelFormat = s.text("PixelFormat"),
+                        refFrames = s.optInt("RefFrames", 0),
+                        channelLayout = s.text("ChannelLayout"),
+                        channels = s.optInt("Channels", 0),
+                        sampleRate = s.optInt("SampleRate", 0),
+                        isDefault = s.optBoolean("IsDefault", false),
+                        isForced = s.optBoolean("IsForced", false),
+                        isExternal = s.optBoolean("IsExternal", false),
+                    ),
+                )
+            }
+        }
+        if (streams.isEmpty()) return null
+        val path = source?.text("Path") ?: item.text("Path")
+        return EmbyMediaInfo(
+            fileName = path?.substringAfterLast('/')?.substringAfterLast('\\')?.takeIf { it.isNotBlank() },
+            sizeBytes = itemSize(item),
+            streams = streams,
+        )
+    }
+
+    private fun JSONObject.text(key: String): String? =
+        if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
+
+    /** A numeric field as text without a trailing ".0" (Emby sends the H.264 level as 40 or 4.0). */
+    private fun JSONObject.number(key: String): String? {
+        if (isNull(key)) return null
+        val value = opt(key) as? Number ?: return text(key)
+        val d = value.toDouble()
+        return if (d == Math.floor(d)) d.toLong().toString() else d.toString()
     }
 
     private fun parseItems(items: org.json.JSONArray?, forceFolder: Boolean): List<EmbyItem> {

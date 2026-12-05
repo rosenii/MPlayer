@@ -407,4 +407,36 @@
     <string name="skip_outro">エンディングをスキップ</string>
     <string name="skip_seconds">%d 秒</string>
     <string name="skip_prefer_source">ネットワークソースのスキップ時間を優先</string>
+    <!-- Emby detail: audio / video / subtitle info -->
+    <string name="emby_media_info">音声・映像・字幕情報</string>
+    <string name="emby_media_video">映像</string>
+    <string name="emby_media_audio">音声</string>
+    <string name="emby_media_subtitle">字幕</string>
+    <string name="emby_media_title">タイトル</string>
+    <string name="emby_media_codec">コーデック</string>
+    <string name="emby_media_profile">プロファイル</string>
+    <string name="emby_media_level">レベル</string>
+    <string name="emby_media_resolution">解像度</string>
+    <string name="emby_media_aspect">アスペクト比</string>
+    <string name="emby_media_interlaced">インターレース</string>
+    <string name="emby_media_framerate">フレームレート</string>
+    <string name="emby_media_bitrate">ビットレート</string>
+    <string name="emby_media_range">映像レンジ</string>
+    <string name="emby_media_primaries">色原色</string>
+    <string name="emby_media_space">色空間</string>
+    <string name="emby_media_transfer">転送特性</string>
+    <string name="emby_media_bitdepth">ビット深度</string>
+    <string name="emby_media_pixfmt">ピクセル形式</string>
+    <string name="emby_media_refframes">参照フレーム</string>
+    <string name="emby_media_language">言語</string>
+    <string name="emby_media_layout">チャンネルレイアウト</string>
+    <string name="emby_media_channels">チャンネル数</string>
+    <string name="emby_media_samplerate">サンプルレート</string>
+    <string name="emby_media_default">デフォルト</string>
+    <string name="emby_media_forced">強制</string>
+    <string name="emby_media_external">外部</string>
+    <string name="emby_media_yes">はい</string>
+    <string name="emby_media_no">いいえ</string>
+    <string name="emby_media_minutes">%1$d分</string>
+    <string name="emby_media_hours_minutes">%1$d時間%2$d分</string>
 </resources>

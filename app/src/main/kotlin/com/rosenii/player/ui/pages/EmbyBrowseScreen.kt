@@ -1293,6 +1293,11 @@ private fun EmbyDetailView(
                     }
                 }
             }
+            detail.media?.let { media ->
+                item(key = "emby-detail-media") {
+                    EmbyMediaInfoSection(media = media, runtimeMs = item.runtimeMs)
+                }
+            }
         }
         Box(
             modifier = Modifier

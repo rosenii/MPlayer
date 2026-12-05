@@ -415,4 +415,36 @@
     <string name="skip_outro">Passer le générique de fin</string>
     <string name="skip_seconds">%d s</string>
     <string name="skip_prefer_source">Privilégier les durées indiquées par la source réseau</string>
+    <!-- Emby detail: audio / video / subtitle info -->
+    <string name="emby_media_info">Infos audio, vidéo et sous-titres</string>
+    <string name="emby_media_video">Vidéo</string>
+    <string name="emby_media_audio">Audio</string>
+    <string name="emby_media_subtitle">Sous-titres</string>
+    <string name="emby_media_title">Titre</string>
+    <string name="emby_media_codec">Codec</string>
+    <string name="emby_media_profile">Profil</string>
+    <string name="emby_media_level">Niveau</string>
+    <string name="emby_media_resolution">Résolution</string>
+    <string name="emby_media_aspect">Format d’image</string>
+    <string name="emby_media_interlaced">Entrelacé</string>
+    <string name="emby_media_framerate">Fréquence d’images</string>
+    <string name="emby_media_bitrate">Débit</string>
+    <string name="emby_media_range">Plage vidéo</string>
+    <string name="emby_media_primaries">Primaires de couleur</string>
+    <string name="emby_media_space">Espace colorimétrique</string>
+    <string name="emby_media_transfer">Transfert de couleur</string>
+    <string name="emby_media_bitdepth">Profondeur de bits</string>
+    <string name="emby_media_pixfmt">Format de pixel</string>
+    <string name="emby_media_refframes">Images de référence</string>
+    <string name="emby_media_language">Langue</string>
+    <string name="emby_media_layout">Disposition des canaux</string>
+    <string name="emby_media_channels">Canaux</string>
+    <string name="emby_media_samplerate">Fréquence d’échantillonnage</string>
+    <string name="emby_media_default">Par défaut</string>
+    <string name="emby_media_forced">Forcé</string>
+    <string name="emby_media_external">Externe</string>
+    <string name="emby_media_yes">Oui</string>
+    <string name="emby_media_no">Non</string>
+    <string name="emby_media_minutes">%1$d min</string>
+    <string name="emby_media_hours_minutes">%1$d h %2$d min</string>
 </resources>
