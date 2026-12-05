@@ -34,10 +34,12 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,7 +62,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -1259,16 +1260,12 @@ private fun PlayerContent(
                                 backdrop = backdrop,
                                 onClick = onClose,
                             )
-                            if (audioOnly) {
-                                Spacer(Modifier.weight(1f))
-                            } else {
-                                Text(
-                                    text = title,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                                )
-                            }
+                            Text(
+                                text = title,
+                                color = Color.White,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                            )
                             if (showSurface) {
                                 ControlButton(
                                 solid = solidButtons,
@@ -1828,33 +1825,69 @@ internal fun SeekIcon(forward: Boolean, description: String) {
     }
 }
 
-/** Backdrop for audio-only playback: a gradient with a large earphones icon and "listening" caption. */
+/**
+ * Backdrop for audio-only playback: a gradient with an earphones icon and "listening" caption.
+ * The content is confined to the band between the top bar and the centre transport row so it can
+ * never sit under the play / pause and seek buttons, in portrait or landscape.
+ */
 @Composable
 private fun AudioScene() {
-    Box(
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.linearGradient(listOf(Color(0xFF22345F), Color(0xFF0A0E1A)))),
         contentAlignment = Alignment.Center,
     ) {
-        // Sits in the upper half so the centred play / seek controls never cover it.
-        Column(
-            modifier = Modifier.align(BiasAlignment(0f, -0.5f)).padding(horizontal = 48.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // Top bar: 8dp padding + ButtonSize + 8dp. Transport row: centred, PlayButtonSize tall.
+        val top = insets.calculateTopPadding() + 8.dp + ButtonSize + 8.dp
+        val bottom = maxHeight / 2 + PlayButtonSize / 2 + 12.dp
+        val band = (maxHeight - top - bottom).coerceAtLeast(0.dp)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = top)
+                .fillMaxWidth()
+                .height(band)
+                .padding(horizontal = 48.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = MiuixIcons.Symbol.Earphones.toImageVector(),
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(96.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.player_listening),
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 16.sp,
-                textAlign = TextAlign.Center,
-            )
+            val captionHeight = 12.dp + 22.dp
+            if (band >= 96.dp) {
+                val iconSize = (band - captionHeight).coerceIn(40.dp, 96.dp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Earphones.toImageVector(),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(iconSize),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.player_listening),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 16.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                // Short screens (landscape): lay the icon and caption out side by side.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Earphones.toImageVector(),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(band.coerceIn(24.dp, 40.dp)),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.player_listening),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 16.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
     }
 }
