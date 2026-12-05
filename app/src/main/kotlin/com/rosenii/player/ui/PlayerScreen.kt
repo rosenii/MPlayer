@@ -33,6 +33,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -412,6 +413,8 @@ private fun PlayerContent(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showColorDialog by remember { mutableStateOf(false) }
     var showAudioDelayDialog by remember { mutableStateOf(false) }
+    var showAudioTrackDialog by remember { mutableStateOf(false) }
+    var showChannelDialog by remember { mutableStateOf(false) }
     var aspectMode by remember { mutableStateOf(AspectMode.Original) }
     var showVolume by remember { mutableStateOf(false) }
     var keepScreenOn by remember { mutableStateOf(true) }
@@ -806,32 +809,12 @@ private fun PlayerContent(
                             DropdownItem(
                                 text = trackLabel,
                                 summary = audioTracks.firstOrNull { it.selected }?.label(trackFallback),
-                                children = audioTracks.mapIndexed { n, option ->
-                                    DropdownItem(
-                                        text = option.label(trackFallback, n + 1),
-                                        selected = option.selected,
-                                        onClick = {
-                                            player.trackSelectionParameters = player.trackSelectionParameters
-                                                .buildUpon()
-                                                .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
-                                                .build()
-                                        },
-                                    )
-                                },
+                                onClick = { showAudioTrackDialog = true },
                             ),
                             DropdownItem(
                                 text = channelsLabel,
                                 summary = channelNames[channelMode.coerceIn(0, 2)],
-                                children = channelNames.mapIndexed { mode, name ->
-                                    DropdownItem(
-                                        text = name,
-                                        selected = channelMode == mode,
-                                        onClick = {
-                                            channelMode = mode
-                                            settingsPrefs.edit().putInt(PREF_CHANNEL_MODE, mode).apply()
-                                        },
-                                    )
-                                },
+                                onClick = { showChannelDialog = true },
                             ),
                             DropdownItem(
                                 text = delayLabel,
@@ -1670,6 +1653,36 @@ private fun PlayerContent(
                     visuals = popupVisuals,
                     collapseOnSelection = false,
                 )
+                ChoiceDialog(
+                    show = showAudioTrackDialog,
+                    onDismiss = { showAudioTrackDialog = false },
+                    backdrop = backdrop,
+                    title = stringResource(R.string.audio_track),
+                    options = audioTracks.mapIndexed { n, option -> option.label(trackFallback, n + 1) },
+                    selectedIndex = audioTracks.indexOfFirst { it.selected },
+                    onSelect = { i ->
+                        audioTracks.getOrNull(i)?.let { option ->
+                            player.trackSelectionParameters = player.trackSelectionParameters
+                                .buildUpon()
+                                .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
+                                .build()
+                        }
+                        showAudioTrackDialog = false
+                    },
+                )
+                ChoiceDialog(
+                    show = showChannelDialog,
+                    onDismiss = { showChannelDialog = false },
+                    backdrop = backdrop,
+                    title = stringResource(R.string.audio_channels),
+                    options = channelNames,
+                    selectedIndex = channelMode,
+                    onSelect = { mode ->
+                        channelMode = mode
+                        settingsPrefs.edit().putInt(PREF_CHANNEL_MODE, mode).apply()
+                        showChannelDialog = false
+                    },
+                )
                 OffsetAdjustDialog(
                     show = showAudioDelayDialog,
                     onDismiss = { showAudioDelayDialog = false },
@@ -2294,6 +2307,54 @@ private fun OffsetAdjustDialog(
                 GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
                     Text(text = stringResource(R.string.action_done))
                 }
+            }
+        }
+    }
+}
+
+/** Glass dialog with a short list of choices; tapping one selects it. */
+@Composable
+private fun ChoiceDialog(
+    show: Boolean,
+    onDismiss: () -> Unit,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    title: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    GlassDialog(show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                options.forEachIndexed { index, label ->
+                    val selected = index == selectedIndex
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(index) }
+                            .padding(horizontal = 4.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                            fontSize = 16.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (selected) {
+                            Text(text = "\u2713", color = MiuixTheme.colorScheme.primary, fontSize = 16.sp)
+                        }
+                    }
+                }
+            }
+            GlassDialogButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(text = stringResource(R.string.action_done))
             }
         }
     }
