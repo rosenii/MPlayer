@@ -160,6 +160,8 @@ private fun ColorRow(label: String, color: Int, onPick: (Int) -> Unit) {
                 ColorPalette(
                     color = Color(color),
                     onColorChanged = { onPick(it.toArgb()) },
+                    // The colour bar of the row above already shows the colour; hide the palette's own preview.
+                    showPreview = false,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
                 HexField(color = color, onPick = onPick)
