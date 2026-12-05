@@ -1759,7 +1759,20 @@ private fun PlayerContent(
                     collapseOnSelection = false,
                 )
                 // Transparent: it only provides the popup host the glass dialogs render into.
-                ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
+                // Only composed while a dialog is up (plus a short grace period for its exit animation): the
+                // Scaffold covers the whole screen and would otherwise swallow every touch meant for the player.
+                val anyDialog = showAudioTrackDialog || showChannelDialog || showAudioDelayDialog ||
+                    showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showColorDialog
+                var dialogHostAlive by remember { mutableStateOf(false) }
+                LaunchedEffect(anyDialog) {
+                    if (anyDialog) {
+                        dialogHostAlive = true
+                    } else {
+                        kotlinx.coroutines.delay(500)
+                        dialogHostAlive = false
+                    }
+                }
+                if (anyDialog || dialogHostAlive) ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
                     ChoiceDialog(
                         show = showAudioTrackDialog,
                         onDismiss = { showAudioTrackDialog = false },
