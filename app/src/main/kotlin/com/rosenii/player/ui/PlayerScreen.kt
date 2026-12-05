@@ -1178,6 +1178,10 @@ private fun PlayerContent(
         // grey fill for the video controls then.
         val solidButtons = renderMode != RenderMode.Texture && showSurface
         SideEffect { solidBackdrop = solidButtons }
+        // A SurfaceView cannot be sampled, so blur/glass has nothing to work with. Passing no backdrop makes the
+        // Miuix components (popup menus, dialogs, sliders, panels) fall back to their plain, blur-free style, the
+        // same one used on Android versions without blur support; the buttons are already flat grey (solid).
+        val uiBackdrop = if (solidButtons) null else backdrop
         // The video scene is laid out exactly as before the Scaffold was introduced: a plain full-window Box.
         // A Scaffold around it changed the video frame and what the glass samples; only the dialogs below sit
         // in a (transparent) ShellHost, because that is all that needs the Scaffold's popup host.
@@ -1466,7 +1470,7 @@ private fun PlayerContent(
                                 solid = solidButtons,
                                 icon = MiuixIcons.Symbol.Back,
                                 description = stringResource(R.string.player_back),
-                                backdrop = backdrop,
+                                backdrop = uiBackdrop,
                                 onClick = onClose,
                             )
                             Text(
@@ -1482,7 +1486,7 @@ private fun PlayerContent(
                                 solid = solidButtons,
                                     icon = MiuixIcons.Symbol.Earphones,
                                     description = stringResource(R.string.player_audio_only),
-                                    backdrop = backdrop,
+                                    backdrop = uiBackdrop,
                                     tint = if (audioOnly) MiuixTheme.colorScheme.primary else Color.White,
                                     onClick = {
                                         touch()
@@ -1498,7 +1502,7 @@ private fun PlayerContent(
                                 solid = solidButtons,
                                 icon = MiuixIcons.Symbol.More,
                                 description = stringResource(R.string.player_more),
-                                backdrop = backdrop,
+                                backdrop = uiBackdrop,
                                 modifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
                                 iconModifier = Modifier.glassPopupAnchorContent(moreAnchor),
                                 onClick = {
@@ -1520,7 +1524,7 @@ private fun PlayerContent(
                                     touch()
                                     seekBy(-SEEK_STEP_MS)
                                 },
-                                backdrop = backdrop,
+                                backdrop = uiBackdrop,
                                 size = SeekButtonSize,
                                 style = style,
                                 shadow = GlassShadows.Float,
@@ -1528,7 +1532,7 @@ private fun PlayerContent(
                             PlayerIconButton(
                                 solid = solidButtons,
                                 onClick = { togglePlayPause() },
-                                backdrop = backdrop,
+                                backdrop = uiBackdrop,
                                 size = PlayButtonSize,
                                 style = style,
                                 shadow = GlassShadows.Float,
@@ -1546,7 +1550,7 @@ private fun PlayerContent(
                                     touch()
                                     seekBy(SEEK_STEP_MS)
                                 },
-                                backdrop = backdrop,
+                                backdrop = uiBackdrop,
                                 size = SeekButtonSize,
                                 style = style,
                                 shadow = GlassShadows.Float,
@@ -1573,7 +1577,7 @@ private fun PlayerContent(
                                     fraction = dragFraction ?: if (knownDuration) position.toFloat() / duration else 0f,
                                     bufferedFraction = if (knownDuration && isStream) bufferedPosition.toFloat() / duration else 0f,
                                     enabled = knownDuration,
-                                    backdrop = backdrop,
+                                    backdrop = uiBackdrop,
                                     style = style,
                                     onFractionChange = { onSeekDrag(it) },
                                     onFractionChangeFinished = { onSeekFinished() },
@@ -1595,7 +1599,7 @@ private fun PlayerContent(
                                 solid = solidButtons,
                                     icon = if (volume <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp,
                                     description = stringResource(R.string.player_volume),
-                                    backdrop = backdrop,
+                                    backdrop = uiBackdrop,
                                     onClick = {
                                         touch()
                                         volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
@@ -1609,7 +1613,7 @@ private fun PlayerContent(
                                         touch()
                                         showSpeedMenu = !showSpeedMenu
                                     },
-                                    backdrop = backdrop,
+                                    backdrop = uiBackdrop,
                                     size = ButtonSize,
                                     style = style,
                                     shadow = GlassShadows.Float,
@@ -1629,7 +1633,7 @@ private fun PlayerContent(
                                 solid = solidButtons,
                                         icon = MiuixIcons.Symbol.SmallWindow,
                                         description = stringResource(R.string.player_pip),
-                                        backdrop = backdrop,
+                                        backdrop = uiBackdrop,
                                         onClick = {
                                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                                 activity?.enterPictureInPictureMode(pipParams(ratio, autoEnter = false))
@@ -1648,7 +1652,7 @@ private fun PlayerContent(
                                             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                                         }
                                     },
-                                    backdrop = backdrop,
+                                    backdrop = uiBackdrop,
                                     size = ButtonSize,
                                     style = style,
                                     shadow = GlassShadows.Float,
@@ -1680,7 +1684,7 @@ private fun PlayerContent(
                                     .width(200.dp)
                                     .height(ButtonSize)
                                     .glassPanel(
-                                        backdrop = backdrop,
+                                        backdrop = uiBackdrop,
                                         shape = panelShape,
                                         style = style,
                                         shadow = GlassShadows.Float,
@@ -1697,7 +1701,7 @@ private fun PlayerContent(
                                 )
                                 GlassSlider(
                                     fraction = volume,
-                                    backdrop = backdrop,
+                                    backdrop = uiBackdrop,
                                     style = style,
                                     onFractionChange = {
                                         volume = it
@@ -1716,7 +1720,7 @@ private fun PlayerContent(
                 hud?.let { current ->
                     GestureHudPill(
                         hud = current,
-                        backdrop = backdrop,
+                        backdrop = uiBackdrop,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -1737,7 +1741,7 @@ private fun PlayerContent(
                         )
                     },
                     entries = speedEntries,
-                    backdrop = backdrop,
+                    backdrop = uiBackdrop,
                     visuals = popupVisuals,
                     collapseOnSelection = true,
                 )
@@ -1754,7 +1758,7 @@ private fun PlayerContent(
                         )
                     },
                     entries = moreEntries,
-                    backdrop = backdrop,
+                    backdrop = uiBackdrop,
                     visuals = popupVisuals,
                     collapseOnSelection = false,
                 )
@@ -1776,7 +1780,7 @@ private fun PlayerContent(
                     ChoiceDialog(
                         show = showAudioTrackDialog,
                         onDismiss = { showAudioTrackDialog = false },
-                        backdrop = backdrop,
+                        backdrop = uiBackdrop,
                         title = stringResource(R.string.audio_track),
                         options = audioTracks.mapIndexed { n, option -> option.label(trackFallback, n + 1) },
                         selectedIndex = audioTracks.indexOfFirst { it.selected },
@@ -1793,7 +1797,7 @@ private fun PlayerContent(
                     ChoiceDialog(
                         show = showChannelDialog,
                         onDismiss = { showChannelDialog = false },
-                        backdrop = backdrop,
+                        backdrop = uiBackdrop,
                         title = stringResource(R.string.audio_channels),
                         options = channelNames,
                         selectedIndex = channelMode,
@@ -1806,7 +1810,7 @@ private fun PlayerContent(
                     OffsetAdjustDialog(
                         show = showAudioDelayDialog,
                         onDismiss = { showAudioDelayDialog = false },
-                        backdrop = backdrop,
+                        backdrop = uiBackdrop,
                         title = stringResource(R.string.audio_delay),
                         offsetMs = audioDelayMs,
                         onOffsetChange = { audioDelayMs = it },
@@ -1817,14 +1821,14 @@ private fun PlayerContent(
                     SubtitleStyleDialog(
                         show = showSubtitleStyleDialog,
                         onDismiss = { showSubtitleStyleDialog = false },
-                        backdrop = backdrop,
+                        backdrop = uiBackdrop,
                         style = subtitleStyle,
                         onStyleChange = { updateSubtitleStyle(it) },
                     )
                     ChoiceDialog(
                         show = showPrimaryTrackDialog,
                         onDismiss = { showPrimaryTrackDialog = false },
-                        backdrop = backdrop,
+                        backdrop = uiBackdrop,
                         title = stringResource(R.string.subtitle_primary_track),
                         options = textTracks.mapIndexed { n, option -> option.label(subFallback, n + 1) },
                         selectedIndex = primaryTrack,
@@ -1838,7 +1842,7 @@ private fun PlayerContent(
                     ChoiceDialog(
                         show = showSecondaryTrackDialog,
                         onDismiss = { showSecondaryTrackDialog = false },
-                        backdrop = backdrop,
+                        backdrop = uiBackdrop,
                         title = stringResource(R.string.subtitle_secondary_track),
                         options = textTracks.mapIndexed { n, option -> option.label(subFallback, n + 1) },
                         selectedIndex = secondaryTrack,
@@ -1851,7 +1855,7 @@ private fun PlayerContent(
                     ColorEqualizerDialog(
                         show = showColorDialog,
                         onDismiss = { showColorDialog = false },
-                        backdrop = backdrop,
+                        backdrop = uiBackdrop,
                         color = videoColor,
                         onColorChange = { videoColor = it },
                         onCommit = {
@@ -1969,7 +1973,7 @@ private fun BrightnessIcon() {
 /** The flat grey the video controls use instead of glass while a SurfaceView is the video renderer. */
 private val SolidButtonColor = Color(0xFF3A3A3C)
 
-/** A glass icon button, or (with [solid]) a plain grey circle with the same size, anchor and tap target. */
+/** A glass icon button, or (with [solid]) the same button in Miuix's blur-free fallback style. */
 @Composable
 internal fun PlayerIconButton(
     solid: Boolean,
@@ -1982,31 +1986,18 @@ internal fun PlayerIconButton(
     shadow: top.yukonga.miuix.kmp.material.GlassShadow? = GlassShadows.Float,
     content: @Composable () -> Unit,
 ) {
-    if (solid) {
-        Box(
-            modifier = modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(SolidButtonColor)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onClick,
-                ),
-            contentAlignment = Alignment.Center,
-        ) { content() }
-    } else {
-        GlassIconButton(
-            onClick = onClick,
-            backdrop = backdrop,
-            size = size,
-            style = style,
-            material = material,
-            shadow = shadow,
-            modifier = modifier,
-            content = content,
-        )
-    }
+    // With [solid] (SurfaceView renderer) there is nothing to sample, so the button uses Miuix's own blur-free
+    // fallback (no backdrop): the same look as the popup menus, dialogs and sliders in that mode.
+    GlassIconButton(
+        onClick = onClick,
+        backdrop = if (solid) null else backdrop,
+        size = size,
+        style = style,
+        material = material,
+        shadow = shadow,
+        modifier = modifier,
+        content = content,
+    )
 }
 
 /** A round glass button holding one Miuix symbol. */
