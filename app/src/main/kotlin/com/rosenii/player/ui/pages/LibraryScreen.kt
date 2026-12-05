@@ -40,6 +40,7 @@ import com.rosenii.player.ui.FolderGridCard
 import com.rosenii.player.ui.FolderRowCard
 import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.mediaItems
+import com.rosenii.player.ui.musicEffective
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageView
 import com.rosenii.player.ui.PageViewMenu
@@ -331,13 +332,13 @@ fun LibraryScreen(
                             }
                         }
                     }
-                    if (kind == LibraryKind.Music && view.sort == SortKey.Name && entries.isNotEmpty() &&
+                    if (kind == LibraryKind.Music && (view.sort == SortKey.Name || view.sort == SortKey.Default) && entries.isNotEmpty() &&
                         hasMediaPermission && !selectionMode
                     ) {
                         val columns = if (fileLayout == FileLayout.Grid) 2 else 1
                         AlphabetIndexBar(
                             names = entries.map { it.title },
-                            ascending = view.ascending,
+                            ascending = view.musicEffective().ascending,
                             listState = listState,
                             // Item 0 is the count title; grid layouts put two entries in one lazy item.
                             lazyIndexOf = { 1 + it / columns },

@@ -1,6 +1,7 @@
 package com.rosenii.player.ui
 
 import android.icu.text.Transliterator
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -36,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private val TOUCH_EXTRA = 8.dp
 
 private val LETTERS = ('A'..'Z').map { it.toString() }
 
@@ -88,6 +91,8 @@ fun AlphabetIndexBar(
     var barSize by remember { mutableStateOf(IntSize.Zero) }
     var active by remember { mutableIntStateOf(-1) }
     val currentLazyIndexOf by rememberUpdatedState(lazyIndexOf)
+    // The grey strip only shows while the bar is being touched; otherwise just the letters.
+    val bgAlpha by animateFloatAsState(if (active >= 0) 0.08f else 0f, label = "indexBarBg")
 
     fun select(slot: Int) {
         if (names.isEmpty()) return
@@ -107,13 +112,12 @@ fun AlphabetIndexBar(
     }
 
     Box(modifier = modifier.fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
+        // The letters sit in the gutter between the cards' right edge and the screen edge; the touch area
+        // reaches a little further left so the strip is still easy to hit.
         Column(
             modifier = Modifier
-                .padding(end = 2.dp)
-                .width(26.dp)
+                .width(PageHorizontalPadding + TOUCH_EXTRA)
                 .fillMaxHeight(0.8f)
-                .clip(RoundedCornerShape(13.dp))
-                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (active >= 0) 0.08f else 0.04f))
                 .onSizeChanged { barSize = it }
                 .pointerInput(order, firstIndex, names) {
                     awaitEachGesture {
@@ -129,7 +133,10 @@ fun AlphabetIndexBar(
                         }
                         active = -1
                     }
-                },
+                }
+                .padding(start = TOUCH_EXTRA)
+                .clip(RoundedCornerShape(PageHorizontalPadding / 2))
+                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = bgAlpha)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             order.forEachIndexed { i, letter ->
@@ -151,7 +158,7 @@ fun AlphabetIndexBar(
         if (active in order.indices) {
             Box(
                 modifier = Modifier
-                    .padding(end = 44.dp)
+                    .padding(end = PageHorizontalPadding + TOUCH_EXTRA + 8.dp)
                     .size(56.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.92f)),

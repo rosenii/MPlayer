@@ -64,6 +64,13 @@ fun <T> List<T>.sortedFor(
 }
 
 /**
+ * Music's Default order is by name (A to Z, flipped by [PageView.ascending]), so it behaves like
+ * [SortKey.Name] with the direction inverted; the quick-locate bar relies on this.
+ */
+fun PageView.musicEffective(): PageView =
+    if (sort == SortKey.Default) copy(sort = SortKey.Name, ascending = !ascending) else this
+
+/**
  * The library with each list ordered by its own page's view: [videos], [music] and [folders] are independent
  * choices ([folders] also orders the files inside every folder). [opened] maps uri -> last played.
  */
@@ -81,7 +88,7 @@ fun MediaLibrary.sortedFor(
     )
     return copy(
         videos = this.videos.ordered(videos),
-        music = this.music.ordered(music),
+        music = this.music.ordered(music.musicEffective()),
         folders = this.folders
             .map { it.copy(items = it.items.ordered(folders)) }
             .sortedFor(
