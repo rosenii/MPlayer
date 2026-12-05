@@ -33,8 +33,41 @@ object EmbyCache {
 
     // ---- Pages -----------------------------------------------------------------------------
 
+    // File name = <source hash>_<page hash>, so one source's pages can be cleared without touching others.
+    private fun sourcePrefix(source: String): String = sha(source).take(16) + "_"
+
     private fun pageFile(source: String, page: String): File? =
-        jsonDir?.let { File(it, sha("$source|$page") + ".json") }
+        jsonDir?.let { File(it, sourcePrefix(source) + sha(page).take(24) + ".json") }
+
+    /** Deletes every saved page (home, libraries, details, item lookups) of one source; artwork is kept. */
+    fun clearPages(source: String) {
+        val prefix = sourcePrefix(source)
+        jsonDir?.listFiles()?.forEach { if (it.name.startsWith(prefix)) it.delete() }
+        recentItems.keys.removeAll { it.startsWith(source + "|") }
+    }
+
+    // ---- Item lookup (lets a freshly opened page know what kind of page to show without a request) ----
+
+    private val recentItems = java.util.concurrent.ConcurrentHashMap<String, EmbyItem>()
+
+    /** Memory only, instant: call right before navigating to an item. */
+    fun rememberItem(source: String, item: EmbyItem) {
+        recentItems["$source|${item.id}"] = item
+    }
+
+    fun saveItem(source: String, item: EmbyItem) {
+        rememberItem(source, item)
+        write(source, "item:${item.id}", item.toJson())
+    }
+
+    fun loadItem(source: String, id: String): EmbyItem? {
+        recentItems["$source|$id"]?.let { return it }
+        read(source, "item:$id")?.let(::itemFromJson)?.let { return it }
+        loadDetail(source, id)?.let { return it.item }
+        val home = loadHome(source) ?: return null
+        return home.libraries.firstOrNull { it.id == id }
+            ?: home.sections.firstOrNull { it.library.id == id }?.library
+    }
 
     private fun write(source: String, page: String, json: JSONObject) {
         val file = pageFile(source, page) ?: return

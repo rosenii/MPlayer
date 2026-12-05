@@ -1073,7 +1073,7 @@ private fun PlayModePill(
                 backdrop = backdrop,
                 shape = shape,
                 style = style,
-                material = glassMaterial,
+                material = material,
                 shadow = GlassShadows.Float,
                 fallback = Modifier.background(onColor.copy(alpha = 0.14f), shape),
             )

@@ -115,6 +115,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private sealed interface EmbyPage {
     data object Home : EmbyPage
+
+    /** Opened for a specific item (initialPath) whose page type is not known yet; shows loading, never the home page. */
+    data object Pending : EmbyPage
     data class Library(val item: EmbyItem) : EmbyPage
     data class Detail(val item: EmbyItem) : EmbyPage
 }
@@ -150,7 +153,7 @@ fun EmbyBrowseScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var page by remember { mutableStateOf<EmbyPage>(EmbyPage.Home) }
+    var page by remember { mutableStateOf<EmbyPage>(if (initialPath.isBlank()) EmbyPage.Home else EmbyPage.Pending) }
     var openedInitialPath by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var load by remember(page) { mutableStateOf<EmbyLoad>(EmbyLoad.Loading) }
@@ -182,29 +185,56 @@ fun EmbyBrowseScreen(
     LaunchedEffect(provider, initialPath, reload) {
         if (initialPath.isBlank() || openedInitialPath) return@LaunchedEffect
         val id = initialPath.substringAfterLast('/')
-        val detail = try {
-            provider.detail(id)
+        val source = provider.cacheKey
+        EmbyCache.init(context)
+        fun pageFor(item: EmbyItem): EmbyPage =
+            if (item.type in EMBY_LIBRARY_TYPES) EmbyPage.Library(item) else EmbyPage.Detail(item)
+        // Item already known (just clicked, or seen before): open its page at once, no home page in between.
+        val known = withContext(Dispatchers.IO) { EmbyCache.loadItem(source, id) }
+        if (known != null) {
+            openedInitialPath = true
+            page = pageFor(known)
+            return@LaunchedEffect
+        }
+        load = EmbyLoad.Loading
+        try {
+            val detail = provider.detail(id) ?: throw RemoteException(RemoteException.Reason.NotFound)
+            withContext(Dispatchers.IO) {
+                EmbyCache.saveItem(source, detail.item)
+                EmbyCache.saveDetail(source, detail)
+            }
+            openedInitialPath = true
+            page = pageFor(detail.item)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            null
+        } catch (e: RemoteException) {
+            load = EmbyLoad.Failed(e.reason, e.message)
+        } catch (e: Exception) {
+            load = EmbyLoad.Failed(RemoteException.Reason.Server, e.message)
         }
-        if (detail != null) {
-            openedInitialPath = true
-            page = if (detail.item.type in EMBY_LIBRARY_TYPES) {
-                EmbyPage.Library(detail.item)
-            } else {
-                EmbyPage.Detail(detail.item)
-            }
+    }
+    // Set by the refresh button: the next load ignores the saved pages and fetches everything again.
+    val skipCache = remember { booleanArrayOf(false) }
+    val refresh: () -> Unit = {
+        scope.launch {
+            withContext(Dispatchers.IO) { EmbyCache.clearPages(provider.cacheKey) }
+            skipCache[0] = true
+            load = EmbyLoad.Loading
+            reload++
         }
     }
     LaunchedEffect(provider, page, reload) {
         val current = page
+        if (current == EmbyPage.Pending) return@LaunchedEffect
         val source = provider.cacheKey
         EmbyCache.init(context)
+        val forceFresh = skipCache[0]
+        skipCache[0] = false
         // Show the last saved result at once (also after an app restart), then refresh in the background.
-        val cached: EmbyLoad? = withContext(Dispatchers.IO) {
+        // After the refresh button nothing is shown from the cache.
+        val cached: EmbyLoad? = if (forceFresh) null else withContext(Dispatchers.IO) {
             when (current) {
+                EmbyPage.Pending -> null
                 EmbyPage.Home -> EmbyCache.loadHome(source)?.let { EmbyLoad.HomeData(it) }
                 is EmbyPage.Library -> EmbyCache.loadChildren(source, current.item.id)?.let { EmbyLoad.Children(it) }
                 is EmbyPage.Detail -> EmbyCache.loadDetail(source, current.item.id)?.let { EmbyLoad.DetailData(it) }
@@ -213,6 +243,7 @@ fun EmbyBrowseScreen(
         load = cached ?: EmbyLoad.Loading
         try {
             val fresh: EmbyLoad = when (current) {
+                EmbyPage.Pending -> return@LaunchedEffect
                 EmbyPage.Home -> provider.home().also { h ->
                     withContext(Dispatchers.IO) { EmbyCache.saveHome(source, h) }
                 }.let { EmbyLoad.HomeData(it) }
@@ -277,7 +308,12 @@ fun EmbyBrowseScreen(
             }
         }
     }
-    val openFolder: (EmbyItem) -> Unit = { item -> onOpenFolder(item.id) }
+    val openFolder: (EmbyItem) -> Unit = { item ->
+        // Tell the next page what this item is, so it opens straight on its own page instead of the home page.
+        EmbyCache.rememberItem(provider.cacheKey, item)
+        scope.launch(Dispatchers.IO) { EmbyCache.saveItem(provider.cacheKey, item) }
+        onOpenFolder(item.id)
+    }
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
@@ -315,7 +351,7 @@ fun EmbyBrowseScreen(
                     provider = provider,
                     sourceId = sourceId,
                     onBack = onBack,
-                    onRefresh = { reload++ },
+                    onRefresh = refresh,
                     onOpenLibrary = openFolder,
                     onOpenDetail = openFolder,
                 )
@@ -326,7 +362,7 @@ fun EmbyBrowseScreen(
                     provider = provider,
                     sourceId = sourceId,
                     onBack = onBack,
-                    onRefresh = { reload++ },
+                    onRefresh = refresh,
                     onOpenDetail = openFolder,
                 )
 
@@ -335,7 +371,7 @@ fun EmbyBrowseScreen(
                     provider = provider,
                     sourceId = sourceId,
                     onBack = onBack,
-                    onRefresh = { reload++ },
+                    onRefresh = refresh,
                     onOpenFolder = openFolder,
                     onPlay = playItem,
                     onPlayOrResolve = playOrResolve,
@@ -450,6 +486,7 @@ private fun EmbyHomeView(
     Box(modifier = Modifier.fillMaxSize().background(tint)) {
         LazyColumn(
             state = listState,
+            overscrollEffect = null,
             contentPadding = PaddingValues(bottom = navBottom + 24.dp),
             modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
         ) {
@@ -511,40 +548,6 @@ private fun EmbyHomeView(
                 contentDescription = stringResource(R.string.player_back),
                 backdrop = backdrop,
             )
-            Spacer(Modifier.width(8.dp))
-            Row(
-                modifier = Modifier
-                    .height(42.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (isDark) 0.22f else 0.55f))
-                    .border(0.8.dp, (if (isDark) Color.White else Color.Black).copy(alpha = if (isDark) 0.35f else 0.12f), CircleShape)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(MiuixTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Em",
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = title.take(12).ifBlank { "Emby" },
-                    color = MiuixTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
             Spacer(Modifier.weight(1f))
             EmbyGlassButton(
                 onClick = onRefresh,
@@ -1004,6 +1007,7 @@ private fun EmbyDetailView(
     Box(modifier = Modifier.fillMaxSize().background(tint)) {
         LazyColumn(
             state = listState,
+            overscrollEffect = null,
             contentPadding = PaddingValues(bottom = navBottom + 32.dp),
             modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
         ) {
