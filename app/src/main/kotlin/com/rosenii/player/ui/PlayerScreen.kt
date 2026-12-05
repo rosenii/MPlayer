@@ -744,6 +744,16 @@ private fun PlayerContent(
     var lyricsOffsetMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(mediaUri) { lyricsOffsetMs = 0L }
     val sleepEndAt = SleepTimer.endAt
+    val sleepMinutes = SleepTimer.minutes
+    // The glass menu has no "close only the submenu" switch, and collapseOnSelection would take the main menu
+    // with it. A row without children makes it hide its submenu, so picking an option briefly empties them.
+    var sleepSubmenuHidden by remember { mutableStateOf(false) }
+    LaunchedEffect(sleepSubmenuHidden) {
+        if (sleepSubmenuHidden) {
+            kotlinx.coroutines.delay(450L)
+            sleepSubmenuHidden = false
+        }
+    }
     val sleepTitle = stringResource(R.string.music_sleep_timer)
     val sleepOffLabel = stringResource(R.string.music_sleep_off)
     val sleepMinuteLabels = SleepMinutes.map { stringResource(R.string.music_sleep_minutes, it) }
@@ -757,7 +767,7 @@ private fun PlayerContent(
     val automixLabel = stringResource(R.string.music_automix)
     val offsetLabel = stringResource(R.string.music_lyrics_offset)
     val musicMoreEntries = remember(
-        keepScreenOn, sleepEndAt, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels,
+        keepScreenOn, sleepEndAt, sleepMinutes, sleepSubmenuHidden, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels,
         automixLabel, offsetLabel, keepOnLabel,
     ) {
         fun menuIcon(symbol: top.yukonga.miuix.kmp.symbol.VariableSymbol): @Composable (Modifier) -> Unit = { modifier ->
@@ -770,14 +780,36 @@ private fun PlayerContent(
         }
         val sleepChildren = buildList {
             SleepMinutes.forEachIndexed { i, minutes ->
-                add(DropdownItem(text = sleepMinuteLabels[i], onClick = { SleepTimer.start(player, minutes) }))
+                add(
+                    DropdownItem(
+                        text = sleepMinuteLabels[i],
+                        selected = sleepEndAt > 0L && sleepMinutes == minutes,
+                        onClick = {
+                            SleepTimer.start(player, minutes)
+                            sleepSubmenuHidden = true
+                        },
+                    ),
+                )
             }
-            if (sleepEndAt > 0L) add(DropdownItem(text = sleepOffLabel, onClick = { SleepTimer.cancel() }))
+            if (sleepEndAt > 0L) {
+                add(
+                    DropdownItem(
+                        text = sleepOffLabel,
+                        onClick = {
+                            SleepTimer.cancel()
+                            sleepSubmenuHidden = true
+                        },
+                    ),
+                )
+            }
         }
         listOf(
             DropdownEntry(
                 listOf(
-                    DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }),
+                    DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = {
+                        showMoreMenu = false
+                        showInfoDialog = true
+                    }),
                 ),
             ),
             DropdownEntry(
@@ -786,10 +818,16 @@ private fun PlayerContent(
                         text = sleepTitle,
                         summary = sleepRunningLabel,
                         icon = menuIcon(MiuixIcons.Symbol.Sleep),
-                        children = sleepChildren,
+                        children = if (sleepSubmenuHidden) emptyList() else sleepChildren,
                     ),
-                    DropdownItem(text = automixLabel, icon = menuIcon(MiuixIcons.Symbol.SoundWave), onClick = { showAutomixDialog = true }),
-                    DropdownItem(text = offsetLabel, icon = menuIcon(MiuixIcons.Symbol.Tune), onClick = { showOffsetDialog = true }),
+                    DropdownItem(text = automixLabel, icon = menuIcon(MiuixIcons.Symbol.SoundWave), onClick = {
+                    showMoreMenu = false
+                    showAutomixDialog = true
+                }),
+                    DropdownItem(text = offsetLabel, icon = menuIcon(MiuixIcons.Symbol.Tune), onClick = {
+                    showMoreMenu = false
+                    showOffsetDialog = true
+                }),
                     DropdownItem(
                         text = keepOnLabel,
                         selected = keepScreenOn,
@@ -815,7 +853,10 @@ private fun PlayerContent(
             val queueEntries = remember(showQueue, queueRev) { if (showQueue) readQueue(player) else emptyList() }
             // Back closes the queue view first, then the player.
             BackHandler(enabled = showQueue) { showQueue = false }
-            Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+            // ShellHost supplies the popup host the glass dialogs (song info, offset, Automix) render into;
+            // without a Scaffold above them they were composed but never drawn.
+            ShellHost(modifier = modifier.fillMaxSize()) {
+              Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                 MusicPlayerScreen(
                     title = musicTitle,
                     info = trackInfo,
@@ -954,6 +995,7 @@ private fun PlayerContent(
                     offsetMs = lyricsOffsetMs,
                     onOffsetChange = { lyricsOffsetMs = it },
                 )
+              }
             }
         }
     } else {

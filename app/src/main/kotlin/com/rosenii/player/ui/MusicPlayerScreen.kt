@@ -349,13 +349,12 @@ private fun MusicBackground(
         rememberInfiniteTransition(label = "musicBackground").animateFloat(
             initialValue = 0f,
             targetValue = (2 * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(14_000, easing = LinearEasing)),
+            animationSpec = infiniteRepeatable(tween(7_000, easing = LinearEasing)),
             label = "musicBackgroundDrift",
         )
     } else {
         remember { mutableStateOf(0f) }
     }
-    val sway = if (flow) 1f else 0f
     // Anchor (fraction of width / height) and phase of each glow.
     val anchors = remember {
         listOf(
@@ -369,12 +368,29 @@ private fun MusicBackground(
         modifier = modifier.drawBehind {
             drawRect(baseColor)
             val reach = maxOf(size.width, size.height)
-            blobs.forEachIndexed { i, color ->
-                val a = anchors[i]
-                val cx = size.width * (a[0] + sway * 0.22f * kotlin.math.sin(drift + a[2]))
-                val cy = size.height * (a[1] + sway * 0.16f * kotlin.math.cos(drift * (1f + 0.15f * i) + a[2]))
-                val breathe = 1f + sway * 0.14f * kotlin.math.sin(drift * 2f + a[2])
-                val radius = reach * (0.62f + 0.06f * i) * breathe
+            // Flowing light: smaller glows (so the screen is not one flat wash) that sweep wide Lissajous-like
+            // paths at their own speeds, plus two counter-moving glows in neighbouring palette colours.
+            val glows = if (flow) blobs.size + 2 else blobs.size
+            for (i in 0 until glows) {
+                val color = if (i >= blobs.size) blobs[(i + 1) % blobs.size] else blobs[i]
+                val a = anchors[i % anchors.size]
+                val cx: Float
+                val cy: Float
+                val radius: Float
+                if (flow) {
+                    val extra = i >= blobs.size
+                    val dir = if (extra) -1f else 1f
+                    val speedX = FlowSpeedX[i]
+                    val speedY = FlowSpeedY[i]
+                    val phase = a[2] + if (extra) 2.4f else 0f
+                    cx = size.width * (a[0] + 0.36f * kotlin.math.sin(dir * drift * speedX + phase))
+                    cy = size.height * (a[1] + 0.30f * kotlin.math.cos(dir * drift * speedY + phase * 1.3f))
+                    radius = reach * (0.46f + 0.05f * (i % blobs.size)) * (1f + 0.20f * kotlin.math.sin(drift * 2f + phase))
+                } else {
+                    cx = size.width * a[0]
+                    cy = size.height * a[1]
+                    radius = reach * (0.62f + 0.06f * i)
+                }
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(color.copy(alpha = if (dark) 0.85f else 0.90f), color.copy(alpha = 0f)),
@@ -423,6 +439,10 @@ private fun MusicBackground(
         },
     )
 }
+
+/** Per-glow angular speed multipliers of the flowing background (integers keep the 7 s loop seamless). */
+private val FlowSpeedX = intArrayOf(1, 2, 1, 3, 2, 1).map { it.toFloat() }
+private val FlowSpeedY = intArrayOf(2, 1, 3, 1, 1, 2).map { it.toFloat() }
 
 /** Text / icon colour that reads on the tuned background. */
 /**
@@ -674,6 +694,7 @@ internal fun MusicPlayerScreen(
                 onColor = onColor,
                 secondaryColor = accentLight,
                 progressiveBlur = effects.lyricsBlur,
+                background = backdrop,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
             return@controls

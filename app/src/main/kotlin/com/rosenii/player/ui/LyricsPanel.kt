@@ -30,8 +30,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
@@ -63,6 +67,8 @@ internal fun LyricsPanel(
     onColor: Color,
     secondaryColor: Color,
     progressiveBlur: Boolean = true,
+    /** The player's opaque background; the blur needs it underneath the (transparent) lyrics layer. */
+    background: Backdrop? = null,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
@@ -94,6 +100,7 @@ internal fun LyricsPanel(
                 onSeek = onSeek,
                 onColor = onColor,
                 progressiveBlur = progressiveBlur,
+                background = background,
                 modifier = modifier,
             )
         }
@@ -132,9 +139,13 @@ private fun LyricsList(
     onSeek: (Long) -> Unit,
     onColor: Color,
     progressiveBlur: Boolean,
+    background: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    var panelCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize().onGloballyPositioned { panelCoordinates = it },
+    ) {
         val listState = rememberLazyListState()
         val density = LocalDensity.current
         // Distance in pixels from the top of the viewport where the current line should sit.
@@ -153,8 +164,23 @@ private fun LyricsList(
         }
         // The current line sits at 34 % of the panel. Above it and (past the room a two-line lyric needs)
         // below it, the lines dissolve into a progressive blur that is strongest at the panel's edges.
-        val blurSupported = progressiveBlur && isRuntimeShaderSupported()
-        val lyricsBackdrop = rememberLayerBackdrop()
+        val blurSupported = progressiveBlur && background != null && isRuntimeShaderSupported()
+        // The blur shader turns every semi-transparent pixel it samples fully opaque (it assumes an opaque
+        // backdrop), so a transparent lyrics layer came out as solid black blocks. The player's background is
+        // therefore drawn under the lyrics inside the recorded layer only (never on screen), which makes the
+        // layer opaque and lets the blurred bands match the real background pixel for pixel.
+        val underlay: (DrawScope.() -> Unit)? = if (background != null) {
+            {
+                val scope = this
+                val coordinates = panelCoordinates
+                if (coordinates != null && coordinates.isAttached) {
+                    with(background) { scope.drawBackdrop(scope, coordinates) }
+                }
+            }
+        } else {
+            null
+        }
+        val lyricsBackdrop = rememberLayerBackdrop(onDrawUnderlay = underlay)
         val topBand = maxHeight * 0.34f
         val bottomBandStart = (maxHeight * 0.34f + 112.dp).coerceAtMost(maxHeight)
         val bottomBand = maxHeight - bottomBandStart
