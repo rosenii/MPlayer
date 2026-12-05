@@ -193,6 +193,7 @@
     <string name="emby_view_all">查看全部</string>
     <string name="emby_episodes">剧集</string>
     <string name="emby_seasons">季</string>
+    <string name="emby_season_count">共%d季</string>
     <string name="emby_genres">类型</string>
     <string name="network_status_connected">已连接</string>
     <string name="network_status_failed">连接失败</string>

@@ -193,6 +193,7 @@
     <string name="emby_view_all">모두 보기</string>
     <string name="emby_episodes">에피소드</string>
     <string name="emby_seasons">시즌</string>
+    <string name="emby_season_count">총 %d시즌</string>
     <string name="emby_genres">장르</string>
     <string name="network_status_connected">연결됨</string>
     <string name="network_status_failed">연결 실패</string>

@@ -205,6 +205,7 @@
     <string name="emby_view_all">Смотреть все</string>
     <string name="emby_episodes">Эпизоды</string>
     <string name="emby_seasons">Сезоны</string>
+    <string name="emby_season_count">Сезонов: %d</string>
     <string name="emby_genres">Жанры</string>
     <string name="network_status_connected">Подключено</string>
     <string name="network_status_failed">Не удалось подключиться</string>

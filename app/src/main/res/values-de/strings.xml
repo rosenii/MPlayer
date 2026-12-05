@@ -197,6 +197,7 @@
     <string name="emby_view_all">Alle anzeigen</string>
     <string name="emby_episodes">Folgen</string>
     <string name="emby_seasons">Staffeln</string>
+    <string name="emby_season_count">%d Staffeln</string>
     <string name="emby_genres">Genres</string>
     <string name="network_status_connected">Verbunden</string>
     <string name="network_status_failed">Verbindung fehlgeschlagen</string>

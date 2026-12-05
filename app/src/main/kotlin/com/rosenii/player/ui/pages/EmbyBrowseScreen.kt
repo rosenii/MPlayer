@@ -647,22 +647,35 @@ private fun EmbyHeroPage(
     }
 }
 
-/** "2026 | 动画,剧情 | TV-14": one centered line, the content rating drawn as an outlined tag. */
+/** "★ 8.2 | 2026 | 动画,剧情 | TV-14": one centered line, the content rating drawn as an outlined tag. */
 @Composable
-private fun EmbyHeroMetaLine(item: EmbyItem) {
+private fun EmbyHeroMetaLine(
+    item: EmbyItem,
+    color: Color = Color.White.copy(alpha = 0.9f),
+    showRating: Boolean = false,
+) {
     val parts = ArrayList<String>(2)
     if (item.productionYear > 0) parts += item.productionYear.toString()
     if (item.genres.isNotEmpty()) parts += item.genres.take(3).joinToString(",")
-    val rating = item.officialRating?.takeIf { it.isNotBlank() }
     val text = parts.joinToString("  |  ")
+    val rating = item.officialRating?.takeIf { it.isNotBlank() }
+    val hasRating = showRating && item.communityRating > 0f
+    val sep: @Composable () -> Unit = {
+        Text(text = "  |  ", color = color, fontSize = 14.sp)
+    }
     Row(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (hasRating) {
+            Text(text = "\u2605", color = Color(0xFFF5C518), fontSize = 14.sp)
+            Text(text = " %.1f".format(item.communityRating), color = color, fontSize = 14.sp, maxLines = 1)
+        }
         if (text.isNotEmpty()) {
+            if (hasRating) sep()
             Text(
                 text = text,
-                color = Color.White.copy(alpha = 0.9f),
+                color = color,
                 fontSize = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -670,21 +683,15 @@ private fun EmbyHeroMetaLine(item: EmbyItem) {
             )
         }
         if (rating != null) {
-            if (text.isNotEmpty()) {
-                Text(
-                    text = "  |  ",
-                    color = Color.White.copy(alpha = 0.9f),
-                    fontSize = 14.sp,
-                )
-            }
+            if (hasRating || text.isNotEmpty()) sep()
             Text(
                 text = rating,
-                color = Color.White.copy(alpha = 0.9f),
+                color = color,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 modifier = Modifier
-                    .border(0.8.dp, Color.White.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                    .border(0.8.dp, color.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
@@ -929,111 +936,205 @@ private fun EmbyDetailView(
                 EmbyDetailHero(item = item, provider = provider)
             }
             item(key = "emby-detail-info") {
+                var overviewExpanded by remember(item.id) { mutableStateOf(false) }
+                val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                val subParts = ArrayList<String>(2)
+                if (detail.seasons.isNotEmpty() && item.type == "Series") {
+                    subParts += stringResource(R.string.emby_season_count, detail.seasons.size)
+                }
+                if (item.runtimeMs > 0L) subParts += formatDuration(item.runtimeMs)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = PageHorizontalPadding)
-                        .padding(top = 14.dp),
+                        .padding(top = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    item.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+                    EmbyHeroMetaLine(
+                        item = item,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        showRating = true,
+                    )
+                    if (subParts.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            text = overview,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            fontSize = 14.sp,
-                            lineHeight = 21.sp,
-                            maxLines = 8,
-                            overflow = TextOverflow.Ellipsis,
+                            text = subParts.joinToString(" \u00B7 "),
+                            color = secondary,
+                            fontSize = 13.sp,
+                            maxLines = 1,
                         )
                     }
                     if (item.isPlayable || item.isFolder) {
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(16.dp))
                         EmbyPlayButton(
                             onClick = { onPlayOrResolve(item) },
                             source = if (item.isPlayable) embyPlayerSource(item) else Modifier,
                         )
                     }
-                }
-            }
-            if (detail.seasons.size > 1) {
-                item(key = "emby-detail-seasons") {
-                    Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                    item.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+                        Spacer(Modifier.height(16.dp))
                         Text(
-                            text = stringResource(R.string.emby_seasons),
-                            color = MiuixTheme.colorScheme.onSurface,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = PageHorizontalPadding),
+                            text = overview,
+                            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp,
+                            maxLines = if (overviewExpanded) 30 else 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { overviewExpanded = !overviewExpanded },
                         )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(detail.seasons, key = { "season-${it.id}" }) { season ->
-                                TextButton(
-                                    text = season.name,
-                                    onClick = { onOpenFolder(season) },
-                                    colors = if (season.id == detail.selectedSeason?.id) {
-                                        ButtonDefaults.textButtonColorsPrimary()
-                                    } else {
-                                        ButtonDefaults.textButtonColors()
-                                    },
-                                    modifier = embyDetailSource(season, sourceId),
-                                )
-                            }
-                        }
                     }
                 }
             }
             if (cards.isNotEmpty()) {
-                item(key = "emby-detail-cards-title") {
-                    Text(
-                        text = detail.selectedSeason?.name
-                            ?: item.seriesName
-                            ?: stringResource(R.string.emby_episodes),
-                        color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 20.dp, bottom = 8.dp),
-                    )
-                }
-                item(key = "emby-detail-cards") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(cards, key = { "detail-card-${it.id}" }) { child ->
-                            EmbyEpisodeCard(
-                                item = child,
-                                provider = provider,
-                                onClick = { if (child.isPlayable) onPlay(child) else onOpenFolder(child) },
-                            )
+                item(key = "emby-detail-cards-section") {
+                    var seasonMenu by remember(item.id) { mutableStateOf(false) }
+                    var range by remember(cards) { mutableIntStateOf(0) }
+                    val pageSize = 10
+                    val ranges = remember(cards) { cards.chunked(pageSize) }
+                    val shown = ranges.getOrElse(range.coerceIn(0, (ranges.size - 1).coerceAtLeast(0))) { cards }
+                    val canPickSeason = detail.seasons.size > 1
+                    val sectionTitle = detail.selectedSeason?.name
+                        ?: item.seriesName
+                        ?: stringResource(R.string.emby_episodes)
+                    val seasonTarget = detail.selectedSeason?.takeIf { it.id != item.id }
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .then(if (canPickSeason) Modifier.clickable { seasonMenu = !seasonMenu } else Modifier)
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = sectionTitle,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (canPickSeason) {
+                                    Text(
+                                        text = if (seasonMenu) "  \u2303" else "  \u2304",
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            if (seasonTarget != null) {
+                                Text(
+                                    text = stringResource(R.string.emby_view_all) + "  \u203A",
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .then(embyDetailSource(seasonTarget, sourceId))
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onOpenFolder(seasonTarget) }
+                                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                                )
+                            }
+                        }
+                        if (canPickSeason && seasonMenu) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                items(detail.seasons, key = { "season-${it.id}" }) { season ->
+                                    TextButton(
+                                        text = season.name,
+                                        onClick = { onOpenFolder(season) },
+                                        colors = if (season.id == detail.selectedSeason?.id) {
+                                            ButtonDefaults.textButtonColorsPrimary()
+                                        } else {
+                                            ButtonDefaults.textButtonColors()
+                                        },
+                                        modifier = embyDetailSource(season, sourceId),
+                                    )
+                                }
+                            }
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(top = 10.dp),
+                        ) {
+                            items(shown, key = { "detail-card-${it.id}" }) { child ->
+                                EmbyEpisodeCard(
+                                    item = child,
+                                    provider = provider,
+                                    onClick = { if (child.isPlayable) onPlay(child) else onOpenFolder(child) },
+                                )
+                            }
+                        }
+                        if (ranges.size > 1) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 12.dp),
+                            ) {
+                                items(ranges.size, key = { "range-$it" }) { index ->
+                                    val first = index * pageSize + 1
+                                    val last = first + ranges[index].size - 1
+                                    val selected = index == range
+                                    Text(
+                                        text = "$first-$last",
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        fontSize = 14.sp,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(
+                                                MiuixTheme.colorScheme.onSurface.copy(alpha = if (selected) 0.14f else 0f),
+                                            )
+                                            .border(
+                                                1.dp,
+                                                MiuixTheme.colorScheme.onSurface.copy(alpha = if (selected) 0.7f else 0.3f),
+                                                CircleShape,
+                                            )
+                                            .clickable { range = index }
+                                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
             if (item.genres.isNotEmpty()) {
                 item(key = "emby-detail-genres") {
-                    Column(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
                         Text(
                             text = stringResource(R.string.emby_genres),
                             color = MiuixTheme.colorScheme.onSurface,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = PageHorizontalPadding),
+                            modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 10.dp),
                         )
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             items(item.genres.take(8), key = { "genre-$it" }) { genre ->
                                 Text(
                                     text = genre,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    fontSize = 13.sp,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    fontSize = 16.sp,
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(MiuixTheme.colorScheme.surfaceContainer)
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                        .border(1.dp, MiuixTheme.colorScheme.onSurface.copy(alpha = 0.22f), CircleShape)
+                                        .padding(horizontal = 22.dp, vertical = 11.dp),
                                 )
                             }
                         }
@@ -1079,7 +1180,7 @@ private fun EmbyDetailView(
 @Composable
 private fun EmbyDetailHero(item: EmbyItem, provider: EmbyProvider) {
     val surface = MiuixTheme.colorScheme.surface
-    Box(modifier = Modifier.fillMaxWidth().height(400.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().height(440.dp)) {
         EmbyImage(
             provider = provider,
             url = provider.imageUrl(item, EmbyImageType.Backdrop, 960)
@@ -1092,27 +1193,28 @@ private fun EmbyDetailHero(item: EmbyItem, provider: EmbyProvider) {
         Box(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.42f),
-                    0.42f to Color.Transparent,
-                    0.62f to Color.Transparent,
+                    0f to Color.Black.copy(alpha = 0.40f),
+                    0.2f to Color.Transparent,
+                    0.5f to Color.Transparent,
+                    0.78f to surface.copy(alpha = 0.7f),
                     1f to surface,
                 ),
             ),
         )
-        Column(
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(bottom = 10.dp),
+            contentAlignment = Alignment.Center,
         ) {
             val logoUrl = provider.imageUrl(item, EmbyImageType.Logo, 640)
             if (logoUrl != null) {
                 EmbyImage(
                     provider = provider,
                     url = logoUrl,
-                    modifier = Modifier.fillMaxWidth(0.7f).height(80.dp),
+                    modifier = Modifier.fillMaxWidth(0.72f).height(84.dp),
                     cornerRadius = 0.dp,
                     contentScale = ContentScale.Fit,
                     iconSize = 0.dp,
@@ -1120,7 +1222,7 @@ private fun EmbyDetailHero(item: EmbyItem, provider: EmbyProvider) {
             } else {
                 Text(
                     text = item.name,
-                    color = Color.White,
+                    color = MiuixTheme.colorScheme.onSurface,
                     fontSize = 30.sp,
                     lineHeight = 36.sp,
                     fontWeight = FontWeight.Bold,
@@ -1129,25 +1231,20 @@ private fun EmbyDetailHero(item: EmbyItem, provider: EmbyProvider) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(12.dp))
-            EmbyHeroMetaLine(item)
-            if (item.communityRating > 0f) {
-                Spacer(Modifier.height(10.dp))
-                EmbyHeroRating(item.communityRating)
-            }
         }
     }
 }
 
 @Composable
 private fun EmbyPlayButton(onClick: () -> Unit, source: Modifier) {
+    val onSurface = MiuixTheme.colorScheme.onSurface
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(50.dp)
             .then(source)
-            .clip(RoundedCornerShape(26.dp))
-            .background(Color.White)
+            .clip(RoundedCornerShape(25.dp))
+            .background(onSurface.copy(alpha = 0.14f))
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.Center,
@@ -1156,13 +1253,13 @@ private fun EmbyPlayButton(onClick: () -> Unit, source: Modifier) {
         Icon(
             imageVector = MiuixIcons.Symbol.Play.toImageVector(),
             contentDescription = null,
-            tint = Color(0xFF1C1C1E),
+            tint = onSurface,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(R.string.player_play),
-            color = Color(0xFF1C1C1E),
+            color = onSurface,
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -1290,7 +1387,7 @@ private fun EmbyEpisodeCard(
     val progress = resumeFraction(item)
     Column(
         modifier = Modifier
-            .width(236.dp)
+            .width(208.dp)
             .then(embyCardSource(item))
             .clickable(onClick = onClick),
     ) {
@@ -1310,22 +1407,29 @@ private fun EmbyEpisodeCard(
                 )
             }
         }
+        val cardTitle = if (item.type == "Episode" && item.episodeNumber > 0) {
+            "${item.episodeNumber}. ${item.name}"
+        } else {
+            item.displayTitle
+        }
         Text(
-            text = item.displayTitle,
+            text = cardTitle,
             color = MiuixTheme.colorScheme.onSurface,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 6.dp, start = 2.dp),
         )
-        Text(
-            text = embyMeta(item),
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (item.runtimeMs > 0L) {
+            Text(
+                text = formatDuration(item.runtimeMs),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 2.dp),
+            )
+        }
     }
 }
 

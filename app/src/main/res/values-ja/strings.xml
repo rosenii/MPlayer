@@ -193,6 +193,7 @@
     <string name="emby_view_all">すべて表示</string>
     <string name="emby_episodes">エピソード</string>
     <string name="emby_seasons">シーズン</string>
+    <string name="emby_season_count">全%dシーズン</string>
     <string name="emby_genres">ジャンル</string>
     <string name="network_status_connected">接続済み</string>
     <string name="network_status_failed">接続に失敗しました</string>

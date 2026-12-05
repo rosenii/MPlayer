@@ -201,6 +201,7 @@
     <string name="emby_view_all">Ver todo</string>
     <string name="emby_episodes">Episodios</string>
     <string name="emby_seasons">Temporadas</string>
+    <string name="emby_season_count">%d temporadas</string>
     <string name="emby_genres">Géneros</string>
     <string name="network_status_connected">Conectado</string>
     <string name="network_status_failed">Error de conexión</string>
