@@ -3,6 +3,7 @@ package com.rosenii.player.ui.pages
 import android.app.Activity
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +67,7 @@ import com.rosenii.player.network.EmbySection
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.ServerCertificate
 import com.rosenii.player.ui.EmbyImage
+import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.ShellHost
@@ -91,6 +95,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -111,7 +116,7 @@ private sealed interface EmbyLoad {
 }
 
 private val EMBY_LIBRARY_TYPES = setOf("CollectionFolder", "UserView")
-private val HeroHeight = 560.dp
+private val HeroHeight = 600.dp
 
 /**
  * Emby with its own full-bleed home and detail pages: the home has a backdrop carousel, a media row and
@@ -401,11 +406,12 @@ private fun EmbyHomeView(
     val listState = rememberLazyListState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val backdrop = rememberLayerBackdrop()
     Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = navBottom + 24.dp),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
         ) {
             if (home.featured.isNotEmpty()) {
                 item(key = "emby-hero") {
@@ -457,17 +463,20 @@ private fun EmbyHomeView(
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EmbyOverlayButton(
+            EmbyGlassButton(
                 onClick = onBack,
                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                 contentDescription = stringResource(R.string.player_back),
+                backdrop = backdrop,
             )
             Spacer(Modifier.width(8.dp))
             Row(
                 modifier = Modifier
+                    .height(42.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f))
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .background(Color.White.copy(alpha = 0.22f))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -495,10 +504,11 @@ private fun EmbyHomeView(
                 )
             }
             Spacer(Modifier.weight(1f))
-            EmbyOverlayButton(
+            EmbyGlassButton(
                 onClick = onRefresh,
                 imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
                 contentDescription = stringResource(R.string.network_refresh),
+                backdrop = backdrop,
             )
         }
     }
@@ -576,47 +586,126 @@ private fun EmbyHeroPage(
         Box(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.45f),
-                    0.26f to Color.Transparent,
-                    0.56f to Color.Transparent,
+                    0f to Color.Black.copy(alpha = 0.40f),
+                    0.22f to Color.Transparent,
+                    0.46f to Color.Transparent,
+                    0.62f to surface.copy(alpha = 0.55f),
+                    0.9f to surface,
                     1f to surface,
                 ),
             ),
         )
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = PageHorizontalPadding)
-                .padding(bottom = 42.dp),
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = item.name,
-                color = Color.White,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = embyMeta(item),
-                color = Color.White.copy(alpha = 0.8f),
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val logoUrl = provider.imageUrl(item, EmbyImageType.Logo, 640)
+            if (logoUrl != null) {
+                EmbyImage(
+                    provider = provider,
+                    url = logoUrl,
+                    modifier = Modifier.fillMaxWidth(0.74f).height(88.dp),
+                    cornerRadius = 0.dp,
+                    contentScale = ContentScale.Fit,
+                    iconSize = 0.dp,
+                )
+            } else {
+                Text(
+                    text = item.name,
+                    color = Color.White,
+                    fontSize = 30.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            EmbyHeroMetaLine(item)
             item.overview?.takeIf { it.isNotBlank() }?.let { overview ->
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = overview,
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontSize = 14.sp,
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = 13.sp,
                     lineHeight = 20.sp,
-                    maxLines = 4,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (item.communityRating > 0f) {
+                Spacer(Modifier.height(12.dp))
+                EmbyHeroRating(item.communityRating)
+            }
         }
+    }
+}
+
+/** "2026 | 动画,剧情 | TV-14": one centered line, the content rating drawn as an outlined tag. */
+@Composable
+private fun EmbyHeroMetaLine(item: EmbyItem) {
+    val parts = ArrayList<String>(2)
+    if (item.productionYear > 0) parts += item.productionYear.toString()
+    if (item.genres.isNotEmpty()) parts += item.genres.take(3).joinToString(",")
+    val rating = item.officialRating?.takeIf { it.isNotBlank() }
+    val text = parts.joinToString("  |  ")
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (text.isNotEmpty()) {
+            Text(
+                text = text,
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
+        if (rating != null) {
+            if (text.isNotEmpty()) {
+                Text(
+                    text = "  |  ",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 14.sp,
+                )
+            }
+            Text(
+                text = rating,
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier
+                    .border(0.8.dp, Color.White.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmbyHeroRating(rating: Float) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "★",
+            color = Color(0xFFF5C518),
+            fontSize = 17.sp,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "%.1f".format(rating),
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
@@ -683,11 +772,16 @@ private fun EmbySectionRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
-                text = stringResource(R.string.emby_view_all),
-                onClick = onViewAll,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = embyCategorySource(section.library, sourceId),
+            Text(
+                text = stringResource(R.string.emby_view_all) + "  \u203A",
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = 15.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .then(embyCategorySource(section.library, sourceId))
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onViewAll)
+                    .padding(vertical = 6.dp, horizontal = 2.dp),
             )
         }
         LazyRow(
@@ -700,7 +794,7 @@ private fun EmbySectionRow(
                     provider = provider,
                     sourceId = sourceId,
                     onClick = { onOpenDetail(item) },
-                    width = 132.dp,
+                    width = 104.dp,
                 )
             }
         }
@@ -720,79 +814,84 @@ private fun EmbyCategoryView(
     EmbyStatusBarIcons(darkBackground = false)
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberLayerBackdrop()
+    val listState = rememberLazyListState()
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
-    Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            topBar = {
-                GlassTopAppBar(
-                    title = title,
-                    isContentScrolled = false,
-                    backdrop = backdrop,
-                    scrollBehavior = scrollBehavior,
-                    progressiveBlur = blurEnabled,
-                    style = style,
-                    navigationIcon = {
-                        GlassIconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                contentDescription = stringResource(R.string.player_back),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    },
-                    actions = {
-                        GlassIconButton(onClick = onRefresh) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                contentDescription = stringResource(R.string.network_refresh),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
-                    },
-                )
-            },
-        ) { innerPadding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = innerPadding,
-            ) {
-                item(key = "emby-category-top") { Spacer(Modifier.height(6.dp)) }
-                if (entries.isEmpty()) {
-                    item(key = "emby-category-empty") {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = PageHorizontalPadding),
-                        ) {
-                            BasicComponent(title = stringResource(R.string.library_empty_items))
-                        }
+    val contentUnderTopBar = remember(listState, scrollBehavior) {
+        computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
+    }
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            GlassTopAppBar(
+                title = title,
+                isContentScrolled = contentUnderTopBar.value,
+                backdrop = backdrop,
+                scrollBehavior = scrollBehavior,
+                progressiveBlur = blurEnabled,
+                style = style,
+                navigationIcon = {
+                    GlassIconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                            contentDescription = stringResource(R.string.player_back),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(28.dp),
+                        )
                     }
-                } else {
-                    items(entries.chunked(3), key = { row -> "category-${row.joinToString("|") { it.id }}" }) { row ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = PageHorizontalPadding)
-                                .padding(bottom = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            row.forEach { item ->
-                                EmbyCategoryCell(
-                                    item = item,
-                                    provider = provider,
-                                    sourceId = sourceId,
-                                    onClick = { onOpenDetail(item) },
-                                    modifier = Modifier.weight(1f),
-                                )
+                },
+                actions = {
+                    GlassIconButton(onClick = onRefresh) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                            contentDescription = stringResource(R.string.network_refresh),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        // The backdrop layer sits on the content (not around the Scaffold), so the top bar blurs the
+        // scrolling posters instead of sampling itself.
+        Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+                PageList(listState, scrollBehavior, innerPadding) {
+                    item(key = "emby-category-top") { Spacer(Modifier.height(6.dp)) }
+                    if (entries.isEmpty()) {
+                        item(key = "emby-category-empty") {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = PageHorizontalPadding),
+                            ) {
+                                BasicComponent(title = stringResource(R.string.library_empty_items))
                             }
-                            repeat(3 - row.size) {
-                                Spacer(Modifier.weight(1f))
+                        }
+                    } else {
+                        items(entries.chunked(3), key = { row -> "category-${row.joinToString("|") { it.id }}" }) { row ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = PageHorizontalPadding)
+                                    .padding(bottom = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                row.forEach { item ->
+                                    EmbyCategoryCell(
+                                        item = item,
+                                        provider = provider,
+                                        sourceId = sourceId,
+                                        onClick = { onOpenDetail(item) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(3 - row.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -819,11 +918,12 @@ private fun EmbyDetailView(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val cards = if (detail.episodes.isNotEmpty()) detail.episodes else detail.children
+    val backdrop = rememberLayerBackdrop()
     Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = navBottom + 32.dp),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
         ) {
             item(key = "emby-detail-hero") {
                 EmbyDetailHero(item = item, provider = provider)
@@ -835,18 +935,12 @@ private fun EmbyDetailView(
                         .padding(horizontal = PageHorizontalPadding)
                         .padding(top = 14.dp),
                 ) {
-                    Text(
-                        text = embyMeta(item),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 13.sp,
-                    )
                     item.overview?.takeIf { it.isNotBlank() }?.let { overview ->
-                        Spacer(Modifier.height(10.dp))
                         Text(
                             text = overview,
                             color = MiuixTheme.colorScheme.onSurface,
                             fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            lineHeight = 21.sp,
                             maxLines = 8,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -965,16 +1059,18 @@ private fun EmbyDetailView(
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EmbyOverlayButton(
+            EmbyGlassButton(
                 onClick = onBack,
                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                 contentDescription = stringResource(R.string.player_back),
+                backdrop = backdrop,
             )
             Spacer(Modifier.weight(1f))
-            EmbyOverlayButton(
+            EmbyGlassButton(
                 onClick = onRefresh,
                 imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
                 contentDescription = stringResource(R.string.network_refresh),
+                backdrop = backdrop,
             )
         }
     }
@@ -1005,26 +1101,40 @@ private fun EmbyDetailHero(item: EmbyItem, provider: EmbyProvider) {
         )
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = PageHorizontalPadding)
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
                 .padding(bottom = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = item.name,
-                color = Color.White,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = embyMeta(item),
-                color = Color.White.copy(alpha = 0.8f),
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val logoUrl = provider.imageUrl(item, EmbyImageType.Logo, 640)
+            if (logoUrl != null) {
+                EmbyImage(
+                    provider = provider,
+                    url = logoUrl,
+                    modifier = Modifier.fillMaxWidth(0.7f).height(80.dp),
+                    cornerRadius = 0.dp,
+                    contentScale = ContentScale.Fit,
+                    iconSize = 0.dp,
+                )
+            } else {
+                Text(
+                    text = item.name,
+                    color = Color.White,
+                    fontSize = 30.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            EmbyHeroMetaLine(item)
+            if (item.communityRating > 0f) {
+                Spacer(Modifier.height(10.dp))
+                EmbyHeroRating(item.communityRating)
+            }
         }
     }
 }
@@ -1079,7 +1189,7 @@ private fun EmbyCategoryCell(
                 modifier = Modifier.fillMaxSize(),
                 cornerRadius = 10.dp,
             )
-            EmbyRatingBadge(item.communityRating, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+            EmbyRatingBadge(item.communityRating, Modifier.align(Alignment.BottomCenter))
         }
         Text(
             text = item.name,
@@ -1120,7 +1230,7 @@ private fun EmbyPosterCell(
                 modifier = Modifier.fillMaxSize(),
                 cornerRadius = 10.dp,
             )
-            EmbyRatingBadge(item.communityRating, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+            EmbyRatingBadge(item.communityRating, Modifier.align(Alignment.BottomCenter))
         }
         Text(
             text = item.name,
@@ -1224,15 +1334,48 @@ private fun EmbyRatingBadge(rating: Float, modifier: Modifier = Modifier) {
     if (rating <= 0f) return
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(Color.Black.copy(alpha = 0.68f))
-            .padding(horizontal = 5.dp, vertical = 2.dp),
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.6f),
+                ),
+            ),
     ) {
         Text(
             text = "%.1f".format(rating),
             color = Color.White,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 5.dp),
+        )
+    }
+}
+
+/** Round miuix-glass icon button; samples [backdrop] (the page content) for the blur/refraction. */
+@Composable
+private fun EmbyGlassButton(
+    onClick: () -> Unit,
+    imageVector: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    modifier: Modifier = Modifier,
+) {
+    GlassIconButton(
+        onClick = onClick,
+        backdrop = backdrop,
+        size = 42.dp,
+        style = GlassDefaults.style(true),
+        shadow = GlassShadows.Float,
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(24.dp),
         )
     }
 }

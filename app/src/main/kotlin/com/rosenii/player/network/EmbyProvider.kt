@@ -112,6 +112,7 @@ private object EmbySessions {
 enum class EmbyImageType(val apiValue: String) {
     Primary("Primary"),
     Backdrop("Backdrop"),
+    Logo("Logo"),
 }
 
 /** One Emby library item with the metadata the native browser cards need. */
@@ -136,6 +137,7 @@ data class EmbyItem(
     val played: Boolean,
     val resumeMs: Long,
     val playedPercentage: Float,
+    val logoTag: String? = null,
 ) {
     /** True when the item can be handed to the player directly. */
     val isPlayable: Boolean
@@ -327,6 +329,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         val tag = when (type) {
             EmbyImageType.Primary -> item.imageTag
             EmbyImageType.Backdrop -> item.backdropTag
+            EmbyImageType.Logo -> item.logoTag
         } ?: return null
         return endpoint.apiUrl("Items", item.id, "Images", type.apiValue)
             .newBuilder()
@@ -542,6 +545,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
         val mediaType = item.optString("MediaType").takeIf { it.isNotBlank() }
         val folder = forceFolder || item.optBoolean("IsFolder", false) || type in FOLDER_TYPES
         val imageTag = item.optJSONObject("ImageTags")?.optString("Primary")?.takeIf { it.isNotBlank() }
+        val logoTag = item.optJSONObject("ImageTags")?.optString("Logo")?.takeIf { it.isNotBlank() }
         val backdrops = item.optJSONArray("BackdropImageTags")
         val backdropTag = if (backdrops != null && backdrops.length() > 0) {
             backdrops.optString(0).takeIf { it.isNotBlank() }
@@ -580,6 +584,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
             played = userData?.optBoolean("Played", false) ?: false,
             resumeMs = (resumeTicks / 10_000L).coerceAtLeast(0L),
             playedPercentage = userData?.optDouble("PlayedPercentage", 0.0)?.toFloat() ?: 0f,
+            logoTag = logoTag,
         )
     }
 
