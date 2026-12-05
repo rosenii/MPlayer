@@ -408,4 +408,10 @@
     <string name="subtitle_border_width">Grosor del borde</string>
     <string name="subtitle_size">Tamaño de subtítulos</string>
     <string name="subtitle_position">Posición de subtítulos</string>
+    <string name="settings_default_channels">Canales predeterminados</string>
+    <string name="skip_title">Omitir intro y créditos</string>
+    <string name="skip_intro">Omitir intro</string>
+    <string name="skip_outro">Omitir créditos</string>
+    <string name="skip_seconds">%d s</string>
+    <string name="skip_prefer_source">Priorizar los tiempos marcados por la fuente de red</string>
 </resources>

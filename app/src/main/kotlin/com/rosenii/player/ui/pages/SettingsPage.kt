@@ -12,11 +12,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.AppLanguage
 import com.rosenii.player.BuildConfig
 import com.rosenii.player.R
+import com.rosenii.player.player.PREF_CHANNEL_MODE
+import com.rosenii.player.player.SkipSettings
+import com.rosenii.player.player.SubtitleStyle
+import com.rosenii.player.ui.SkipSettingsDialog
+import com.rosenii.player.ui.SubtitleStyleDialog
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.LayoutSettings
 import com.rosenii.player.ui.PageHorizontalPadding
@@ -70,6 +76,20 @@ fun SettingsPage(
         stringResource(R.string.settings_file_grid),
     )
     var showHomeContentSheet by remember { mutableStateOf(false) }
+
+    // Playback defaults that the player reads from the shared "settings" prefs when a video opens.
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
+    var subtitleStyle by remember { mutableStateOf(SubtitleStyle.read(prefs)) }
+    var skipSettings by remember { mutableStateOf(SkipSettings.read(prefs)) }
+    var defaultChannel by remember { mutableStateOf(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2)) }
+    var showSubtitleStyle by remember { mutableStateOf(false) }
+    var showSkipSettings by remember { mutableStateOf(false) }
+    val channelItems = listOf(
+        stringResource(R.string.audio_channels_auto),
+        stringResource(R.string.audio_channels_stereo),
+        stringResource(R.string.audio_channels_mono),
+    )
 
     val recentValue = if (layout.homeRecentLimit == 0) {
         stringResource(R.string.settings_hidden)
@@ -158,6 +178,24 @@ fun SettingsPage(
                     summary = stringResource(R.string.gesture_entry_summary),
                     onClick = onOpenGestureSettings,
                 )
+                ArrowPreference(
+                    title = stringResource(R.string.subtitle_style),
+                    onClick = { showSubtitleStyle = true },
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_default_channels),
+                    items = channelItems,
+                    selectedIndex = defaultChannel,
+                    onSelectedIndexChange = {
+                        defaultChannel = it
+                        prefs.edit().putInt(PREF_CHANNEL_MODE, it).apply()
+                    },
+                    backdrop = backdrop,
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.skip_title),
+                    onClick = { showSkipSettings = true },
+                )
             }
         }
         item(key = "music-title") { SmallTitle(text = stringResource(R.string.settings_music_playback)) }
@@ -210,6 +248,26 @@ fun SettingsPage(
         }
     }
 
+    SubtitleStyleDialog(
+        show = showSubtitleStyle,
+        onDismiss = { showSubtitleStyle = false },
+        backdrop = backdrop,
+        style = subtitleStyle,
+        onStyleChange = {
+            subtitleStyle = it
+            it.save(prefs)
+        },
+    )
+    SkipSettingsDialog(
+        show = showSkipSettings,
+        onDismiss = { showSkipSettings = false },
+        backdrop = backdrop,
+        settings = skipSettings,
+        onSettingsChange = {
+            skipSettings = it
+            it.save(prefs)
+        },
+    )
     HomeContentSheet(
         show = showHomeContentSheet,
         layout = layout,

@@ -400,4 +400,10 @@
     <string name="subtitle_border_width">테두리 두께</string>
     <string name="subtitle_size">자막 크기</string>
     <string name="subtitle_position">자막 위치</string>
+    <string name="settings_default_channels">기본 채널</string>
+    <string name="skip_title">오프닝/엔딩 건너뛰기</string>
+    <string name="skip_intro">오프닝 건너뛰기</string>
+    <string name="skip_outro">엔딩 건너뛰기</string>
+    <string name="skip_seconds">%d초</string>
+    <string name="skip_prefer_source">네트워크 소스에 표시된 건너뛰기 시간 우선</string>
 </resources>

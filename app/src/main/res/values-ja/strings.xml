@@ -400,4 +400,10 @@
     <string name="subtitle_border_width">縁取りの太さ</string>
     <string name="subtitle_size">字幕サイズ</string>
     <string name="subtitle_position">字幕位置</string>
+    <string name="settings_default_channels">デフォルトのチャンネル</string>
+    <string name="skip_title">オープニング／エンディングをスキップ</string>
+    <string name="skip_intro">オープニングをスキップ</string>
+    <string name="skip_outro">エンディングをスキップ</string>
+    <string name="skip_seconds">%d 秒</string>
+    <string name="skip_prefer_source">ネットワークソースのスキップ時間を優先</string>
 </resources>

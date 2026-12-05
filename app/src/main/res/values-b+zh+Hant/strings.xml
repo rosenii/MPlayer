@@ -448,4 +448,10 @@
     <string name="subtitle_border_width">邊框寬度</string>
     <string name="subtitle_size">字幕尺寸</string>
     <string name="subtitle_position">字幕位置</string>
+    <string name="settings_default_channels">預設聲道</string>
+    <string name="skip_title">跳過片頭片尾</string>
+    <string name="skip_intro">跳過片頭</string>
+    <string name="skip_outro">跳過片尾</string>
+    <string name="skip_seconds">%d 秒</string>
+    <string name="skip_prefer_source">優先使用網路來源標記的跳過時長</string>
 </resources>

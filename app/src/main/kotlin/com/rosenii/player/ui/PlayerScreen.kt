@@ -114,7 +114,10 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.rosenii.player.R
+import com.rosenii.player.player.PREF_CHANNEL_MODE
+import com.rosenii.player.player.SkipSettings
 import com.rosenii.player.player.SubtitleStyle
+import com.rosenii.player.network.EmbySkipMarkers
 import com.rosenii.player.player.VideoColor
 import com.rosenii.player.player.ChannelMode
 import com.rosenii.player.player.applyAudioTweaks
@@ -661,24 +664,49 @@ private fun PlayerContent(
         onDispose { view.keepScreenOn = false }
     }
 
-    // Skip intro / outro: with no chapter data to go by, a fixed stretch at the start and end of every long
-    // video is skipped, once per item (seeking back by hand is never overridden).
+    // Skip intro / outro, once per item (seeking back by hand is never overridden). Durations come from
+    // Settings > Playback; with "prefer source markers" an Emby server's intro / credits markers win and the
+    // fixed durations only cover videos without markers.
     LaunchedEffect(skipIntroOutro, mediaUri, musicMode) {
         if (!skipIntroOutro || musicMode) return@LaunchedEffect
+        val skip = SkipSettings.read(settingsPrefs)
+        val markers = if (skip.preferSource) mediaUri?.let { EmbySkipMarkers.fetch(it.toString()) } else null
+        val introEnd = markers?.introEndMs
+        val introStart = markers?.introStartMs ?: 0L
+        val creditsStart = markers?.creditsStartMs
+        val fixedIntroMs = skip.introSeconds * 1000L
+        val fixedOutroMs = skip.outroSeconds * 1000L
         var introHandled = false
         var outroHandled = false
         while (true) {
             delay(500)
             val total = player.duration
-            if (total == C.TIME_UNSET || total < SKIP_MIN_DURATION_MS) continue
+            if (total == C.TIME_UNSET) continue
             if (player.playbackState != Player.STATE_READY) continue
             val now = player.currentPosition
             if (!introHandled) {
-                introHandled = true
-                if (now < SKIP_INTRO_MS) player.seekTo(SKIP_INTRO_MS)
-                continue
+                if (introEnd != null) {
+                    // A marked intro: skip it whenever playback is inside it, and stop looking once past it.
+                    if (now >= introEnd) introHandled = true
+                    else if (now >= introStart) {
+                        introHandled = true
+                        player.seekTo(introEnd)
+                        continue
+                    }
+                } else {
+                    introHandled = true
+                    if (total >= SKIP_MIN_DURATION_MS && fixedIntroMs > 0 && now < fixedIntroMs) {
+                        player.seekTo(fixedIntroMs)
+                        continue
+                    }
+                }
             }
-            if (!outroHandled && now >= total - SKIP_OUTRO_MS) {
+            val outroAt = when {
+                creditsStart != null -> creditsStart
+                total >= SKIP_MIN_DURATION_MS && fixedOutroMs > 0 -> total - fixedOutroMs
+                else -> null
+            }
+            if (!outroHandled && outroAt != null && now >= outroAt) {
                 outroHandled = true
                 if (player.hasNextMediaItem()) player.seekToNextMediaItem() else player.seekTo(total)
             }
@@ -2159,8 +2187,6 @@ private fun Context.findActivity(): Activity? {
 private val SleepMinutes = listOf(15, 30, 45, 60, 90)
 
 private const val PREF_SKIP_INTRO_OUTRO = "skip_intro_outro"
-private const val SKIP_INTRO_MS = 90_000L
-private const val SKIP_OUTRO_MS = 90_000L
 /** Shorter videos (clips, music videos) are never trimmed. */
 private const val SKIP_MIN_DURATION_MS = 10 * 60_000L
 
@@ -2369,7 +2395,6 @@ private fun audioTrackOptions(tracks: Tracks): List<AudioTrackOption> = buildLis
     }
 }
 
-private const val PREF_CHANNEL_MODE = "audio_channel_mode"
 
 /** What the subtitle menu needs about one text track (one option per group, like the playback service). */
 private class TextTrackOption(val group: Tracks.Group) {

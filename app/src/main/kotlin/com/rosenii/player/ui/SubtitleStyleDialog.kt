@@ -186,7 +186,7 @@ private fun BorderWidthRow(width: Float, onChange: (Float) -> Unit) {
 
 /** Label (with an optional value under it), a glass slider and a reset button. */
 @Composable
-private fun SliderRow(
+internal fun SliderRow(
     label: String,
     valueText: String?,
     fraction: Float,

@@ -408,4 +408,10 @@
     <string name="subtitle_border_width">Épaisseur du contour</string>
     <string name="subtitle_size">Taille des sous-titres</string>
     <string name="subtitle_position">Position des sous-titres</string>
+    <string name="settings_default_channels">Canaux par défaut</string>
+    <string name="skip_title">Passer générique début/fin</string>
+    <string name="skip_intro">Passer le générique de début</string>
+    <string name="skip_outro">Passer le générique de fin</string>
+    <string name="skip_seconds">%d s</string>
+    <string name="skip_prefer_source">Privilégier les durées indiquées par la source réseau</string>
 </resources>

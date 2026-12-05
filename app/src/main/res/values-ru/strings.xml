@@ -412,4 +412,10 @@
     <string name="subtitle_border_width">Толщина контура</string>
     <string name="subtitle_size">Размер субтитров</string>
     <string name="subtitle_position">Положение субтитров</string>
+    <string name="settings_default_channels">Каналы по умолчанию</string>
+    <string name="skip_title">Пропуск заставки и титров</string>
+    <string name="skip_intro">Пропуск заставки</string>
+    <string name="skip_outro">Пропуск титров</string>
+    <string name="skip_seconds">%d с</string>
+    <string name="skip_prefer_source">Приоритет отметок сетевого источника</string>
 </resources>
