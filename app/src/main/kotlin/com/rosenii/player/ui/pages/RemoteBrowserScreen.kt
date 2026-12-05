@@ -52,6 +52,7 @@ import com.rosenii.player.network.ServerCertificate
 import com.rosenii.player.network.mediaKind
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.FolderItem
+import com.rosenii.player.ui.FolderStack
 import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -110,6 +111,11 @@ private sealed interface RemoteLoadState {
  * @param onTrustCertificate called with the SHA-256 fingerprint the user agreed to trust; the caller
  *   stores it and hands in a provider that uses it
  */
+/**
+ * Network source browser. Each folder level is its own page: opening a folder grows it out of the tapped card
+ * and going up shrinks it back ([FolderStack]). The first level is [initialPath] (a favorite folder opens
+ * deeper); back at that level leaves the screen.
+ */
 @Composable
 fun RemoteBrowserScreen(
     title: String,
@@ -126,15 +132,74 @@ fun RemoteBrowserScreen(
     certificateTrusted: Boolean = false,
     onTrustCertificate: (sha256: String) -> Unit = {},
 ) {
+    // Path relative to the source root; "" is the root.
+    var path by rememberSaveable { mutableStateOf(initialPath) }
+    // Directories already listed, so going back is instant. Refresh drops the current one.
+    val cache = remember(provider) { HashMap<String, List<RemoteEntry>>() }
+    // One level per folder below the first one: initialPath/a, initialPath/a/b, ...
+    val levels = remember(path, initialPath) { remotePathLevels(initialPath, path) }
+    FolderStack(stack = levels) { _, item, active ->
+        RemoteBrowserPage(
+                title = title,
+                sourceId = sourceId,
+                provider = provider,
+                fileLayout = fileLayout,
+                onBack = onBack,
+                onPlay = onPlay,
+                favorites = favorites,
+                onSetFavorite = onSetFavorite,
+                privateKeys = privateKeys,
+                onSetPrivate = onSetPrivate,
+                initialPath = initialPath,
+                certificateTrusted = certificateTrusted,
+                onTrustCertificate = onTrustCertificate,
+                path = item ?: initialPath,
+                onPathChange = { path = it },
+                cache = cache,
+                isBase = item == null,
+                active = active,
+        )
+    }
+}
+
+/** The folders strictly below [base] on the way to [path], shallowest first. */
+private fun remotePathLevels(base: String, path: String): List<String> {
+    if (path.length <= base.length || !path.startsWith(base)) return emptyList()
+    val levels = ArrayList<String>()
+    var current = path
+    while (current.length > base.length) {
+        levels.add(0, current)
+        current = current.substringBeforeLast('/', "")
+    }
+    return levels
+}
+
+@Composable
+private fun RemoteBrowserPage(
+    title: String,
+    sourceId: Long,
+    provider: RemoteProvider,
+    fileLayout: FileLayout,
+    onBack: () -> Unit,
+    onPlay: (url: String, title: String) -> Unit,
+    favorites: List<FavoriteItem>,
+    onSetFavorite: (FavoriteItem, Boolean) -> Unit,
+    privateKeys: Set<String>,
+    onSetPrivate: (FavoriteItem, Boolean) -> Unit,
+    initialPath: String = "",
+    certificateTrusted: Boolean = false,
+    onTrustCertificate: (sha256: String) -> Unit = {},
+    path: String,
+    onPathChange: (String) -> Unit,
+    cache: HashMap<String, List<RemoteEntry>>,
+    isBase: Boolean,
+    active: Boolean,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Path relative to the source root; "" is the root.
-    var path by rememberSaveable { mutableStateOf(initialPath) }
     var reload by remember { mutableIntStateOf(0) }
     var loadState by remember { mutableStateOf<RemoteLoadState>(RemoteLoadState.Loading) }
-    // Directories already listed, so going back is instant. Refresh drops the current one.
-    val cache = remember(provider) { HashMap<String, List<RemoteEntry>>() }
 
     LaunchedEffect(provider, path, reload) {
         val cached = cache[path]
@@ -187,12 +252,12 @@ fun RemoteBrowserScreen(
     // What the user is asked to type after an OtpRequired / PasswordRequired failure (a two-factor code or a folder password).
     var pendingSecret by remember { mutableStateOf<RemoteException.Reason?>(null) }
     var secretInput by remember { mutableStateOf("") }
-    val goUp: () -> Unit = { if (path.isNotEmpty()) path = path.substringBeforeLast('/', "") else onBack() }
+    val goUp: () -> Unit = { if (!isBase) onPathChange(path.substringBeforeLast('/', "")) else onBack() }
     // Only enabled below the source root; at the root the back gesture falls through to NavDisplay.
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = path.isNotEmpty(),
-        onBackCompleted = { path = path.substringBeforeLast('/', "") },
+        isBackEnabled = !isBase && active,
+        onBackCompleted = { onPathChange(path.substringBeforeLast('/', "")) },
     )
 
     val entries = (loadState as? RemoteLoadState.Loaded)?.entries.orEmpty()
@@ -408,7 +473,7 @@ fun RemoteBrowserScreen(
                                     folderItems(
                                         folders = folderRows,
                                         layout = fileLayout,
-                                        onClick = { folder -> path = folder.key },
+                                        onClick = { folder -> onPathChange(folder.key) },
                                         onLongClick = manageFolder,
                                     )
                                 }

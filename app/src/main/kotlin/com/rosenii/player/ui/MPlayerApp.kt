@@ -25,6 +25,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -138,6 +139,8 @@ fun MPlayerApp() {
     var playerVisible by remember { mutableStateOf(false) }
     // Where the player page grows from: the centre of the bottom bar's round button (window pixels).
     var playerOrigin by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    // The tapped file card the player grows from (window rect); null falls back to the round-button reveal.
+    var playerRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
 
     // Pages above the tabbed shell live in a miuix-nav back stack, so they slide in/out and follow the
@@ -301,6 +304,7 @@ fun MPlayerApp() {
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            playerRect = null
             pendingPlay = PlayRequest(uri, null, 0L)
         }
     }
@@ -422,6 +426,7 @@ fun MPlayerApp() {
             durationMs > 0L && startPositionMs >= durationMs - RESUME_MARGIN_MS -> 0L
             else -> startPositionMs
         }
+        playerRect = TapOrigin.consume()
         pendingPlay = PlayRequest(Uri.parse(uri), title, position)
         requestNotificationPermission()
     }
@@ -523,6 +528,7 @@ fun MPlayerApp() {
     }
     val playAll: (List<MediaEntry>) -> Unit = { list ->
         list.firstOrNull()?.let { first ->
+            playerRect = TapOrigin.consume()
             pendingPlay = PlayRequest(Uri.parse(first.uri), first.title, 0L, queue = list)
             requestNotificationPermission()
         }
@@ -626,7 +632,10 @@ fun MPlayerApp() {
                         onSetPrivate = privateStore::setPrivate,
                         onPullDownHome = if (layoutSettings.homePullPrivate) requestPrivateSpace else null,
                         nowPlaying = nowPlaying,
-                        onOpenPlayer = { playerVisible = true },
+                        onOpenPlayer = {
+                            playerRect = null
+                            playerVisible = true
+                        },
                         onPlayerOriginChange = { playerOrigin = it },
                     )
                 }
@@ -769,11 +778,7 @@ fun MPlayerApp() {
             BackHandler(enabled = playerVisible && p != null, onBack = closePlayer)
             // The player grows out of the bottom bar's round button and shrinks back into it on close (button,
             // swipe-down on the cover, or the back gesture). Reversible mid-animation.
-            CircularReveal(
-                visible = playerVisible && p != null,
-                origin = playerOrigin,
-                modifier = Modifier.fillMaxSize(),
-            ) {
+            val playerContent: @Composable BoxScope.() -> Unit = {
                 if (p != null) {
                     PlayerScreen(
                         player = p,
@@ -792,6 +797,23 @@ fun MPlayerApp() {
                         },
                     )
                 }
+            }
+            val rect = playerRect
+            // A file card opens it as a container transform from that card; the bottom bar's button keeps the circle.
+            if (rect != null) {
+                ContainerReveal(
+                    visible = playerVisible && p != null,
+                    origin = rect,
+                    modifier = Modifier.fillMaxSize(),
+                    content = playerContent,
+                )
+            } else {
+                CircularReveal(
+                    visible = playerVisible && p != null,
+                    origin = playerOrigin,
+                    modifier = Modifier.fillMaxSize(),
+                    content = playerContent,
+                )
             }
         }
         }

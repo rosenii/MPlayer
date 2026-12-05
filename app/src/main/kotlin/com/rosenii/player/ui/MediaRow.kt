@@ -98,7 +98,7 @@ fun MediaRowCard(
     showPlayNext: Boolean = true,
 ) {
     Card(
-        modifier = modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
+        modifier = modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp).tapOriginSource(),
         onClick = onClick,
         onLongPress = onLongClick,
     ) {

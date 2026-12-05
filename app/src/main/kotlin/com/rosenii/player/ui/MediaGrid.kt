@@ -104,7 +104,7 @@ fun MediaGridCard(
     selected: Boolean? = null,
     showPlayNext: Boolean = true,
 ) {
-    Card(modifier = modifier, onClick = onClick, onLongPress = onLongClick) {
+    Card(modifier = modifier.tapOriginSource(), onClick = onClick, onLongPress = onLongClick) {
         Column(modifier = Modifier.padding(8.dp)) {
             MediaArtwork(
                 uri = entry.uri,

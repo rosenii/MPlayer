@@ -95,7 +95,7 @@ fun FolderRowCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     Card(
-        modifier = modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
+        modifier = modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp).tapOriginSource(),
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
@@ -128,7 +128,7 @@ fun FolderGridCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
 ) {
-    Card(modifier = modifier, onClick = onClick, onLongPress = onLongClick) {
+    Card(modifier = modifier.tapOriginSource(), onClick = onClick, onLongPress = onLongClick) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box(
                 modifier = Modifier
