@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,17 +35,50 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
 import com.rosenii.player.player.SubtitleStyle
+import top.yukonga.miuix.kmp.basic.ColorPalette
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 private val LabelWidth = 88.dp
 private val RowShape = RoundedCornerShape(10.dp)
+
+// One text style for every row of the two dialogs, so sizes and weights match.
+private val RowTitleSize = 16.sp
+private val RowValueSize = 12.sp
+private val RowTitleWeight = FontWeight.Medium
+
+/** A row title: the same size and weight in every row (label, switch, button text). */
+@Composable
+private fun RowTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        color = MiuixTheme.colorScheme.onSurface,
+        fontSize = RowTitleSize,
+        fontWeight = RowTitleWeight,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Title on the left, a Miuix switch on the right. Drawn here instead of with SwitchPreference, whose own side
+ * padding pushed it away from the left / right edges the other rows use.
+ */
+@Composable
+internal fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowTitle(text = title, modifier = Modifier.weight(1f).padding(end = 12.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
 
 /**
  * Glass dialog for the subtitle look: ASS override, font colour, outline colour and width, size and position.
@@ -67,7 +101,7 @@ fun SubtitleStyleDialog(
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                SwitchPreference(
+                SwitchRow(
                     title = stringResource(R.string.subtitle_force_override),
                     checked = style.forceOverride,
                     onCheckedChange = { onStyleChange(style.copy(forceOverride = it)) },
@@ -93,19 +127,19 @@ fun SubtitleStyleDialog(
                 )
             }
             GlassDialogButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(text = stringResource(R.string.action_done))
+                Text(text = stringResource(R.string.action_done), fontSize = RowTitleSize, fontWeight = RowTitleWeight)
             }
         }
     }
 }
 
-/** A label and a colour bar; tapping the bar folds out the preset colours. */
+/** A label and a colour bar; tapping the bar folds out the Miuix colour palette. */
 @Composable
 private fun ColorRow(label: String, color: Int, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = label, color = MiuixTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.width(LabelWidth))
+            RowTitle(text = label, modifier = Modifier.width(LabelWidth))
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -117,29 +151,11 @@ private fun ColorRow(label: String, color: Int, onPick: (Int) -> Unit) {
             )
         }
         AnimatedVisibility(visible = open) {
-            Row(
+            ColorPalette(
+                color = Color(color),
+                onColorChanged = { onPick(it.toArgb()) },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                SubtitleStyle.Palette.forEach { swatch ->
-                    val selected = swatch == color
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(swatch))
-                            .border(
-                                BorderStroke(
-                                    if (selected) 2.dp else 1.dp,
-                                    if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.2f),
-                                ),
-                                RoundedCornerShape(8.dp),
-                            )
-                            .clickable { onPick(swatch) },
-                    )
-                }
-            }
+            )
         }
     }
 }
@@ -149,12 +165,7 @@ private fun ColorRow(label: String, color: Int, onPick: (Int) -> Unit) {
 private fun BorderWidthRow(width: Float, onChange: (Float) -> Unit) {
     fun step(delta: Float) = onChange(((width + delta).coerceIn(0f, MAX_BORDER) * 10f).roundToInt() / 10f)
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = stringResource(R.string.subtitle_border_width),
-            color = MiuixTheme.colorScheme.onSurface,
-            fontSize = 15.sp,
-            modifier = Modifier.width(LabelWidth),
-        )
+        RowTitle(text = stringResource(R.string.subtitle_border_width), modifier = Modifier.width(LabelWidth))
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -167,19 +178,19 @@ private fun BorderWidthRow(width: Float, onChange: (Float) -> Unit) {
             Box(
                 modifier = Modifier.weight(1f).height(40.dp).clickable { step(-0.5f) },
                 contentAlignment = Alignment.Center,
-            ) { Text(text = "\u2212", color = onPrimary, fontSize = 20.sp) }
+            ) { Text(text = "\u2212", color = onPrimary, fontSize = 20.sp, fontWeight = RowTitleWeight) }
             Text(
                 text = "%.1f".format(width),
                 color = onPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = RowTitleSize,
+                fontWeight = RowTitleWeight,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(2f),
             )
             Box(
                 modifier = Modifier.weight(1f).height(40.dp).clickable { step(0.5f) },
                 contentAlignment = Alignment.Center,
-            ) { Text(text = "+", color = onPrimary, fontSize = 20.sp) }
+            ) { Text(text = "+", color = onPrimary, fontSize = 20.sp, fontWeight = RowTitleWeight) }
         }
     }
 }
@@ -196,9 +207,9 @@ internal fun SliderRow(
 ) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.width(LabelWidth)) {
-            Text(text = label, color = MiuixTheme.colorScheme.onSurface, fontSize = 15.sp)
+            RowTitle(text = label)
             if (valueText != null) {
-                Text(text = valueText, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp)
+                Text(text = valueText, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = RowValueSize)
             }
         }
         GlassSlider(
@@ -217,7 +228,8 @@ internal fun SliderRow(
                 text = stringResource(R.string.music_reset),
                 maxLines = 1,
                 softWrap = false,
-                fontSize = 14.sp,
+                fontSize = RowTitleSize,
+                fontWeight = RowTitleWeight,
                 modifier = Modifier.wrapContentWidth(unbounded = true),
             )
         }
