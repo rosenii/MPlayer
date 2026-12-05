@@ -25,9 +25,12 @@ data class PageView(
     fun encode(): String = "${layout?.ordinal ?: -1},${sort.ordinal},${if (ascending) 1 else 0}"
 
     companion object {
-        fun decode(text: String?): PageView {
-            val parts = text?.split(',') ?: return PageView()
-            if (parts.size != 3) return PageView()
+        /** Videos and Music start out sorted by name, A to Z. */
+        val ByName = PageView(sort = SortKey.Name, ascending = true)
+
+        fun decode(text: String?, default: PageView = PageView()): PageView {
+            val parts = text?.split(',') ?: return default
+            if (parts.size != 3) return default
             return PageView(
                 layout = parts[0].toIntOrNull()?.let { FileLayout.entries.getOrNull(it) },
                 sort = parts[1].toIntOrNull()?.let { SortKey.entries.getOrNull(it) } ?: SortKey.Default,

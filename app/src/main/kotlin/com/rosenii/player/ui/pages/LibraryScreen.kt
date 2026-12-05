@@ -33,7 +33,9 @@ import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaFolder
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.toFavorite
+import com.rosenii.player.ui.AlphabetIndexBar
 import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.ui.SortKey
 import com.rosenii.player.ui.FolderGridCard
 import com.rosenii.player.ui.FolderRowCard
 import com.rosenii.player.ui.ManageDialog
@@ -328,6 +330,19 @@ fun LibraryScreen(
                                 }
                             }
                         }
+                    }
+                    if (kind == LibraryKind.Music && view.sort == SortKey.Name && entries.isNotEmpty() &&
+                        hasMediaPermission && !selectionMode
+                    ) {
+                        val columns = if (fileLayout == FileLayout.Grid) 2 else 1
+                        AlphabetIndexBar(
+                            names = entries.map { it.title },
+                            ascending = view.ascending,
+                            listState = listState,
+                            // Item 0 is the count title; grid layouts put two entries in one lazy item.
+                            lazyIndexOf = { 1 + it / columns },
+                            modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding(), bottom = innerPadding.calculateBottomPadding()),
+                        )
                     }
                 }
             }
