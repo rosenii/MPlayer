@@ -130,7 +130,27 @@ internal class TrackInfo(
     val bottomEdge: List<Color>,
     /** Same for the right-hand strip, top / middle / bottom (landscape, where the artwork sits on the left). */
     val rightEdge: List<Color>,
+    val albumArtist: String? = null,
+    val composer: String? = null,
+    val lyricist: String? = null,
+    /** Raw tag value (year or full date); format with [formatReleaseDate]. */
+    val date: String? = null,
+    val genre: String? = null,
 )
+
+/** Turns "2024", "2024-05-01" or "20240501T000000.000Z" into "2024" / "2024-05" / "2024-05-01"; null when unreadable. */
+internal fun formatReleaseDate(raw: String?): String? {
+    val m = Regex("""^\s*(\d{4})(?:[-/.]?(\d{2}))?(?:[-/.]?(\d{2}))?""").find(raw.orEmpty()) ?: return null
+    val (y, mo, d) = m.destructured
+    if (y == "0000") return null
+    return buildString {
+        append(y)
+        if (mo.isNotEmpty() && mo != "00") {
+            append('-').append(mo)
+            if (d.isNotEmpty() && d != "00") append('-').append(d)
+        }
+    }
+}
 
 private val TrackInfoCache = LruCache<String, TrackInfo>(24)
 
@@ -153,6 +173,11 @@ internal fun rememberTrackInfo(uri: Uri?): TrackInfo? {
 private fun loadTrackInfo(context: Context, uri: Uri): TrackInfo {
     var artist: String? = null
     var album: String? = null
+    var albumArtist: String? = null
+    var composer: String? = null
+    var lyricist: String? = null
+    var date: String? = null
+    var genre: String? = null
     var bitmap: Bitmap? = null
     // Network streams have no cheap local tags; do not hit the network just to read them.
     if (uri.scheme == ContentResolver.SCHEME_CONTENT || uri.scheme == ContentResolver.SCHEME_FILE) {
@@ -162,6 +187,12 @@ private fun loadTrackInfo(context: Context, uri: Uri): TrackInfo {
             artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
                 ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)?.takeIf { it.isNotBlank() }
             album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() }
+            fun tag(key: Int) = retriever.extractMetadata(key)?.trim()?.takeIf { it.isNotEmpty() }
+            albumArtist = tag(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+            composer = tag(MediaMetadataRetriever.METADATA_KEY_COMPOSER)
+            lyricist = tag(MediaMetadataRetriever.METADATA_KEY_WRITER)
+            date = tag(MediaMetadataRetriever.METADATA_KEY_DATE) ?: tag(MediaMetadataRetriever.METADATA_KEY_YEAR)
+            genre = tag(MediaMetadataRetriever.METADATA_KEY_GENRE)
             bitmap = retriever.embeddedPicture?.let { decodeSampled(it) }
         } catch (_: RuntimeException) {
             // Unreadable tags: show the plain player.
@@ -178,7 +209,7 @@ private fun loadTrackInfo(context: Context, uri: Uri): TrackInfo {
     val palette = bitmap?.let { paletteOf(it, base) } ?: variantsOf(base)
     val bottomEdge = bitmap?.let { edgeColors(it, bottom = true) } ?: palette.take(3)
     val rightEdge = bitmap?.let { edgeColors(it, bottom = false) } ?: palette.take(3)
-    return TrackInfo(artist, album, bitmap?.asImageBitmap(), base, palette, bottomEdge, rightEdge)
+    return TrackInfo(artist, album, bitmap?.asImageBitmap(), base, palette, bottomEdge, rightEdge, albumArtist, composer, lyricist, date, genre)
 }
 
 /** Plain average of the outer quarter of one edge in three parts: bottom → left / middle / right, right → top / middle / bottom. */

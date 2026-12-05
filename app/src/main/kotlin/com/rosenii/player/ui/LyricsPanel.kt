@@ -305,7 +305,7 @@ private fun LyricsList(
 }
 
 /** Blur radius in dp at the outer edge of the lyrics' progressive blur. */
-private const val LyricsBlurRadius = 10f
+private const val LyricsBlurRadius = 12f
 
 /** Height of the transparent-to-opaque ramp at the top edge of the blur. */
 private val TopFadeHeight = 40.dp

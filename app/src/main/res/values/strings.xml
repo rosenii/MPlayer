@@ -396,7 +396,7 @@
     <string name="music_sleep_minutes">%d min</string>
     <string name="music_sleep_running">Pausing in %d min</string>
     <string name="music_automix">Automix overview</string>
-    <string name="music_lyrics_offset">Lyrics offset</string>
+    <string name="music_lyrics_offset">Lyrics calibration</string>
     <string name="music_info_artist">Artist</string>
     <string name="music_info_album">Album</string>
     <string name="music_info_duration">Duration</string>
@@ -415,4 +415,9 @@
     <string name="settings_music_lyrics_blur_summary">Blurs the lyric lines above and below the current line, strongest toward the edges.</string>
     <string name="settings_music_mini_lyrics">Mini lyrics on the player page</string>
     <string name="settings_music_mini_lyrics_summary">Shows the current lyric line above the seek bar; tap it to open the lyrics.</string>
+    <string name="music_info_album_artist">Album artist</string>
+    <string name="music_info_release_date">Release date</string>
+    <string name="music_info_lyricist">Lyricist</string>
+    <string name="music_info_composer">Composer</string>
+    <string name="music_info_genre">Genre</string>
 </resources>

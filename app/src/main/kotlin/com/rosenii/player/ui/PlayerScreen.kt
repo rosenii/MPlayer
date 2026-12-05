@@ -33,6 +33,9 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -113,6 +116,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -1952,15 +1956,51 @@ private fun MusicMoreDialogs(
         }
     }
 
-    GlassDialog(show = showInfo, onDismissRequest = onDismissInfo, backdrop = backdrop, title = stringResource(R.string.music_info)) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row2(stringResource(R.string.music_info_title), title)
-            info?.artist?.let { Row2(stringResource(R.string.music_info_artist), it) }
-            info?.album?.let { Row2(stringResource(R.string.music_info_album), it) }
-            if (duration > 0L) Row2(stringResource(R.string.music_info_duration), formatTime(duration))
-            mediaUri?.let { Row2(stringResource(R.string.music_info_source), Uri.decode(it.toString())) }
-            GlassDialogButton(onClick = onDismissInfo, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                Text(text = stringResource(R.string.action_done))
+    // Everything beyond title / duration / source is shown only when the file's tags (or the player's own
+    // parsed metadata, which also covers streams) actually carry it.
+    if (showInfo) {
+        val meta = player.mediaMetadata
+        fun clean(v: CharSequence?) = v?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        fun ymd(y: Int?, m: Int?, d: Int?): String? = y?.takeIf { it > 0 }?.let { year ->
+            buildString {
+                append(year)
+                if (m != null && m in 1..12) {
+                    append('-').append("%02d".format(m))
+                    if (d != null && d in 1..31) append('-').append("%02d".format(d))
+                }
+            }
+        }
+        val artist = info?.artist ?: clean(meta.artist)
+        val album = info?.album ?: clean(meta.albumTitle)
+        val albumArtist = (info?.albumArtist ?: clean(meta.albumArtist))?.takeIf { it != artist }
+        val released = formatReleaseDate(info?.date)
+            ?: ymd(meta.releaseYear, meta.releaseMonth, meta.releaseDay)
+            ?: ymd(meta.recordingYear, meta.recordingMonth, meta.recordingDay)
+        val lyricist = info?.lyricist ?: clean(meta.writer)
+        val composer = info?.composer ?: clean(meta.composer)
+        val genre = info?.genre ?: clean(meta.genre)
+        GlassBottomSheet(
+            show = showInfo,
+            onDismissRequest = onDismissInfo,
+            backdrop = backdrop,
+            title = stringResource(R.string.music_info),
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+            ) {
+                Row2(stringResource(R.string.music_info_title), title)
+                artist?.let { Row2(stringResource(R.string.music_info_artist), it) }
+                album?.let { Row2(stringResource(R.string.music_info_album), it) }
+                albumArtist?.let { Row2(stringResource(R.string.music_info_album_artist), it) }
+                released?.let { Row2(stringResource(R.string.music_info_release_date), it) }
+                lyricist?.let { Row2(stringResource(R.string.music_info_lyricist), it) }
+                composer?.let { Row2(stringResource(R.string.music_info_composer), it) }
+                genre?.let { Row2(stringResource(R.string.music_info_genre), it) }
+                if (duration > 0L) Row2(stringResource(R.string.music_info_duration), formatTime(duration))
+                mediaUri?.let { Row2(stringResource(R.string.music_info_source), Uri.decode(it.toString())) }
             }
         }
     }
@@ -2002,13 +2042,20 @@ private fun MusicMoreDialogs(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp),
             )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(-500L, -100L, 100L, 500L).forEach { step ->
                     GlassDialogButton(
                         onClick = { onOffsetChange((offsetMs + step).coerceIn(-10_000L, 10_000L)) },
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text(text = "%+.1f".format(step / 1000f), maxLines = 1)
+                        // Unbounded width: the button's inner padding is tight, and "-0.5" / "+0.5" got clipped.
+                        Text(
+                            text = "%+.1f".format(step / 1000f),
+                            maxLines = 1,
+                            softWrap = false,
+                            fontSize = 15.sp,
+                            modifier = Modifier.wrapContentWidth(unbounded = true),
+                        )
                     }
                 }
             }
