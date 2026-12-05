@@ -103,7 +103,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.CollapseList
-import top.yukonga.miuix.kmp.icon.symbol.ExpendList
+import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -1104,7 +1104,7 @@ private fun EmbyDetailView(
                                 if (canPickSeason) {
                                     Icon(
                                         imageVector = (
-                                            if (seasonMenu) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpendList
+                                            if (seasonMenu) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList
                                             ).toImageVector(),
                                         contentDescription = null,
                                         tint = MiuixTheme.colorScheme.onSurface,
