@@ -3,6 +3,10 @@ package com.rosenii.player.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -28,29 +32,37 @@ fun SkipSettingsDialog(
     onSettingsChange: (SkipSettings) -> Unit,
 ) {
     val glass = GlassDefaults.style(true)
+    // Edits go to a draft that starts from the saved settings every time the dialog opens; only "Save" applies it.
+    var draft by remember(show) { mutableStateOf(settings) }
     fun seconds(f: Float) = (f * SkipSettings.MAX_SECONDS / STEP_SECONDS).roundToInt() * STEP_SECONDS
     GlassDialog(show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.skip_title)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             SliderRow(
                 label = stringResource(R.string.skip_intro),
-                valueText = stringResource(R.string.skip_seconds, settings.introSeconds),
-                fraction = settings.introSeconds / SkipSettings.MAX_SECONDS.toFloat(),
+                valueText = stringResource(R.string.skip_seconds, draft.introSeconds),
+                fraction = draft.introSeconds / SkipSettings.MAX_SECONDS.toFloat(),
                 glass = glass,
-                onFraction = { onSettingsChange(settings.copy(introSeconds = seconds(it))) },
+                onFraction = { draft = draft.copy(introSeconds = seconds(it)) },
             )
             SliderRow(
                 label = stringResource(R.string.skip_outro),
-                valueText = stringResource(R.string.skip_seconds, settings.outroSeconds),
-                fraction = settings.outroSeconds / SkipSettings.MAX_SECONDS.toFloat(),
+                valueText = stringResource(R.string.skip_seconds, draft.outroSeconds),
+                fraction = draft.outroSeconds / SkipSettings.MAX_SECONDS.toFloat(),
                 glass = glass,
-                onFraction = { onSettingsChange(settings.copy(outroSeconds = seconds(it))) },
+                onFraction = { draft = draft.copy(outroSeconds = seconds(it)) },
             )
             SwitchRow(
                 title = stringResource(R.string.skip_prefer_source),
-                checked = settings.preferSource,
-                onCheckedChange = { onSettingsChange(settings.copy(preferSource = it)) },
+                checked = draft.preferSource,
+                onCheckedChange = { draft = draft.copy(preferSource = it) },
             )
-            ResetSaveButtons(onReset = { onSettingsChange(SkipSettings()) }, onSave = onDismiss)
+            ResetSaveButtons(
+                onReset = { draft = SkipSettings() },
+                onSave = {
+                    onSettingsChange(draft)
+                    onDismiss()
+                },
+            )
         }
     }
 }

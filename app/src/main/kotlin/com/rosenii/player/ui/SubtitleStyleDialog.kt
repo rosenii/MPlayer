@@ -47,6 +47,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
@@ -99,6 +100,8 @@ fun SubtitleStyleDialog(
     onStyleChange: (SubtitleStyle) -> Unit,
 ) {
     val glass = GlassDefaults.style(true)
+    // Edits go to a draft that starts from the saved style every time the dialog opens; only "Save" applies it.
+    var draft by remember(show) { mutableStateOf(style) }
     GlassDialog(show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.subtitle_style)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -109,30 +112,33 @@ fun SubtitleStyleDialog(
             ) {
                 SwitchRow(
                     title = stringResource(R.string.subtitle_force_override),
-                    checked = style.forceOverride,
-                    onCheckedChange = { onStyleChange(style.copy(forceOverride = it)) },
+                    checked = draft.forceOverride,
+                    onCheckedChange = { draft = draft.copy(forceOverride = it) },
                 )
-                ColorRow(stringResource(R.string.subtitle_font_color), style.textColor) { onStyleChange(style.copy(textColor = it)) }
-                ColorRow(stringResource(R.string.subtitle_border_color), style.borderColor) { onStyleChange(style.copy(borderColor = it)) }
-                BorderWidthRow(style.borderWidth) { onStyleChange(style.copy(borderWidth = it)) }
+                ColorRow(stringResource(R.string.subtitle_font_color), draft.textColor) { draft = draft.copy(textColor = it) }
+                ColorRow(stringResource(R.string.subtitle_border_color), draft.borderColor) { draft = draft.copy(borderColor = it) }
+                BorderWidthRow(draft.borderWidth) { draft = draft.copy(borderWidth = it) }
                 SliderRow(
                     label = stringResource(R.string.subtitle_size),
-                    valueText = "%.1f".format(style.sizeDelta),
-                    fraction = (style.sizeDelta + 1f) / 2f,
+                    valueText = "%.1f".format(draft.sizeDelta),
+                    fraction = (draft.sizeDelta + 1f) / 2f,
                     glass = glass,
-                    onFraction = { f -> onStyleChange(style.copy(sizeDelta = ((f * 2f - 1f) * 10f).roundToInt() / 10f)) },
+                    onFraction = { f -> draft = draft.copy(sizeDelta = ((f * 2f - 1f) * 10f).roundToInt() / 10f) },
                 )
                 SliderRow(
                     label = stringResource(R.string.subtitle_position),
                     valueText = null,
-                    fraction = style.position,
+                    fraction = draft.position,
                     glass = glass,
-                    onFraction = { f -> onStyleChange(style.copy(position = (f * 100f).roundToInt() / 100f)) },
+                    onFraction = { f -> draft = draft.copy(position = (f * 100f).roundToInt() / 100f) },
                 )
             }
             ResetSaveButtons(
-                onReset = { onStyleChange(SubtitleStyle(primaryOn = style.primaryOn, secondaryOn = style.secondaryOn)) },
-                onSave = onDismiss,
+                onReset = { draft = SubtitleStyle(primaryOn = draft.primaryOn, secondaryOn = draft.secondaryOn) },
+                onSave = {
+                    onStyleChange(draft)
+                    onDismiss()
+                },
             )
         }
     }
@@ -242,10 +248,11 @@ internal fun ResetSaveButtons(onReset: () -> Unit, onSave: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         GlassDialogButton(onClick = onReset, modifier = Modifier.weight(1f)) {
-            Text(text = stringResource(R.string.music_reset), fontSize = RowTitleSize, fontWeight = RowTitleWeight)
+            Text(text = stringResource(R.string.music_reset), style = MiuixTheme.textStyles.button)
         }
-        GlassDialogButton(onClick = onSave, modifier = Modifier.weight(1f)) {
-            Text(text = stringResource(R.string.action_save), fontSize = RowTitleSize, fontWeight = RowTitleWeight)
+        // The dialog's own primary (theme-blue) button role.
+        GlassDialogButton(onClick = onSave, modifier = Modifier.weight(1f), role = GlassDialogButtonRole.Primary) {
+            Text(text = stringResource(R.string.action_save), style = MiuixTheme.textStyles.button)
         }
     }
 }
