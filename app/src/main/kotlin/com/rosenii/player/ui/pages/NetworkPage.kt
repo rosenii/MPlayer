@@ -669,6 +669,7 @@ fun BoxScope.NetworkPageOverlays(
             type == NetworkSourceType.OpenList -> stringResource(R.string.network_hint_openlist)
             type == NetworkSourceType.Smb -> stringResource(R.string.network_hint_smb)
             type == NetworkSourceType.Ftp -> stringResource(R.string.network_hint_ftp)
+            type == NetworkSourceType.Emby -> stringResource(R.string.network_hint_emby)
             else -> null
         },
     ) {
@@ -688,7 +689,8 @@ fun BoxScope.NetworkPageOverlays(
                 onValueChange = { state.configAddress = it },
                 keyboardType = KeyboardType.Uri,
             )
-            if (type?.isBrowsable == true) {
+            // Emby always starts at the user's libraries, so it has no filesystem root to configure.
+            if (type?.isBrowsable == true && type != NetworkSourceType.Emby) {
                 NetworkTextField(
                     label = stringResource(R.string.network_root),
                     value = state.configRoot,

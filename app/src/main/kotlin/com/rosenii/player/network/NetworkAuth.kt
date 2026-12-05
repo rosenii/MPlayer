@@ -1,6 +1,8 @@
 package com.rosenii.player.network
 
 import okhttp3.HttpUrl
+import okhttp3.Interceptor
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Credentials and trusted certificates of the configured sources, used by every request to them
@@ -34,6 +36,9 @@ object NetworkAuthRegistry {
         val access: FtpAccess,
     )
 
+    /** An Emby source: requests below [pathPrefix] get its [X-Emby-Token][EMBY_TOKEN_HEADER] when known. */
+    private class EmbyRule(val base: HttpUrl, val pathPrefix: String)
+
     @Volatile
     private var rules: List<Rule> = emptyList()
 
@@ -42,6 +47,12 @@ object NetworkAuthRegistry {
 
     @Volatile
     private var ftpRules: List<FtpRule> = emptyList()
+
+    @Volatile
+    private var embyRules: List<EmbyRule> = emptyList()
+
+    /** Access token per Emby base URL; the provider writes it after login. */
+    private val embyTokens = ConcurrentHashMap<String, String>()
 
     /** What playback of an FTP file needs besides its URL. */
     class FtpAccess(val credentials: FtpCredentials, val certSha256: String)
@@ -78,6 +89,11 @@ object NetworkAuthRegistry {
                     Rule(endpoint.base, endpoint.base.encodedPath.trimEnd('/'), null, endpoint.certSha256)
                 }
 
+                NetworkSourceType.Emby -> {
+                    val base = runCatching { EmbyEndpoint.baseUrl(source.address) }.getOrNull() ?: return@mapNotNull null
+                    Rule(base, base.encodedPath.trimEnd('/'), null, CertFingerprint.normalize(source.trustedCertSha256))
+                }
+
                 else -> null
             }
         }
@@ -99,7 +115,51 @@ object NetworkAuthRegistry {
                 FtpAccess(endpoint.credentials, endpoint.certSha256),
             )
         }
+        embyRules = sources.filter { it.type == NetworkSourceType.Emby }.mapNotNull { source ->
+            runCatching { EmbyEndpoint.baseUrl(source.address) }.getOrNull()
+        }.map { base -> EmbyRule(base, base.encodedPath.trimEnd('/')) }
+        val liveKeys = embyRules.mapTo(HashSet()) { embyKey(it.base) }
+        val stale = embyTokens.keys.iterator()
+        while (stale.hasNext()) {
+            if (stale.next() !in liveKeys) stale.remove()
+        }
     }
+
+    /** Stores (or, with a blank [token], forgets) the access token of an Emby server. */
+    fun setEmbyToken(base: HttpUrl, token: String) {
+        val key = embyKey(base)
+        if (token.isBlank()) embyTokens.remove(key) else embyTokens[key] = token
+    }
+
+    /** The Emby access token for [url], when the URL belongs to a configured source and a login is known. */
+    fun embyTokenFor(url: HttpUrl): String? =
+        embyRules.filter { rule ->
+            rule.base.scheme == url.scheme &&
+                rule.base.host == url.host &&
+                rule.base.port == url.port &&
+                (rule.pathPrefix.isEmpty() ||
+                    url.encodedPath == rule.pathPrefix ||
+                    url.encodedPath.startsWith(rule.pathPrefix + "/"))
+        }.maxByOrNull { it.pathPrefix.length }?.let { embyTokens[embyKey(it.base)] }
+
+    /** Adds the Emby token header to both the browser's and the player's HTTP requests. */
+    val embyTokenInterceptor: Interceptor = Interceptor { chain ->
+        val request = chain.request()
+        // The login endpoint must not receive a stale token.
+        if (request.url.encodedPath.endsWith("/Users/AuthenticateByName")) {
+            chain.proceed(request)
+        } else {
+            val token = embyTokenFor(request.url)
+            if (token.isNullOrEmpty()) {
+                chain.proceed(request)
+            } else {
+                chain.proceed(request.newBuilder().header(EMBY_TOKEN_HEADER, token).build())
+            }
+        }
+    }
+
+    private fun embyKey(base: HttpUrl): String =
+        "${base.scheme}://${base.host}:${base.port}${base.encodedPath.trimEnd('/')}"
 
     /**
      * The account and pinned certificate for the FTP file at [path] ('/'-separated, no leading slash) of
@@ -142,4 +202,7 @@ object NetworkAuthRegistry {
                 target.encodedPath == rule.pathPrefix ||
                 target.encodedPath.startsWith(rule.pathPrefix + "/"))
     }
+
+    private const val EMBY_TOKEN_HEADER = "X-Emby-Token"
+
 }

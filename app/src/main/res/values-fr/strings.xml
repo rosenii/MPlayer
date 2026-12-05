@@ -195,6 +195,7 @@
     <string name="network_hint_openlist">Adresse du site OpenList, par exemple http://192.168.1.2:5244. Le répertoire racine est un dossier dans OpenList. Laissez le nom d\'utilisateur vide pour naviguer en tant qu\'invité.</string>
     <string name="network_hint_smb">Adresse au format smb://192.168.1.2/partage. Le premier dossier après le serveur est le partage ; le répertoire racine permet de choisir un dossier à l\'intérieur. Laissez le nom d\'utilisateur vide pour un accès invité, ou saisissez DOMAINE\\utilisateur pour un compte de domaine.</string>
     <string name="network_hint_ftp">Adresse au format ftp://192.168.1.2. Utilisez ftpes:// pour FTP avec TLS explicite ou ftps:// pour TLS implicite (port 990) ; le port peut être ajouté sous la forme :2121. Le répertoire racine permet de choisir un dossier sur le serveur. Laissez le nom d\'utilisateur vide pour un accès anonyme.</string>
+    <string name="network_hint_emby">Adresse du serveur Emby, par exemple http://192.168.1.2:8096. Connectez-vous avec le compte du serveur ; vos bibliothèques s’affichent.</string>
     <string name="network_status_connected">Connecté</string>
     <string name="network_status_failed">Échec de la connexion</string>
     <string name="action_confirm">OK</string>

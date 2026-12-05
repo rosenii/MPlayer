@@ -69,10 +69,22 @@ interface RemoteProvider {
     suspend fun playbackUrl(entry: RemoteEntry): String =
         entry.url ?: throw RemoteException(RemoteException.Reason.InvalidResponse, "No playable URL")
 
+    /**
+     * A playable URL that is already known, so tapping a row can open the player from that row without
+     * waiting for a network round trip. Null when [playbackUrl] must be asked first.
+     */
+    fun immediatePlaybackUrl(entry: RemoteEntry): String? = null
+
     /** Throws a [RemoteException] when the source can't be reached or rejects the credentials. Cheap: no listing. */
     suspend fun checkConnection() {
         list("")
     }
+
+    /**
+     * Human-readable name of [path] when it is not path-shaped (Emby uses opaque item ids). The remote
+     * browser falls back to the last path segment while this returns null.
+     */
+    suspend fun title(path: String): String? = null
 
     /**
      * The certificate the server presents, offered to the user after a [RemoteException.Reason.Certificate]
@@ -132,6 +144,19 @@ fun createRemoteProvider(source: NetworkSource): RemoteProvider? = when (source.
                 source.password,
                 source.trustedCertSha256,
                 source.rootPath,
+            ),
+        )
+    } catch (e: RemoteException) {
+        FailedProvider(e)
+    }
+
+    NetworkSourceType.Emby -> try {
+        EmbyProvider(
+            EmbyEndpoint.parse(
+                source.address,
+                source.username,
+                source.password,
+                source.trustedCertSha256,
             ),
         )
     } catch (e: RemoteException) {

@@ -10,7 +10,8 @@ enum class NetworkSourceType(val label: String) {
     ;
 
     /** True once a [RemoteProvider] exists for this type, i.e. tapping the source opens its files. */
-    val isBrowsable: Boolean get() = this == WebDav || this == OpenList || this == Smb || this == Ftp
+    val isBrowsable: Boolean
+        get() = this == WebDav || this == OpenList || this == Smb || this == Ftp || this == Emby
 }
 
 data class NetworkSource(

@@ -191,6 +191,7 @@
     <string name="network_hint_openlist">Adresse der OpenList-Website, zum Beispiel http://192.168.1.2:5244. Das Stammverzeichnis ist ein Ordner innerhalb von OpenList. Lass den Benutzernamen leer, um als Gast zu stöbern.</string>
     <string name="network_hint_smb">Adresse im Format smb://192.168.1.2/freigabe. Der erste Ordner nach dem Server ist die Freigabe; mit dem Stammverzeichnis kannst du einen Ordner darin auswählen. Lass den Benutzernamen für den Gastzugang leer oder verwende DOMAIN\\Benutzer für ein Domänenkonto.</string>
     <string name="network_hint_ftp">Adresse im Format ftp://192.168.1.2. Verwende ftpes:// für FTP mit explizitem TLS oder ftps:// für implizites TLS (Port 990); den Port kannst du als :2121 anhängen. Mit dem Stammverzeichnis kannst du einen Ordner auf dem Server auswählen. Lass den Benutzernamen für anonymen Zugriff leer.</string>
+    <string name="network_hint_emby">Adresse des Emby-Servers, z. B. http://192.168.1.2:8096. Mit dem Serverkonto anmelden; die Bibliotheken werden angezeigt.</string>
     <string name="network_status_connected">Verbunden</string>
     <string name="network_status_failed">Verbindung fehlgeschlagen</string>
     <string name="action_confirm">OK</string>

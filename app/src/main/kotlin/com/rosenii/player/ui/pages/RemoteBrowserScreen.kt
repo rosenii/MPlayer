@@ -131,6 +131,11 @@ fun RemoteBrowserScreen(
 
     // Path relative to the source root; "" is the root.
     var path by rememberSaveable { mutableStateOf(initialPath) }
+    // Providers with opaque paths (Emby item ids) supply a display name; path-shaped ones fall back
+    // to their last segment.
+    var folderTitle by remember {
+        mutableStateOf(if (path.isEmpty()) title else path.substringAfterLast('/').ifEmpty { title })
+    }
     var reload by remember { mutableIntStateOf(0) }
     var loadState by remember { mutableStateOf<RemoteLoadState>(RemoteLoadState.Loading) }
     // Directories already listed, so going back is instant. Refresh drops the current one.
@@ -153,6 +158,15 @@ fun RemoteBrowserScreen(
             RemoteLoadState.Failed(e.reason, e.message)
         } catch (e: Exception) {
             RemoteLoadState.Failed(RemoteException.Reason.Server, e.message)
+        }
+    }
+
+    LaunchedEffect(provider, path, title) {
+        folderTitle = if (path.isEmpty()) {
+            title
+        } else {
+            provider.title(path)?.takeIf { it.isNotBlank() }
+                ?: path.substringAfterLast('/').ifEmpty { title }
         }
     }
 
@@ -207,10 +221,9 @@ fun RemoteBrowserScreen(
             .filter { it.mediaKind != null && favoriteKey(FavoriteKind.RemoteFile, sourceId, it.path) !in privateKeys }
             .sortedWith(compareBy(NaturalNameComparator) { it.name })
     }
-    val folderName = path.substringAfterLast('/').ifEmpty { title }
     val folderRows = remember(folders) { folders.map { FolderItem(key = it.path, name = it.name) } }
     // The shared media rows/cards take MediaEntry; remote files are mapped onto it.
-    val mediaEntries = remember(files, folderName) {
+    val mediaEntries = remember(files, folderTitle) {
         files.mapIndexed { index, file ->
             MediaEntry(
                 id = index.toLong(),
@@ -224,7 +237,7 @@ fun RemoteBrowserScreen(
                 sizeBytes = file.sizeBytes,
                 mimeType = file.mimeType,
                 folderPath = file.path.substringBeforeLast('/', ""),
-                folderName = folderName,
+                folderName = folderTitle,
                 isVideo = file.mediaKind == RemoteMediaKind.Video,
             )
         }
@@ -245,13 +258,20 @@ fun RemoteBrowserScreen(
     val playEntry: (MediaEntry) -> Unit = { entry ->
         val remote = filesByKey[entry.uri]
         if (remote != null) {
-            scope.launch {
-                try {
-                    onPlay(provider.playbackUrl(remote), entry.title)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Toast.makeText(context, playFailed, Toast.LENGTH_SHORT).show()
+            // Emby and similar sources already know the stream URL, so open the player from this row
+            // right away (the card stays the active expansion source); otherwise resolve it first.
+            val immediate = provider.immediatePlaybackUrl(remote)
+            if (immediate != null) {
+                onPlay(immediate, entry.title)
+            } else {
+                scope.launch {
+                    try {
+                        onPlay(provider.playbackUrl(remote), entry.title)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Toast.makeText(context, playFailed, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -298,7 +318,7 @@ fun RemoteBrowserScreen(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 GlassTopAppBar(
-                    title = folderName,
+                    title = folderTitle,
                     isContentScrolled = contentUnderTopBar.value,
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
@@ -408,7 +428,10 @@ fun RemoteBrowserScreen(
                                     folderItems(
                                         folders = folderRows,
                                         layout = fileLayout,
-                                        onClick = { folder -> path = folder.key },
+                                        onClick = { folder ->
+                                            folderTitle = folder.name
+                                            path = folder.key
+                                        },
                                         onLongClick = manageFolder,
                                     )
                                 }

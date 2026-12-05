@@ -60,6 +60,7 @@ object HttpClients {
             .readTimeout(30, TimeUnit.SECONDS)
             // Basic/Digest authentication for configured sources; shared by derived (pinned) clients.
             .addInterceptor(SourceAuth.interceptor)
+            .addInterceptor(NetworkAuthRegistry.embyTokenInterceptor)
             .authenticator(SourceAuth.authenticator)
             .build()
     }

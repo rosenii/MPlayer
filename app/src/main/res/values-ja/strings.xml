@@ -187,6 +187,7 @@
     <string name="network_hint_openlist">OpenList サイトのアドレス（例: http://192.168.1.2:5244）を入力します。ルートディレクトリは OpenList 内のフォルダです。ユーザー名を空にするとゲストとして閲覧します。</string>
     <string name="network_hint_smb">アドレスは smb://192.168.1.2/共有名 の形式で入力します。サーバーの次の階層が共有名で、ルートディレクトリで共有内のフォルダを指定できます。ユーザー名を空にするとゲストアクセスになります。ドメインアカウントは DOMAIN\\ユーザー名 の形式で入力してください。</string>
     <string name="network_hint_ftp">アドレスは ftp://192.168.1.2 の形式で入力します。明示的 TLS には ftpes://、暗黙的 TLS（ポート 990）には ftps:// を使い、ポートは :2121 のように追加できます。ルートディレクトリでサーバー上のフォルダを指定できます。ユーザー名を空にすると匿名アクセスになります。</string>
+    <string name="network_hint_emby">Emby サーバーのアドレス（例: http://192.168.1.2:8096）。サーバーのアカウントでログインすると、ライブラリから表示されます。</string>
     <string name="network_status_connected">接続済み</string>
     <string name="network_status_failed">接続に失敗しました</string>
     <string name="action_confirm">OK</string>
