@@ -823,10 +823,16 @@ private fun EmbyHeroPage(
             provider = provider,
             url = provider.imageUrl(item, EmbyImageType.Backdrop, 960)
                 ?: provider.imageUrl(item, EmbyImageType.Primary, 960),
-            modifier = Modifier.fillMaxSize(),
+            // A channel logo is shown whole in the clear upper part of the cover (above the title), not cropped.
+            modifier = if (provider.playsOnOpen) {
+                Modifier.fillMaxSize().padding(start = 56.dp, end = 56.dp, top = 96.dp, bottom = 190.dp)
+            } else {
+                Modifier.fillMaxSize()
+            },
             cornerRadius = 0.dp,
             contentScale = ContentScale.Crop,
             iconSize = 64.dp,
+            transparentBackground = provider.playsOnOpen,
             onBitmap = { bitmap ->
                 val t = bitmap.dominantTint(isDark)
                 if (t != Color.Unspecified) {
@@ -2109,7 +2115,12 @@ private fun embyMeta(item: EmbyItem): String {
 }
 
 private fun embyYear(item: EmbyItem): String =
-    if (item.productionYear > 0) item.productionYear.toString() else item.type
+    when {
+        item.productionYear > 0 -> item.productionYear.toString()
+        // An IPTV channel: its group instead of "Video".
+        item.type == "Video" && item.parentId == null && !item.seriesName.isNullOrBlank() -> item.seriesName
+        else -> item.type
+    }
 
 private fun embyErrorText(reason: RemoteException.Reason): Int = when (reason) {
     RemoteException.Reason.InvalidAddress -> R.string.remote_error_invalid_address

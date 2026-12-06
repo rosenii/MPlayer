@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -100,9 +101,10 @@ internal fun EmbyImage(
             Image(
                 bitmap = bitmap,
                 contentDescription = null,
-                contentScale = contentScale,
+                // Channel logos (IPTV) are shown whole and centred, not cropped to the card.
+                contentScale = if (provider.playsOnOpen) ContentScale.Fit else contentScale,
                 colorFilter = colorFilter,
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (provider.playsOnOpen) Modifier.fillMaxSize().padding(14.dp) else Modifier.fillMaxSize(),
             )
         } else if (!transparentBackground) {
             Icon(

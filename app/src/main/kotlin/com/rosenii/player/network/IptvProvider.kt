@@ -230,7 +230,10 @@ class IptvProvider(
         val sections = groups.mapIndexed { index, (_, members) ->
             EmbySection(libraries[index], members.take(SHELF_SIZE).map { channelItem(channels, it) })
         }
-        return EmbyHome(featured = emptyList(), libraries = libraries, sections = sections)
+        // The big cover carousel: ten random channels each time the list is opened, ones with a logo first.
+        val (withLogo, withoutLogo) = channels.indices.shuffled().partition { channels[it].logo != null }
+        val featured = (withLogo + withoutLogo).take(FEATURED_SIZE).map { channelItem(channels, it) }
+        return EmbyHome(featured = featured, libraries = libraries, sections = sections)
     }
 
     override suspend fun children(parentId: String): List<EmbyItem> {
@@ -317,6 +320,7 @@ class IptvProvider(
     private companion object {
         const val USER_AGENT = "okhttp/4.12.0"
         const val SHELF_SIZE = 20
+        const val FEATURED_SIZE = 10
         const val MAX_SEARCH = 300
         const val MAX_BYTES = 16L * 1024 * 1024
     }
