@@ -230,9 +230,9 @@ class IptvProvider(
         val sections = groups.mapIndexed { index, (_, members) ->
             EmbySection(libraries[index], members.take(SHELF_SIZE).map { channelItem(channels, it) })
         }
-        // The big cover carousel: ten random channels each time the list is opened, ones with a logo first.
-        val (withLogo, withoutLogo) = channels.indices.shuffled().partition { channels[it].logo != null }
-        val featured = (withLogo + withoutLogo).take(FEATURED_SIZE).map { channelItem(channels, it) }
+        // The big cover carousel: ten random channels that have a logo, a different set each time the list is opened.
+        val featured = channels.indices.filter { channels[it].logo != null }
+            .shuffled().take(FEATURED_SIZE).map { channelItem(channels, it) }
         return EmbyHome(featured = featured, libraries = libraries, sections = sections)
     }
 
