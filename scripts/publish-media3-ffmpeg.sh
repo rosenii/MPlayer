@@ -31,6 +31,14 @@ git -C "$DIR" fetch --depth 1 origin "refs/tags/$REF:refs/tags/$REF"
 git -C "$DIR" checkout --force "tags/$REF"
 echo "Media3 $REF: $(git -C "$DIR" rev-parse HEAD)"
 
+# decoder_ffmpeg is not set up for publishing upstream; enable the same plugin the other modules use.
+# (Media3Modules.kt already registers its artifactId, media3-decoder-ffmpeg.)
+BUILD_FILE="$DIR/libraries/decoder_ffmpeg/build.gradle.kts"
+if ! grep -q 'media3.publish' "$BUILD_FILE"; then
+  sed -i 's|^plugins { id("media3.android-library") }|plugins {\n  id("media3.android-library")\n  id("media3.publish")\n}|' "$BUILD_FILE"
+fi
+grep -q 'media3.publish' "$BUILD_FILE" || { echo "Could not enable publishing in $BUILD_FILE" >&2; exit 1; }
+
 MODULE="$(cd "$DIR" && pwd)/libraries/decoder_ffmpeg/src/main"
 JNI="$MODULE/jni"
 if [ ! -d "$JNI/ffmpeg/.git" ]; then
