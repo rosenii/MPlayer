@@ -22,6 +22,11 @@ dependencyResolutionManagement {
             forRepository { mavenLocal() }
             filter { includeGroup("top.yukonga.miuix.kmp") }
         }
+        // The FFmpeg audio decoder is built from the Media3 source by scripts/publish-media3-ffmpeg.sh.
+        exclusiveContent {
+            forRepository { mavenLocal() }
+            filter { includeModule("androidx.media3", "media3-decoder-ffmpeg") }
+        }
         google()
         mavenCentral()
     }

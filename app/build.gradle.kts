@@ -86,6 +86,8 @@ dependencies {
     implementation(libs.androidx.media3.effect)
     implementation(libs.androidx.media3.exoplayer.dash)
     implementation(libs.androidx.media3.exoplayer.hls)
+    // Software audio decoders (AC3/E-AC3/DTS/TrueHD/...) for tracks the phone's MediaCodec cannot decode.
+    implementation(libs.androidx.media3.decoder.ffmpeg)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui.compose)
     implementation(libs.androidx.media3.datasource.okhttp)

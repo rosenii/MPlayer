@@ -57,6 +57,21 @@ jobs:
           chmod +x scripts/publish-miuix-main.sh
           scripts/publish-miuix-main.sh "$RUNNER_TEMP/miuix-src"
 
+      - name: Cache Media3 FFmpeg decoder
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/androidx/media3/media3-decoder-ffmpeg
+          key: media3-ffmpeg-${{ hashFiles('scripts/publish-media3-ffmpeg.sh', 'gradle/libs.versions.toml') }}
+
+      - name: Build Media3 FFmpeg audio decoder
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null || true
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          chmod +x scripts/publish-media3-ffmpeg.sh
+          scripts/publish-media3-ffmpeg.sh "$RUNNER_TEMP/media3-src"
+
       - name: Decode keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

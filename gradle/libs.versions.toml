@@ -5,6 +5,7 @@ kotlin = "2.5.0"
 miuix = "0.9.5-alpha-main"
 androidx-activity = "1.13.0"
 androidx-navigationevent = "1.2.0"
+# media3-decoder-ffmpeg is not published to Maven: scripts/publish-media3-ffmpeg.sh builds it from the same tag into mavenLocal.
 media3 = "1.12.0-rc01"
 okhttp = "5.5.1"
 smbj = "0.14.0"
@@ -27,6 +28,7 @@ androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", versi
 androidx-media3-effect = { module = "androidx.media3:media3-effect", version.ref = "media3" }
 androidx-media3-exoplayer-dash = { module = "androidx.media3:media3-exoplayer-dash", version.ref = "media3" }
 androidx-media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls", version.ref = "media3" }
+androidx-media3-decoder-ffmpeg = { module = "androidx.media3:media3-decoder-ffmpeg", version.ref = "media3" }
 androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }

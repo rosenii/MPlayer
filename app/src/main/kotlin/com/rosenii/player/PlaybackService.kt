@@ -228,6 +228,13 @@ class PlaybackService : MediaSessionService() {
     /** Default renderers, with the channel-mode / delay stage in the audio sink. */
     @OptIn(UnstableApi::class)
     private inner class TweakedRenderersFactory : DefaultRenderersFactory(this@PlaybackService) {
+        init {
+            // MediaCodec stays first; the FFmpeg renderer only takes tracks the device cannot decode itself
+            // (AC3 / E-AC3 / DTS / TrueHD ... which most 4K files carry). Without it such a track is "unsupported"
+            // and the video plays silently.
+            setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
+        }
+
         override fun buildAudioSink(
             context: Context,
             enableFloatOutput: Boolean,

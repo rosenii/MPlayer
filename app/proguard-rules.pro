@@ -37,3 +37,7 @@
 
 # AndroidSVG (Dolby badges on video cards).
 -dontwarn com.caverock.androidsvg.**
+
+# Media3 FFmpeg audio decoder: DefaultRenderersFactory loads FfmpegAudioRenderer by reflection and the library calls JNI.
+-keep class androidx.media3.decoder.ffmpeg.** { *; }
+-dontwarn androidx.media3.decoder.ffmpeg.**
