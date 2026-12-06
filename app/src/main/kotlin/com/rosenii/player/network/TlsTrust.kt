@@ -58,6 +58,8 @@ object HttpClients {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            // Headers a VOD site asked for (Referer, User-Agent, …); shared by browsing and playback.
+            .addInterceptor(PlayHeaders.interceptor)
             // Basic/Digest authentication for configured sources; shared by derived (pinned) clients.
             .addInterceptor(SourceAuth.interceptor)
             .addInterceptor(NetworkAuthRegistry.embyTokenInterceptor)

@@ -53,6 +53,29 @@ class VodProvider(
 
     override val cacheKey: String = "vod|${site.key}|${site.api}"
 
+    private val siteJson: JSONObject = runCatching { JSONObject(site.raw) }.getOrDefault(JSONObject())
+
+    /** The site's `header` setting (Referer, User-Agent, …). It is sent to the site's own host, also by the player. */
+    private val siteHeaders: Map<String, String> = readHeaders(siteJson.opt("header"))
+
+    /** The configuration's JSON parse services (`parses` of type 1); other types need a web view and are skipped. */
+    private val parseApis: List<ParseApi> = buildList {
+        val array = siteJson.optJSONArray(VodConfigParser.PARSES_KEY) ?: return@buildList
+        for (i in 0 until array.length()) {
+            val p = array.optJSONObject(i) ?: continue
+            if (p.optInt("type") != 1) continue
+            val url = p.optString("url").trim()
+            if (!url.startsWith("http")) continue
+            val ext = p.optJSONObject("ext")
+            val flags = ext?.optJSONArray("flag")?.let { f -> (0 until f.length()).map { f.optString(it) }.toSet() }.orEmpty()
+            add(ParseApi(url, readHeaders(ext?.opt("header")), flags))
+        }
+    }
+
+    init {
+        PlayHeaders.register(site.api, siteHeaders)
+    }
+
     /** A line is not a page of its own: the detail page switches line in place. */
     override val hasSeasonPages: Boolean = false
 
@@ -239,16 +262,32 @@ class VodProvider(
         return resolvePlay(URLDecoder.decode(parts[0], "UTF-8"), URLDecoder.decode(parts[1], "UTF-8"))
     }
 
-    /** What an episode's [EmbyItem.playUrl] holds: the stream itself, or a play id to resolve when played. */
-    private fun streamFor(flag: String, id: String): String =
-        if (site.type == 3 || site.type == 4) {
-            LAZY + URLEncoder.encode(flag, "UTF-8") + ":" + URLEncoder.encode(id, "UTF-8")
-        } else {
-            id
+    /**
+     * What an episode's [EmbyItem.playUrl] holds: the stream itself, or a play id to resolve when played. Types 3 / 4
+     * always resolve; CMS sites do when the link is a web page and the configuration has parse services for it.
+     */
+    private fun streamFor(flag: String, id: String): String {
+        val lazy = when (site.type) {
+            3, 4 -> true
+            else -> parseApis.isNotEmpty() && id.startsWith("http") && !isDirectMedia(id)
         }
+        return when {
+            lazy -> LAZY + URLEncoder.encode(flag, "UTF-8") + ":" + URLEncoder.encode(id, "UTF-8")
+            // `url|Referer=\u2026`: the headers are registered now, the player gets the bare URL.
+            id.contains('|') -> withInlineHeaders(id, emptyMap())
+            else -> id
+        }
+    }
 
     /** Type 4: `?play=<id>&flag=<flag>`; type 3: the spider's playerContent. The answer holds the real URL. */
     private suspend fun resolvePlay(flag: String, id: String): String {
+        if (site.type != 3 && site.type != 4) {
+            // A CMS site's link: a stream plays as is, a web page goes through the configuration's parse services.
+            if (parseApis.isNotEmpty() && !isDirectMedia(id)) {
+                parseWithApis(flag, id, null)?.let { return withInlineHeaders(it, emptyMap()) }
+            }
+            return withInlineHeaders(id, emptyMap())
+        }
         val text = if (site.type == 3) {
             callSpider { it.playerContent(flag, id, emptyList()) }
         } else {
@@ -259,13 +298,94 @@ class VodProvider(
         } catch (e: Exception) {
             throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)
         }
-        // parse = 1: the id is a web page that needs a parsing service, which this app does not have.
-        if (o.optInt("parse") == 1 || o.optInt("jx") == 1) throw RemoteException(RemoteException.Reason.Unsupported, "parse")
+        val headers = readHeaders(o.opt("header"))
         val url = when (val value = o.opt("url")) {
             is JSONArray -> (0 until value.length()).map { value.optString(it) }.firstOrNull { it.startsWith("http") }
             else -> o.optString("url").takeIf { it.isNotBlank() }
         } ?: id.takeIf { it.startsWith("http") }
-        return url ?: throw RemoteException(RemoteException.Reason.NotFound)
+        val prefix = o.optString("playUrl").trim()
+        // parse = 1: the link is a web page. It goes through the parse services of the configuration, and through
+        // the answer's own `playUrl` when that is a parse service address.
+        if (o.optInt("parse") == 1 || o.optInt("jx") == 1) {
+            val own = prefix.takeIf { it.startsWith("http") }?.let { ParseApi(it, emptyMap(), emptySet()) }
+            val parsed = parseWithApis(flag, url ?: id, own)
+                ?: throw RemoteException(RemoteException.Reason.Unsupported, "parse")
+            return withInlineHeaders(parsed, headers)
+        }
+        val direct = url ?: throw RemoteException(RemoteException.Reason.NotFound)
+        // Without parse, a `playUrl` is a prefix for a link the answer gives without a scheme.
+        val full = if (prefix.isNotEmpty() && !direct.startsWith("http")) prefix + direct else direct
+        return withInlineHeaders(full, headers)
+    }
+
+    private class ParseApi(val url: String, val headers: Map<String, String>, val flags: Set<String>)
+
+    /**
+     * Asks the parse services for the stream behind [page]: the services that list [flag] first, at most
+     * [MAX_PARSE_TRIES] in all, each with a time limit. Null when none of them answers with a link.
+     */
+    private suspend fun parseWithApis(flag: String, page: String, extra: ParseApi?): String? {
+        val ordered = (listOfNotNull(extra) + parseApis).sortedBy { if (it.flags.isEmpty() || flag in it.flags) 0 else 1 }
+        for (api in ordered.take(MAX_PARSE_TRIES)) {
+            val answer: String? = try {
+                withTimeoutOrNull(PARSE_TIMEOUT_MS) { httpGet(api.url + page, api.headers) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (answer == null) continue
+            val found = streamFromParse(answer)
+            if (found != null && found != page) return found
+        }
+        return null
+    }
+
+    /** A parse service answers `{"url": \u2026}` (some nest it as `data` / `data.url`); only an http(s) link counts. */
+    private fun streamFromParse(text: String): String? {
+        val o = runCatching { JSONObject(text.trim().trimStart('\uFEFF')) }.getOrNull() ?: return null
+        val candidates = listOf(o.opt("url"), o.opt("data"), o.optJSONObject("data")?.opt("url"))
+        return candidates.firstNotNullOfOrNull { value ->
+            (value as? String)?.trim()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        }
+    }
+
+    /**
+     * Splits the `url|User-Agent=\u2026&Referer=\u2026` form into the URL and its headers, registers them (together with
+     * [headers] from the play answer) for the URL's host and returns the bare URL. Only the usual header names count
+     * as a tail, so a `|` inside a real query string is left alone.
+     */
+    private fun withInlineHeaders(url: String, headers: Map<String, String>): String {
+        var clean = url
+        val all = LinkedHashMap(headers)
+        val cut = url.indexOf('|')
+        if (cut > 0 && INLINE_HEADER.containsMatchIn(url.substring(cut + 1))) {
+            clean = url.substring(0, cut)
+            for (pair in url.substring(cut + 1).split('&')) {
+                val eq = pair.indexOf('=')
+                if (eq <= 0) continue
+                val value = runCatching { URLDecoder.decode(pair.substring(eq + 1), "UTF-8") }.getOrDefault(pair.substring(eq + 1))
+                all[pair.substring(0, eq)] = value
+            }
+        }
+        PlayHeaders.register(clean, all)
+        return clean
+    }
+
+    /** True for a link that is a media file or stream itself (by extension); anything else is taken for a web page. */
+    private fun isDirectMedia(url: String): Boolean =
+        !url.startsWith("http") || DIRECT_MEDIA.containsMatchIn(url)
+
+    /** A header object (or a string holding one), cleaned of what OkHttp would reject. */
+    private fun readHeaders(value: Any?): Map<String, String> {
+        val o = when (value) {
+            is JSONObject -> value
+            is String -> runCatching { JSONObject(value) }.getOrNull()
+            else -> null
+        } ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (key in o.keys()) out[key] = o.optString(key)
+        return PlayHeaders.clean(out)
     }
 
     // ---- Requests ------------------------------------------------------------------------------
@@ -346,9 +466,11 @@ class VodProvider(
         }
     }
 
-    private suspend fun httpGet(url: String): String = withContext(Dispatchers.IO) {
+    private suspend fun httpGet(url: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
         try {
-            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
+                .apply { headers.forEach { (name, value) -> header(name, value) } }
+                .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     throw RemoteException(
@@ -642,5 +764,12 @@ class VodProvider(
         const val SHELF_SIZE = 12
         const val FEATURED_SIZE = 8
         val YEAR = Regex("(19|20)\\d{2}")
+        const val MAX_PARSE_TRIES = 3
+        const val PARSE_TIMEOUT_MS = 8_000L
+        val DIRECT_MEDIA = Regex(
+            "\\.(m3u8|mp4|flv|mkv|mpd|ts|avi|mov|webm|m4v|wmv|rmvb|mp3|m4a|aac|flac)([?#|]|$)",
+            RegexOption.IGNORE_CASE,
+        )
+        val INLINE_HEADER = Regex("^(user-agent|referer|origin|cookie|authorization|accept[a-z-]*)=", RegexOption.IGNORE_CASE)
     }
 }

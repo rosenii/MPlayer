@@ -54,6 +54,9 @@ class VodConfigException(val kind: Kind, cause: Throwable? = null) : Exception(c
  * mark), so those are tolerated.
  */
 object VodConfigParser {
+    /** Key under which a site's raw JSON carries the configuration's `parses` array. */
+    internal const val PARSES_KEY = "__parses"
+
     private const val MAX_BYTES = 8 * 1024 * 1024
     private const val MAX_DEPTH = 2
     private const val MAX_WAREHOUSE_ENTRIES = 50
@@ -107,7 +110,43 @@ object VodConfigParser {
         return VodConfig(null, emptyList(), listOf(VodLive(name = name, url = source.orEmpty(), type = 0, raw = raw)))
     }
 
-    private fun parseAny(text: String, source: String?): Parsed {
+    /** A configuration hidden the way TVBox publishers do: 8 letters / digits, `**`, then the JSON in Base64. */
+    private val HIDDEN_MARKER = Regex("[A-Za-z0-9]{8}\\*\\*")
+
+    /**
+     * Returns the JSON of a hidden configuration, in plain text or appended to an image (the Base64 sits at the
+     * end of the file, so reading the bytes as text is enough). Anything else, or a payload that does not decode
+     * to JSON, comes back unchanged.
+     */
+    internal fun unwrap(text: String): String {
+        val head = text.trimStart('﻿', ' ', '\n', '\r', '\t')
+        if (head.startsWith("{") || head.startsWith("[") || head.startsWith("#EXTM3U")) return text
+        val marker = HIDDEN_MARKER.find(text) ?: return text
+        val tail = text.substring(marker.range.last + 1).trim()
+        if (tail.isEmpty()) return text
+        val decoded = try {
+            String(android.util.Base64.decode(tail, android.util.Base64.DEFAULT), Charsets.UTF_8)
+        } catch (_: IllegalArgumentException) {
+            return text
+        }
+        return if (looksLikeJson(decoded)) decoded else text
+    }
+
+    /**
+     * [ref] made absolute against the configuration's own URL [base] when it is a relative path (`./a.json`,
+     * `../a.jar`, and `/a.json` when [allowRoot]); a `;md5;…` suffix is kept. Anything else is returned as is.
+     */
+    internal fun absolutize(base: String?, ref: String, allowRoot: Boolean): String {
+        if (base == null) return ref
+        val head = ref.substringBefore(';')
+        val relative = head.startsWith("./") || head.startsWith("../") || (allowRoot && head.startsWith("/"))
+        if (!relative) return ref
+        val absolute = base.toHttpUrlOrNull()?.resolve(head)?.toString() ?: return ref
+        return absolute + ref.substring(head.length)
+    }
+
+    private fun parseAny(input: String, source: String?): Parsed {
+        val text = unwrap(input)
         if (looksLikeIptv(text)) return Parsed.Config(iptvConfig(text, source))
         val cleaned = removeTrailingCommas(stripComments(text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')))
         val value = try {
@@ -121,18 +160,23 @@ object VodConfigParser {
         var spider: String? = null
         when (value) {
             is JSONObject -> {
-                spider = value.text("spider")
-                value.optJSONArray("sites")?.forEachObject { siteFrom(it, 0)?.let(sites::add) }
+                spider = value.text("spider")?.let { absolutize(source, it, allowRoot = true) }
+                // The parse services (`parses`) belong to the whole configuration; every site carries a copy so a
+                // site can resolve web-page play links on its own (see VodProvider).
+                val shared = JSONObject().also { extras ->
+                    value.optJSONArray("parses")?.let { extras.put(PARSES_KEY, it) }
+                }
+                value.optJSONArray("sites")?.forEachObject { siteFrom(it, 0, source, shared)?.let(sites::add) }
                 value.optJSONArray("lives")?.forEachObject { liveFrom(it)?.let(lives::add) }
                 // A bare site object ({"name": …, "api": …}) is a one-site subscription.
-                if (sites.isEmpty() && lives.isEmpty() && value.text("api") != null) siteFrom(value, 1)?.let(sites::add)
+                if (sites.isEmpty() && lives.isEmpty() && value.text("api") != null) siteFrom(value, 1, source, null)?.let(sites::add)
                 value.optJSONArray("urls")?.let { collectEntries(it, entries, "url", "name") }
                 value.optJSONArray("storeHouse")?.let { collectEntries(it, entries, "sourceUrl", "sourceName") }
             }
 
             is JSONArray -> {
                 // Entries with an api are single sites; ones with only a url point at other configurations.
-                value.forEachObject { o -> if (o.text("api") != null) siteFrom(o, 1)?.let(sites::add) }
+                value.forEachObject { o -> if (o.text("api") != null) siteFrom(o, 1, source, null)?.let(sites::add) }
                 collectEntries(value, entries, "url", "name")
             }
 
@@ -144,12 +188,23 @@ object VodConfigParser {
     }
 
     /** [defaultType] is used when the entry has no `type`: 0 for TVBox sites, 1 (JSON CMS API) for bare api entries. */
-    private fun siteFrom(o: JSONObject, defaultType: Int): VodSite? {
+    private fun siteFrom(o: JSONObject, defaultType: Int, base: String?, shared: JSONObject?): VodSite? {
         val key = o.text("key").orEmpty()
-        val api = o.text("api").orEmpty()
+        val type = o.optInt("type", defaultType)
+        // Relative addresses ("./a.json") are relative to the configuration's own URL. A spider class
+        // (csp_Name) is not an address.
+        val api = o.text("api").orEmpty().let { if (type == 3) it else absolutize(base, it, allowRoot = true) }
         // The name is shown as is; a site without one falls back to its key, then to its api's host.
         val name = o.text("name") ?: key.ifBlank { null } ?: hostOf(api) ?: return null
-        return VodSite(key.ifBlank { name }, name, o.optInt("type", defaultType), api, o.toString())
+        val raw = JSONObject(o.toString())
+        if (api.isNotEmpty()) raw.put("api", api)
+        o.text("jar")?.let { raw.put("jar", absolutize(base, it, allowRoot = true)) }
+        (o.opt("ext") as? String)?.takeIf { it.isNotBlank() }?.let { raw.put("ext", absolutize(base, it, allowRoot = false)) }
+        // The site's own copy of the shared settings wins.
+        if (shared != null) {
+            for (name2 in shared.keys()) if (!raw.has(name2)) raw.put(name2, shared.get(name2))
+        }
+        return VodSite(key.ifBlank { name }, name, type, api, raw.toString())
     }
 
     private fun liveFrom(o: JSONObject): VodLive? {
