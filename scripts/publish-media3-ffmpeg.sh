@@ -49,5 +49,14 @@ fi
 ( cd "$JNI" && ./build_ffmpeg.sh "$MODULE" "$NDK" linux-x86_64 "$API" "${DECODERS[@]}" )
 
 chmod +x "$DIR/gradlew"
-( cd "$DIR" && ANDROID_NDK_HOME="$NDK" ./gradlew --no-daemon --no-configuration-cache --stacktrace \
-    :lib-decoder-ffmpeg:publishToMavenLocal )
+# Maven Central answers 429 (Too Many Requests) to CI runners now and then; retry a few times with a pause.
+for attempt in 1 2 3 4; do
+  if ( cd "$DIR" && ANDROID_NDK_HOME="$NDK" ./gradlew --no-daemon --no-configuration-cache --stacktrace \
+      :lib-decoder-ffmpeg:publishToMavenLocal ); then
+    exit 0
+  fi
+  echo "Gradle attempt $attempt failed" >&2
+  [ "$attempt" -lt 4 ] && sleep $((attempt * 45))
+done
+echo "Publishing media3-decoder-ffmpeg failed after 4 attempts" >&2
+exit 1
