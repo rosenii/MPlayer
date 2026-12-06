@@ -47,7 +47,9 @@ class VodConfigException(val kind: Kind, cause: Throwable? = null) : Exception(c
  *    (IPTV lists);
  *  - a warehouse: `{"urls": [{"name": …, "url": …}, …]}` (or `storeHouse` / a plain array of such entries)
  *    whose entries are downloaded and merged;
- *  - single sites: an array of `{"name": …, "api": …}` objects, or one such object.
+ *  - single sites: an array of `{"name": …, "api": …}` objects, or one such object;
+ *  - an IPTV channel list: M3U / M3U8 (`#EXTM3U`, `#EXTINF`) or TXT (`分组,#genre#` followed by `名称,地址`
+ *    lines), which becomes one entry of the IPTV tab.
  * Real-world files are often not strict JSON (// and slash-star comments, trailing commas, a byte-order
  * mark), so those are tolerated.
  */
@@ -69,11 +71,44 @@ object VodConfigParser {
         return t.startsWith("{") || t.startsWith("[")
     }
 
-    /** Parses configuration JSON text; throws [VodConfigException] (Parse) for a warehouse or unusable text. */
-    fun parse(text: String): VodConfig =
-        (parseAny(text) as? Parsed.Config)?.config ?: throw VodConfigException(VodConfigException.Kind.Parse)
+    private val TXT_CHANNEL_LINE = Regex("^[^,]+,\\s*[a-zA-Z][a-zA-Z0-9+.-]*://\\S+")
 
-    private fun parseAny(text: String): Parsed {
+    /**
+     * True for the text of an IPTV channel list: M3U / M3U8, or TXT with `分组,#genre#` group lines or
+     * `名称,地址` channel lines. An HLS stream playlist (segments / variants) is not a channel list.
+     */
+    fun looksLikeIptv(text: String): Boolean {
+        val t = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+        if (t.startsWith("{") || t.startsWith("[")) return false
+        if (t.startsWith("#EXTM3U") || t.contains("#EXTINF")) {
+            return !(t.contains("#EXT-X-TARGETDURATION") || t.contains("#EXT-X-STREAM-INF"))
+        }
+        for (line in t.lineSequence()) {
+            val l = line.trim()
+            if (l.isEmpty() || l.startsWith("//") || l.startsWith("#")) continue
+            if (l.contains(",#genre#", ignoreCase = true)) return true
+            if (TXT_CHANNEL_LINE.containsMatchIn(l) && !l.substringBefore(',').contains("://")) return true
+        }
+        return false
+    }
+
+    /** Parses configuration JSON / IPTV text; throws [VodConfigException] (Parse) for a warehouse or unusable text. */
+    fun parse(text: String): VodConfig =
+        (parseAny(text, null) as? Parsed.Config)?.config ?: throw VodConfigException(VodConfigException.Kind.Parse)
+
+    /** A whole channel list is one IPTV entry; [source] is the URL it came from, null for pasted / file text. */
+    private fun iptvConfig(text: String, source: String?): VodConfig {
+        val fileName = source?.substringAfter("://", "")?.substringBefore('?')?.substringBefore('#')
+            ?.substringAfter('/', "")?.substringAfterLast('/')?.substringBeforeLast('.')?.ifBlank { null }
+        val name = fileName ?: source?.let(::hostOf) ?: "IPTV"
+        val raw = JSONObject().put("name", name).put("url", source.orEmpty()).put("type", 0)
+            .also { if (source == null) it.put("content", text.trim()) }
+            .toString()
+        return VodConfig(null, emptyList(), listOf(VodLive(name = name, url = source.orEmpty(), type = 0, raw = raw)))
+    }
+
+    private fun parseAny(text: String, source: String?): Parsed {
+        if (looksLikeIptv(text)) return Parsed.Config(iptvConfig(text, source))
         val cleaned = removeTrailingCommas(stripComments(text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')))
         val value = try {
             JSONTokener(cleaned).nextValue()
@@ -171,11 +206,11 @@ object VodConfigParser {
     }
 
     /** Downloads and parses [url]; Fetch errors are network / HTTP failures. */
-    suspend fun fetchAndParse(url: String): VodConfig = resolve(parseAny(download(url)), url, 0)
+    suspend fun fetchAndParse(url: String): VodConfig = resolve(parseAny(download(url), url), url, 0)
 
-    /** Parses a subscription's address: pasted / file JSON directly, a URL by downloading it. */
+    /** Parses a subscription's address: pasted / file JSON or IPTV text directly, a URL by downloading it. */
     suspend fun load(address: String): VodConfig =
-        if (looksLikeJson(address)) resolve(parseAny(address), null, 0) else fetchAndParse(address.trim())
+        if (looksLikeJson(address) || looksLikeIptv(address)) resolve(parseAny(address, null), null, 0) else fetchAndParse(address.trim())
 
     /** A configuration as is; a warehouse becomes the merge of every entry that could be downloaded. */
     private suspend fun resolve(parsed: Parsed, base: String?, depth: Int): VodConfig {
@@ -190,7 +225,7 @@ object VodConfigParser {
                 async {
                     gate.withPermit {
                         try {
-                            Result.success(resolve(parseAny(download(url)), url, depth + 1))
+                            Result.success(resolve(parseAny(download(url), url), url, depth + 1))
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {

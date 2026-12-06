@@ -245,15 +245,15 @@ class NetworkPageState(
         subscriptionAddress = ""
     }
 
-    /** Adds the subscription; a blank name falls back to the URL's host, or [jsonName] for pasted JSON. */
-    fun saveSubscription(jsonName: String) {
+    /** Adds the subscription; a blank name falls back to the URL's host, or [jsonName] / [iptvName] for pasted content. */
+    fun saveSubscription(jsonName: String, iptvName: String) {
         val address = subscriptionAddress.trim()
         if (address.isEmpty()) return
         val name = subscriptionName.trim().ifEmpty {
-            if (address.startsWith("{") || address.startsWith("[")) {
-                jsonName
-            } else {
-                address.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { address }
+            when {
+                VodConfigParser.looksLikeJson(address) -> jsonName
+                VodConfigParser.looksLikeIptv(address) -> iptvName
+                else -> address.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { address }
             }
         }
         val editing = editingSubscriptionId
@@ -1037,6 +1037,7 @@ fun BoxScope.NetworkPageOverlays(
         }
     }
     val jsonName = stringResource(R.string.subscription_json_name)
+    val iptvName = stringResource(R.string.subscription_iptv_name)
     GlassDialog(
         show = state.showSubscriptionDialog,
         onDismissRequest = { state.closeSubscriptionDialog() },
@@ -1067,7 +1068,7 @@ fun BoxScope.NetworkPageOverlays(
             )
             NetworkFieldHint(stringResource(R.string.subscription_address_hint))
             GlassDialogButton(
-                onClick = { pickJson.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                onClick = { pickJson.launch(arrayOf("application/json", "text/plain", "audio/x-mpegurl", "application/vnd.apple.mpegurl", "*/*")) },
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             ) {
                 Text(
@@ -1099,7 +1100,7 @@ fun BoxScope.NetworkPageOverlays(
                     }
                 }
                 GlassDialogButton(
-                    onClick = { state.saveSubscription(jsonName) },
+                    onClick = { state.saveSubscription(jsonName, iptvName) },
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Primary,
                     enabled = state.subscriptionAddress.isNotBlank(),
