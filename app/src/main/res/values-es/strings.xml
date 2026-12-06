@@ -180,6 +180,7 @@
     <string name="remote_error_network">No se puede conectar con el servidor</string>
     <string name="remote_error_server">El servidor devolvió un error</string>
     <string name="remote_error_response">No se puede leer la respuesta del servidor</string>
+    <string name="remote_error_unsupported">Este tipo de sitio aún no es compatible</string>
     <string name="remote_error_certificate">No se puede verificar el certificado del servidor</string>
     <string name="remote_trust_certificate">Confiar en este certificado</string>
     <string name="remote_cert_title">¿Confiar en este certificado?</string>

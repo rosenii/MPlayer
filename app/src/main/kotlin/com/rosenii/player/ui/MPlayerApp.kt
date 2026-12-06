@@ -71,7 +71,7 @@ import com.rosenii.player.network.EmbyProvider
 import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.VodLabels
 import com.rosenii.player.network.VodProvider
-import com.rosenii.player.network.VodSite
+import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.NetworkAuthRegistry
@@ -204,7 +204,7 @@ fun MPlayerApp() {
     // The source a Route.Remote shows; kept here so the route only carries the id (no password in the key).
     val remoteSources = remember { mutableStateMapOf<Long, NetworkSource>() }
     // The VOD site a Route.Vod shows, by the site's unique display name.
-    val vodSites = remember { mutableStateMapOf<String, VodSite>() }
+    val vodSites = remember { mutableStateMapOf<String, VodSiteEntry>() }
     // Idempotent push: a double tap must not push the same route twice (duplicate keys are rejected).
     val openRoute: (Route) -> Unit = { route -> if (route !in backStack) backStack.add(route) }
     val popRoute: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
@@ -788,7 +788,7 @@ fun MPlayerApp() {
                             openRoute(Route.Remote(source.id))
                         },
                         onOpenVodSite = { entry ->
-                            vodSites[entry.name] = entry.site
+                            vodSites[entry.name] = entry
                             openRoute(Route.Vod(entry.name))
                         },
                         favorites = publicFavorites,
@@ -955,15 +955,15 @@ fun MPlayerApp() {
                 }
 
                 entry<Route.Vod>(transition = NavTransitions.Expansion) { route ->
-                    val site = vodSites[route.site]
-                    if (site != null) {
+                    val siteEntry = vodSites[route.site]
+                    if (siteEntry != null) {
                         val labels = VodLabels(
                             latest = stringResource(R.string.vod_latest),
                             director = stringResource(R.string.vod_director),
                             actor = stringResource(R.string.vod_actor),
                             area = stringResource(R.string.vod_area),
                         )
-                        val provider = remember(site, labels) { VodProvider(site, labels) }
+                        val provider = remember(siteEntry, labels) { VodProvider(context, siteEntry.site, siteEntry.spider, labels) }
                         EmbyBrowseScreen(
                             title = route.site,
                             provider = provider,

@@ -1,5 +1,6 @@
 package com.rosenii.player.network
 
+import android.content.Context
 import android.text.Html
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
@@ -33,10 +35,15 @@ data class VodLabels(
  *  - a video                    → a movie item (`v:<vodId>`), a folder when it has several episodes;
  *  - a play line (线路)          → a season (`v:<vodId>|<line>`);
  *  - an episode of a play line  → a playable video (`v:<vodId>|<line>|<episode>`) carrying its stream URL.
- * Spider sites (type 3, jar / js / py) need a runtime this app does not have and are reported as unsupported.
+ * Type 3 sites run their `csp_<Name>` spider from a jar ([SpiderRuntime]); type 3 sites that are js / py scripts
+ * need runtimes this app does not have and are reported as unsupported. Types 3 and 4 hand out play ids rather
+ * than URLs, so their episodes carry `vodplay:<flag>:<id>` and are resolved when played.
  */
 class VodProvider(
+    private val context: Context,
     private val site: VodSite,
+    /** The subscription's spider jar (absolute URL), used when the site names none of its own. */
+    private val spiderJar: String?,
     private val labels: VodLabels,
 ) : EmbyBackend {
     private val client get() = HttpClients.forPin("")
@@ -53,15 +60,17 @@ class VodProvider(
     override suspend fun home(): EmbyHome {
         ensureSupported()
         val (classesResult, recentResult) = coroutineScope {
-            val classesJob = async { runCatching { fetchPage(listParams()) } }
-            val recentJob = async { runCatching { fetchPage(videoParams(page = 1)) } }
+            val classesJob = async { runCatching { fetchPage(Op.Classes) } }
+            val recentJob = async { runCatching { fetchPage(Op.Videos(1, null)) } }
             classesJob.await() to recentJob.await()
         }
-        val recent = recentResult.getOrNull() ?: VodPage(emptyList(), emptyList())
+        // Sites of type 3 / 4 often list their recommended videos in the home response itself.
+        val recent = recentResult.getOrNull()?.takeIf { it.entries.isNotEmpty() }
+            ?: VodPage(recentResult.getOrNull()?.classes.orEmpty(), classesResult.getOrNull()?.entries.orEmpty())
         val classes = classesResult.getOrNull()?.classes.orEmpty().ifEmpty { recent.classes }
         // Nothing usable from either request: report why.
         if (classes.isEmpty() && recent.entries.isEmpty()) {
-            throw (recentResult.exceptionOrNull() ?: classesResult.exceptionOrNull()
+            throw (classesResult.exceptionOrNull() ?: recentResult.exceptionOrNull()
                 ?: RemoteException(RemoteException.Reason.InvalidResponse))
         }
         val categories = topLevel(classes)
@@ -70,7 +79,7 @@ class VodProvider(
             categories.take(MAX_SHELVES).map { category ->
                 async {
                     val page = try {
-                        fetchPage(videoParams(page = 1, typeId = category.id))
+                        fetchPage(Op.Videos(1, category.id))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -108,7 +117,7 @@ class VodProvider(
             (1..CATEGORY_PAGES).map { page ->
                 async {
                     try {
-                        fetchPage(videoParams(page = page, typeId = typeId))
+                        fetchPage(Op.Videos(page, typeId))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -126,7 +135,7 @@ class VodProvider(
     override suspend fun detail(id: String): EmbyDetail? {
         ensureSupported()
         val ref = VodRef.parse(id) ?: return null
-        val entry = fetchPage(detailParams(ref.vodId)).entries.firstOrNull() ?: return null
+        val entry = fetchPage(Op.Detail(ref.vodId)).entries.firstOrNull() ?: return null
         val lines = entry.lines
         val base = listItem(entry)
         val firstLine = lines.firstOrNull()
@@ -134,7 +143,7 @@ class VodProvider(
         if (lines.size == 1 && firstLine != null && firstLine.episodes.size == 1) {
             val only = firstLine.episodes.first()
             return EmbyDetail(
-                item = base.copy(isFolder = false, mediaType = "Video", playUrl = only.second),
+                item = base.copy(isFolder = false, mediaType = "Video", playUrl = streamFor(firstLine.name, only.second)),
                 children = emptyList(),
                 seasons = emptyList(),
                 episodes = emptyList(),
@@ -156,9 +165,14 @@ class VodProvider(
         } else {
             emptyList()
         }
-        val episodes = lines.getOrNull(selected)?.episodes.orEmpty().mapIndexed { index, (name, url) ->
-            videoItem(base, VodRef(ref.vodId, selected, index).toId(), name.ifBlank { (index + 1).toString() }, index + 1, url)
-        }
+        val episodes = lines.getOrNull(selected)?.let { line ->
+            line.episodes.mapIndexed { index, (name, url) ->
+                videoItem(
+                    base, VodRef(ref.vodId, selected, index).toId(), name.ifBlank { (index + 1).toString() },
+                    index + 1, streamFor(line.name, url),
+                )
+            }
+        }.orEmpty()
         return EmbyDetail(
             item = base,
             children = emptyList(),
@@ -195,68 +209,174 @@ class VodProvider(
         }
     }
 
-    override fun immediatePlaybackUrl(item: EmbyItem): String? = item.playUrl
+    /** Direct URLs play at once; `vodplay:` ids need a request first (see [playbackUrl]). */
+    override fun immediatePlaybackUrl(item: EmbyItem): String? = item.playUrl?.takeUnless { it.startsWith(LAZY) }
 
-    override suspend fun playbackUrl(item: EmbyItem): String =
-        item.playUrl ?: throw RemoteException(RemoteException.Reason.NotFound)
+    override suspend fun playbackUrl(item: EmbyItem): String {
+        val url = item.playUrl ?: throw RemoteException(RemoteException.Reason.NotFound)
+        if (!url.startsWith(LAZY)) return url
+        val parts = url.removePrefix(LAZY).split(':', limit = 2)
+        if (parts.size != 2) throw RemoteException(RemoteException.Reason.NotFound)
+        return resolvePlay(URLDecoder.decode(parts[0], "UTF-8"), URLDecoder.decode(parts[1], "UTF-8"))
+    }
+
+    /** What an episode's [EmbyItem.playUrl] holds: the stream itself, or a play id to resolve when played. */
+    private fun streamFor(flag: String, id: String): String =
+        if (site.type == 3 || site.type == 4) {
+            LAZY + URLEncoder.encode(flag, "UTF-8") + ":" + URLEncoder.encode(id, "UTF-8")
+        } else {
+            id
+        }
+
+    /** Type 4: `?play=<id>&flag=<flag>`; type 3: the spider's playerContent. The answer holds the real URL. */
+    private suspend fun resolvePlay(flag: String, id: String): String {
+        val text = if (site.type == 3) {
+            callSpider { it.playerContent(flag, id, emptyList()) }
+        } else {
+            httpGet(buildUrl(listOf("play" to id, "flag" to flag)))
+        }
+        val o = try {
+            JSONObject(text.trim().trimStart('\uFEFF'))
+        } catch (e: Exception) {
+            throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)
+        }
+        // parse = 1: the id is a web page that needs a parsing service, which this app does not have.
+        if (o.optInt("parse") == 1 || o.optInt("jx") == 1) throw RemoteException(RemoteException.Reason.Unsupported, "parse")
+        val url = when (val value = o.opt("url")) {
+            is JSONArray -> (0 until value.length()).map { value.optString(it) }.firstOrNull { it.startsWith("http") }
+            else -> o.optString("url").takeIf { it.isNotBlank() }
+        } ?: id.takeIf { it.startsWith("http") }
+        return url ?: throw RemoteException(RemoteException.Reason.NotFound)
+    }
 
     // ---- Requests ------------------------------------------------------------------------------
 
+    private sealed interface Op {
+        /** The site's categories (and, on most sites, some videos). */
+        data object Classes : Op
+
+        /** One page of a category's videos; no category is the latest updates. */
+        data class Videos(val page: Int, val typeId: String?) : Op
+
+        data class Detail(val id: String) : Op
+    }
+
+    /** A type 3 site whose api is `csp_<Name>` runs that spider; other type 3 sites are scripts. */
+    private val spiderClass: String? =
+        if (site.type == 3 && site.api.startsWith("csp_")) site.api.removePrefix("csp_") else null
+
     private fun ensureSupported() {
-        if (site.api.toHttpUrlOrNull() == null) throw RemoteException(RemoteException.Reason.InvalidAddress)
+        if (site.type == 3) {
+            if (spiderClass == null) throw RemoteException(RemoteException.Reason.Unsupported, "type 3: ${site.api.take(80)}")
+            if (spiderJarUrl() == null) throw RemoteException(RemoteException.Reason.Unsupported, "jar")
+        } else if (site.api.toHttpUrlOrNull() == null) {
+            throw RemoteException(RemoteException.Reason.InvalidAddress)
+        }
     }
 
     private val detailAction: String get() = if (site.type == 0) "videolist" else "detail"
 
-    /** The site's categories (and, on most sites, the first page of its latest updates). */
-    private fun listParams(): List<Pair<String, String>> =
-        if (site.type == 4) listOf("filter" to "true") else listOf("ac" to "list")
-
-    private fun videoParams(page: Int, typeId: String? = null): List<Pair<String, String>> = buildList {
-        add("ac" to detailAction)
-        if (typeId != null) add("t" to typeId)
-        add("pg" to page.toString())
+    private fun buildUrl(params: List<Pair<String, String>>): String {
+        val base = site.api.toHttpUrlOrNull() ?: throw RemoteException(RemoteException.Reason.InvalidAddress)
+        return base.newBuilder().apply { params.forEach { (k, v) -> setQueryParameter(k, v) } }.build().toString()
     }
 
-    private fun detailParams(vodId: String): List<Pair<String, String>> =
-        listOf("ac" to detailAction, "ids" to vodId)
-
-    private suspend fun fetchPage(params: List<Pair<String, String>>): VodPage {
-        val base = site.api.toHttpUrlOrNull() ?: throw RemoteException(RemoteException.Reason.InvalidAddress)
-        val url = base.newBuilder().apply { params.forEach { (k, v) -> setQueryParameter(k, v) } }.build().toString()
-        val text = withContext(Dispatchers.IO) {
-            try {
-                val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        throw RemoteException(
-                            when (response.code) {
-                                401 -> RemoteException.Reason.Unauthorized
-                                403 -> RemoteException.Reason.Forbidden
-                                404 -> RemoteException.Reason.NotFound
-                                else -> RemoteException.Reason.Server
-                            },
-                            "HTTP ${response.code}",
-                        )
-                    }
-                    response.body?.string() ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
-                }
-            } catch (e: RemoteException) {
-                throw e
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                throw RemoteException(RemoteException.Reason.Network, e.message, e)
-            }
+    private fun httpParams(op: Op): List<Pair<String, String>> = when (op) {
+        Op.Classes -> if (site.type == 4) listOf("filter" to "true") else listOf("ac" to "list")
+        is Op.Videos -> buildList {
+            add("ac" to detailAction)
+            if (op.typeId != null) add("t" to op.typeId)
+            add("pg" to op.page.toString())
         }
+
+        is Op.Detail -> listOf("ac" to detailAction, "ids" to op.id)
+    }
+
+    private suspend fun fetchPage(op: Op): VodPage {
+        val (text, base) = if (site.type == 3) {
+            val answer = callSpider { spider ->
+                when (op) {
+                    Op.Classes -> spider.homeContent(true)
+                    is Op.Videos -> when {
+                        op.typeId != null -> spider.categoryContent(op.typeId, op.page.toString(), false, HashMap())
+                        op.page == 1 -> spider.homeVideoContent()
+                        else -> ""
+                    }
+
+                    is Op.Detail -> spider.detailContent(listOf(op.id))
+                }
+            }
+            answer to ""
+        } else {
+            val url = buildUrl(httpParams(op))
+            httpGet(url) to site.api
+        }
+        if (text.isBlank()) return VodPage(emptyList(), emptyList())
         return try {
-            parsePage(text, base.toString())
+            parsePage(text, base)
         } catch (e: CancellationException) {
             throw e
         } catch (e: RemoteException) {
             throw e
         } catch (e: Exception) {
             throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)
+        }
+    }
+
+    private suspend fun httpGet(url: String): String = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw RemoteException(
+                        when (response.code) {
+                            401 -> RemoteException.Reason.Unauthorized
+                            403 -> RemoteException.Reason.Forbidden
+                            404 -> RemoteException.Reason.NotFound
+                            else -> RemoteException.Reason.Server
+                        },
+                        "HTTP ${response.code}",
+                    )
+                }
+                response.body?.string() ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
+            }
+        } catch (e: RemoteException) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            throw RemoteException(RemoteException.Reason.Network, e.message, e)
+        }
+    }
+
+    /** The jar the site's spider lives in: the site's own `jar`, else the subscription's. */
+    private fun spiderJarUrl(): String? {
+        val own = runCatching { JSONObject(site.raw).optString("jar") }.getOrNull()?.substringBefore(';')?.trim()
+        return own?.takeIf { it.startsWith("http") } ?: spiderJar
+    }
+
+    private fun spiderExt(): String {
+        val raw = runCatching { JSONObject(site.raw).opt("ext") }.getOrNull()
+        return when (raw) {
+            null, JSONObject.NULL -> ""
+            is String -> raw
+            else -> raw.toString()
+        }
+    }
+
+    /** Runs [block] on the site's spider (loaded on first use); anything the jar throws becomes a failure. */
+    private suspend fun callSpider(block: (com.github.catvod.crawler.Spider) -> String?): String {
+        val className = spiderClass ?: throw RemoteException(RemoteException.Reason.Unsupported, "type 3")
+        val jar = spiderJarUrl() ?: throw RemoteException(RemoteException.Reason.Unsupported, "jar")
+        val spider = SpiderRuntime.obtain(context, jar, className, spiderExt())
+        return withContext(Dispatchers.IO) {
+            try {
+                block(spider).orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                throw RemoteException(RemoteException.Reason.Server, e.javaClass.simpleName, e)
+            }
         }
     }
 
@@ -493,6 +613,7 @@ class VodProvider(
 
     private companion object {
         const val USER_AGENT = "okhttp/4.12.0"
+        const val LAZY = "vodplay:"
         const val MAX_SHELVES = 5
         const val SHELF_SIZE = 12
         const val FEATURED_SIZE = 8

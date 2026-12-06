@@ -176,6 +176,7 @@
     <string name="remote_error_network">Server nicht erreichbar</string>
     <string name="remote_error_server">Der Server hat einen Fehler zurückgegeben</string>
     <string name="remote_error_response">Die Serverantwort kann nicht gelesen werden</string>
+    <string name="remote_error_unsupported">Dieser Site-Typ wird noch nicht unterstützt</string>
     <string name="remote_error_certificate">Das Zertifikat des Servers kann nicht überprüft werden</string>
     <string name="remote_trust_certificate">Diesem Zertifikat vertrauen</string>
     <string name="remote_cert_title">Diesem Zertifikat vertrauen?</string>

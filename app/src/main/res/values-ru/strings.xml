@@ -184,6 +184,7 @@
     <string name="remote_error_network">Не удаётся подключиться к серверу</string>
     <string name="remote_error_server">Сервер вернул ошибку</string>
     <string name="remote_error_response">Не удаётся прочитать ответ сервера</string>
+    <string name="remote_error_unsupported">Этот тип сайта пока не поддерживается</string>
     <string name="remote_error_certificate">Не удаётся проверить сертификат сервера</string>
     <string name="remote_trust_certificate">Доверять этому сертификату</string>
     <string name="remote_cert_title">Доверять этому сертификату?</string>
