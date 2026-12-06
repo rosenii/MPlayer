@@ -12,6 +12,9 @@ interface EmbyBackend {
     /** Whether opening a season (VOD: a play line) is a page of its own with a "view all" link. */
     val hasSeasonPages: Boolean get() = true
 
+    /** True when tapping a playable card plays it at once instead of opening its page (IPTV channels). */
+    val playsOnOpen: Boolean get() = false
+
     suspend fun inspectCertificate(): ServerCertificate?
     suspend fun home(): EmbyHome
     suspend fun children(parentId: String): List<EmbyItem>

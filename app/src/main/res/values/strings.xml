@@ -549,4 +549,11 @@
     <string name="pro_feature_subtitle_summary">Customize subtitle font, size and colour.</string>
     <string name="pro_feature_subscriptions_summary">Subscription sources: sites, IPTV and subscriptions.</string>
     <string name="subscription_disabled">Off</string>
+    <string name="iptv_ungrouped">Ungrouped</string>
+    <string name="live_badge">Live</string>
+    <string name="live_channels">Channels</string>
+    <string name="live_retrying">Live stream interrupted, reconnecting (%1$d/%2$d)</string>
+    <string name="live_prev_channel">Previous channel</string>
+    <string name="live_next_channel">Next channel</string>
+    <string name="live_source">Source %1$d / %2$d</string>
 </resources>

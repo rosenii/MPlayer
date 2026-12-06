@@ -545,4 +545,11 @@
     <string name="pro_feature_subtitle_summary">自定义字幕字体、大小和颜色。</string>
     <string name="pro_feature_subscriptions_summary">订阅源：站点、IPTV 与订阅。</string>
     <string name="subscription_disabled">已停用</string>
+    <string name="iptv_ungrouped">未分组</string>
+    <string name="live_badge">直播</string>
+    <string name="live_channels">频道列表</string>
+    <string name="live_retrying">直播中断，正在重连（%1$d/%2$d）</string>
+    <string name="live_prev_channel">上一个频道</string>
+    <string name="live_next_channel">下一个频道</string>
+    <string name="live_source">线路 %1$d / %2$d</string>
 </resources>

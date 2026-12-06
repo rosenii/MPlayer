@@ -552,6 +552,7 @@ fun NetworkPage(
     contentPadding: PaddingValues,
     onOpenSource: (NetworkSource) -> Unit,
     onOpenSite: (VodSiteEntry) -> Unit = {},
+    onOpenLive: (VodLiveEntry) -> Unit = {},
     /** Keys of favorites / private items; private sites and IPTV lists are hidden here. */
     privateKeys: Set<String> = emptySet(),
     /** Long press on a 站点 / IPTV card: opens the shared "Manage" dialog for it. */
@@ -647,6 +648,13 @@ fun NetworkPage(
                         keyOf = { "live-${it.order}" },
                         title = { it.name },
                         summary = { it.source },
+                        onClick = { entry ->
+                            if (state.liveStatus(entry) == VodSiteStatus.Unsupported) {
+                                Toast.makeText(context, unsupportedMessage, Toast.LENGTH_SHORT).show()
+                            } else {
+                                onOpenLive(entry)
+                            }
+                        },
                         onLongPress = { onManage(liveFavorite(it)) },
                         overlay = { SiteStatusBadge(state.liveStatus(it)) },
                         titleReserve = { if (state.liveStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },

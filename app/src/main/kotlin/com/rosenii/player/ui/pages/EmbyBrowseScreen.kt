@@ -413,7 +413,12 @@ private fun EmbyBrowseScreenContent(
             }
         }
     }
-    val openFolder: (EmbyItem) -> Unit = { item ->
+    val openFolder: (EmbyItem) -> Unit = open@{ item ->
+        // IPTV channels play straight from the card.
+        if (provider.playsOnOpen && item.isPlayable) {
+            playItem(item)
+            return@open
+        }
         // Tell the next page what this item is, so it opens straight on its own page instead of the home page.
         EmbyCache.rememberItem(provider.cacheKey, item)
         scope.launch(Dispatchers.IO) { EmbyCache.saveItem(provider.cacheKey, item) }

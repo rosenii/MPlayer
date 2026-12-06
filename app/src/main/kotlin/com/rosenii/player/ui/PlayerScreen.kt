@@ -118,6 +118,8 @@ import com.rosenii.player.player.PREF_CHANNEL_MODE
 import com.rosenii.player.player.SkipSettings
 import com.rosenii.player.player.SubtitleStyle
 import com.rosenii.player.network.EmbySkipMarkers
+import com.rosenii.player.network.LiveSession
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import com.rosenii.player.player.VideoColor
 import com.rosenii.player.player.ChannelMode
 import com.rosenii.player.player.applyAudioTweaks
@@ -213,6 +215,10 @@ fun PlayerScreen(
     // The app's light / dark mode. Video controls are always dark; the music screen follows the app.
     appDark: Boolean = true,
     musicEffects: MusicEffects = MusicEffects(),
+    // Non-null while an IPTV channel plays: the player then drops the progress bar and seeking, and offers the
+    // channel list and up / down swipes to change channel. [onLiveSwitch] gets the channel and source index.
+    live: LiveSession? = null,
+    onLiveSwitch: (index: Int, sourceIndex: Int) -> Unit = { _, _ -> },
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
@@ -229,6 +235,8 @@ fun PlayerScreen(
             onSetFavorite = onSetFavorite,
             appDark = appDark,
             musicEffects = musicEffects,
+            live = live,
+            onLiveSwitch = onLiveSwitch,
         )
     }
 }
@@ -284,6 +292,8 @@ private fun PlayerContent(
     onSetFavorite: ((uri: String, title: String, favorite: Boolean) -> Unit)?,
     appDark: Boolean,
     musicEffects: MusicEffects,
+    live: LiveSession?,
+    onLiveSwitch: (index: Int, sourceIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // While the master switch is off the Media3 options do nothing.
@@ -433,6 +443,7 @@ private fun PlayerContent(
     var showPrimaryTrackDialog by remember { mutableStateOf(false) }
     var showSecondaryTrackDialog by remember { mutableStateOf(false) }
     var showChannelDialog by remember { mutableStateOf(false) }
+    var showChannels by remember { mutableStateOf(false) }
     var aspectMode by remember { mutableStateOf(AspectMode.Original) }
     var showVolume by remember { mutableStateOf(false) }
     var keepScreenOn by remember { mutableStateOf(true) }
@@ -485,6 +496,19 @@ private fun PlayerContent(
     }
 
     val knownDuration = duration > 0 && duration != C.TIME_UNSET
+    val isLive = live != null
+    // The gesture handlers below live for the whole screen, so they read the session through these.
+    val liveNow by rememberUpdatedState(live)
+    val switchNow by rememberUpdatedState(onLiveSwitch)
+    // Previous / next channel, wrapping around the list; a new channel starts on its first source.
+    fun switchChannel(step: Int) {
+        val session = liveNow ?: return
+        val count = session.channels.size
+        if (count < 2) return
+        switchNow(((session.index + step) % count + count) % count, 0)
+        showChannels = false
+    }
+    BackHandler(enabled = showChannels) { showChannels = false }
     val showSurface = hasVideoTrack && !audioOnly
     // Audio files get the dedicated music screen; anything with a video track keeps the video controls.
     val musicMode = confirmedMusic ?: (hasAudioTrack && !hasVideoTrack)
@@ -527,6 +551,7 @@ private fun PlayerContent(
     )
 
     fun seekBy(deltaMs: Long) {
+        if (isLive) return
         val target = (player.currentPosition + deltaMs).coerceAtLeast(0L)
         val end = player.duration
         player.seekTo(if (end > 0 && end != C.TIME_UNSET) target.coerceAtMost(end) else target)
@@ -1217,7 +1242,7 @@ private fun PlayerContent(
                                 }
                             },
                             onLongPress = { offset ->
-                                if (boostRestoreSpeed == null && player.isPlaying) {
+                                if (liveNow == null && boostRestoreSpeed == null && player.isPlaying) {
                                     val target = if (offset.x < size.width / 2f) gs.leftSpeed else gs.rightSpeed
                                     boostRestoreSpeed = player.playbackParameters.speed
                                     player.setPlaybackSpeed(target)
@@ -1264,7 +1289,10 @@ private fun PlayerContent(
                                 }
                                 DragMode.Switch -> {
                                     val threshold = 72.dp.toPx()
-                                    if (totalY < -threshold && player.hasNextMediaItem()) {
+                                    if (liveNow != null) {
+                                        // Swipe up = next channel, down = previous.
+                                        if (totalY < -threshold) switchChannel(1) else if (totalY > threshold) switchChannel(-1)
+                                    } else if (totalY < -threshold && player.hasNextMediaItem()) {
                                         player.seekToNextMediaItem()
                                     } else if (totalY > threshold && player.hasPreviousMediaItem()) {
                                         player.seekToPreviousMediaItem()
@@ -1295,14 +1323,14 @@ private fun PlayerContent(
                                     val fraction = startX / size.width
                                     if (abs(totalX) > abs(totalY)) {
                                         val end = player.duration
-                                        if (gs.horizontalSeek && end > 0 && end != C.TIME_UNSET) {
+                                        if (gs.horizontalSeek && liveNow == null && end > 0 && end != C.TIME_UNSET) {
                                             mode = DragMode.Seek
                                             startPosition = player.currentPosition
                                         } else {
                                             mode = DragMode.Ignored
                                         }
                                     } else {
-                                        val region = if (gs.centerSwitchMedia) {
+                                        val region = if (gs.centerSwitchMedia || liveNow != null) {
                                             when {
                                                 fraction < 1f / 3f -> 0
                                                 fraction > 2f / 3f -> 2
@@ -1519,6 +1547,19 @@ private fun PlayerContent(
                                     },
                                 )
                             }
+                            if (isLive) {
+                                Spacer(Modifier.width(8.dp))
+                                ControlButton(
+                                    solid = solidButtons,
+                                    icon = MiuixIcons.Symbol.Playlist,
+                                    description = stringResource(R.string.live_channels),
+                                    backdrop = uiBackdrop,
+                                    onClick = {
+                                        touch()
+                                        showChannels = true
+                                    },
+                                )
+                            }
                             Spacer(Modifier.width(8.dp))
                             ControlButton(
                                 solid = solidButtons,
@@ -1540,7 +1581,7 @@ private fun PlayerContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(32.dp),
                         ) {
-                            PlayerIconButton(
+                            if (isLive) Spacer(Modifier.size(SeekButtonSize)) else PlayerIconButton(
                                 solid = solidButtons,
                                 onClick = {
                                     touch()
@@ -1578,7 +1619,7 @@ private fun PlayerContent(
                                     )
                                 }
                             }
-                            PlayerIconButton(
+                            if (isLive) Spacer(Modifier.size(SeekButtonSize)) else PlayerIconButton(
                                 solid = solidButtons,
                                 onClick = {
                                     touch()
@@ -1601,7 +1642,14 @@ private fun PlayerContent(
                                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
                                 )
                             }
-                            Row(
+                            if (isLive) {
+                                LiveBadgeRow(
+                                    group = live?.channel?.group.orEmpty(),
+                                    sourceIndex = live?.sourceIndex ?: 0,
+                                    sourceCount = live?.channel?.urls?.size ?: 0,
+                                )
+                            }
+                            if (!isLive) Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -1641,7 +1689,7 @@ private fun PlayerContent(
                                     },
                                 )
                                 Spacer(Modifier.weight(1f))
-                                PlayerIconButton(
+                                if (!isLive) PlayerIconButton(
                                 solid = solidButtons,
                                     onClick = {
                                         touch()
@@ -1759,6 +1807,22 @@ private fun PlayerContent(
                             .align(Alignment.TopCenter)
                             .windowInsetsPadding(WindowInsets.safeDrawing)
                             .padding(top = 72.dp),
+                    )
+                }
+
+                if (showChannels && live != null) {
+                    LiveChannelPanel(
+                        session = live,
+                        onSelect = { index ->
+                            touch()
+                            switchNow(index, 0)
+                            showChannels = false
+                        },
+                        onNextSource = {
+                            val count = live.channel?.urls?.size ?: 0
+                            if (count > 1) switchNow(live.index, (live.sourceIndex + 1) % count)
+                        },
+                        onDismiss = { showChannels = false },
                     )
                 }
 
@@ -1904,6 +1968,38 @@ private fun PlayerContent(
 }
 
 /** Glass pill shown at the top while a gesture is in progress (same material as the volume panel). */
+/** Replaces the progress bar of a live channel: a red dot and "直播", the channel's group and the source in use. */
+@Composable
+private fun LiveBadgeRow(group: String, sourceIndex: Int, sourceCount: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFFF3B30)))
+        Text(
+            text = stringResource(R.string.live_badge),
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(start = 6.dp),
+        )
+        val detail = buildList {
+            if (group.isNotBlank()) add(group)
+            if (sourceCount > 1) add(stringResource(R.string.live_source, sourceIndex + 1, sourceCount))
+        }.joinToString(" · ")
+        if (detail.isNotEmpty()) {
+            Text(
+                text = detail,
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 10.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun GestureHudPill(
     hud: GestureHud,

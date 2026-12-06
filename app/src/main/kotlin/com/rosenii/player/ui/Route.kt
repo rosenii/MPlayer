@@ -36,6 +36,12 @@ sealed interface Route : NavKey {
      */
     data class Vod(val site: String, val path: String = "") : Route
 
+    /**
+     * An IPTV list (订阅源 → IPTV) in the Emby-style pages, opened at [path] (a group id; "" is the home page).
+     * [key] identifies the list (`name|url`); the list itself lives in MPlayerApp.
+     */
+    data class Iptv(val key: String, val path: String = "") : Route
+
     /** Player gesture configuration, opened from Settings → Playback. */
     data object PlayerGestures : Route
 

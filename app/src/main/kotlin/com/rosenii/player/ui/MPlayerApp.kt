@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -50,6 +51,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import com.rosenii.player.AppLocale
@@ -74,6 +76,10 @@ import com.rosenii.player.network.VodProvider
 import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodSiteEntry
+import com.rosenii.player.network.IptvProvider
+import com.rosenii.player.network.LiveSession
+import com.rosenii.player.network.VodLiveChecker
+import com.rosenii.player.network.VodLiveEntry
 import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.NetworkAuthRegistry
@@ -97,6 +103,8 @@ import com.rosenii.player.ui.pages.EmbyBrowseScreen
 import com.rosenii.player.ui.pages.RemoteBrowserScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
@@ -146,6 +154,8 @@ private fun sameMedia(a: String?, b: String?): Boolean {
     return ua.scheme?.lowercase() in web && ub.scheme?.lowercase() in web &&
         ua.host.equals(ub.host, ignoreCase = true) && ua.port == ub.port && ua.path == ub.path
 }
+
+private const val LIVE_MAX_RETRIES = 6
 
 /** A pending playback request, kept while the media controller is still connecting. */
 private data class PlayRequest(
@@ -210,6 +220,10 @@ fun MPlayerApp() {
     val remoteSources = remember { mutableStateMapOf<Long, NetworkSource>() }
     // The VOD site a Route.Vod shows, by the site's unique display name.
     val vodSites = remember { mutableStateMapOf<String, VodSiteEntry>() }
+    // The IPTV list a Route.Iptv shows, by VodLiveChecker.key; and the channel list of the live playback in progress.
+    val iptvLists = remember { mutableStateMapOf<String, VodLiveEntry>() }
+    var liveSession by remember { mutableStateOf<LiveSession?>(null) }
+    val liveRef = rememberUpdatedState(liveSession)
     // Idempotent push: a double tap must not push the same route twice (duplicate keys are rejected).
     val openRoute: (Route) -> Unit = { route -> if (route !in backStack) backStack.add(route) }
     val popRoute: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
@@ -422,25 +436,71 @@ fun MPlayerApp() {
         pendingPlay = null
     }
 
+    // A live stream that drops or ends is reconnected a few times, trying the channel's other sources in turn.
+    val liveRetrying = stringResource(R.string.live_retrying)
+    LaunchedEffect(player) {
+        val p = player ?: return@LaunchedEffect
+        var attempts = 0
+        var channelKey = -1
+        var retryJob: Job? = null
+        fun retry() {
+            val session = liveRef.value ?: return
+            val channel = session.channel ?: return
+            if (session.index != channelKey) {
+                channelKey = session.index
+                attempts = 0
+            }
+            if (retryJob?.isActive == true || attempts >= LIVE_MAX_RETRIES) return
+            attempts++
+            val round = attempts
+            retryJob = launch {
+                delay(minOf(2_000L * round, 8_000L))
+                val now = liveRef.value ?: return@launch
+                if (now.index != session.index) return@launch
+                val next = if (channel.urls.size > 1) (now.sourceIndex + 1) % channel.urls.size else now.sourceIndex
+                val url = channel.urls.getOrNull(next) ?: return@launch
+                Toast.makeText(context, liveRetrying.format(round, LIVE_MAX_RETRIES), Toast.LENGTH_SHORT).show()
+                liveSession = now.copy(sourceIndex = next)
+                p.playUri(context, Uri.parse(url), channel.name, 0L)
+            }
+        }
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) = retry()
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) attempts = 0
+                // A live stream has no end: reaching it means the connection was cut.
+                if (playbackState == Player.STATE_ENDED) retry()
+            }
+        }
+        p.addListener(listener)
+        try {
+            awaitCancellation()
+        } finally {
+            retryJob?.cancel()
+            p.removeListener(listener)
+        }
+    }
+
     // Keeps the playback history up to date so Home can offer continue-watching.
     LaunchedEffect(player, history) {
         val p = player ?: return@LaunchedEffect
         val listener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
-                p.saveToHistory(history)
+                if (liveRef.value == null) p.saveToHistory(history)
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                p.saveToHistory(history)
+                if (liveRef.value == null) p.saveToHistory(history)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!isPlaying) p.saveToHistory(history)
+                if (!isPlaying) if (liveRef.value == null) p.saveToHistory(history)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
-                    p.saveToHistory(history)
+                    if (liveRef.value == null) p.saveToHistory(history)
                 }
             }
         }
@@ -448,7 +508,7 @@ fun MPlayerApp() {
         try {
             while (isActive) {
                 delay(HISTORY_SAVE_INTERVAL_MS)
-                if (p.isPlaying) p.saveToHistory(history)
+                if (p.isPlaying) if (liveRef.value == null) p.saveToHistory(history)
             }
         } finally {
             p.removeListener(listener)
@@ -620,7 +680,6 @@ fun MPlayerApp() {
 
     val sourceMissing = stringResource(R.string.favorite_source_missing)
     val remotePlayFailed = stringResource(R.string.remote_play_failed)
-    val liveUnsupported = stringResource(R.string.network_unsupported)
     // Opens a favorite: local files play, local folders open the library at that folder, network
     // folders open the source at that directory and network files are resolved through their provider.
     val openFavorite: (FavoriteItem) -> Unit = { item ->
@@ -646,8 +705,18 @@ fun MPlayerApp() {
                 openRoute(Route.Vod(entry.name))
             }
 
-            // IPTV lists cannot be opened yet.
-            FavoriteKind.VodLive -> Toast.makeText(context, liveUnsupported, Toast.LENGTH_SHORT).show()
+            FavoriteKind.VodLive -> if (!proSettings.unlocked) context.toastProLocked() else scope.launch {
+                val entry = withContext(Dispatchers.IO) {
+                    VodAggregate.lives(SubscriptionStore(context).load())
+                        .firstOrNull { it.live.url == item.target && it.name == item.name }
+                }
+                if (entry == null) {
+                    Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                iptvLists[VodLiveChecker.key(entry)] = entry
+                openRoute(Route.Iptv(VodLiveChecker.key(entry)))
+            }
 
             FavoriteKind.RemoteFolder, FavoriteKind.RemoteFile -> scope.launch {
                 val source = withContext(Dispatchers.IO) {
@@ -821,6 +890,14 @@ fun MPlayerApp() {
                             vodSites[entry.name] = entry
                             openRoute(Route.Vod(entry.name))
                         },
+                        onOpenLive = { entry ->
+                            if (!proSettings.unlocked) {
+                                context.toastProLocked()
+                                return@MainShell
+                            }
+                            iptvLists[VodLiveChecker.key(entry)] = entry
+                            openRoute(Route.Iptv(VodLiveChecker.key(entry)))
+                        },
                         favorites = publicFavorites,
                         onOpenFavorite = openFavorite,
                         onSetFavorite = favoritesStore::setFavorite,
@@ -839,6 +916,7 @@ fun MPlayerApp() {
                             // Leaving while the black loading page is up cancels the queued playback instead
                             // of letting it start invisibly and reopen the player later.
                             pendingPlay = null
+                            liveSession = null
                         }
                     }
                     if (p != null) {
@@ -862,6 +940,16 @@ fun MPlayerApp() {
                             onClose = closePlayer,
                             appDark = isDark,
                             musicEffects = layoutSettings.musicEffects,
+                            live = liveSession,
+                            onLiveSwitch = { index, sourceIndex ->
+                                val session = liveSession
+                                val channel = session?.channels?.getOrNull(index)
+                                val url = channel?.urls?.getOrNull(sourceIndex)
+                                if (session != null && channel != null && url != null) {
+                                    liveSession = session.copy(index = index, sourceIndex = sourceIndex)
+                                    p.playUri(context, Uri.parse(url), channel.name, 0L)
+                                }
+                            },
                             // The music screen's star: only for local files, which is what the Home favorites hold.
                             isFavorite = { uri -> favoritesStore.isFavorite(favoriteKey(FavoriteKind.LocalMedia, 0L, uri)) },
                             onSetFavorite = { uri, name, favorite ->
@@ -1025,6 +1113,52 @@ fun MPlayerApp() {
                             initialPath = route.path,
                             // Cards expand into the Route.Vod page they push, not into a network source's page.
                             routeOf = { itemId -> Route.Vod(route.site, itemId) },
+                        )
+                    }
+                }
+
+                entry<Route.Iptv>(transition = NavTransitions.Expansion) { route ->
+                    val listEntry = iptvLists[route.key]
+                    if (listEntry != null) {
+                        val ungrouped = stringResource(R.string.iptv_ungrouped)
+                        val provider = remember(listEntry, ungrouped) { IptvProvider(listEntry.live, ungrouped) }
+                        EmbyBrowseScreen(
+                            title = listEntry.name,
+                            provider = provider,
+                            sourceId = -1L - (route.key.hashCode().toLong() and 0x7fffffffL),
+                            onBack = popRoute,
+                            onOpenFolder = { itemId ->
+                                val target = Route.Iptv(route.key, itemId)
+                                val index = backStack.indexOf(target)
+                                if (index >= 0) {
+                                    while (backStack.size - 1 > index) popRoute()
+                                } else {
+                                    openRoute(target)
+                                }
+                            },
+                            onPlay = { itemId, url, name, _ ->
+                                scope.launch {
+                                    val channels = try {
+                                        provider.channels()
+                                    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        emptyList()
+                                    }
+                                    val index = itemId.removePrefix("ch:").toIntOrNull() ?: -1
+                                    if (index !in channels.indices) {
+                                        Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                                        return@launch
+                                    }
+                                    embyPlayback = null
+                                    liveSession = LiveSession(listEntry.name, channels, index)
+                                    pendingPlay = PlayRequest(Uri.parse(url), name, 0L)
+                                    openRoute(Route.Player)
+                                    requestNotificationPermission()
+                                }
+                            },
+                            initialPath = route.path,
+                            routeOf = { itemId -> Route.Iptv(route.key, itemId) },
                         )
                     }
                 }
