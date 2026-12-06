@@ -497,6 +497,7 @@
     <string name="subscription_empty">No subscriptions</string>
     <string name="subscription_empty_summary">Tap + to add a subscription URL or JSON</string>
     <string name="subscription_add_title">Add subscription</string>
+    <string name="subscription_edit_title">Edit subscription</string>
     <string name="subscription_address">Subscription URL</string>
     <string name="subscription_name_hint">Optional</string>
     <string name="subscription_address_hint">URL or JSON (multi-line JSON supported)</string>

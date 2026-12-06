@@ -133,6 +133,9 @@ class NetworkPageState(
         private set
     var showSubscriptionDialog by mutableStateOf(false)
         private set
+    /** Id of the subscription open in the dialog; null while adding a new one. */
+    var editingSubscriptionId by mutableStateOf<Long?>(null)
+        private set
     var subscriptionName by mutableStateOf("")
     var subscriptionAddress by mutableStateOf("")
     var deletingSubscription by mutableStateOf<Subscription?>(null)
@@ -213,8 +216,18 @@ class NetworkPageState(
         showSubscriptionDialog = true
     }
 
+    /** Long press on a subscription: the same dialog as adding, filled in, with Delete and Save. */
+    fun openSubscriptionEdit(subscription: Subscription) {
+        editingSubscriptionId = subscription.id
+        subscriptionName = subscription.name
+        subscriptionAddress = subscription.address
+        showAddMenu = false
+        showSubscriptionDialog = true
+    }
+
     fun closeSubscriptionDialog() {
         showSubscriptionDialog = false
+        editingSubscriptionId = null
         subscriptionName = ""
         subscriptionAddress = ""
     }
@@ -230,14 +243,22 @@ class NetworkPageState(
                 address.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { address }
             }
         }
-        val id = (subscriptions.maxOfOrNull { it.id } ?: 0L) + 1L
-        subscriptions = subscriptions + Subscription(id, name, address)
+        val editing = editingSubscriptionId
+        subscriptions = if (editing != null) {
+            subscriptions.map { if (it.id == editing) Subscription(editing, name, address) else it }
+        } else {
+            val id = (subscriptions.maxOfOrNull { it.id } ?: 0L) + 1L
+            subscriptions + Subscription(id, name, address)
+        }
         subscriptionStore.save(subscriptions)
         closeSubscriptionDialog()
     }
 
-    fun requestDeleteSubscription(subscription: Subscription) {
-        deletingSubscription = subscription
+    /** Closes the edit dialog and asks the user to confirm deleting the subscription being edited. */
+    fun requestDeleteSubscription() {
+        val id = editingSubscriptionId ?: return
+        deletingSubscription = subscriptions.firstOrNull { it.id == id }
+        closeSubscriptionDialog()
     }
 
     fun cancelDeleteSubscription() {
@@ -432,16 +453,13 @@ fun NetworkPage(
                 }
             } else {
                 items(state.subscriptions, key = { "subscription-${it.id}" }) { subscription ->
-                    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                    Card(
+                        modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
+                        onLongPress = { state.openSubscriptionEdit(subscription) },
+                    ) {
                         BasicComponent(
                             title = subscription.name,
                             summary = subscription.address.lines().first().take(120),
-                            endActions = {
-                                TextButton(
-                                    text = stringResource(R.string.media_delete),
-                                    onClick = { state.requestDeleteSubscription(subscription) },
-                                )
-                            },
                         )
                     }
                 }
@@ -905,7 +923,9 @@ fun BoxScope.NetworkPageOverlays(
         show = state.showSubscriptionDialog,
         onDismissRequest = { state.closeSubscriptionDialog() },
         backdrop = backdrop,
-        title = stringResource(R.string.subscription_add_title),
+        title = stringResource(
+            if (state.editingSubscriptionId != null) R.string.subscription_edit_title else R.string.subscription_add_title,
+        ),
     ) {
         Column(
             modifier = Modifier
@@ -942,11 +962,21 @@ fun BoxScope.NetworkPageOverlays(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                GlassDialogButton(
-                    onClick = { state.closeSubscriptionDialog() },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                if (state.editingSubscriptionId != null) {
+                    GlassDialogButton(
+                        onClick = { state.requestDeleteSubscription() },
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Destructive,
+                    ) {
+                        Text(text = stringResource(R.string.media_delete), style = MiuixTheme.textStyles.button)
+                    }
+                } else {
+                    GlassDialogButton(
+                        onClick = { state.closeSubscriptionDialog() },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    }
                 }
                 GlassDialogButton(
                     onClick = { state.saveSubscription(jsonName) },
@@ -954,7 +984,12 @@ fun BoxScope.NetworkPageOverlays(
                     role = GlassDialogButtonRole.Primary,
                     enabled = state.subscriptionAddress.isNotBlank(),
                 ) {
-                    Text(text = stringResource(R.string.network_add), style = MiuixTheme.textStyles.button)
+                    Text(
+                        text = stringResource(
+                            if (state.editingSubscriptionId != null) R.string.network_save else R.string.network_add,
+                        ),
+                        style = MiuixTheme.textStyles.button,
+                    )
                 }
             }
         }

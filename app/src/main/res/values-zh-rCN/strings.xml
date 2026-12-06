@@ -493,6 +493,7 @@
     <string name="subscription_empty">暂无订阅</string>
     <string name="subscription_empty_summary">点按 + 添加订阅地址或 JSON</string>
     <string name="subscription_add_title">添加订阅</string>
+    <string name="subscription_edit_title">编辑订阅</string>
     <string name="subscription_address">订阅地址</string>
     <string name="subscription_name_hint">可选项</string>
     <string name="subscription_address_hint">URL 地址或 JSON 格式（支持多行 JSON）</string>

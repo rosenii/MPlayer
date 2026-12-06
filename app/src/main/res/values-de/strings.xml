@@ -449,6 +449,7 @@
     <string name="subscription_empty">Keine Abonnements</string>
     <string name="subscription_empty_summary">Mit + eine Abo-URL oder JSON hinzufügen</string>
     <string name="subscription_add_title">Abonnement hinzufügen</string>
+    <string name="subscription_edit_title">Abonnement bearbeiten</string>
     <string name="subscription_address">Abo-URL</string>
     <string name="subscription_name_hint">Optional</string>
     <string name="subscription_address_hint">URL oder JSON (mehrzeiliges JSON möglich)</string>
