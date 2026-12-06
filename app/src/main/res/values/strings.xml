@@ -98,6 +98,12 @@
     <string name="player_loading">Loading…</string>
     <string name="player_speed">Playback speed</string>
     <string name="player_more">More</string>
+    <string name="player_playlist">Playlist</string>
+    <string name="player_play_mode">Play mode</string>
+    <string name="player_mode_repeat_one">Repeat one</string>
+    <string name="player_mode_repeat_all">Repeat list</string>
+    <string name="player_mode_shuffle">Shuffle</string>
+    <string name="player_mode_stop">Stop after playing</string>
     <string name="player_pip">Picture-in-picture</string>
     <string name="player_rotate">Rotate screen</string>
     <string name="player_volume">Volume</string>

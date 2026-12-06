@@ -94,6 +94,12 @@
     <string name="player_loading">불러오는 중…</string>
     <string name="player_speed">재생 속도</string>
     <string name="player_more">더보기</string>
+    <string name="player_playlist">재생목록</string>
+    <string name="player_play_mode">재생 모드</string>
+    <string name="player_mode_repeat_one">한 개 반복</string>
+    <string name="player_mode_repeat_all">목록 반복</string>
+    <string name="player_mode_shuffle">무작위 재생</string>
+    <string name="player_mode_stop">재생 후 정지</string>
     <string name="player_pip">화면 속 화면</string>
     <string name="player_rotate">화면 회전</string>
     <string name="player_volume">볼륨</string>

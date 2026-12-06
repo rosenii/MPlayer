@@ -106,6 +106,12 @@
     <string name="player_loading">Загрузка…</string>
     <string name="player_speed">Скорость воспроизведения</string>
     <string name="player_more">Ещё</string>
+    <string name="player_playlist">Список воспроизведения</string>
+    <string name="player_play_mode">Режим воспроизведения</string>
+    <string name="player_mode_repeat_one">Повтор одного</string>
+    <string name="player_mode_repeat_all">Повтор списка</string>
+    <string name="player_mode_shuffle">Вперемешку</string>
+    <string name="player_mode_stop">Остановить после воспроизведения</string>
     <string name="player_pip">Картинка в картинке</string>
     <string name="player_rotate">Повернуть экран</string>
     <string name="player_volume">Громкость</string>

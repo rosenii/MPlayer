@@ -223,6 +223,8 @@ fun MPlayerApp() {
     // The IPTV list a Route.Iptv shows, by VodLiveChecker.key; and the channel list of the live playback in progress.
     val iptvLists = remember { mutableStateMapOf<String, VodLiveEntry>() }
     var liveSession by remember { mutableStateOf<LiveSession?>(null) }
+    // The videos next to the one playing (its folder, or its season's episodes); the player offers them as a list.
+    var videoPlaylist by remember { mutableStateOf<VideoPlaylist?>(null) }
     val liveRef = rememberUpdatedState(liveSession)
     // Idempotent push: a double tap must not push the same route twice (duplicate keys are rejected).
     val openRoute: (Route) -> Unit = { route -> if (route !in backStack) backStack.add(route) }
@@ -528,6 +530,9 @@ fun MPlayerApp() {
             return@LaunchedEffect
         }
         var started = false
+        // The last position seen while this item was the one playing: switching episodes in the player moves the
+        // controller to the next item before this effect is cancelled.
+        var lastPosition = 0L
         try {
             // The pending playback is handed to the controller a frame or two after the card is pressed.
             var waited = 0
@@ -545,6 +550,7 @@ fun MPlayerApp() {
                     return@LaunchedEffect
                 }
                 val position = p.currentPosition.coerceAtLeast(0L)
+                lastPosition = position
                 val paused = !p.isPlaying
                 if (!started && p.playbackState == Player.STATE_READY) {
                     reportEmbyQuietly {
@@ -572,7 +578,7 @@ fun MPlayerApp() {
                     reportEmbyQuietly {
                         provider.reportStopped(
                             target.itemId,
-                            p.currentPosition.coerceAtLeast(0L),
+                            if (p.currentUriString() == target.url) p.currentPosition.coerceAtLeast(0L) else lastPosition,
                             target.playSessionId,
                         )
                     }
@@ -619,18 +625,28 @@ fun MPlayerApp() {
         onDispose { p.removeListener(listener) }
     }
 
-    fun startMedia(uri: String, title: String?, startPositionMs: Long, durationMs: Long = 0L) {
+    // Where playback of [uri] starts: a remembered position, unless resuming is off or the item was watched to the end.
+    fun resumeStartFor(uri: String, startPositionMs: Long, durationMs: Long): Long = when {
+        // Remembered positions are for video only: music always starts from the beginning.
+        isMusicUri(context, uri, publicLibrary) -> 0L
+        !resumePlayback -> 0L
+        startPositionMs <= 0L -> 0L
+        durationMs > 0L && startPositionMs >= durationMs - RESUME_MARGIN_MS -> 0L
+        else -> startPositionMs
+    }
+
+    fun startMedia(
+        uri: String,
+        title: String?,
+        startPositionMs: Long,
+        durationMs: Long = 0L,
+        // Network sources hand in their own list; a library video gets the other videos of its folder.
+        playlist: VideoPlaylist? = null,
+    ) {
         // Starting anything other than the armed Emby item ends its progress session.
         if (embyPlayback != null && embyPlayback?.url != uri) embyPlayback = null
-        // Do not resume an item that was already watched to the end: play it from the start.
-        val position = when {
-            // Remembered positions are for video only: music always starts from the beginning.
-            isMusicUri(context, uri, publicLibrary) -> 0L
-            !resumePlayback -> 0L
-            startPositionMs <= 0L -> 0L
-            durationMs > 0L && startPositionMs >= durationMs - RESUME_MARGIN_MS -> 0L
-            else -> startPositionMs
-        }
+        val position = resumeStartFor(uri, startPositionMs, durationMs)
+        videoPlaylist = playlist ?: localVideoPlaylist(publicLibrary, uri, history)
         pendingPlay = PlayRequest(Uri.parse(uri), title, position)
         // Push right away, while the pressed card is still the active expansion source; the page shows a
         // black loading surface until the pending playback has been handed to the player.
@@ -792,6 +808,47 @@ fun MPlayerApp() {
         requestNotificationPermission()
     }
 
+    // Picking another video in the player's playlist: resolve its URL, then replace what the player is playing.
+    val switchPlaylistVideo: (PlaylistEntry) -> Unit = { entry ->
+        val current = videoPlaylist
+        val p = player
+        if (current != null && p != null && entry.key != current.currentKey) {
+            scope.launch {
+                val target = try {
+                    current.resolve(entry)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (target == null) {
+                    Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                // The player may have been closed while the URL was being resolved.
+                if (videoPlaylist !== current) return@launch
+                val embySource = current.embySourceId
+                embyPlayback = if (embySource != null && target.embyItemId != null) {
+                    EmbyPlaybackTarget(
+                        sourceId = embySource,
+                        itemId = target.embyItemId,
+                        url = target.url,
+                        playSessionId = UUID.randomUUID().toString(),
+                    )
+                } else {
+                    null
+                }
+                videoPlaylist = current.copy(currentKey = entry.key)
+                p.playUri(
+                    context,
+                    Uri.parse(target.url),
+                    target.title,
+                    resumeStartFor(target.url, target.startMs, target.durationMs),
+                )
+            }
+        }
+    }
+
     val closePlayer: () -> Unit = {
         // Video stops with its screen; audio keeps playing in the background service.
         player?.let { if (it.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) it.pause() }
@@ -917,6 +974,7 @@ fun MPlayerApp() {
                             // of letting it start invisibly and reopen the player later.
                             pendingPlay = null
                             liveSession = null
+                            videoPlaylist = null
                         }
                     }
                     if (p != null) {
@@ -940,6 +998,8 @@ fun MPlayerApp() {
                             onClose = closePlayer,
                             appDark = isDark,
                             musicEffects = layoutSettings.musicEffects,
+                            playlist = videoPlaylist,
+                            onPlaylistSelect = switchPlaylistVideo,
                             live = liveSession,
                             onLiveSwitch = { index, sourceIndex ->
                                 val session = liveSession
@@ -1109,7 +1169,7 @@ fun MPlayerApp() {
                                     openRoute(target)
                                 }
                             },
-                            onPlay = { _, url, name, _ -> startMedia(url, name, history.positionFor(url)) },
+                            onPlay = { _, url, name, _, playlist -> startMedia(url, name, history.positionFor(url), playlist = playlist) },
                             initialPath = route.path,
                             // Cards expand into the Route.Vod page they push, not into a network source's page.
                             routeOf = { itemId -> Route.Vod(route.site, itemId) },
@@ -1136,7 +1196,7 @@ fun MPlayerApp() {
                                     openRoute(target)
                                 }
                             },
-                            onPlay = { itemId, url, name, _ ->
+                            onPlay = { itemId, url, name, _, _ ->
                                 scope.launch {
                                     val channels = try {
                                         provider.channels()
@@ -1175,14 +1235,14 @@ fun MPlayerApp() {
                                 sourceId = source.id,
                                 onBack = popRoute,
                                 onOpenFolder = { itemId -> openRoute(Route.Remote(source.id, itemId)) },
-                                onPlay = { itemId, url, name, startMs ->
+                                onPlay = { itemId, url, name, startMs, playlist ->
                                     embyPlayback = EmbyPlaybackTarget(
                                         sourceId = source.id,
                                         itemId = itemId,
                                         url = url,
                                         playSessionId = UUID.randomUUID().toString(),
                                     )
-                                    startMedia(url, name, startMs)
+                                    startMedia(url, name, startMs, playlist = playlist)
                                 },
                                 initialPath = route.path,
                                 certificateTrusted = source.trustedCertSha256.isNotEmpty(),
@@ -1207,7 +1267,7 @@ fun MPlayerApp() {
                                 fileLayout = layoutSettings.layoutFor(ViewPage.Network),
                                 onBack = popRoute,
                                 onOpenFolder = { folderPath -> openRoute(Route.Remote(source.id, folderPath)) },
-                                onPlay = { url, name -> startMedia(url, name, history.positionFor(url)) },
+                                onPlay = { url, name, playlist -> startMedia(url, name, history.positionFor(url), playlist = playlist) },
                                 onPlayAudioQueue = playRemoteQueue,
                                 certificateTrusted = source.trustedCertSha256.isNotEmpty(),
                                 onTrustCertificate = { sha256 ->

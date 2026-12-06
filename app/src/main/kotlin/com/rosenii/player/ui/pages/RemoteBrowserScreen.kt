@@ -57,6 +57,8 @@ import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.ShellHost
+import com.rosenii.player.ui.VideoPlaylist
+import com.rosenii.player.ui.remoteVideoPlaylist
 import com.rosenii.player.ui.folderItems
 import com.rosenii.player.ui.mediaItems
 import kotlinx.coroutines.CancellationException
@@ -105,7 +107,7 @@ private sealed interface RemoteLoadState {
  * @param initialPath directory to open first (a favorite folder), relative to the source root
  * @param favorites / [onSetFavorite] the shared favorites; a long press on a folder or file opens the
  *   "Manage" dialog where it can be added or removed
- * @param onPlay called with the playable URL and a display title
+ * @param onPlay called with the playable URL, a display title and the folder's videos as the player's playlist (null for audio)
  * @param certificateTrusted whether the user already trusted a certificate for this source, so a
  *   certificate failure now means the server's certificate changed
  * @param onTrustCertificate called with the SHA-256 fingerprint the user agreed to trust; the caller
@@ -119,7 +121,7 @@ fun RemoteBrowserScreen(
     fileLayout: FileLayout,
     onBack: () -> Unit,
     onOpenFolder: (path: String) -> Unit,
-    onPlay: (url: String, title: String) -> Unit,
+    onPlay: (url: String, title: String, playlist: VideoPlaylist?) -> Unit,
     onPlayAudioQueue: ((queue: List<MediaEntry>, start: MediaEntry) -> Unit)? = null,
     favorites: List<FavoriteItem>,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
@@ -265,20 +267,26 @@ fun RemoteBrowserScreen(
                 if (start != null && onPlayAudioQueue != null) {
                     onPlayAudioQueue(queue, start)
                 } else {
-                    onPlay(tappedUrl, entry.title)
+                    onPlay(tappedUrl, entry.title, null)
                 }
+            }
+            // Videos play with the folder's other videos offered as the player's playlist.
+            val playlist = if (remote.mediaKind == RemoteMediaKind.Video) {
+                remoteVideoPlaylist(provider, folderTitle, files, remote)
+            } else {
+                null
             }
             val isAudio = remote.mediaKind == RemoteMediaKind.Audio
             // Emby and similar sources already know the stream URL, so open the player from this row
             // right away (the card stays the active expansion source); otherwise resolve it first.
             val immediate = provider.immediatePlaybackUrl(remote)
             if (immediate != null) {
-                if (isAudio) playAudio(immediate) else onPlay(immediate, entry.title)
+                if (isAudio) playAudio(immediate) else onPlay(immediate, entry.title, playlist)
             } else {
                 scope.launch {
                     try {
                         val url = provider.playbackUrl(remote)
-                        if (isAudio) playAudio(url) else onPlay(url, entry.title)
+                        if (isAudio) playAudio(url) else onPlay(url, entry.title, playlist)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

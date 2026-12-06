@@ -102,6 +102,12 @@
     <string name="player_loading">Cargando…</string>
     <string name="player_speed">Velocidad de reproducción</string>
     <string name="player_more">Más</string>
+    <string name="player_playlist">Lista de reproducción</string>
+    <string name="player_play_mode">Modo de reproducción</string>
+    <string name="player_mode_repeat_one">Repetir uno</string>
+    <string name="player_mode_repeat_all">Repetir lista</string>
+    <string name="player_mode_shuffle">Aleatorio</string>
+    <string name="player_mode_stop">Detener al terminar</string>
     <string name="player_pip">Imagen en imagen</string>
     <string name="player_rotate">Girar pantalla</string>
     <string name="player_volume">Volumen</string>

@@ -98,6 +98,12 @@
     <string name="player_loading">Wird geladen …</string>
     <string name="player_speed">Wiedergabegeschwindigkeit</string>
     <string name="player_more">Mehr</string>
+    <string name="player_playlist">Wiedergabeliste</string>
+    <string name="player_play_mode">Wiedergabemodus</string>
+    <string name="player_mode_repeat_one">Einzeln wiederholen</string>
+    <string name="player_mode_repeat_all">Liste wiederholen</string>
+    <string name="player_mode_shuffle">Zufällig</string>
+    <string name="player_mode_stop">Nach Wiedergabe stoppen</string>
     <string name="player_pip">Bild-im-Bild</string>
     <string name="player_rotate">Bildschirm drehen</string>
     <string name="player_volume">Lautstärke</string>

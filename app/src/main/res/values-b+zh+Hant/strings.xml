@@ -94,6 +94,12 @@
     <string name="player_loading">正在載入…</string>
     <string name="player_speed">倍速</string>
     <string name="player_more">更多</string>
+    <string name="player_playlist">播放清單</string>
+    <string name="player_play_mode">播放模式</string>
+    <string name="player_mode_repeat_one">單一循環</string>
+    <string name="player_mode_repeat_all">清單循環</string>
+    <string name="player_mode_shuffle">隨機播放</string>
+    <string name="player_mode_stop">播完即止</string>
     <string name="player_pip">子母畫面</string>
     <string name="player_rotate">旋轉螢幕</string>
     <string name="player_volume">音量</string>

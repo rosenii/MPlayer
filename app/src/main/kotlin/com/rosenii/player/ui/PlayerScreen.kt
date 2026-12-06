@@ -120,6 +120,9 @@ import com.rosenii.player.player.SubtitleStyle
 import com.rosenii.player.network.EmbySkipMarkers
 import com.rosenii.player.network.LiveSession
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
+import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
+import top.yukonga.miuix.kmp.icon.symbol.UnfoldMore
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import com.rosenii.player.player.VideoColor
 import com.rosenii.player.player.ChannelMode
 import com.rosenii.player.player.applyAudioTweaks
@@ -190,6 +193,7 @@ internal val ButtonIconSize = 22.dp
 private val SeekButtonSize = 54.dp
 private val PlayButtonSize = 70.dp
 private val PlayIconSize = 36.dp
+private val PlaylistSkipIconSize = 28.dp
 private val SliderRowHeight = 40.dp
 
 /**
@@ -219,6 +223,9 @@ fun PlayerScreen(
     // channel list and up / down swipes to change channel. [onLiveSwitch] gets the channel and source index.
     live: LiveSession? = null,
     onLiveSwitch: (index: Int, sourceIndex: Int) -> Unit = { _, _ -> },
+    // The other videos of the folder / season that is playing: a small icon after the title opens them as a list.
+    playlist: VideoPlaylist? = null,
+    onPlaylistSelect: (PlaylistEntry) -> Unit = {},
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
@@ -237,6 +244,8 @@ fun PlayerScreen(
             musicEffects = musicEffects,
             live = live,
             onLiveSwitch = onLiveSwitch,
+            playlist = playlist,
+            onPlaylistSelect = onPlaylistSelect,
         )
     }
 }
@@ -294,6 +303,8 @@ private fun PlayerContent(
     musicEffects: MusicEffects,
     live: LiveSession?,
     onLiveSwitch: (index: Int, sourceIndex: Int) -> Unit,
+    playlist: VideoPlaylist?,
+    onPlaylistSelect: (PlaylistEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // While the master switch is off the Media3 options do nothing.
@@ -345,6 +356,7 @@ private fun PlayerContent(
     // right one. So the mode is only taken from tracks that belong to the current item; until then the last
     // confirmed mode stays (null = nothing confirmed yet: a plain black screen is shown).
     var tracksStale by remember { mutableStateOf(false) }
+    var playbackEnded by remember { mutableStateOf(false) }
     var confirmedMusic by remember { mutableStateOf<Boolean?>(null) }
     var settleTimedOut by remember { mutableStateOf(false) }
     // The item failed to load or play; the loading screen then says so instead of spinning forever.
@@ -353,6 +365,7 @@ private fun PlayerContent(
     fun sync(p: Player) {
         isPlaying = p.isPlaying
         isBuffering = p.playbackState == Player.STATE_BUFFERING
+        playbackEnded = p.playbackState == Player.STATE_ENDED
         hasVideoTrack = p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)
         hasAudioTrack = p.currentTracks.containsType(C.TRACK_TYPE_AUDIO)
         // sync runs often; only replace the list when a track or the selection really changed (the open menu is built from it).
@@ -444,6 +457,7 @@ private fun PlayerContent(
     var showSecondaryTrackDialog by remember { mutableStateOf(false) }
     var showChannelDialog by remember { mutableStateOf(false) }
     var showChannels by remember { mutableStateOf(false) }
+    var showPlaylist by remember { mutableStateOf(false) }
     var aspectMode by remember { mutableStateOf(AspectMode.Original) }
     var showVolume by remember { mutableStateOf(false) }
     var keepScreenOn by remember { mutableStateOf(true) }
@@ -491,6 +505,7 @@ private fun PlayerContent(
     val gs by rememberUpdatedState(gestures)
     val speedAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
+    val playlistAnchor = rememberGlassPopupAnchor()
     fun touch() {
         interaction++
     }
@@ -509,6 +524,8 @@ private fun PlayerContent(
         showChannels = false
     }
     BackHandler(enabled = showChannels) { showChannels = false }
+    BackHandler(enabled = showPlaylist) { showPlaylist = false }
+    LaunchedEffect(playlist == null) { if (playlist == null) showPlaylist = false }
     val showSurface = hasVideoTrack && !audioOnly
     // Audio files get the dedicated music screen; anything with a video track keeps the video controls.
     val musicMode = confirmedMusic ?: (hasAudioTrack && !hasVideoTrack)
@@ -612,8 +629,8 @@ private fun PlayerContent(
     }
 
     // Auto-hide the controls during video playback.
-    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showColorDialog, showSubtitleStyleDialog, showPrimaryTrackDialog, showSecondaryTrackDialog, showVolume, dragFraction, showSurface) {
-        val busy = showSpeedMenu || showMoreMenu || showColorDialog || showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showVolume || dragFraction != null
+    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showColorDialog, showSubtitleStyleDialog, showPrimaryTrackDialog, showSecondaryTrackDialog, showVolume, dragFraction, showSurface, showPlaylist) {
+        val busy = showPlaylist || showSpeedMenu || showMoreMenu || showColorDialog || showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showVolume || dragFraction != null
         if (controlsVisible && isPlaying && showSurface && !busy) {
             delay(AUTO_HIDE_MS)
             controlsVisible = false
@@ -825,7 +842,17 @@ private fun PlayerContent(
 
     // ---- Menus --------------------------------------------------------------------------
     val popupVisuals = GlassPopupDefaults.visuals(style = style)
-    val loopLabel = stringResource(R.string.player_loop)
+    val playModeLabel = stringResource(R.string.player_play_mode)
+    val modeLabels = VideoPlayMode.entries.map { mode ->
+        stringResource(
+            when (mode) {
+                VideoPlayMode.RepeatOne -> R.string.player_mode_repeat_one
+                VideoPlayMode.RepeatAll -> R.string.player_mode_repeat_all
+                VideoPlayMode.Shuffle -> R.string.player_mode_shuffle
+                VideoPlayMode.Stop -> R.string.player_mode_stop
+            },
+        )
+    }
     val keepOnLabel = stringResource(R.string.player_keep_screen_on)
     val speedEntries = remember(speed) {
         listOf(
@@ -843,6 +870,72 @@ private fun PlayerContent(
                 },
             ),
         )
+    }
+    // The playlist is a glass dropdown anchored on the icon after the title; the playing video is the selected row.
+    val selectPlaylistEntry by rememberUpdatedState(onPlaylistSelect)
+    val playlistEntries = remember(playlist) {
+        listOf(
+            DropdownEntry(
+                playlist?.entries.orEmpty().map { entry ->
+                    DropdownItem(
+                        text = entry.title,
+                        selected = entry.key == playlist?.currentKey,
+                        onClick = {
+                            showPlaylist = false
+                            selectPlaylistEntry(entry)
+                        },
+                    )
+                },
+            ),
+        )
+    }
+    // With several videos in the playlist the centre skip buttons switch video instead of seeking 10 s.
+    val playlistIndex = playlist?.let { pl -> pl.entries.indexOfFirst { it.key == pl.currentKey } } ?: -1
+    val playlistNav = playlist != null && playlist.entries.size > 1 && !isLive
+    val playlistHasPrev = playlistNav && playlistIndex > 0
+    val playlistHasNext = playlistNav && playlistIndex in 0 until (playlist?.entries?.lastIndex ?: 0)
+    fun switchPlaylist(step: Int) {
+        val target = playlist?.entries?.getOrNull(playlistIndex + step) ?: return
+        touch()
+        selectPlaylistEntry(target)
+    }
+    // ---- Play mode (single loop / list loop / shuffle / stop at the end) -----------------------
+    var videoMode by remember {
+        mutableStateOf(
+            VideoPlayMode.entries.firstOrNull { it.name == settingsPrefs.getString(PREF_VIDEO_PLAY_MODE, null) }
+                ?: VideoPlayMode.Stop,
+        )
+    }
+    // Single loop is the player's own repeat-one. The list modes loop the video itself only when there is no list
+    // (below); with a list they stop at the end and the effect after this one moves on to the next video.
+    // Only touched once the item is known to be a video: music shares this player and keeps its own mode.
+    LaunchedEffect(videoMode, playlistNav, mediaUri, tracksStale, confirmedMusic, isLive) {
+        if (confirmedMusic == false && !tracksStale && !isLive) {
+            player.shuffleModeEnabled = false
+            player.repeatMode = when (videoMode) {
+                VideoPlayMode.RepeatOne -> Player.REPEAT_MODE_ONE
+                VideoPlayMode.RepeatAll, VideoPlayMode.Shuffle ->
+                    if (playlistNav) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ALL
+                VideoPlayMode.Stop -> Player.REPEAT_MODE_OFF
+            }
+        }
+    }
+    // List loop / shuffle: when the video ends, play the next one (wrapping round) or a random other one.
+    // The ended state belongs to the item that just finished, so each item is handled once.
+    var endHandledUri by remember { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(playbackEnded, videoMode, playlist, mediaUri, confirmedMusic) {
+        val list = playlist
+        if (!playbackEnded || !playlistNav || list == null || confirmedMusic != false || mediaUri == endHandledUri) {
+            return@LaunchedEffect
+        }
+        val entries = list.entries
+        val next = when (videoMode) {
+            VideoPlayMode.RepeatAll -> entries.getOrNull((playlistIndex + 1) % entries.size)
+            VideoPlayMode.Shuffle -> entries.filterIndexed { index, _ -> index != playlistIndex }.randomOrNull()
+            else -> null
+        } ?: return@LaunchedEffect
+        endHandledUri = mediaUri
+        selectPlaylistEntry(next)
     }
     val aspectLabels = AspectMode.entries.map { mode ->
         when (mode) {
@@ -878,7 +971,7 @@ private fun PlayerContent(
     val subNoneLabel = stringResource(R.string.subtitle_none)
     val subFallback = stringResource(R.string.subtitle_track_n)
     val moreEntries = remember(
-        loopOne, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, loopLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel,
+        videoMode, modeLabels, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, playModeLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel,
         audioTracks, channelMode, audioDelayMs, audioLabel, trackLabel, channelsLabel, delayLabel, channelNames, trackFallback,
         subtitleStyle.primaryOn, subtitleStyle.secondaryOn, textTrackKey, primaryTrack, secondaryTrack,
         subtitlesLabel, primarySubLabel, secondarySubLabel, subStyleLabel, primaryTrackLabel, secondaryTrackLabel, subNoneLabel, subFallback,
@@ -964,9 +1057,17 @@ private fun PlayerContent(
                         },
                     ),
                     DropdownItem(
-                        text = loopLabel,
-                        selected = loopOne,
-                        onClick = { player.repeatMode = if (loopOne) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE },
+                        text = playModeLabel,
+                        children = VideoPlayMode.entries.mapIndexed { index, mode ->
+                            DropdownItem(
+                                text = modeLabels[index],
+                                selected = mode == videoMode,
+                                onClick = {
+                                    videoMode = mode
+                                    settingsPrefs.edit().putString(PREF_VIDEO_PLAY_MODE, mode.name).apply()
+                                },
+                            )
+                        },
                     ),
                     DropdownItem(
                         text = keepOnLabel,
@@ -1518,12 +1619,39 @@ private fun PlayerContent(
                                 backdrop = uiBackdrop,
                                 onClick = onClose,
                             )
-                            Text(
-                                text = title,
-                                color = Color.White,
-                                maxLines = 1,
+                            Row(
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = title,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (playlist != null && playlist.entries.size > 1) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .padding(start = 4.dp)
+                                            .size(32.dp)
+                                            .glassPopupAnchor(playlistAnchor, cornerRadius = 16.dp, floating = true)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                touch()
+                                                showPlaylist = !showPlaylist
+                                            },
+                                    ) {
+                                        Icon(
+                                            imageVector = MiuixIcons.Symbol.UnfoldMore.toImageVector(),
+                                            contentDescription = stringResource(R.string.player_playlist),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp).glassPopupAnchorContent(playlistAnchor),
+                                        )
+                                    }
+                                }
+                            }
                             // "Listen only" only makes sense while a video track exists; audio files
                             // have nothing to disable.
                             if (hasVideoTrack) {
@@ -1581,7 +1709,22 @@ private fun PlayerContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(32.dp),
                         ) {
-                            if (isLive) Spacer(Modifier.size(SeekButtonSize)) else PlayerIconButton(
+                            if (isLive) Spacer(Modifier.size(SeekButtonSize)) else if (playlistNav) PlayerIconButton(
+                                solid = solidButtons,
+                                onClick = { switchPlaylist(-1) },
+                                backdrop = uiBackdrop,
+                                size = SeekButtonSize,
+                                style = style,
+                                shadow = GlassShadows.Float,
+                            ) {
+                                Icon(
+                                    // Same glyph as the music player: the "next" symbol, mirrored.
+                                    imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = SymbolWeights.Demibold),
+                                    contentDescription = stringResource(R.string.music_previous),
+                                    tint = Color.White.copy(alpha = if (playlistHasPrev) 1f else 0.35f),
+                                    modifier = Modifier.size(PlaylistSkipIconSize).graphicsLayer(scaleX = -1f),
+                                )
+                            } else PlayerIconButton(
                                 solid = solidButtons,
                                 onClick = {
                                     touch()
@@ -1619,7 +1762,21 @@ private fun PlayerContent(
                                     )
                                 }
                             }
-                            if (isLive) Spacer(Modifier.size(SeekButtonSize)) else PlayerIconButton(
+                            if (isLive) Spacer(Modifier.size(SeekButtonSize)) else if (playlistNav) PlayerIconButton(
+                                solid = solidButtons,
+                                onClick = { switchPlaylist(1) },
+                                backdrop = uiBackdrop,
+                                size = SeekButtonSize,
+                                style = style,
+                                shadow = GlassShadows.Float,
+                            ) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = SymbolWeights.Demibold),
+                                    contentDescription = stringResource(R.string.music_next),
+                                    tint = Color.White.copy(alpha = if (playlistHasNext) 1f else 0.35f),
+                                    modifier = Modifier.size(PlaylistSkipIconSize),
+                                )
+                            } else PlayerIconButton(
                                 solid = solidButtons,
                                 onClick = {
                                     touch()
@@ -1839,6 +1996,23 @@ private fun PlayerContent(
                         )
                     },
                     entries = speedEntries,
+                    backdrop = uiBackdrop,
+                    visuals = popupVisuals,
+                    collapseOnSelection = true,
+                )
+                GlassIconDropdownMenu(
+                    show = showPlaylist && playlist != null,
+                    onDismissRequest = { showPlaylist = false },
+                    anchor = playlistAnchor,
+                    anchorContent = {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.UnfoldMore.toImageVector(),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    entries = playlistEntries,
                     backdrop = uiBackdrop,
                     visuals = popupVisuals,
                     collapseOnSelection = true,
@@ -2380,6 +2554,10 @@ private fun Context.findActivity(): Activity? {
 private val SleepMinutes = listOf(15, 30, 45, 60, 90)
 
 private const val PREF_SKIP_INTRO_OUTRO = "skip_intro_outro"
+private const val PREF_VIDEO_PLAY_MODE = "video_play_mode"
+
+/** What happens when a video ends. The list modes use the playlist (the folder's / season's videos). */
+private enum class VideoPlayMode { RepeatOne, RepeatAll, Shuffle, Stop }
 /** Shorter videos (clips, music videos) are never trimmed. */
 private const val SKIP_MIN_DURATION_MS = 10 * 60_000L
 

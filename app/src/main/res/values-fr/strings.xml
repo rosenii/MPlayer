@@ -102,6 +102,12 @@
     <string name="player_loading">Chargement…</string>
     <string name="player_speed">Vitesse de lecture</string>
     <string name="player_more">Plus</string>
+    <string name="player_playlist">Liste de lecture</string>
+    <string name="player_play_mode">Mode de lecture</string>
+    <string name="player_mode_repeat_one">Répéter un seul</string>
+    <string name="player_mode_repeat_all">Répéter la liste</string>
+    <string name="player_mode_shuffle">Aléatoire</string>
+    <string name="player_mode_stop">Arrêter après la lecture</string>
     <string name="player_pip">Image dans l\'image</string>
     <string name="player_rotate">Faire pivoter l\'écran</string>
     <string name="player_volume">Volume</string>

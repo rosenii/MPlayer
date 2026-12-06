@@ -94,6 +94,12 @@
     <string name="player_loading">読み込み中…</string>
     <string name="player_speed">再生速度</string>
     <string name="player_more">その他</string>
+    <string name="player_playlist">再生リスト</string>
+    <string name="player_play_mode">再生モード</string>
+    <string name="player_mode_repeat_one">1つをリピート</string>
+    <string name="player_mode_repeat_all">リストをリピート</string>
+    <string name="player_mode_shuffle">シャッフル</string>
+    <string name="player_mode_stop">再生後に停止</string>
     <string name="player_pip">ピクチャーインピクチャー</string>
     <string name="player_rotate">画面を回転</string>
     <string name="player_volume">音量</string>

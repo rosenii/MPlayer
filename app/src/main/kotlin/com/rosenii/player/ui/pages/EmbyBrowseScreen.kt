@@ -100,6 +100,8 @@ import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.ServerCertificate
 import com.rosenii.player.ui.EmbyImage
 import com.rosenii.player.ui.PageList
+import com.rosenii.player.ui.VideoPlaylist
+import com.rosenii.player.ui.embyVideoPlaylist
 import com.rosenii.player.ui.dominantTint
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.Route
@@ -178,7 +180,7 @@ fun EmbyBrowseScreen(
     sourceId: Long,
     onBack: () -> Unit,
     onOpenFolder: (itemId: String) -> Unit,
-    onPlay: (itemId: String, url: String, title: String, startPositionMs: Long) -> Unit,
+    onPlay: (itemId: String, url: String, title: String, startPositionMs: Long, playlist: VideoPlaylist?) -> Unit,
     initialPath: String = "",
     certificateTrusted: Boolean = false,
     onTrustCertificate: (String) -> Unit = {},
@@ -210,7 +212,7 @@ private fun EmbyBrowseScreenContent(
     sourceId: Long,
     onBack: () -> Unit,
     onOpenFolder: (itemId: String) -> Unit,
-    onPlay: (itemId: String, url: String, title: String, startPositionMs: Long) -> Unit,
+    onPlay: (itemId: String, url: String, title: String, startPositionMs: Long, playlist: VideoPlaylist?) -> Unit,
     initialPath: String = "",
     certificateTrusted: Boolean = false,
     onTrustCertificate: (String) -> Unit = {},
@@ -348,13 +350,26 @@ private fun EmbyBrowseScreenContent(
     val playItem: (EmbyItem) -> Unit = { item ->
         if (item.isPlayable) {
             val start = if (item.played) 0L else item.resumeMs
+            // The player's playlist: the episodes of the season / play line this page shows, or the other
+            // videos of the library list. IPTV channels have their own channel list.
+            val playlist = if (provider.playsOnOpen) null else when (val shown = load) {
+                is EmbyLoad.DetailData -> embyVideoPlaylist(
+                    provider = provider,
+                    sourceId = sourceId,
+                    title = shown.detail.selectedSeason?.name ?: shown.detail.item.name,
+                    items = shown.detail.episodes.ifEmpty { shown.detail.children },
+                    current = item,
+                )
+                is EmbyLoad.Children -> embyVideoPlaylist(provider, sourceId, title, shown.items, item)
+                else -> null
+            }
             val immediate = provider.immediatePlaybackUrl(item)
             if (immediate != null) {
-                onPlay(item.id, immediate, item.displayTitle, start)
+                onPlay(item.id, immediate, item.displayTitle, start, playlist)
             } else {
                 scope.launch {
                     try {
-                        onPlay(item.id, provider.playbackUrl(item), item.displayTitle, start)
+                        onPlay(item.id, provider.playbackUrl(item), item.displayTitle, start, playlist)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
