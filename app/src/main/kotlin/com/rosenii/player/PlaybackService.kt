@@ -47,6 +47,7 @@ import com.rosenii.player.player.Media3Commands
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.SeekPrecision
 import com.rosenii.player.player.SubtitleBus
+import com.rosenii.player.player.SubtitleTrackSelector
 import com.rosenii.player.player.TriState
 import com.rosenii.player.player.VideoColor
 import okhttp3.Call
