@@ -1,10 +1,17 @@
 package com.rosenii.player.network
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /** One entry of a VOD configuration's `sites` array. [raw] keeps the whole JSON object for later playback work. */
 data class VodSite(
@@ -35,83 +42,182 @@ class VodConfigException(val kind: Kind, cause: Throwable? = null) : Exception(c
 }
 
 /**
- * Reads TVBox-style VOD configurations: a JSON object whose `sites` become stations in the 站点 tab and
- * whose `lives` become IPTV lists. Real-world files are often not strict JSON (// and /* */ comments, a
- * byte-order mark), so those are tolerated.
+ * Reads VOD subscriptions. Accepted shapes:
+ *  - a TVBox-style configuration: an object with `sites` (stations for the 站点 tab) and / or `lives`
+ *    (IPTV lists);
+ *  - a warehouse: `{"urls": [{"name": …, "url": …}, …]}` (or `storeHouse` / a plain array of such entries)
+ *    whose entries are downloaded and merged;
+ *  - single sites: an array of `{"name": …, "api": …}` objects, or one such object.
+ * Real-world files are often not strict JSON (// and slash-star comments, trailing commas, a byte-order
+ * mark), so those are tolerated.
  */
 object VodConfigParser {
     private const val MAX_BYTES = 8 * 1024 * 1024
+    private const val MAX_DEPTH = 2
+    private const val MAX_WAREHOUSE_ENTRIES = 50
+    private const val PARALLEL_DOWNLOADS = 4
+
+    private data class WarehouseEntry(val name: String?, val url: String)
+
+    private sealed interface Parsed {
+        data class Config(val config: VodConfig) : Parsed
+        data class Warehouse(val entries: List<WarehouseEntry>) : Parsed
+    }
 
     fun looksLikeJson(text: String): Boolean {
         val t = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
         return t.startsWith("{") || t.startsWith("[")
     }
 
-    /** Parses the JSON text; throws [VodConfigException] (Parse) when it is not JSON or has neither list. */
-    fun parse(text: String): VodConfig {
-        val root = try {
-            JSONObject(stripComments(text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')))
+    /** Parses configuration JSON text; throws [VodConfigException] (Parse) for a warehouse or unusable text. */
+    fun parse(text: String): VodConfig =
+        (parseAny(text) as? Parsed.Config)?.config ?: throw VodConfigException(VodConfigException.Kind.Parse)
+
+    private fun parseAny(text: String): Parsed {
+        val cleaned = removeTrailingCommas(stripComments(text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')))
+        val value = try {
+            JSONTokener(cleaned).nextValue()
         } catch (e: Exception) {
             throw VodConfigException(VodConfigException.Kind.Parse, e)
         }
-        val sites = buildList {
-            val array = root.optJSONArray("sites")
-            if (array != null) for (i in 0 until array.length()) {
-                val o = array.optJSONObject(i) ?: continue
-                val key = o.text("key").orEmpty()
-                // The name is shown as is; a site without one falls back to its key.
-                val name = o.text("name") ?: key.ifBlank { continue }
-                add(VodSite(key = key, name = name, type = o.optInt("type", 0), api = o.text("api").orEmpty(), raw = o.toString()))
+        val sites = ArrayList<VodSite>()
+        val lives = ArrayList<VodLive>()
+        val entries = ArrayList<WarehouseEntry>()
+        var spider: String? = null
+        when (value) {
+            is JSONObject -> {
+                spider = value.text("spider")
+                value.optJSONArray("sites")?.forEachObject { siteFrom(it, 0)?.let(sites::add) }
+                value.optJSONArray("lives")?.forEachObject { liveFrom(it)?.let(lives::add) }
+                // A bare site object ({"name": …, "api": …}) is a one-site subscription.
+                if (sites.isEmpty() && lives.isEmpty() && value.text("api") != null) siteFrom(value, 1)?.let(sites::add)
+                value.optJSONArray("urls")?.let { collectEntries(it, entries, "url", "name") }
+                value.optJSONArray("storeHouse")?.let { collectEntries(it, entries, "sourceUrl", "sourceName") }
             }
-        }
-        val lives = buildList {
-            val array = root.optJSONArray("lives")
-            if (array != null) for (i in 0 until array.length()) {
-                val o = array.optJSONObject(i) ?: continue
-                val url = o.text("url").orEmpty()
-                // name, then group, then the list's host.
-                val name = o.text("name") ?: o.text("group")
-                    ?: url.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { null }
-                    ?: continue
-                add(VodLive(name = name, url = url, type = o.optInt("type", 0), raw = o.toString()))
+
+            is JSONArray -> {
+                // Entries with an api are single sites; ones with only a url point at other configurations.
+                value.forEachObject { o -> if (o.text("api") != null) siteFrom(o, 1)?.let(sites::add) }
+                collectEntries(value, entries, "url", "name")
             }
+
+            else -> throw VodConfigException(VodConfigException.Kind.Parse)
         }
-        if (sites.isEmpty() && lives.isEmpty()) throw VodConfigException(VodConfigException.Kind.Parse)
-        return VodConfig(spider = root.text("spider"), sites = sites, lives = lives)
+        if (sites.isNotEmpty() || lives.isNotEmpty()) return Parsed.Config(VodConfig(spider, sites, lives))
+        if (entries.isNotEmpty()) return Parsed.Warehouse(entries)
+        throw VodConfigException(VodConfigException.Kind.Parse)
     }
 
-    /** Downloads [url] (at most 8 MB) and parses it; Fetch errors are network / HTTP failures. */
-    suspend fun fetchAndParse(url: String): VodConfig {
-        val text = withContext(Dispatchers.IO) {
-            try {
-                val request = Request.Builder().url(url).header("User-Agent", "okhttp/4.12.0").build()
-                HttpClients.forPin("").newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw VodConfigException(VodConfigException.Kind.Fetch)
-                    val input = response.body?.byteStream() ?: throw VodConfigException(VodConfigException.Kind.Fetch)
-                    val out = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        if (out.size() > MAX_BYTES) throw VodConfigException(VodConfigException.Kind.Fetch)
-                    }
-                    out.toString(Charsets.UTF_8.name())
+    /** [defaultType] is used when the entry has no `type`: 0 for TVBox sites, 1 (JSON CMS API) for bare api entries. */
+    private fun siteFrom(o: JSONObject, defaultType: Int): VodSite? {
+        val key = o.text("key").orEmpty()
+        val api = o.text("api").orEmpty()
+        // The name is shown as is; a site without one falls back to its key, then to its api's host.
+        val name = o.text("name") ?: key.ifBlank { null } ?: hostOf(api) ?: return null
+        return VodSite(key.ifBlank { name }, name, o.optInt("type", defaultType), api, o.toString())
+    }
+
+    private fun liveFrom(o: JSONObject): VodLive? {
+        val url = o.text("url").orEmpty()
+        // name, then group, then the list's host.
+        val name = o.text("name") ?: o.text("group") ?: hostOf(url) ?: return null
+        return VodLive(name = name, url = url, type = o.optInt("type", 0), raw = o.toString())
+    }
+
+    private fun hostOf(url: String): String? =
+        url.substringAfter("://", "").substringBefore('/').substringBefore('?').ifBlank { null }
+
+    private fun collectEntries(array: JSONArray, into: MutableList<WarehouseEntry>, urlKey: String, nameKey: String) {
+        for (i in 0 until array.length()) {
+            when (val item = array.opt(i)) {
+                is JSONObject -> if (item.text("api") == null) {
+                    item.text(urlKey)?.let { into += WarehouseEntry(item.text(nameKey), it) }
                 }
-            } catch (e: VodConfigException) {
-                throw e
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                throw VodConfigException(VodConfigException.Kind.Fetch, e)
+
+                is String -> item.trim().takeIf { it.startsWith("http") || it.startsWith(".") || it.startsWith("/") }
+                    ?.let { into += WarehouseEntry(null, it) }
             }
         }
-        return parse(text)
     }
+
+    private inline fun JSONArray.forEachObject(block: (JSONObject) -> Unit) {
+        for (i in 0 until length()) optJSONObject(i)?.let(block)
+    }
+
+    /** Downloads [url] (at most 8 MB) as text; Fetch errors are network / HTTP failures. */
+    private suspend fun download(url: String): String = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder().url(url).header("User-Agent", "okhttp/4.12.0").build()
+            HttpClients.forPin("").newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw VodConfigException(VodConfigException.Kind.Fetch)
+                val input = response.body?.byteStream() ?: throw VodConfigException(VodConfigException.Kind.Fetch)
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    if (out.size() > MAX_BYTES) throw VodConfigException(VodConfigException.Kind.Fetch)
+                }
+                out.toString(Charsets.UTF_8.name())
+            }
+        } catch (e: VodConfigException) {
+            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw VodConfigException(VodConfigException.Kind.Fetch, e)
+        }
+    }
+
+    /** Downloads and parses [url]; Fetch errors are network / HTTP failures. */
+    suspend fun fetchAndParse(url: String): VodConfig = resolve(parseAny(download(url)), url, 0)
 
     /** Parses a subscription's address: pasted / file JSON directly, a URL by downloading it. */
     suspend fun load(address: String): VodConfig =
-        if (looksLikeJson(address)) parse(address) else fetchAndParse(address.trim())
+        if (looksLikeJson(address)) resolve(parseAny(address), null, 0) else fetchAndParse(address.trim())
+
+    /** A configuration as is; a warehouse becomes the merge of every entry that could be downloaded. */
+    private suspend fun resolve(parsed: Parsed, base: String?, depth: Int): VodConfig {
+        if (parsed is Parsed.Config) return parsed.config
+        parsed as Parsed.Warehouse
+        if (depth >= MAX_DEPTH) throw VodConfigException(VodConfigException.Kind.Parse)
+        val urls = parsed.entries.mapNotNull { absoluteUrl(base, it.url) }.distinct().take(MAX_WAREHOUSE_ENTRIES)
+        if (urls.isEmpty()) throw VodConfigException(VodConfigException.Kind.Parse)
+        val gate = Semaphore(PARALLEL_DOWNLOADS)
+        val results = coroutineScope {
+            urls.map { url ->
+                async {
+                    gate.withPermit {
+                        try {
+                            Result.success(resolve(parseAny(download(url)), url, depth + 1))
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        val configs = results.mapNotNull { it.getOrNull() }
+        if (configs.isEmpty()) {
+            val fetchFailed = results.any { (it.exceptionOrNull() as? VodConfigException)?.kind == VodConfigException.Kind.Fetch }
+            throw VodConfigException(if (fetchFailed) VodConfigException.Kind.Fetch else VodConfigException.Kind.Parse)
+        }
+        return VodConfig(
+            spider = configs.firstNotNullOfOrNull { it.spider },
+            sites = configs.flatMap { it.sites },
+            lives = configs.flatMap { it.lives },
+        )
+    }
+
+    /** Warehouse entries may be relative to the warehouse's own URL ("./a.json"). */
+    private fun absoluteUrl(base: String?, ref: String): String? = when {
+        ref.startsWith("http://") || ref.startsWith("https://") -> ref
+        base == null -> null
+        else -> base.toHttpUrlOrNull()?.resolve(ref)?.toString()
+    }
 
     /** Removes // line and slash-star block comments that are outside string literals. */
     internal fun stripComments(text: String): String {
@@ -152,6 +258,40 @@ object VodConfigParser {
                     i++
                 }
             }
+        }
+        return out.toString()
+    }
+
+    /** Drops a comma that is directly followed (ignoring whitespace) by a closing brace or bracket. */
+    internal fun removeTrailingCommas(text: String): String {
+        val out = StringBuilder(text.length)
+        var i = 0
+        var inString = false
+        while (i < text.length) {
+            val c = text[i]
+            if (inString) {
+                out.append(c)
+                if (c == '\\' && i + 1 < text.length) {
+                    out.append(text[i + 1])
+                    i += 2
+                    continue
+                }
+                if (c == '"') inString = false
+                i++
+                continue
+            }
+            if (c == '"') {
+                inString = true
+            } else if (c == ',') {
+                var j = i + 1
+                while (j < text.length && text[j].isWhitespace()) j++
+                if (j < text.length && (text[j] == '}' || text[j] == ']')) {
+                    i++
+                    continue
+                }
+            }
+            out.append(c)
+            i++
         }
         return out.toString()
     }
