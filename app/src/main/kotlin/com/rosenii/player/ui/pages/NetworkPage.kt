@@ -71,6 +71,7 @@ import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodConfigException
 import com.rosenii.player.network.VodConfigParser
 import com.rosenii.player.network.VodSiteEntry
+import com.rosenii.player.network.VodLiveChecker
 import com.rosenii.player.network.VodLiveEntry
 import com.rosenii.player.network.VodSiteStatus
 import com.rosenii.player.network.SubscriptionStore
@@ -656,6 +657,7 @@ fun NetworkPage(
                             }
                         },
                         onLongPress = { onManage(liveFavorite(it)) },
+                        sourceOf = { iptvListModifier(it) },
                         overlay = { SiteStatusBadge(state.liveStatus(it)) },
                         titleReserve = { if (state.liveStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
                     )
@@ -1207,6 +1209,16 @@ private fun vodSiteModifier(entry: VodSiteEntry): Modifier =
         cornerRadius = CardDefaults.CornerRadius,
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
         sourceKey = "vod-site-${entry.name}",
+    )
+
+/** Lets an IPTV card expand into its list page (and collapse back into the card), like a 站点 card. */
+@Composable
+private fun iptvListModifier(entry: VodLiveEntry): Modifier =
+    Modifier.navTransitionSource(
+        route = Route.Iptv(VodLiveChecker.key(entry)),
+        cornerRadius = CardDefaults.CornerRadius,
+        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+        sourceKey = "iptv-list-${VodLiveChecker.key(entry)}",
     )
 
 @Composable

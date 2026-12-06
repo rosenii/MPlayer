@@ -114,6 +114,7 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.miuix.kmp.nav.transition.NavTransition
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -868,6 +869,7 @@ fun MPlayerApp() {
                 backStack = backStack,
                 modifier = Modifier.fillMaxSize(),
                 onBack = popRoute,
+                transition = keepPagesBelowTransition,
                 effects = NavDisplayEffects(
                     cornerClipRadius = rememberNavSystemCornerRadius(),
                     backdropColor = MiuixTheme.colorScheme.surface,
@@ -1369,4 +1371,14 @@ object ThemeMode {
 object RenderMode {
     const val Surface = 0
     const val Texture = 1
+}
+
+/**
+ * The default page transition, but keeping two layers below the top composed instead of one. With the stock
+ * window the first-level page (the shell holding the 站点 / IPTV / 网络源 cards) was thrown out of the
+ * composition as soon as a third-level page was pushed; popping back two levels then found no live card to
+ * collapse into and the page just shrank to the screen centre and faded. Kept alive, the card is still there.
+ */
+private val keepPagesBelowTransition: NavTransition = object : NavTransition by NavTransitions.MiuixDefault {
+    override val opaqueDepth: Float = 2f
 }
