@@ -121,7 +121,7 @@ import com.rosenii.player.network.EmbySkipMarkers
 import com.rosenii.player.network.LiveSession
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
-import top.yukonga.miuix.kmp.icon.symbol.UnfoldMore
+import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import com.rosenii.player.player.VideoColor
 import com.rosenii.player.player.ChannelMode
@@ -1644,7 +1644,7 @@ private fun PlayerContent(
                                             },
                                     ) {
                                         Icon(
-                                            imageVector = MiuixIcons.Symbol.UnfoldMore.toImageVector(),
+                                            imageVector = MiuixIcons.Symbol.ExpandList.toImageVector(),
                                             contentDescription = stringResource(R.string.player_playlist),
                                             tint = Color.White,
                                             modifier = Modifier.size(20.dp).glassPopupAnchorContent(playlistAnchor),
@@ -2006,7 +2006,7 @@ private fun PlayerContent(
                     anchor = playlistAnchor,
                     anchorContent = {
                         Icon(
-                            imageVector = MiuixIcons.Symbol.UnfoldMore.toImageVector(),
+                            imageVector = MiuixIcons.Symbol.ExpandList.toImageVector(),
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
