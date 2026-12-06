@@ -208,6 +208,9 @@ object VodConfigParser {
     /** Downloads and parses [url]; Fetch errors are network / HTTP failures. */
     suspend fun fetchAndParse(url: String): VodConfig = resolve(parseAny(download(url), url), url, 0)
 
+    /** True for a subscription that is a URL (it can be downloaded again); pasted / file content cannot. */
+    fun isRemote(address: String): Boolean = !looksLikeJson(address) && !looksLikeIptv(address)
+
     /** Parses a subscription's address: pasted / file JSON or IPTV text directly, a URL by downloading it. */
     suspend fun load(address: String): VodConfig =
         if (looksLikeJson(address) || looksLikeIptv(address)) resolve(parseAny(address, null), null, 0) else fetchAndParse(address.trim())

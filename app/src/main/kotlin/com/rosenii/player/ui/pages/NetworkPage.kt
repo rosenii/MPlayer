@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,6 +105,8 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import androidx.compose.foundation.clickable
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Router
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
@@ -298,7 +302,7 @@ class NetworkPageState(
      * Reads the subscription's URL / JSON: `lives` and `sites` replace what it had before. Pasted or file
      * JSON is parsed at once, a URL is downloaded in the background.
      */
-    fun loadSubscription(id: Long) {
+    fun loadSubscription(id: Long, toastResult: Boolean = false) {
         val subscription = subscriptions.firstOrNull { it.id == id } ?: return
         if (id in loadingSubscriptions) return
         loadingSubscriptions = loadingSubscriptions + id
@@ -309,16 +313,25 @@ class NetworkPageState(
                 updateSubscription(id) { it.copy(spider = config.spider, sites = config.sites, lives = config.lives) }
                 // A new or changed subscription: check the sites / IPTV lists it brought in (others keep their result).
                 SourceHealth.checkMissing(appContext, subscriptions)
+                if (toastResult) {
+                    Toast.makeText(appContext, appContext.getString(R.string.subscription_updated, subscription.name), Toast.LENGTH_SHORT).show()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: VodConfigException) {
                 subscriptionIssues[id] = e.kind
+                if (toastResult) failedToast(subscription.name)
             } catch (_: Exception) {
                 subscriptionIssues[id] = VodConfigException.Kind.Parse
+                if (toastResult) failedToast(subscription.name)
             } finally {
                 loadingSubscriptions = loadingSubscriptions - id
             }
         }
+    }
+
+    private fun failedToast(name: String) {
+        Toast.makeText(appContext, appContext.getString(R.string.subscription_update_failed, name), Toast.LENGTH_SHORT).show()
     }
 
     private fun updateSubscription(id: Long, transform: (Subscription) -> Subscription) {
@@ -467,7 +480,22 @@ fun rememberNetworkPageState(): NetworkPageState {
     val addAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
     val scope = rememberCoroutineScope()
-    val state = remember { NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context), SubscriptionStore(context), scope, context.applicationContext) }
+    // The shell is taken out of the composition while pages are stacked two or more deep on top of it (a VOD
+    // site's second-level page). Without saved tabs it came back on 网络源, so the 站点 card the VOD page
+    // collapses into did not exist any more and the page just slid away.
+    var savedTab by rememberSaveable { mutableIntStateOf(0) }
+    var savedSubTab by rememberSaveable { mutableIntStateOf(SUBTAB_SITES) }
+    val state = remember {
+        NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context), SubscriptionStore(context), scope, context.applicationContext)
+            .also {
+                it.tab = savedTab
+                it.subTab = savedSubTab
+            }
+    }
+    SideEffect {
+        savedTab = state.tab
+        savedSubTab = state.subTab
+    }
     val revision = NetworkSourceStore.revision
     LaunchedEffect(revision) { state.syncWithStore() }
     return state
@@ -600,6 +628,17 @@ fun NetworkPage(
                     title = { it.name },
                     summary = { subscriptionSummary(state, it) },
                     onLongPress = { state.openSubscriptionEdit(it) },
+                    overlay = { subscription ->
+                        // Pasted / imported file content has no address to download again.
+                        if (VodConfigParser.isRemote(subscription.address)) {
+                            SubscriptionUpdateButton(
+                                loading = subscription.id in state.loadingSubscriptions,
+                                onClick = { state.loadSubscription(subscription.id, toastResult = true) },
+                            )
+                        }
+                    },
+                    titleReserve = { if (VodConfigParser.isRemote(it.address)) 40.dp else 0.dp },
+                    listTitleReserve = { if (VodConfigParser.isRemote(it.address)) 40.dp else 0.dp },
                 )
             }
             return@PageList
@@ -693,6 +732,8 @@ private fun <T> LazyListScope.subscriptionItems(
     overlay: @Composable BoxScope.(T) -> Unit = {},
     /** Space kept free at the end of a card's title for the [overlay] (grid cards). */
     titleReserve: @Composable (T) -> androidx.compose.ui.unit.Dp = { 0.dp },
+    /** Same, for the list layout (where the [overlay] sits over the card's [BasicComponent]). */
+    listTitleReserve: @Composable (T) -> androidx.compose.ui.unit.Dp = { 0.dp },
 ) {
     if (!grid) {
         items(entries, key = keyOf) { entry ->
@@ -705,7 +746,11 @@ private fun <T> LazyListScope.subscriptionItems(
                 onLongPress = onLongPress?.let { { it(entry) } },
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent(title = title(entry), summary = summary(entry))
+                    BasicComponent(
+                        modifier = Modifier.padding(end = listTitleReserve(entry)),
+                        title = title(entry),
+                        summary = summary(entry),
+                    )
                     overlay(entry)
                 }
             }
@@ -844,6 +889,31 @@ private fun liveFavorite(entry: VodLiveEntry): FavoriteItem =
  * invalid address, bad response, …), grey while it is being checked, and "暂不支持" for site types
  * this app cannot run (script sites).
  */
+/** The refresh button in a subscription card's top-right corner; a spinner while that subscription loads. */
+@Composable
+private fun BoxScope.SubscriptionUpdateButton(loading: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = 6.dp, end = 6.dp)
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(enabled = !loading, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (loading) {
+            InfiniteProgressIndicator(modifier = Modifier.size(20.dp))
+        } else {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                contentDescription = stringResource(R.string.subscription_update),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun BoxScope.SiteStatusBadge(status: VodSiteStatus) {
     if (status == VodSiteStatus.Unsupported) {
