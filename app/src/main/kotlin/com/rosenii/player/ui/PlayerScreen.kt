@@ -351,6 +351,8 @@ private fun PlayerContent(
     var playMode by remember { mutableStateOf(PlayMode.Sequential) }
     var isStream by remember { mutableStateOf(false) }
     var isHdr by remember { mutableStateOf(false) }
+    // Picture size, codec and Dolby marks of the video that is playing; shown right under the title.
+    var videoTags by remember { mutableStateOf<VideoTags?>(null) }
     var mediaUri by remember { mutableStateOf<Uri?>(null) }
     // The controller keeps the previous item's tracks until the new item has loaded (and reports empty tracks
     // while switching). Deciding music/video from those makes the wrong layout flash, or stack, on top of the
@@ -384,6 +386,7 @@ private fun PlayerContent(
         videoHeight = p.videoSize.height
         pixelRatio = p.videoSize.pixelWidthHeightRatio
         title = p.mediaMetadata.title?.toString().orEmpty()
+        videoTags = playerVideoTags(p.currentTracks, p.videoSize.width, p.videoSize.height, title)
         duration = p.duration
         position = p.currentPosition
         bufferedPosition = p.bufferedPosition
@@ -1620,16 +1623,15 @@ private fun PlayerContent(
                                 backdrop = uiBackdrop,
                                 onClick = onClose,
                             )
-                            Row(
+                            Column(
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalArrangement = Arrangement.Center,
                             ) {
                                 val hasPlaylist = playlist != null && playlist.entries.size > 1
                                 // Title and icon are one tap target: a tap anywhere on the title opens the playlist too.
                                 // The popup still grows out of the icon (it holds the anchor).
                                 Row(
                                     modifier = Modifier
-                                        .weight(1f, fill = false)
                                         .then(
                                             if (hasPlaylist) {
                                                 Modifier
@@ -1666,6 +1668,14 @@ private fun PlayerContent(
                                             )
                                         }
                                     }
+                                }
+                                val shownTags = videoTags
+                                if (hasVideoTrack && !audioOnly && shownTags != null && shownTags.hasBadges) {
+                                    VideoBadges(
+                                        tags = shownTags,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                        color = Color.White,
+                                    )
                                 }
                             }
                             // "Listen only" only makes sense while a video track exists; audio files

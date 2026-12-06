@@ -2,18 +2,14 @@ package com.rosenii.player.ui
 
 import android.content.ContentResolver
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -27,40 +23,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.caverock.androidsvg.SVG
+import androidx.media3.common.C
+import androidx.media3.common.Tracks
+import com.rosenii.player.R
 import com.rosenii.player.library.MediaEntry
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
-/** What a video card shows next to its description: the picture size and the Dolby flags. */
+/** What a video card shows next to its description: the picture size, the video codec and the Dolby flags. */
 @Immutable
 data class VideoTags(
     val width: Int,
     val height: Int,
     val dolbyVision: Boolean,
     val atmos: Boolean,
+    /** "HEVC", "AVC", "AV1" ... or null when the video codec is unknown. */
+    val codec: String? = null,
 ) {
     /** "4K", "1080P" ... or null when the size is unknown. */
     val resolution: String?
@@ -79,12 +72,80 @@ data class VideoTags(
             }
         }
 
-    val hasBadges: Boolean get() = resolution != null || dolbyVision || atmos
+    val hasBadges: Boolean get() = resolution != null || codec != null || dolbyVision || atmos
+}
+
+/** The short codec name of a video track from its MIME type (and codecs string for Dolby Vision), or null. */
+internal fun videoCodecLabel(mime: String?, codecs: String?): String? {
+    val c = codecs?.lowercase().orEmpty()
+    return when (mime?.lowercase()) {
+        "video/hevc" -> "HEVC"
+        "video/avc" -> "AVC"
+        "video/av01" -> "AV1"
+        "video/x-vnd.on2.vp9" -> "VP9"
+        "video/x-vnd.on2.vp8" -> "VP8"
+        "video/mp4v-es" -> "MPEG-4"
+        "video/3gpp" -> "H.263"
+        "video/mpeg2" -> "MPEG-2"
+        "video/mpeg" -> "MPEG-1"
+        "video/wvc1", "video/x-ms-wmv" -> "VC-1"
+        "video/dolby-vision" -> when {
+            c.startsWith("dvh1") || c.startsWith("dvhe") -> "HEVC"
+            c.startsWith("dav1") -> "AV1"
+            c.startsWith("dvav") || c.startsWith("dva1") -> "AVC"
+            else -> null
+        }
+        else -> null
+    }
+}
+
+/** True when a track's MIME type / codecs string says Dolby Vision. */
+internal fun isDolbyVisionTrack(mime: String?, codecs: String?): Boolean =
+    mime == "video/dolby-vision" ||
+        codecs?.startsWith("dvh1") == true ||
+        codecs?.startsWith("dvhe") == true ||
+        codecs?.startsWith("dav1") == true
+
+/**
+ * The tags of the video that is playing now, read from the player's selected tracks (so it also covers streams).
+ * The title / file name fills in what a container does not expose (scene-style "DV" / "Atmos" names).
+ */
+internal fun playerVideoTags(tracks: Tracks, videoWidth: Int, videoHeight: Int, fileName: String): VideoTags? {
+    var width = videoWidth
+    var height = videoHeight
+    var codec: String? = null
+    var dolbyVision = false
+    var atmos = false
+    var hasVideo = false
+    for (group in tracks.groups) {
+        for (i in 0 until group.length) {
+            if (!group.isTrackSelected(i)) continue
+            val format = group.getTrackFormat(i)
+            when (group.type) {
+                C.TRACK_TYPE_VIDEO -> {
+                    hasVideo = true
+                    if (width <= 0 || height <= 0) {
+                        width = format.width.takeIf { it > 0 } ?: 0
+                        height = format.height.takeIf { it > 0 } ?: 0
+                    }
+                    if (isDolbyVisionTrack(format.sampleMimeType, format.codecs)) dolbyVision = true
+                    if (codec == null) codec = videoCodecLabel(format.sampleMimeType, format.codecs)
+                }
+                C.TRACK_TYPE_AUDIO -> {
+                    if (format.sampleMimeType == "audio/eac3-joc" || format.codecs?.contains("ec+3") == true) atmos = true
+                }
+            }
+        }
+    }
+    if (!hasVideo) return null
+    if (!dolbyVision && VideoTagStore.NameDolbyVision.containsMatchIn(fileName)) dolbyVision = true
+    if (!atmos && VideoTagStore.NameAtmos.containsMatchIn(fileName)) atmos = true
+    return VideoTags(width, height, dolbyVision, atmos, codec)
 }
 
 /**
  * Reads the video / audio track formats of a local file ([MediaExtractor], header only) and remembers the
- * result: in memory for the session and in `filesDir/video_tags.tsv` across launches. The key contains the
+ * result: in memory for the session and in `filesDir/video_tags_v2.tsv` across launches. The key contains the
  * file size and the added time, so a replaced file is probed again. Network sources are never probed.
  */
 object VideoTagStore {
@@ -97,8 +158,8 @@ object VideoTagStore {
     @Volatile
     private var loaded = false
 
-    private val NameDolbyVision = Regex("(?i)(dolby[ ._-]?vision|(?<![a-z0-9])(dovi|dv)(?![a-z0-9]))")
-    private val NameAtmos = Regex("(?i)atmos")
+    internal val NameDolbyVision = Regex("(?i)(dolby[ ._-]?vision|(?<![a-z0-9])(dovi|dv)(?![a-z0-9]))")
+    internal val NameAtmos = Regex("(?i)atmos")
 
     private fun key(entry: MediaEntry) = "${entry.uri}|${entry.sizeBytes}|${entry.dateAddedMs}"
 
@@ -129,17 +190,17 @@ object VideoTagStore {
         if (loaded) return
         synchronized(fileLock) {
             if (loaded) return
-            val f = File(context.applicationContext.filesDir, "video_tags.tsv")
+            val f = File(context.applicationContext.filesDir, "video_tags_v2.tsv")
             file = f
             if (f.isFile) {
                 runCatching {
                     f.forEachLine { line ->
                         val p = line.split('\t')
-                        if (p.size == 5) {
+                        if (p.size == 6) {
                             val w = p[1].toIntOrNull()
                             val h = p[2].toIntOrNull()
                             if (w != null && h != null) {
-                                memory[p[0]] = VideoTags(w, h, p[3] == "1", p[4] == "1")
+                                memory[p[0]] = VideoTags(w, h, p[3] == "1", p[4] == "1", p[5].ifEmpty { null })
                             }
                         }
                     }
@@ -153,7 +214,7 @@ object VideoTagStore {
         synchronized(fileLock) {
             runCatching {
                 file?.appendText(
-                    "$k\t${tags.width}\t${tags.height}\t${if (tags.dolbyVision) 1 else 0}\t${if (tags.atmos) 1 else 0}\n",
+                    "$k\t${tags.width}\t${tags.height}\t${if (tags.dolbyVision) 1 else 0}\t${if (tags.atmos) 1 else 0}\t${tags.codec.orEmpty()}\n",
                 )
             }
         }
@@ -172,6 +233,7 @@ object VideoTagStore {
             var height = 0
             var dolbyVision = false
             var atmos = false
+            var codec: String? = null
             for (i in 0 until extractor.trackCount) {
                 val format = extractor.getTrackFormat(i)
                 val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
@@ -181,13 +243,8 @@ object VideoTagStore {
                         height = format.intOrZero(MediaFormat.KEY_HEIGHT)
                     }
                     val codecs = if (format.containsKey("codecs-string")) format.getString("codecs-string") else null
-                    if (mime == "video/dolby-vision" ||
-                        codecs?.startsWith("dvh1") == true ||
-                        codecs?.startsWith("dvhe") == true ||
-                        codecs?.startsWith("dav1") == true
-                    ) {
-                        dolbyVision = true
-                    }
+                    if (isDolbyVisionTrack(mime, codecs)) dolbyVision = true
+                    if (codec == null) codec = videoCodecLabel(mime, codecs)
                 } else if (mime.startsWith("audio/")) {
                     // Only E-AC-3 JOC is recognisable from the stream; TrueHD Atmos falls back to the file name.
                     if (mime == "audio/eac3-joc") atmos = true
@@ -196,107 +253,12 @@ object VideoTagStore {
             // Some containers (Matroska) do not expose the Dolby Vision / Atmos config; scene-style names do.
             if (!dolbyVision && NameDolbyVision.containsMatchIn(entry.fileName)) dolbyVision = true
             if (!atmos && NameAtmos.containsMatchIn(entry.fileName)) atmos = true
-            VideoTags(width, height, dolbyVision, atmos)
+            VideoTags(width, height, dolbyVision, atmos, codec)
         } catch (_: Exception) {
             null
         } finally {
             runCatching { extractor.release() }
         }
-    }
-}
-
-/** A badge logo; [urls] are tried in order, the first that returns a valid SVG is cached for good. */
-internal enum class DolbyBadge(val id: String, val urls: List<String>, val fallback: String) {
-    DolbyVision(
-        "dolby-vision",
-        listOf(
-            "https://brandlogos.sgp1.digitaloceanspaces.com/svg/cbi/dolby-vision.svg",
-            "https://cdn.worldvectorlogo.com/logos/dolby-vision-square-.svg",
-        ),
-        "DV",
-    ),
-    DolbyAtmos(
-        "dolby-atmos",
-        listOf("https://brandlogos.sgp1.digitaloceanspaces.com/svg/cbi/dolby-atmos.svg"),
-        "Atmos",
-    ),
-}
-
-internal class BadgeImage(val bitmap: ImageBitmap, val aspect: Float)
-
-/**
- * Downloads the badge SVGs once, stores the text under `filesDir/badge_icons` (kept across launches and not
- * purged by the system) and renders it to a bitmap with AndroidSVG. Offline or on a failed download the card
- * shows a plain text badge instead and the download is retried after a minute.
- */
-internal object BadgeIcons {
-    private const val RENDER_HEIGHT_PX = 72
-    private const val RETRY_MS = 60_000L
-
-    private val memory = ConcurrentHashMap<DolbyBadge, BadgeImage>()
-    private val failedAt = ConcurrentHashMap<DolbyBadge, Long>()
-    private val mutex = Mutex()
-    private val client by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .build()
-    }
-
-    fun peek(badge: DolbyBadge): BadgeImage? = memory[badge]
-
-    suspend fun load(context: Context, badge: DolbyBadge): BadgeImage? = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            memory[badge] ?: run {
-                val dir = File(context.applicationContext.filesDir, "badge_icons").apply { mkdirs() }
-                val cached = File(dir, badge.id + ".svg")
-                var image: BadgeImage? = null
-                if (cached.isFile) {
-                    image = runCatching { render(cached.readText()) }.getOrNull()
-                    if (image == null) cached.delete()
-                }
-                val now = System.currentTimeMillis()
-                if (image == null && now - (failedAt[badge] ?: 0L) > RETRY_MS) {
-                    for (url in badge.urls) {
-                        val text = download(url) ?: continue
-                        val rendered = runCatching { render(text) }.getOrNull() ?: continue
-                        runCatching { cached.writeText(text) }
-                        image = rendered
-                        break
-                    }
-                    if (image == null) failedAt[badge] = now
-                }
-                image?.also { memory[badge] = it }
-            }
-        }
-    }
-
-    private fun download(url: String): String? = try {
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            if (response.isSuccessful) response.body.string().takeIf { it.contains("<svg") } else null
-        }
-    } catch (_: Exception) {
-        null
-    }
-
-    private fun render(text: String): BadgeImage? {
-        val svg = SVG.getFromString(text)
-        var w = svg.getDocumentWidth()
-        var h = svg.getDocumentHeight()
-        val box = svg.getDocumentViewBox()
-        if ((w <= 0f || h <= 0f) && box != null) {
-            w = box.width()
-            h = box.height()
-        }
-        if (w <= 0f || h <= 0f) return null
-        if (box == null) svg.setDocumentViewBox(0f, 0f, w, h)
-        val aspect = w / h
-        val targetW = (RENDER_HEIGHT_PX * aspect).roundToInt().coerceIn(1, 640)
-        svg.setDocumentWidth(targetW.toFloat())
-        svg.setDocumentHeight(RENDER_HEIGHT_PX.toFloat())
-        val bitmap = Bitmap.createBitmap(targetW, RENDER_HEIGHT_PX, Bitmap.Config.ARGB_8888)
-        svg.renderToCanvas(Canvas(bitmap))
-        return BadgeImage(bitmap.asImageBitmap(), aspect)
     }
 }
 
@@ -312,8 +274,8 @@ private fun rememberVideoTags(entry: MediaEntry): VideoTags? {
 }
 
 @Composable
-private fun TextBadge(text: String) {
-    val color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+private fun TextBadge(text: String, tint: Color? = null) {
+    val color = tint ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
     Box(
         modifier = Modifier
             .border(0.8.dp, color.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
@@ -330,36 +292,18 @@ private fun TextBadge(text: String) {
     }
 }
 
+/** Picture size, video codec and the Dolby marks (plain text badges); draws only what the file actually has. */
 @Composable
-private fun DolbyBadgeIcon(badge: DolbyBadge) {
-    val context = LocalContext.current
-    var image by remember(badge) { mutableStateOf(BadgeIcons.peek(badge)) }
-    LaunchedEffect(badge) {
-        if (image == null) image = BadgeIcons.load(context, badge)
-    }
-    val loaded = image
-    if (loaded != null) {
-        Image(
-            bitmap = loaded.bitmap,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.height(12.dp).aspectRatio(loaded.aspect),
-        )
-    } else {
-        TextBadge(badge.fallback)
-    }
-}
-
-/** Picture size plus "Dolby Vision" / "Dolby Atmos" logos; draws only what the file actually has. */
-@Composable
-private fun VideoBadges(tags: VideoTags) {
+fun VideoBadges(tags: VideoTags, modifier: Modifier = Modifier, color: Color? = null) {
     Row(
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        tags.resolution?.let { TextBadge(it) }
-        if (tags.dolbyVision) DolbyBadgeIcon(DolbyBadge.DolbyVision)
-        if (tags.atmos) DolbyBadgeIcon(DolbyBadge.DolbyAtmos)
+        tags.resolution?.let { TextBadge(it, color) }
+        tags.codec?.let { TextBadge(it, color) }
+        if (tags.dolbyVision) TextBadge(stringResource(R.string.badge_dolby_vision), color)
+        if (tags.atmos) TextBadge(stringResource(R.string.badge_atmos), color)
     }
 }
 
