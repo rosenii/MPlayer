@@ -130,6 +130,14 @@ class VodProvider(
         }
     }
 
+    /** The site's own search: `?ac=detail&wd=<keyword>` for CMS sites, `searchContent` for spider sites. */
+    override suspend fun search(query: String): List<EmbyItem> {
+        val term = query.trim()
+        if (term.isEmpty()) return emptyList()
+        ensureSupported()
+        return fetchPage(Op.Search(term)).entries.distinctBy { it.id }.map(::listItem)
+    }
+
     /** A category is read page by page while the grid is scrolled (`c:0` is the latest updates of the site). */
     override val pagedChildren: Boolean = true
 
@@ -270,6 +278,8 @@ class VodProvider(
         data class Videos(val page: Int, val typeId: String?) : Op
 
         data class Detail(val id: String) : Op
+
+        data class Search(val keyword: String) : Op
     }
 
     /** A type 3 site whose api is `csp_<Name>` runs that spider; other type 3 sites are scripts. */
@@ -301,6 +311,7 @@ class VodProvider(
         }
 
         is Op.Detail -> listOf("ac" to detailAction, "ids" to op.id)
+        is Op.Search -> listOf("ac" to detailAction, "wd" to op.keyword, "pg" to "1")
     }
 
     private suspend fun fetchPage(op: Op): VodPage {
@@ -315,6 +326,7 @@ class VodProvider(
                     }
 
                     is Op.Detail -> spider.detailContent(listOf(op.id))
+                    is Op.Search -> spider.searchContent(op.keyword, false)
                 }
             }
             answer to ""

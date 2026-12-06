@@ -16,6 +16,9 @@ interface EmbyBackend {
     suspend fun home(): EmbyHome
     suspend fun children(parentId: String): List<EmbyItem>
 
+    /** Searches the source with its own API; an empty list means nothing matched. */
+    suspend fun search(query: String): List<EmbyItem>
+
     /** True when a library's items arrive page by page ([childrenPage]) instead of all at once by [children]. */
     val pagedChildren: Boolean get() = false
 

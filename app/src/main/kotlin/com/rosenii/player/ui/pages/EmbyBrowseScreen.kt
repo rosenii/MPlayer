@@ -46,6 +46,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.filter
 
@@ -206,6 +216,8 @@ private fun EmbyBrowseScreenContent(
     var loadingMore by remember(page) { mutableStateOf(false) }
     var moreFailures by remember(page) { mutableIntStateOf(0) }
     var pendingCertificate by remember { mutableStateOf<ServerCertificate?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var inspecting by remember { mutableStateOf(false) }
     val certificateReadFailed = stringResource(R.string.remote_cert_read_failed)
     val playFailed = stringResource(R.string.remote_play_failed)
@@ -434,6 +446,7 @@ private fun EmbyBrowseScreenContent(
                     onRefresh = refresh,
                     onOpenLibrary = openFolder,
                     onOpenDetail = openFolder,
+                    onSearch = { searching = true },
                 )
 
                 is EmbyLoad.Children -> EmbyCategoryView(
@@ -444,6 +457,7 @@ private fun EmbyBrowseScreenContent(
                     onBack = onBack,
                     onRefresh = refresh,
                     onOpenDetail = openFolder,
+                    onSearch = { searching = true },
                     hasMore = provider.pagedChildren && !endReached,
                     loadingMore = loadingMore,
                     onLoadMore = loadMore,
@@ -460,6 +474,17 @@ private fun EmbyBrowseScreenContent(
                     onPlayOrResolve = playOrResolve,
                 )
             }
+        }
+
+        if (searching) {
+            EmbySearchView(
+                provider = provider,
+                sourceId = sourceId,
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                onBack = { searching = false },
+                onOpenDetail = openFolder,
+            )
         }
 
         val certificate = pendingCertificate
@@ -550,6 +575,7 @@ private fun EmbyHomeView(
     onRefresh: () -> Unit,
     onOpenLibrary: (EmbyItem) -> Unit,
     onOpenDetail: (EmbyItem) -> Unit,
+    onSearch: () -> Unit,
 ) {
     EmbyStatusBarIcons(darkBackground = false)
     val listState = rememberLazyListState()
@@ -572,6 +598,7 @@ private fun EmbyHomeView(
         background = tint,
         onBack = onBack,
         onRefresh = onRefresh,
+        onSearch = onSearch,
     ) {
         LazyColumn(
             state = listState,
@@ -1009,6 +1036,7 @@ private fun EmbyCategoryView(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onOpenDetail: (EmbyItem) -> Unit,
+    onSearch: () -> Unit = {},
     hasMore: Boolean = false,
     loadingMore: Boolean = false,
     onLoadMore: () -> Unit = {},
@@ -1056,6 +1084,14 @@ private fun EmbyCategoryView(
                     }
                 },
                 actions = {
+                    GlassIconButton(onClick = onSearch) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                            contentDescription = stringResource(R.string.emby_search_hint),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                     GlassIconButton(onClick = onRefresh) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
@@ -1696,6 +1732,114 @@ private fun EmbyRatingBadge(rating: Float, modifier: Modifier = Modifier) {
     }
 }
 
+/** Full-screen search over the source's own search API: a text field on top, matches as a poster grid. */
+@Composable
+private fun EmbySearchView(
+    provider: EmbyBackend,
+    sourceId: Long,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onOpenDetail: (EmbyItem) -> Unit,
+) {
+    EmbyStatusBarIcons(darkBackground = false)
+    BackHandler(onBack = onBack)
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val focus = remember { FocusRequester() }
+    var results by remember { mutableStateOf<List<EmbyItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(provider, query) {
+        val term = query.trim()
+        if (term.isEmpty()) {
+            results = emptyList()
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        delay(400)
+        try {
+            results = provider.search(term)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            results = emptyList()
+        }
+        loading = false
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.surface)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassIconButton(onClick = onBack) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                    contentDescription = stringResource(R.string.player_back),
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            TextField(
+                value = query,
+                onValueChange = onQueryChange,
+                label = stringResource(R.string.emby_search_hint),
+                singleLine = true,
+                maxLines = 1,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).focusRequester(focus),
+            )
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            when {
+                results.isNotEmpty() -> LazyColumn(
+                    contentPadding = PaddingValues(top = 8.dp, bottom = navBottom + 24.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(results.chunked(3), key = { row -> "search-${row.joinToString("|") { it.id }}" }) { row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = PageHorizontalPadding)
+                                .padding(bottom = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            row.forEach { item ->
+                                EmbyCategoryCell(
+                                    item = item,
+                                    provider = provider,
+                                    sourceId = sourceId,
+                                    onClick = { onOpenDetail(item) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+
+                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    InfiniteProgressIndicator()
+                }
+
+                query.isNotBlank() -> Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
+                    Text(
+                        text = stringResource(R.string.emby_search_no_result),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = 14.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
  * Page frame of the home and detail pages: the regular top app bar (back and refresh, no title) over a
  * full-bleed cover. The bar is transparent at the top, so the cover reaches the status bar, and turns into the
@@ -1708,6 +1852,7 @@ private fun EmbyHeroScaffold(
     background: Color,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onSearch: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -1736,6 +1881,14 @@ private fun EmbyHeroScaffold(
                     }
                 },
                 actions = {
+                    if (onSearch != null) GlassIconButton(onClick = onSearch) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                            contentDescription = stringResource(R.string.emby_search_hint),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                     GlassIconButton(onClick = onRefresh) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),

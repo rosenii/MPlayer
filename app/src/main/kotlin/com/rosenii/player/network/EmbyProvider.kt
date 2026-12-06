@@ -329,6 +329,26 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
     /** Direct children of a library, folder, series, season or album, for the native poster grid. */
     override suspend fun children(parentId: String): List<EmbyItem> = fetchChildren(parentId, INCLUDE_TYPES)
 
+    /** Server-side search over the whole library (`SearchTerm`), titles of movies, series, albums and the like. */
+    override suspend fun search(query: String): List<EmbyItem> {
+        val term = query.trim()
+        if (term.isEmpty()) return emptyList()
+        val json = authedJson { session ->
+            val url = endpoint.apiUrl("Users", session.userId, "Items")
+                .newBuilder()
+                .addQueryParameter("SearchTerm", term)
+                .addQueryParameter("Recursive", "true")
+                .addQueryParameter("IncludeItemTypes", SEARCH_TYPES)
+                .addQueryParameter("Limit", "60")
+                .addQueryParameter("Fields", FIELDS)
+                .addQueryParameter("ImageTypeLimit", "1")
+                .addQueryParameter("EnableImageTypes", "Primary,Backdrop,Logo")
+                .build()
+            get(url, session)
+        }
+        return parseItems(json.optJSONArray("Items"), forceFolder = false)
+    }
+
     /** One item plus the children, seasons and episodes/tracks the detail page should list. */
     override suspend fun detail(id: String): EmbyDetail? {
         val json = fetchItemJson(id) ?: return null
@@ -1031,6 +1051,8 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
         const val EMBY_TOKEN_HEADER = "X-Emby-Token"
         const val EMBY_AUTHORIZATION_HEADER = "X-Emby-Authorization"
         val JSON = "application/json; charset=utf-8".toMediaType()
+
+        const val SEARCH_TYPES = "Movie,Series,BoxSet,Video,MusicVideo,MusicAlbum,MusicArtist,Audio,AudioBook"
 
         const val INCLUDE_TYPES = "Folder,CollectionFolder,UserView,Movie,Series,Season,Episode,Video," +
             "MusicVideo,Trailer,MusicAlbum,MusicArtist,Audio,AudioBook,BoxSet,Playlist"

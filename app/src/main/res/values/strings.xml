@@ -145,6 +145,8 @@
     <string name="network_more">More</string>
     <string name="network_select">Select</string>
     <string name="network_refresh">Refresh</string>
+    <string name="emby_search_hint">Search titles</string>
+    <string name="emby_search_no_result">No results</string>
     <string name="network_add_title">Add %1$s</string>
     <string name="network_name">Name</string>
     <string name="network_address">Address</string>

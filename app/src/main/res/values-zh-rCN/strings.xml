@@ -141,6 +141,8 @@
     <string name="network_more">更多</string>
     <string name="network_select">选择</string>
     <string name="network_refresh">刷新</string>
+    <string name="emby_search_hint">搜索片名</string>
+    <string name="emby_search_no_result">没有找到结果</string>
     <string name="network_add_title">添加 %1$s</string>
     <string name="network_name">名称</string>
     <string name="network_address">地址</string>
