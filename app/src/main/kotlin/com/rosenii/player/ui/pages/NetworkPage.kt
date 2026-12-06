@@ -659,9 +659,48 @@ fun NetworkPage(
                     }
                 }
             } else {
-                // Subscriptions are always full-width cards: they expand downwards into their sites / IPTV lists.
-                items(shownSubscriptions, key = { "subscription-${it.id}" }) { subscription ->
-                    SubscriptionCard(state = state, subscription = subscription)
+                // Same list / grid choice as everywhere else. In grid layout an expanded card takes a whole row
+                // (its site rows need the width); the collapsed ones keep pairing up around it.
+                val expandedIds = state.expandedSubscriptions
+                val rows = if (layout == FileLayout.Grid) {
+                    buildList<List<Subscription>> {
+                        var pending: Subscription? = null
+                        for (subscription in shownSubscriptions) {
+                            if (subscription.id in expandedIds) {
+                                pending?.let { add(listOf(it)) }
+                                pending = null
+                                add(listOf(subscription))
+                            } else if (pending == null) {
+                                pending = subscription
+                            } else {
+                                add(listOf(pending, subscription))
+                                pending = null
+                            }
+                        }
+                        pending?.let { add(listOf(it)) }
+                    }
+                } else {
+                    shownSubscriptions.map { listOf(it) }
+                }
+                val grid = layout == FileLayout.Grid
+                items(rows, key = { row -> "subscription-${row.joinToString("|") { it.id.toString() }}" }) { row ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = PageHorizontalPadding)
+                            .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        row.forEach { subscription ->
+                            SubscriptionCard(
+                                state = state,
+                                subscription = subscription,
+                                compact = grid && subscription.id !in expandedIds,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (grid && row.size < 2 && row.first().id !in expandedIds) Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
             return@PageList
@@ -936,37 +975,41 @@ private fun SubscriptionUpdateButton(loading: Boolean, enabled: Boolean, onClick
 }
 
 /**
- * One subscription: enable switch at the top left, update button at the bottom right. Tapping the card
- * expands it downwards into its sites and IPTV lists, each with its own switch.
+ * One subscription: enable switch at the top left, update button at the top right. Tapping the card
+ * expands it downwards into its sites and IPTV lists, each with its own switch. [compact] is the
+ * collapsed grid cell (switch on its own line, title and summary below it).
  */
 @Composable
-private fun SubscriptionCard(state: NetworkPageState, subscription: Subscription) {
+private fun SubscriptionCard(
+    state: NetworkPageState,
+    subscription: Subscription,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val expanded = subscription.id in state.expandedSubscriptions
     val enabled = subscription.enabled
     val remote = VodConfigParser.isRemote(subscription.address)
     val summary = subscriptionSummary(state, subscription).let {
         if (enabled) it else stringResource(R.string.subscription_disabled) + " · " + it
     }
+    val titleColor = MiuixTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.5f)
     Card(
-        modifier = Modifier
-            .padding(horizontal = PageHorizontalPadding)
-            .padding(bottom = 8.dp),
+        modifier = modifier,
         onClick = { state.toggleSubscriptionExpanded(subscription.id) },
         onLongPress = { state.openSubscriptionEdit(subscription) },
     ) {
         Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = { state.setSubscriptionEnabled(subscription.id, it) },
-                )
-                Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                val switch: @Composable () -> Unit = {
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { state.setSubscriptionEnabled(subscription.id, it) },
+                    )
+                }
+                val title: @Composable () -> Unit = {
                     Text(
                         text = subscription.name,
-                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.5f),
+                        color = titleColor,
                         fontSize = MiuixTheme.textStyles.headline1.fontSize,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -981,20 +1024,32 @@ private fun SubscriptionCard(state: NetworkPageState, subscription: Subscription
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
-            }
-            if (remote) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(end = 10.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    SubscriptionUpdateButton(
-                        loading = subscription.id in state.loadingSubscriptions,
-                        enabled = enabled,
-                        onClick = { state.loadSubscription(subscription.id, toastResult = true) },
-                    )
+                if (compact) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        switch()
+                        Spacer(modifier = Modifier.padding(top = 8.dp))
+                        title()
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = if (remote) 52.dp else 16.dp, top = 14.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        switch()
+                        Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) { title() }
+                    }
                 }
-            } else {
-                Spacer(modifier = Modifier.padding(bottom = 12.dp))
+                if (remote) {
+                    Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp)) {
+                        SubscriptionUpdateButton(
+                            loading = subscription.id in state.loadingSubscriptions,
+                            enabled = enabled,
+                            onClick = { state.loadSubscription(subscription.id, toastResult = true) },
+                        )
+                    }
+                }
             }
             if (expanded) {
                 if (subscription.sites.isEmpty() && subscription.lives.isEmpty()) {
