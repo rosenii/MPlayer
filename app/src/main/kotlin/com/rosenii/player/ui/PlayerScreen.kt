@@ -3,6 +3,10 @@ package com.rosenii.player.ui
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
+import androidx.core.content.ContextCompat
+import android.content.IntentFilter
+import android.content.Intent
+import android.content.BroadcastReceiver
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -652,13 +656,26 @@ private fun PlayerContent(
         }
     }
 
-    // The music screen shows the volume permanently, so follow the hardware keys while it is open.
+    // Follow the system volume (hardware keys, control centre, other apps) while the player is open, so the volume
+    // button's icon and the music screen's bar never go stale. This is the same broadcast ExoPlayer's own device-volume
+    // support listens to; it fires only when the volume or mute state really changes. A drag keeps a finer fraction than
+    // the stream's integer steps, so the system value is adopted only when it differs from what the bar shows.
     var volumeDragging by remember { mutableStateOf(false) }
-    LaunchedEffect(musicMode, volumeDragging) {
-        while (musicMode && !volumeDragging) {
-            volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
-            delay(400)
+    DisposableEffect(audioManager) {
+        fun syncFromSystem() {
+            val system = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if ((volume * maxVolume).roundToInt() != system) volume = system.toFloat() / maxVolume
         }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) = syncFromSystem()
+        }
+        val filter = IntentFilter().apply {
+            addAction("android.media.VOLUME_CHANGED_ACTION")
+            addAction("android.media.STREAM_MUTE_CHANGED_ACTION")
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        syncFromSystem()
+        onDispose { context.unregisterReceiver(receiver) }
     }
 
     // The gesture overlay lingers briefly after the finger lifts.

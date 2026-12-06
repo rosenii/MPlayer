@@ -95,6 +95,8 @@
     <string name="settings_playback">Lecture vidéo</string>
     <string name="settings_resume">Reprendre la lecture</string>
     <string name="settings_resume_summary">Reprendre à la dernière position</string>
+    <string name="settings_background_play">Lecture en arrière-plan</string>
+    <string name="settings_background_play_summary">Continuer le son de la vidéo lorsque l\'application est en arrière-plan</string>
     <string name="settings_about">À propos</string>
     <string name="settings_version">Version</string>
     <string name="player_audio_only">Audio uniquement</string>

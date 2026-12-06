@@ -57,6 +57,8 @@ fun SettingsPage(
     onRenderModeChange: (Int) -> Unit,
     resumePlayback: Boolean,
     onResumePlaybackChange: (Boolean) -> Unit,
+    backgroundPlayback: Boolean,
+    onBackgroundPlaybackChange: (Boolean) -> Unit,
     filterShortAudio: Boolean,
     onFilterShortAudioChange: (Boolean) -> Unit,
     onOpenGestureSettings: () -> Unit,
@@ -177,6 +179,12 @@ fun SettingsPage(
                     summary = stringResource(R.string.settings_resume_summary),
                     checked = resumePlayback,
                     onCheckedChange = onResumePlaybackChange,
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.settings_background_play),
+                    summary = stringResource(R.string.settings_background_play_summary),
+                    checked = backgroundPlayback,
+                    onCheckedChange = onBackgroundPlaybackChange,
                 )
                 ArrowPreference(
                     title = stringResource(R.string.gesture_title),

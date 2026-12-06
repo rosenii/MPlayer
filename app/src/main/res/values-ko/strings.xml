@@ -87,6 +87,8 @@
     <string name="settings_playback">동영상 재생</string>
     <string name="settings_resume">재생 위치 기억</string>
     <string name="settings_resume_summary">마지막 위치부터 이어서 재생합니다</string>
+    <string name="settings_background_play">백그라운드 재생</string>
+    <string name="settings_background_play_summary">앱이 백그라운드에 있어도 동영상 소리를 계속 재생합니다</string>
     <string name="settings_about">정보</string>
     <string name="settings_version">버전</string>
     <string name="player_audio_only">소리만 듣기</string>

@@ -87,6 +87,8 @@
     <string name="settings_playback">影片播放</string>
     <string name="settings_resume">記住播放位置</string>
     <string name="settings_resume_summary">下次從上次的位置繼續播放</string>
+    <string name="settings_background_play">背景播放</string>
+    <string name="settings_background_play_summary">切到背景或鎖定螢幕後繼續播放，關閉則自動暫停影片</string>
     <string name="settings_about">關於</string>
     <string name="settings_version">版本</string>
     <string name="player_audio_only">僅聽音訊</string>

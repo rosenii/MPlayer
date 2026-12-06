@@ -91,6 +91,8 @@
     <string name="settings_playback">Video playback</string>
     <string name="settings_resume">Resume playback</string>
     <string name="settings_resume_summary">Continue from the last position</string>
+    <string name="settings_background_play">Background playback</string>
+    <string name="settings_background_play_summary">Keep playing video audio when the app is in the background</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
     <string name="player_audio_only">Listen only</string>

@@ -91,6 +91,8 @@
     <string name="settings_playback">Videowiedergabe</string>
     <string name="settings_resume">Wiedergabe fortsetzen</string>
     <string name="settings_resume_summary">An der zuletzt gespielten Stelle weitermachen</string>
+    <string name="settings_background_play">Hintergrundwiedergabe</string>
+    <string name="settings_background_play_summary">Ton von Videos weiterspielen, wenn die App im Hintergrund ist</string>
     <string name="settings_about">Info</string>
     <string name="settings_version">Version</string>
     <string name="player_audio_only">Nur Audio</string>

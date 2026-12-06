@@ -95,6 +95,8 @@
     <string name="settings_playback">Reproducción de vídeo</string>
     <string name="settings_resume">Reanudar reproducción</string>
     <string name="settings_resume_summary">Continuar desde la última posición</string>
+    <string name="settings_background_play">Reproducción en segundo plano</string>
+    <string name="settings_background_play_summary">Seguir reproduciendo el audio del vídeo con la app en segundo plano</string>
     <string name="settings_about">Acerca de</string>
     <string name="settings_version">Versión</string>
     <string name="player_audio_only">Solo audio</string>

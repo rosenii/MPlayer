@@ -87,6 +87,8 @@
     <string name="settings_playback">動画再生</string>
     <string name="settings_resume">再生位置を記憶</string>
     <string name="settings_resume_summary">前回の位置から再開します</string>
+    <string name="settings_background_play">バックグラウンド再生</string>
+    <string name="settings_background_play_summary">アプリを閉じても動画の音声を再生し続けます</string>
     <string name="settings_about">このアプリについて</string>
     <string name="settings_version">バージョン</string>
     <string name="player_audio_only">音声のみ</string>

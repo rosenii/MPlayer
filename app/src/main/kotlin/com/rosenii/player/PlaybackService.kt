@@ -1,5 +1,6 @@
 package com.rosenii.player
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -10,7 +11,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
-import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -30,7 +30,6 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.text.TextRenderer
-import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -74,6 +73,7 @@ class PlaybackService : MediaSessionService() {
     private val prefs by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
 
     // The subtitle track groups the UI asked for as primary / secondary (see applySubtitleSelection).
+    private var subtitleSelector: SubtitleTrackSelector? = null
     private var wantPrimary: TrackGroup? = null
     private var wantSecondary: TrackGroup? = null
 
@@ -88,7 +88,23 @@ class PlaybackService : MediaSessionService() {
         applyVideoColor(player)
         exoPlayer = player
         appliedKey = settings.engineKey()
-        session = MediaSession.Builder(this, player).setCallback(ServiceCallback()).build()
+        session = MediaSession.Builder(this, player)
+            .setCallback(ServiceCallback())
+            // Tapping the media notification / lock-screen card opens the app on the playing item.
+            .setSessionActivity(openPlayerIntent())
+            .build()
+    }
+
+    private fun openPlayerIntent(): PendingIntent {
+        val intent = Intent(this, MainActivity::class.java)
+            .setAction(MainActivity.ACTION_OPEN_PLAYER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     @OptIn(UnstableApi::class)
@@ -106,7 +122,15 @@ class PlaybackService : MediaSessionService() {
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSources)
         if (custom) mediaSourceFactory.setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(s.loadRetries))
 
+        // Primary + secondary subtitles need their own track selector (see SubtitleTrackSelector).
+        val trackSelector = SubtitleTrackSelector(this)
+        if (custom && s.tunneling) {
+            trackSelector.setParameters(trackSelector.buildUponParameters().setTunnelingEnabled(true))
+        }
+        subtitleSelector = trackSelector
+
         val builder = ExoPlayer.Builder(this)
+            .setTrackSelector(trackSelector)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -130,12 +154,6 @@ class PlaybackService : MediaSessionService() {
                 TriState.Auto -> Unit
             }
             builder.setRenderersFactory(renderers)
-
-            if (s.tunneling) {
-                val selector = DefaultTrackSelector(this)
-                selector.setParameters(selector.buildUponParameters().setTunnelingEnabled(true))
-                builder.setTrackSelector(selector)
-            }
 
             // Buffering. DefaultLoadControl requires max >= min >= both playback thresholds.
             val max = s.maxBufferMs
@@ -187,12 +205,14 @@ class PlaybackService : MediaSessionService() {
         val s = groups.getOrNull(secondary)?.mediaTrackGroup?.takeIf { it != p }
         wantPrimary = p
         wantSecondary = s
+        // The selector pins the two groups to the two text renderers itself; Media3's per-type override can only
+        // carry one of them, so no text override is set here.
+        subtitleSelector?.let { it.primary = p; it.secondary = s }
         val params = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, p == null && s == null)
-        p?.let { params.addOverride(TrackSelectionOverride(it, 0)) }
-        s?.let { params.addOverride(TrackSelectionOverride(it, 0)) }
         player.trackSelectionParameters = params.build()
+        subtitleSelector?.reselect()
         updateSubtitleSlots(player)
     }
 

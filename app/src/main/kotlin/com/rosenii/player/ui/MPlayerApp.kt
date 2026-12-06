@@ -183,9 +183,14 @@ private sealed interface MediaWriteRequest {
     data class Delete(val uri: Uri) : MediaWriteRequest
 }
 
-/** App root: owns theme, permission, library, playback history and the player nav page. */
+/**
+ * App root: owns theme, permission, library, playback history and the player nav page.
+ *
+ * [openPlayerRequest] changes whenever the media notification is tapped; each change opens the player page
+ * on whatever is currently playing.
+ */
 @Composable
-fun MPlayerApp() {
+fun MPlayerApp(openPlayerRequest: Int = 0) {
     val context = LocalContext.current
     var themeMode by rememberSaveable { mutableIntStateOf(ThemeMode.System) }
     // Re-read on every configuration change so a language picked in system Settings is reflected here too.
@@ -203,6 +208,8 @@ fun MPlayerApp() {
     val prefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var renderMode by remember { mutableIntStateOf(prefs.getInt("render_mode", RenderMode.Surface)) }
     var resumePlayback by remember { mutableStateOf(prefs.getBoolean("resume_playback", true)) }
+    // Video keeps playing (as audio) when the app leaves the screen; off pauses it instead. Music always continues.
+    var backgroundPlayback by remember { mutableStateOf(prefs.getBoolean("background_playback", true)) }
     var filterShortAudio by remember { mutableStateOf(prefs.getBoolean("filter_short_audio", false)) }
     var layoutSettings by remember { mutableStateOf(LayoutSettings.read(prefs)) }
     var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
@@ -353,11 +360,20 @@ fun MPlayerApp() {
 
     // Permissions can also change in system settings while the app is in the background.
     val activity = context as? ComponentActivity
+    val backgroundPlaybackNow = rememberUpdatedState(backgroundPlayback)
+    val playerNow = rememberUpdatedState(player)
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasMediaPermission = context.hasMediaPermission()
             } else if (event == Lifecycle.Event.ON_STOP) {
+                // "Background playback" off: a video stops with the screen (home, lock, app switch).
+                // Audio-only playback (music, or a video in listen-only mode) is not affected.
+                if (!backgroundPlaybackNow.value) {
+                    playerNow.value?.let {
+                        if (it.isPlaying && it.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) it.pause()
+                    }
+                }
                 // The private space locks again whenever the app leaves the foreground.
                 val index = backStack.indexOfFirst { it is Route.Private }
                 if (index >= 0) {
@@ -386,6 +402,16 @@ fun MPlayerApp() {
             pendingPlay = PlayRequest(uri, null, 0L)
             openRoute(Route.Player)
         }
+    }
+
+    // The media notification was tapped: show the player on the item that is playing. On a cold start the
+    // controller connects a moment later, so the request is only marked handled once the player is there.
+    var handledOpenRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openPlayerRequest, player) {
+        if (openPlayerRequest == handledOpenRequest) return@LaunchedEffect
+        val p = player ?: return@LaunchedEffect
+        handledOpenRequest = openPlayerRequest
+        if (p.mediaItemCount > 0 && pendingPlay == null) openRoute(Route.Player)
     }
 
     // Starts playback once both the request and the service connection are available.
@@ -898,6 +924,11 @@ fun MPlayerApp() {
                         onResumePlaybackChange = {
                             resumePlayback = it
                             prefs.edit().putBoolean("resume_playback", it).apply()
+                        },
+                        backgroundPlayback = backgroundPlayback,
+                        onBackgroundPlaybackChange = {
+                            backgroundPlayback = it
+                            prefs.edit().putBoolean("background_playback", it).apply()
                         },
                         filterShortAudio = filterShortAudio,
                         onFilterShortAudioChange = {
