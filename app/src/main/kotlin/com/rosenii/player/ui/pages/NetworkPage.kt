@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -975,9 +976,9 @@ private fun SubscriptionUpdateButton(loading: Boolean, enabled: Boolean, onClick
 }
 
 /**
- * One subscription: enable switch at the top left, update button at the top right. Tapping the card
+ * One subscription: update button and enable switch on the right. Tapping the card
  * expands it downwards into its sites and IPTV lists, each with its own switch. [compact] is the
- * collapsed grid cell (switch on its own line, title and summary below it).
+ * collapsed grid cell (the switch row on top, title and summary below it).
  */
 @Composable
 private fun SubscriptionCard(
@@ -1024,30 +1025,33 @@ private fun SubscriptionCard(
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
-                if (compact) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                // Update button and enable switch both sit on the right.
+                val controls: @Composable () -> Unit = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (remote) {
+                            SubscriptionUpdateButton(
+                                loading = subscription.id in state.loadingSubscriptions,
+                                enabled = enabled,
+                                onClick = { state.loadSubscription(subscription.id, toastResult = true) },
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
                         switch()
-                        Spacer(modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+                if (compact) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { controls() }
+                        Spacer(modifier = Modifier.padding(top = 4.dp))
                         title()
                     }
                 } else {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = if (remote) 52.dp else 16.dp, top = 14.dp, bottom = 14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        switch()
-                        Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) { title() }
-                    }
-                }
-                if (remote) {
-                    Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp)) {
-                        SubscriptionUpdateButton(
-                            loading = subscription.id in state.loadingSubscriptions,
-                            enabled = enabled,
-                            onClick = { state.loadSubscription(subscription.id, toastResult = true) },
-                        )
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) { title() }
+                        controls()
                     }
                 }
             }
