@@ -289,13 +289,13 @@ fun AudioQualityBadge(entry: MediaEntry, onClick: () -> Unit, modifier: Modifier
     val quality = rememberAudioQuality(entry) ?: return
     GlassIconButton(
         onClick = onClick,
-        size = 9.dp,
+        size = 13.dp,
         modifier = modifier,
     ) {
         Text(
             text = quality.label,
             color = quality.color,
-            fontSize = 4.sp,
+            fontSize = 6.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
