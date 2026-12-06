@@ -2,6 +2,7 @@ package com.rosenii.player.ui
 
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -117,15 +118,26 @@ fun MediaGridCard(
         onLongPress = onLongClick,
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
-            MediaArtwork(
-                uri = entry.uri,
-                isVideo = entry.isVideo,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(GridArtworkHeight),
-                cornerRadius = 10.dp,
-                iconSize = 32.dp,
-            )
+            ) {
+                MediaArtwork(
+                    uri = entry.uri,
+                    isVideo = entry.isVideo,
+                    modifier = Modifier.fillMaxSize(),
+                    cornerRadius = 10.dp,
+                    iconSize = 32.dp,
+                )
+                if (!entry.isVideo) {
+                    AudioQualityBadge(
+                        entry = entry,
+                        onClick = onClick,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -139,13 +151,7 @@ fun MediaGridCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = description ?: mediaDescription(entry),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    MediaDescriptionLine(entry = entry, description = description)
                 }
                 EntryTrailing(entry, selected, showPlayNext, onToggle = onClick, modifier = Modifier.padding(start = 6.dp))
             }

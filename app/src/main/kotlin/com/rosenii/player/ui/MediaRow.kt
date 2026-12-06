@@ -149,17 +149,28 @@ fun MediaRowCard(
                 .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MediaArtwork(
-                uri = entry.uri,
-                isVideo = entry.isVideo,
+            Box(
                 modifier = Modifier
                     .then(NoIntrinsics)
                     .padding(MediaRowArtworkInset)
                     .fillMaxHeight()
                     .aspectRatio(1f),
-                cornerRadius = 12.dp,
-                iconSize = 28.dp,
-            )
+            ) {
+                MediaArtwork(
+                    uri = entry.uri,
+                    isVideo = entry.isVideo,
+                    modifier = Modifier.fillMaxSize(),
+                    cornerRadius = 12.dp,
+                    iconSize = 28.dp,
+                )
+                if (!entry.isVideo) {
+                    AudioQualityBadge(
+                        entry = entry,
+                        onClick = onClick,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp),
+                    )
+                }
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -174,13 +185,7 @@ fun MediaRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = description ?: mediaDescription(entry),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                MediaDescriptionLine(entry = entry, description = description)
             }
             EntryTrailing(
                 entry, selected, showPlayNext, onToggle = onClick,

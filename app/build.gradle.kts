@@ -94,4 +94,6 @@ dependencies {
     implementation(libs.smbj)
     // FTP/FTPS client for FTP network sources.
     implementation(libs.commons.net)
+    // SVG renderer for the Dolby Vision / Atmos badges on video cards.
+    implementation(libs.androidsvg)
 }

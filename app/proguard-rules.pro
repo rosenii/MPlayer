@@ -34,3 +34,6 @@
 -keep class okhttp3.** { *; }
 -keep class okio.** { *; }
 -dontwarn com.github.catvod.**
+
+# AndroidSVG (Dolby badges on video cards).
+-dontwarn com.caverock.androidsvg.**

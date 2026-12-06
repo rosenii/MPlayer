@@ -1623,32 +1623,47 @@ private fun PlayerContent(
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = title,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                if (playlist != null && playlist.entries.size > 1) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .padding(start = 4.dp)
-                                            .size(32.dp)
-                                            .glassPopupAnchor(playlistAnchor, cornerRadius = 16.dp, floating = true)
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                touch()
-                                                showPlaylist = !showPlaylist
+                                val hasPlaylist = playlist != null && playlist.entries.size > 1
+                                // Title and icon are one tap target: a tap anywhere on the title opens the playlist too.
+                                // The popup still grows out of the icon (it holds the anchor).
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .then(
+                                            if (hasPlaylist) {
+                                                Modifier
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable {
+                                                        touch()
+                                                        showPlaylist = !showPlaylist
+                                                    }
+                                            } else {
+                                                Modifier
                                             },
-                                    ) {
-                                        Icon(
-                                            imageVector = MiuixIcons.Symbol.ExpandList.toImageVector(),
-                                            contentDescription = stringResource(R.string.player_playlist),
-                                            tint = Color.White,
-                                            modifier = Modifier.size(20.dp).glassPopupAnchorContent(playlistAnchor),
-                                        )
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = title,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (hasPlaylist) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .glassPopupAnchor(playlistAnchor, cornerRadius = 14.dp, floating = true),
+                                        ) {
+                                            Icon(
+                                                imageVector = MiuixIcons.Symbol.ExpandList.toImageVector(),
+                                                contentDescription = stringResource(R.string.player_playlist),
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp).glassPopupAnchorContent(playlistAnchor),
+                                            )
+                                        }
                                     }
                                 }
                             }

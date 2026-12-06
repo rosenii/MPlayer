@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -1024,22 +1025,18 @@ internal fun MusicPlayerScreen(
                 )
             }
             if (queueMode) {
-                // Queue is open: same glass button, lit with the accent colour; tap it to go back to the artwork.
-                GlassIconButton(
+                // Queue is open: the button is filled with the seek bar's solid colour; tap it to go back to the artwork.
+                AccentToggleButton(
+                    selected = true,
+                    activeColor = accentLight,
                     onClick = onQueueClick,
                     backdrop = backdrop,
-                    size = 40.dp,
                     style = style,
                     material = glassMaterial,
-                    shadow = GlassShadows.Float,
-                ) {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
-                        contentDescription = stringResource(R.string.music_queue),
-                        tint = accentLight,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                    icon = MiuixIcons.Symbol.Playlist.toImageVector(),
+                    contentDescription = stringResource(R.string.music_queue),
+                    idleTint = onColor,
+                )
             } else {
                 GlassIconButton(
                     onClick = onQueueClick,
@@ -1304,7 +1301,9 @@ private fun PlayModeButtons(
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         segments.forEach { (segmentMode, icon, label) ->
             val selected = mode == segmentMode
-            GlassIconButton(
+            AccentToggleButton(
+                selected = selected,
+                activeColor = activeColor,
                 onClick = {
                     onModeChange(
                         when {
@@ -1315,18 +1314,64 @@ private fun PlayModeButtons(
                     )
                 },
                 backdrop = backdrop,
-                size = 40.dp,
                 style = style,
                 material = material,
-                shadow = GlassShadows.Float,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = stringResource(label),
-                    tint = if (selected) activeColor else onColor.copy(alpha = 0.7f),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+                icon = icon,
+                contentDescription = stringResource(label),
+                idleTint = onColor.copy(alpha = 0.7f),
+            )
+        }
+    }
+}
+
+/**
+ * A 40 dp round button: plain glass while idle; once selected it is filled with [activeColor] (the same solid
+ * colour as the seek bar's played part) and the glyph switches to a dark or white tint that reads on it.
+ */
+@Composable
+private fun AccentToggleButton(
+    selected: Boolean,
+    activeColor: Color,
+    onClick: () -> Unit,
+    backdrop: Backdrop?,
+    style: GlassStyle,
+    material: GlassMaterial?,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    idleTint: Color,
+) {
+    if (selected) {
+        val onActive = if (activeColor.luminance() > 0.5f) Color(0xFF1C1C1E) else Color.White
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(activeColor)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = onActive,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    } else {
+        GlassIconButton(
+            onClick = onClick,
+            backdrop = backdrop,
+            size = 40.dp,
+            style = style,
+            material = material,
+            shadow = GlassShadows.Float,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = idleTint,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }
