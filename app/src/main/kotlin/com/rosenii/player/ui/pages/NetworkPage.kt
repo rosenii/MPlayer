@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -492,9 +493,13 @@ fun rememberNetworkPageState(): NetworkPageState {
                 it.subTab = savedSubTab
             }
     }
-    SideEffect {
-        savedTab = state.tab
-        savedSubTab = state.subTab
+    // SideEffect would only run when this caller recomposes, which a tab change does not cause (only the lambdas
+    // that read the tab do), so the saved values were stale. Follow the state itself instead.
+    LaunchedEffect(state) {
+        snapshotFlow { state.tab to state.subTab }.collect { (tab, subTab) ->
+            savedTab = tab
+            savedSubTab = subTab
+        }
     }
     val revision = NetworkSourceStore.revision
     LaunchedEffect(revision) { state.syncWithStore() }
