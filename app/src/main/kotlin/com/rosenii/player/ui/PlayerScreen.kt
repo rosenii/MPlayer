@@ -304,6 +304,8 @@ private fun PlayerContent(
 
     // ---- Player state -------------------------------------------------------------------
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
+    // Loading / re-buffering: the centre play / pause button gives way to a loading indicator.
+    var isBuffering by remember { mutableStateOf(player.playbackState == Player.STATE_BUFFERING) }
     var hasVideoTrack by remember { mutableStateOf(false) }
     var hasAudioTrack by remember { mutableStateOf(false) }
     var audioTracks by remember { mutableStateOf<List<AudioTrackOption>>(emptyList()) }
@@ -340,6 +342,7 @@ private fun PlayerContent(
 
     fun sync(p: Player) {
         isPlaying = p.isPlaying
+        isBuffering = p.playbackState == Player.STATE_BUFFERING
         hasVideoTrack = p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)
         hasAudioTrack = p.currentTracks.containsType(C.TRACK_TYPE_AUDIO)
         // sync runs often; only replace the list when a track or the selection really changed (the open menu is built from it).
@@ -1433,7 +1436,7 @@ private fun PlayerContent(
                         AudioScene()
                     } else {
                         // No video track yet: the item is still opening (network media), not audio playback.
-                        LoadingScene(title = title, failed = playbackFailed)
+                        LoadingScene(title = title, failed = playbackFailed, spinner = !isBuffering)
                     }
                 }
             }
@@ -1548,20 +1551,32 @@ private fun PlayerContent(
                                 style = style,
                                 shadow = GlassShadows.Float,
                             ) { SeekIcon(forward = false, description = stringResource(R.string.player_seek_back)) }
-                            PlayerIconButton(
-                                solid = solidButtons,
-                                onClick = { togglePlayPause() },
-                                backdrop = uiBackdrop,
-                                size = PlayButtonSize,
-                                style = style,
-                                shadow = GlassShadows.Float,
-                            ) {
-                                Icon(
-                                    imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
-                                    contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(PlayIconSize),
-                                )
+                            if (isBuffering && !playbackFailed) {
+                                // Same slot and size as the play button, so nothing jumps when buffering ends.
+                                Box(modifier = Modifier.size(PlayButtonSize), contentAlignment = Alignment.Center) {
+                                    InfiniteProgressIndicator(
+                                        color = Color.White,
+                                        size = 40.dp,
+                                        strokeWidth = 3.dp,
+                                        orbitingDotSize = 4.dp,
+                                    )
+                                }
+                            } else {
+                                PlayerIconButton(
+                                    solid = solidButtons,
+                                    onClick = { togglePlayPause() },
+                                    backdrop = uiBackdrop,
+                                    size = PlayButtonSize,
+                                    style = style,
+                                    shadow = GlassShadows.Float,
+                                ) {
+                                    Icon(
+                                        imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
+                                        contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(PlayIconSize),
+                                    )
+                                }
                             }
                             PlayerIconButton(
                                 solid = solidButtons,
@@ -2120,7 +2135,7 @@ internal fun SeekIcon(forward: Boolean, description: String) {
  * Like [AudioScene] it keeps clear of the top bar and the centre transport row.
  */
 @Composable
-private fun LoadingScene(title: String, failed: Boolean) {
+private fun LoadingScene(title: String, failed: Boolean, spinner: Boolean = true) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(Color.Black),
@@ -2139,7 +2154,7 @@ private fun LoadingScene(title: String, failed: Boolean) {
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (!failed) {
+                if (!failed && spinner) {
                     InfiniteProgressIndicator(
                         color = Color.White,
                         size = if (band >= 96.dp) 40.dp else 28.dp,
