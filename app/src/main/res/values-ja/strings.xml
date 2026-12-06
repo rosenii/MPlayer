@@ -459,4 +459,9 @@
     <string name="network_subtab_subscriptions">購読</string>
     <string name="subscription_category_empty">まだ何もありません</string>
     <string name="subscription_update_file">購読ファイルを更新</string>
+    <string name="subscription_category_empty_summary">「購読」で購読を追加すると、そのサイトとライブリストがここに表示されます</string>
+    <string name="subscription_summary">%1$d サイト · %2$d ライブリスト</string>
+    <string name="subscription_loading">読み込み中…</string>
+    <string name="subscription_fetch_failed">ダウンロードに失敗しました</string>
+    <string name="subscription_parse_failed">サイトまたはライブリストが見つかりません</string>
 </resources>

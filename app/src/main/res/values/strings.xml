@@ -511,4 +511,9 @@
     <string name="network_subtab_subscriptions">Subscriptions</string>
     <string name="subscription_category_empty">Nothing here yet</string>
     <string name="subscription_update_file">Update subscription file</string>
+    <string name="subscription_category_empty_summary">Add a subscription under Subscriptions; its sites and live lists show up here</string>
+    <string name="subscription_summary">%1$d sites · %2$d live lists</string>
+    <string name="subscription_loading">Loading…</string>
+    <string name="subscription_fetch_failed">Download failed</string>
+    <string name="subscription_parse_failed">No sites or live lists found</string>
 </resources>

@@ -507,4 +507,9 @@
     <string name="network_subtab_subscriptions">訂閱</string>
     <string name="subscription_category_empty">這裡還沒有內容</string>
     <string name="subscription_update_file">更新訂閱檔案</string>
+    <string name="subscription_category_empty_summary">在「訂閱」中新增訂閱後，其中的站點和直播會顯示在這裡</string>
+    <string name="subscription_summary">%1$d 個站點 · %2$d 個直播源</string>
+    <string name="subscription_loading">載入中…</string>
+    <string name="subscription_fetch_failed">下載失敗</string>
+    <string name="subscription_parse_failed">找不到站點或直播源</string>
 </resources>

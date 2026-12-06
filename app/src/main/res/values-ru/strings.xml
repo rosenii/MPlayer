@@ -471,4 +471,9 @@
     <string name="network_subtab_subscriptions">Подписки</string>
     <string name="subscription_category_empty">Здесь пока пусто</string>
     <string name="subscription_update_file">Обновить файл подписки</string>
+    <string name="subscription_category_empty_summary">Добавьте подписку на вкладке «Подписки» — её сайты и списки эфира появятся здесь</string>
+    <string name="subscription_summary">Сайтов: %1$d · списков эфира: %2$d</string>
+    <string name="subscription_loading">Загрузка…</string>
+    <string name="subscription_fetch_failed">Не удалось загрузить</string>
+    <string name="subscription_parse_failed">Сайты и списки эфира не найдены</string>
 </resources>

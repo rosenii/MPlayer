@@ -467,4 +467,9 @@
     <string name="network_subtab_subscriptions">Abonnements</string>
     <string name="subscription_category_empty">Rien pour l’instant</string>
     <string name="subscription_update_file">Mettre à jour le fichier d’abonnement</string>
+    <string name="subscription_category_empty_summary">Ajoutez un abonnement dans « Abonnements » ; ses sites et listes en direct apparaîtront ici</string>
+    <string name="subscription_summary">%1$d sites · %2$d listes en direct</string>
+    <string name="subscription_loading">Chargement…</string>
+    <string name="subscription_fetch_failed">Échec du téléchargement</string>
+    <string name="subscription_parse_failed">Aucun site ni liste en direct trouvé</string>
 </resources>

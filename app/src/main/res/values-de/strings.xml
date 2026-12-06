@@ -463,4 +463,9 @@
     <string name="network_subtab_subscriptions">Abonnements</string>
     <string name="subscription_category_empty">Noch nichts vorhanden</string>
     <string name="subscription_update_file">Abo-Datei aktualisieren</string>
+    <string name="subscription_category_empty_summary">Füge unter „Abonnements“ ein Abo hinzu; seine Sites und Live-Listen erscheinen hier</string>
+    <string name="subscription_summary">%1$d Sites · %2$d Live-Listen</string>
+    <string name="subscription_loading">Wird geladen …</string>
+    <string name="subscription_fetch_failed">Download fehlgeschlagen</string>
+    <string name="subscription_parse_failed">Keine Sites oder Live-Listen gefunden</string>
 </resources>

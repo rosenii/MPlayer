@@ -467,4 +467,9 @@
     <string name="network_subtab_subscriptions">Suscripciones</string>
     <string name="subscription_category_empty">Todavía no hay nada</string>
     <string name="subscription_update_file">Actualizar archivo de suscripción</string>
+    <string name="subscription_category_empty_summary">Añade una suscripción en «Suscripciones»; sus sitios y listas en directo aparecerán aquí</string>
+    <string name="subscription_summary">%1$d sitios · %2$d listas en directo</string>
+    <string name="subscription_loading">Cargando…</string>
+    <string name="subscription_fetch_failed">Error de descarga</string>
+    <string name="subscription_parse_failed">No se encontraron sitios ni listas en directo</string>
 </resources>

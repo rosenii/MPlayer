@@ -53,6 +53,9 @@ import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.Subscription
+import com.rosenii.player.network.VodAggregate
+import com.rosenii.player.network.VodConfigException
+import com.rosenii.player.network.VodConfigParser
 import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.ui.FileLayout
@@ -61,7 +64,9 @@ import com.rosenii.player.ui.sortedFor
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.PageList
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -124,6 +129,7 @@ class NetworkPageState(
     val moreAnchor: GlassPopupAnchor,
     private val store: NetworkSourceStore,
     private val subscriptionStore: SubscriptionStore,
+    private val scope: CoroutineScope,
 ) {
     var sources by mutableStateOf(store.load())
         private set
@@ -142,6 +148,11 @@ class NetworkPageState(
     var subscriptionAddress by mutableStateOf("")
     var deletingSubscription by mutableStateOf<Subscription?>(null)
         private set
+    /** Subscriptions being downloaded / parsed right now. */
+    var loadingSubscriptions by mutableStateOf<Set<Long>>(emptySet())
+        private set
+    /** Why the last load of a subscription failed (absent when it succeeded). */
+    val subscriptionIssues = mutableStateMapOf<Long, VodConfigException.Kind>()
     var showAddMenu by mutableStateOf(false)
     var showMoreMenu by mutableStateOf(false)
     var selectionMode by mutableStateOf(false)
@@ -246,16 +257,46 @@ class NetworkPageState(
             }
         }
         val editing = editingSubscriptionId
-        subscriptions = if (editing != null) {
-            subscriptions.map { if (it.id == editing) Subscription(editing, name, address) else it }
-        } else {
-            val id = (subscriptions.maxOfOrNull { it.id } ?: 0L) + 1L
-            subscriptions + Subscription(id, name, address)
-        }
+        val id = editing ?: ((subscriptions.maxOfOrNull { it.id } ?: 0L) + 1L)
+        // The sites and lives found earlier stay until the new address has been parsed successfully.
+        val previous = subscriptions.firstOrNull { it.id == id }
+        val entry = Subscription(id, name, address, previous?.spider, previous?.sites.orEmpty(), previous?.lives.orEmpty())
+        subscriptions = if (editing != null) subscriptions.map { if (it.id == id) entry else it } else subscriptions + entry
         subscriptionStore.save(subscriptions)
+        loadSubscription(id)
         // Imported subscriptions are listed under 订阅, so show them there.
         subTab = SUBTAB_SUBSCRIPTIONS
         closeSubscriptionDialog()
+    }
+
+    /**
+     * Reads the subscription's URL / JSON: `lives` and `sites` replace what it had before. Pasted or file
+     * JSON is parsed at once, a URL is downloaded in the background.
+     */
+    fun loadSubscription(id: Long) {
+        val subscription = subscriptions.firstOrNull { it.id == id } ?: return
+        if (id in loadingSubscriptions) return
+        loadingSubscriptions = loadingSubscriptions + id
+        subscriptionIssues.remove(id)
+        scope.launch {
+            try {
+                val config = VodConfigParser.load(subscription.address)
+                updateSubscription(id) { it.copy(spider = config.spider, sites = config.sites, lives = config.lives) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: VodConfigException) {
+                subscriptionIssues[id] = e.kind
+            } catch (_: Exception) {
+                subscriptionIssues[id] = VodConfigException.Kind.Parse
+            } finally {
+                loadingSubscriptions = loadingSubscriptions - id
+            }
+        }
+    }
+
+    private fun updateSubscription(id: Long, transform: (Subscription) -> Subscription) {
+        subscriptions = subscriptions.map { if (it.id == id) transform(it) else it }
+        subscriptionStore.save(subscriptions)
     }
 
     /** Closes the edit dialog and asks the user to confirm deleting the subscription being edited. */
@@ -386,6 +427,8 @@ class NetworkPageState(
 
     fun refresh() {
         showMoreMenu = false
+        // On the subscription tab refreshing downloads every subscription again.
+        if (tab == 1) subscriptions.forEach { loadSubscription(it.id) }
         refreshing = true
         refreshGeneration++
     }
@@ -396,7 +439,8 @@ fun rememberNetworkPageState(): NetworkPageState {
     val context = LocalContext.current
     val addAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
-    val state = remember { NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context), SubscriptionStore(context)) }
+    val scope = rememberCoroutineScope()
+    val state = remember { NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context), SubscriptionStore(context), scope) }
     val revision = NetworkSourceStore.revision
     LaunchedEffect(revision) { state.syncWithStore() }
     return state
@@ -443,6 +487,10 @@ fun NetworkPage(
         }
     }
 
+    val siteEntries = remember(state.subscriptions) { VodAggregate.sites(state.subscriptions) }
+    val liveEntries = remember(state.subscriptions) { VodAggregate.lives(state.subscriptions) }
+    val shownSites = remember(siteEntries, view) { siteEntries.sortedFor(view, added = { it.order }, name = { it.name }) }
+    val shownLives = remember(liveEntries, view) { liveEntries.sortedFor(view, added = { it.order }, name = { it.name }) }
     // The top bar's sort menu orders the subscriptions too (ids grow with each add, so id = added order).
     val shownSubscriptions = remember(state.subscriptions, view) {
         state.subscriptions.sortedFor(view, added = { it.id }, name = { it.name })
@@ -461,10 +509,26 @@ fun NetworkPage(
                     ),
                 )
             }
-            if (state.subTab != SUBTAB_SUBSCRIPTIONS) {
-                item(key = "subscription-category-empty-${state.subTab}") {
-                    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                        BasicComponent(title = stringResource(R.string.subscription_category_empty))
+            if (state.subTab == 0) {
+                // 站点: the `sites` of every subscription; repeated names get _1, _2, …
+                if (shownSites.isEmpty()) {
+                    item(key = "subscription-sites-empty") { SubscriptionEmptyCard() }
+                } else {
+                    items(shownSites, key = { "site-${it.order}" }) { entry ->
+                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                            BasicComponent(title = entry.name, summary = entry.source)
+                        }
+                    }
+                }
+            } else if (state.subTab == 1) {
+                // IPTV: the `lives` of every subscription.
+                if (shownLives.isEmpty()) {
+                    item(key = "subscription-lives-empty") { SubscriptionEmptyCard() }
+                } else {
+                    items(shownLives, key = { "live-${it.order}" }) { entry ->
+                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                            BasicComponent(title = entry.name, summary = entry.source)
+                        }
                     }
                 }
             } else if (state.subscriptions.isEmpty()) {
@@ -484,7 +548,7 @@ fun NetworkPage(
                     ) {
                         BasicComponent(
                             title = subscription.name,
-                            summary = subscription.address.lines().first().take(120),
+                            summary = subscriptionSummary(state, subscription),
                         )
                     }
                 }
@@ -560,6 +624,35 @@ fun NetworkPage(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SubscriptionEmptyCard() {
+    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+        BasicComponent(
+            title = stringResource(R.string.subscription_category_empty),
+            summary = stringResource(R.string.subscription_category_empty_summary),
+        )
+    }
+}
+
+/** "48 sites · 4 live lists", or that the subscription is loading / could not be read. */
+@Composable
+private fun subscriptionSummary(state: NetworkPageState, subscription: Subscription): String {
+    val found = if (subscription.sites.isNotEmpty() || subscription.lives.isNotEmpty()) {
+        stringResource(R.string.subscription_summary, subscription.sites.size, subscription.lives.size)
+    } else {
+        null
+    }
+    val issue = state.subscriptionIssues[subscription.id]?.let {
+        stringResource(if (it == VodConfigException.Kind.Fetch) R.string.subscription_fetch_failed else R.string.subscription_parse_failed)
+    }
+    return when {
+        subscription.id in state.loadingSubscriptions -> stringResource(R.string.subscription_loading)
+        issue != null -> if (found != null) "$issue · $found" else issue
+        found != null -> found
+        else -> subscription.address.lines().first().take(120)
     }
 }
 
