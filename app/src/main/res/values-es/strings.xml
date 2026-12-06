@@ -180,7 +180,6 @@
     <string name="remote_error_network">No se puede conectar con el servidor</string>
     <string name="remote_error_server">El servidor devolvió un error</string>
     <string name="remote_error_response">No se puede leer la respuesta del servidor</string>
-    <string name="remote_error_unsupported">Este tipo de sitio aún no es compatible</string>
     <string name="remote_error_certificate">No se puede verificar el certificado del servidor</string>
     <string name="remote_trust_certificate">Confiar en este certificado</string>
     <string name="remote_cert_title">¿Confiar en este certificado?</string>
@@ -462,10 +461,6 @@
     <string name="subscription_read_failed">No se pudo leer el archivo</string>
     <string name="subscription_json_name">Suscripción JSON</string>
     <string name="subscription_iptv_name">Suscripción IPTV</string>
-    <string name="vod_latest">Recientes</string>
-    <string name="vod_director">Director</string>
-    <string name="vod_actor">Reparto</string>
-    <string name="vod_area">Región</string>
     <string name="subscription_delete_title">Eliminar suscripción</string>
     <string name="subscription_delete_summary">¿Eliminar «%1$s»?</string>
     <string name="network_subtab_sites">Sitios</string>

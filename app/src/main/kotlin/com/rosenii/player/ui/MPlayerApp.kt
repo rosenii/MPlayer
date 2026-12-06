@@ -69,9 +69,6 @@ import com.rosenii.player.library.rememberMediaLibrary
 import com.rosenii.player.library.requiredMediaPermissions
 import com.rosenii.player.network.EmbyProvider
 import com.rosenii.player.network.NetworkSource
-import com.rosenii.player.network.VodLabels
-import com.rosenii.player.network.VodProvider
-import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.NetworkAuthRegistry
@@ -203,8 +200,6 @@ fun MPlayerApp() {
     val playerOpen = backStack.lastOrNull() is Route.Player
     // The source a Route.Remote shows; kept here so the route only carries the id (no password in the key).
     val remoteSources = remember { mutableStateMapOf<Long, NetworkSource>() }
-    // The VOD site a Route.Vod shows, by the site's unique display name.
-    val vodSites = remember { mutableStateMapOf<String, VodSiteEntry>() }
     // Idempotent push: a double tap must not push the same route twice (duplicate keys are rejected).
     val openRoute: (Route) -> Unit = { route -> if (route !in backStack) backStack.add(route) }
     val popRoute: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
@@ -787,10 +782,6 @@ fun MPlayerApp() {
                             remoteSources[source.id] = source
                             openRoute(Route.Remote(source.id))
                         },
-                        onOpenVodSite = { entry ->
-                            vodSites[entry.name] = entry
-                            openRoute(Route.Vod(entry.name))
-                        },
                         favorites = publicFavorites,
                         onOpenFavorite = openFavorite,
                         onSetFavorite = favoritesStore::setFavorite,
@@ -952,38 +943,6 @@ fun MPlayerApp() {
                         favorites = favoritesStore.items,
                         onSetFavorite = favoritesStore::setFavorite,
                     )
-                }
-
-                entry<Route.Vod>(transition = NavTransitions.Expansion) { route ->
-                    val siteEntry = vodSites[route.site]
-                    if (siteEntry != null) {
-                        val labels = VodLabels(
-                            latest = stringResource(R.string.vod_latest),
-                            director = stringResource(R.string.vod_director),
-                            actor = stringResource(R.string.vod_actor),
-                            area = stringResource(R.string.vod_area),
-                        )
-                        val provider = remember(siteEntry, labels) { VodProvider(context, siteEntry.site, siteEntry.spider, labels) }
-                        EmbyBrowseScreen(
-                            title = route.site,
-                            provider = provider,
-                            // Negative, so it never matches a configured network source's id.
-                            sourceId = -1L - (route.site.hashCode().toLong() and 0x7fffffffL),
-                            onBack = popRoute,
-                            onOpenFolder = { itemId ->
-                                // A page that is already open (a play line visited before) is returned to, not stacked again.
-                                val target = Route.Vod(route.site, itemId)
-                                val index = backStack.indexOf(target)
-                                if (index >= 0) {
-                                    while (backStack.size - 1 > index) popRoute()
-                                } else {
-                                    openRoute(target)
-                                }
-                            },
-                            onPlay = { _, url, name, _ -> startMedia(url, name, history.positionFor(url)) },
-                            initialPath = route.path,
-                        )
-                    }
                 }
 
                 entry<Route.Remote>(transition = NavTransitions.Expansion) { route ->

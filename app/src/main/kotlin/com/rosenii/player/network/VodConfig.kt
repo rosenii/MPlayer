@@ -336,27 +336,12 @@ object VodConfigParser {
 }
 
 /** A site as listed in the 站点 tab: [name] is unique across all subscriptions. */
-data class VodSiteEntry(
-    val name: String,
-    val source: String,
-    val site: VodSite,
-    val order: Long,
-    /** The owning subscription's spider jar as an absolute URL, when it has one. */
-    val spider: String? = null,
-)
+data class VodSiteEntry(val name: String, val source: String, val site: VodSite, val order: Long)
 
 /** An IPTV list as shown in the IPTV tab. */
 data class VodLiveEntry(val name: String, val source: String, val live: VodLive, val order: Long)
 
 object VodAggregate {
-    /** `url[;md5;…]` as the subscription's `spider`, made absolute against the subscription's own URL. */
-    private fun spiderUrl(subscription: Subscription): String? {
-        val url = subscription.spider?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (url.startsWith("http://") || url.startsWith("https://")) return url
-        if (url.startsWith("img+")) return null
-        return subscription.address.trim().toHttpUrlOrNull()?.resolve(url)?.toString()
-    }
-
     /**
      * Every subscription's sites in subscription order. A name that was already used (by another
      * subscription or by an earlier site of the same one) gets "_1", "_2", … appended: 抠抠, 抠抠_1.
@@ -377,7 +362,7 @@ object VodAggregate {
                         } while (!used.add(name))
                         counters[site.name] = n
                     }
-                    add(VodSiteEntry(name, subscription.name, site, order++, spiderUrl(subscription)))
+                    add(VodSiteEntry(name, subscription.name, site, order++))
                 }
             }
         }

@@ -178,7 +178,6 @@
     <string name="remote_error_network">Can\'t reach the server</string>
     <string name="remote_error_server">The server returned an error</string>
     <string name="remote_error_response">Can\'t read the server response</string>
-    <string name="remote_error_unsupported">This site type is not supported yet</string>
     <string name="remote_error_certificate">Can\'t verify the server\'s certificate</string>
     <string name="remote_trust_certificate">Trust this certificate</string>
     <string name="remote_cert_title">Trust this certificate?</string>
@@ -506,10 +505,6 @@
     <string name="subscription_read_failed">Could not read the file</string>
     <string name="subscription_json_name">JSON subscription</string>
     <string name="subscription_iptv_name">IPTV subscription</string>
-    <string name="vod_latest">Latest</string>
-    <string name="vod_director">Director</string>
-    <string name="vod_actor">Cast</string>
-    <string name="vod_area">Region</string>
     <string name="subscription_delete_title">Delete subscription</string>
     <string name="subscription_delete_summary">Delete “%1$s”?</string>
     <string name="network_subtab_sites">Sites</string>

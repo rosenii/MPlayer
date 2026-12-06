@@ -174,7 +174,6 @@
     <string name="remote_error_network">無法連線到伺服器</string>
     <string name="remote_error_server">伺服器回傳錯誤</string>
     <string name="remote_error_response">無法解析伺服器回應</string>
-    <string name="remote_error_unsupported">暫不支援此站點類型</string>
     <string name="remote_error_certificate">無法驗證伺服器憑證</string>
     <string name="remote_trust_certificate">信任此憑證</string>
     <string name="remote_cert_title">信任此憑證？</string>
@@ -502,10 +501,6 @@
     <string name="subscription_read_failed">無法讀取該檔案</string>
     <string name="subscription_json_name">JSON 訂閱</string>
     <string name="subscription_iptv_name">IPTV 訂閱</string>
-    <string name="vod_latest">最近更新</string>
-    <string name="vod_director">導演</string>
-    <string name="vod_actor">主演</string>
-    <string name="vod_area">地區</string>
     <string name="subscription_delete_title">刪除訂閱</string>
     <string name="subscription_delete_summary">刪除「%1$s」？</string>
     <string name="network_subtab_sites">站點</string>

@@ -48,9 +48,6 @@ class RemoteException(
     enum class Reason {
         InvalidAddress, Unauthorized, Forbidden, NotFound, Network, Server, InvalidResponse, Certificate,
 
-        /** A VOD site of a kind this app cannot run (script spiders, jars that do not load, sites that need parsing). */
-        Unsupported,
-
         /** The account has two-factor authentication and needs a current code: see [RemoteProvider.submitSecret]. */
         OtpRequired,
 

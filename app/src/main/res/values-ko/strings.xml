@@ -172,7 +172,6 @@
     <string name="remote_error_network">서버에 연결할 수 없습니다</string>
     <string name="remote_error_server">서버에서 오류를 반환했습니다</string>
     <string name="remote_error_response">서버 응답을 읽을 수 없습니다</string>
-    <string name="remote_error_unsupported">이 사이트 유형은 아직 지원되지 않습니다</string>
     <string name="remote_error_certificate">서버 인증서를 확인할 수 없습니다</string>
     <string name="remote_trust_certificate">이 인증서 신뢰</string>
     <string name="remote_cert_title">이 인증서를 신뢰할까요?</string>
@@ -454,10 +453,6 @@
     <string name="subscription_read_failed">파일을 읽을 수 없습니다</string>
     <string name="subscription_json_name">JSON 구독</string>
     <string name="subscription_iptv_name">IPTV 구독</string>
-    <string name="vod_latest">최근 업데이트</string>
-    <string name="vod_director">감독</string>
-    <string name="vod_actor">출연</string>
-    <string name="vod_area">지역</string>
     <string name="subscription_delete_title">구독 삭제</string>
     <string name="subscription_delete_summary">“%1$s”을(를) 삭제할까요?</string>
     <string name="network_subtab_sites">사이트</string>

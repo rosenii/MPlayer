@@ -631,5 +631,4 @@ private fun errorMessage(reason: RemoteException.Reason): Int = when (reason) {
     RemoteException.Reason.Certificate -> R.string.remote_error_certificate
     RemoteException.Reason.OtpRequired -> R.string.remote_error_otp_required
     RemoteException.Reason.PasswordRequired -> R.string.remote_error_password_required
-    RemoteException.Reason.Unsupported -> R.string.remote_error_unsupported
 }

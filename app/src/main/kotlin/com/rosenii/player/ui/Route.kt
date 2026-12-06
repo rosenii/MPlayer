@@ -30,12 +30,6 @@ sealed interface Route : NavKey {
      */
     data class Remote(val sourceId: Long, val path: String = "") : Route
 
-    /**
-     * A VOD site (订阅源 → 站点) in the Emby-style pages, opened at [path] (an item id; "" is the home page).
-     * [site] is the site's unique display name; the site itself lives in MPlayerApp.
-     */
-    data class Vod(val site: String, val path: String = "") : Route
-
     /** Player gesture configuration, opened from Settings → Playback. */
     data object PlayerGestures : Route
 

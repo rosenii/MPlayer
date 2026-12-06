@@ -51,7 +51,6 @@ import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.network.NetworkSource
-import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.ui.pages.BrowsePage
 import com.rosenii.player.ui.pages.HomePage
 import com.rosenii.player.ui.pages.NetworkPage
@@ -131,7 +130,6 @@ fun MainShell(
     onOpenFile: () -> Unit,
     onPlayStream: (String) -> Unit,
     onOpenNetworkSource: (NetworkSource) -> Unit,
-    onOpenVodSite: (VodSiteEntry) -> Unit = {},
     favorites: List<FavoriteItem>,
     onOpenFavorite: (FavoriteItem) -> Unit,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
@@ -504,7 +502,6 @@ fun MainShell(
                                 scrollBehavior = networkScroll,
                                 contentPadding = innerPadding,
                                 onOpenSource = onOpenNetworkSource,
-                                onOpenSite = onOpenVodSite,
                             )
 
                             Destination.Settings -> SettingsPage(
