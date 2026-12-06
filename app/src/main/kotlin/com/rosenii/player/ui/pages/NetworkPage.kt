@@ -1047,8 +1047,8 @@ private fun SubscriptionCard(
                     )
                 }
             } else {
-            Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = if (remote) 6.dp else 14.dp)) {
-                // Title top left, enable switch top right.
+            Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = if (remote && !expanded) 6.dp else 14.dp)) {
+                // Title top left, enable switch top right (expanded: update button just left of the switch).
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = subscription.name,
@@ -1059,6 +1059,14 @@ private fun SubscriptionCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                     )
+                    if (remote && expanded) {
+                        SubscriptionUpdateButton(
+                            loading = subscription.id in state.loadingSubscriptions,
+                            enabled = enabled,
+                            onClick = { state.loadSubscription(subscription.id, toastResult = true) },
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
                     Switch(
                         checked = enabled,
                         onCheckedChange = { state.setSubscriptionEnabled(subscription.id, it) },
@@ -1072,8 +1080,8 @@ private fun SubscriptionCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(end = 4.dp),
                 )
-                // Update button bottom right (only subscriptions that have an address to download again).
-                if (remote) {
+                // Update button bottom right when collapsed (only subscriptions that have an address to download again).
+                if (remote && !expanded) {
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                         SubscriptionUpdateButton(
                             loading = subscription.id in state.loadingSubscriptions,
