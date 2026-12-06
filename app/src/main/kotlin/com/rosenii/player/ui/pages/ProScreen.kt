@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +36,7 @@ import com.rosenii.player.player.ProSettings
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.ShellHost
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -55,6 +58,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private const val DONATE_COUNTDOWN_SECONDS = 15
 private val GoldStart = Color(0xFFF4DFA9)
 private val GoldEnd = Color(0xFFE6B889)
 private val GoldText = Color(0xFF6B4A1E)
@@ -185,6 +189,17 @@ private fun DonateSheet(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    // The confirm button stays disabled for 15 seconds each time the sheet opens.
+    var remaining by remember { mutableIntStateOf(DONATE_COUNTDOWN_SECONDS) }
+    LaunchedEffect(show) {
+        if (show) {
+            remaining = DONATE_COUNTDOWN_SECONDS
+            while (remaining > 0) {
+                delay(1000)
+                remaining--
+            }
+        }
+    }
     GlassBottomSheet(
         show = show,
         onDismissRequest = onDismiss,
@@ -208,8 +223,13 @@ private fun DonateSheet(
                 fontSize = MiuixTheme.textStyles.body2.fontSize,
             )
             TextButton(
-                text = stringResource(R.string.pro_donate_confirm),
-                onClick = onConfirm,
+                text = if (remaining > 0) {
+                    stringResource(R.string.pro_donate_confirm_countdown, remaining)
+                } else {
+                    stringResource(R.string.pro_donate_confirm)
+                },
+                onClick = { if (remaining == 0) onConfirm() },
+                enabled = remaining == 0,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.fillMaxWidth(),
             )

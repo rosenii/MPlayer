@@ -536,12 +536,13 @@
     <string name="pro_banner_locked">Donate and unlock</string>
     <string name="pro_banner_locked_summary">Tap to donate via WeChat and unlock M Pro features</string>
     <string name="pro_banner_unlocked">M Pro unlocked</string>
-    <string name="pro_banner_unlocked_summary">Thank you so much! This helps M keep growing~</string>
+    <string name="pro_banner_unlocked_summary">Thank you for your support. This helps MPlayer keep growing~</string>
     <string name="pro_enable_switch">I donated in good faith, enable M Pro</string>
     <string name="pro_donate_title">Donate and unlock</string>
     <string name="pro_donate_qr">WeChat reward code</string>
     <string name="pro_donate_hint">Scan the code with WeChat to donate, then tap the button below.</string>
     <string name="pro_donate_confirm">I donated in good faith</string>
+    <string name="pro_donate_confirm_countdown">I donated in good faith (%1$ds)</string>
     <string name="pro_locked_toast">Please unlock M Pro</string>
     <string name="pro_feature_listen_summary">Play a video as audio only.</string>
     <string name="pro_feature_blur_summary">Progressive blur on the lyric lines in the music player.</string>

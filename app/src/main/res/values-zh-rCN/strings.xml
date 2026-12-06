@@ -532,12 +532,13 @@
     <string name="pro_banner_locked">捐赠并解锁</string>
     <string name="pro_banner_locked_summary">点击使用微信赞赏捐赠，解锁 M Pro 功能</string>
     <string name="pro_banner_unlocked">已诚信付费解锁 M Pro</string>
-    <string name="pro_banner_unlocked_summary">超级感谢你！这会帮助 M 更好地发展下去~</string>
+    <string name="pro_banner_unlocked_summary">感谢您的支持，这会让MPlayer更好地持续发展下去~</string>
     <string name="pro_enable_switch">我已诚信付款，启用 M Pro</string>
     <string name="pro_donate_title">捐赠并解锁</string>
     <string name="pro_donate_qr">微信赞赏码</string>
     <string name="pro_donate_hint">请使用微信扫码捐赠，完成后点击下方按钮。</string>
     <string name="pro_donate_confirm">我已诚信付款捐赠</string>
+    <string name="pro_donate_confirm_countdown">我已诚信付款捐赠（%1$d秒）</string>
     <string name="pro_locked_toast">请解锁 M Pro</string>
     <string name="pro_feature_listen_summary">以仅音频方式播放视频。</string>
     <string name="pro_feature_blur_summary">音乐播放器歌词的渐进模糊效果。</string>
