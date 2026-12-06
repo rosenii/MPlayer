@@ -1140,21 +1140,23 @@ private fun SiteGroupHeader(
         Spacer(modifier = Modifier.width(10.dp))
         Box(modifier = Modifier.size(18.dp).clip(CircleShape).background(dot))
         Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = name,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontSize = MiuixTheme.textStyles.headline1.fontSize,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = count.toString(),
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontSize = MiuixTheme.textStyles.headline1.fontSize,
-        )
-        Spacer(modifier = Modifier.weight(1f))
+        // Name and count take the free width, so the round button always sits at the far right.
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = name,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = count.toString(),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.headline1.fontSize,
+            )
+        }
         Box(
             modifier = Modifier.size(42.dp).clip(CircleShape).background(MiuixTheme.colorScheme.surface),
             contentAlignment = Alignment.Center,

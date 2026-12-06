@@ -37,6 +37,18 @@ object SpiderRuntime {
             }
         }
 
+    /** True when [className] is defined by one of the loaded spider jars (not by the app or the framework). */
+    fun isSpiderClass(className: String): Boolean {
+        for (loader in loaders.values) {
+            try {
+                if (Class.forName(className, false, loader).classLoader === loader) return true
+            } catch (_: Throwable) {
+                // not visible from this jar
+            }
+        }
+        return false
+    }
+
     private fun create(context: Context, jarUrl: String, className: String, ext: String): Spider {
         try {
             val loader = loaders.getOrPut(jarUrl) { loadJar(context, jarUrl) }

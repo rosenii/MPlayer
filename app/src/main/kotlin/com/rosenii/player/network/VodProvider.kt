@@ -513,6 +513,8 @@ class VodProvider(
     private suspend fun callSpider(block: (com.github.catvod.crawler.Spider) -> String?): String {
         val className = spiderClass ?: throw RemoteException(RemoteException.Reason.Unsupported, "type 3")
         val jar = spiderJarUrl() ?: throw RemoteException(RemoteException.Reason.Unsupported, "jar")
+        // Jars may post their own notifications (progress, notices) while loading or running; keep those away.
+        SpiderNotificationGuard.watch(context, 30_000L)
         val spider = SpiderRuntime.obtain(context, jar, className, spiderExt())
         return withContext(Dispatchers.IO) {
             try {
@@ -521,6 +523,8 @@ class VodProvider(
                 throw e
             } catch (e: Throwable) {
                 throw RemoteException(RemoteException.Reason.Server, e.javaClass.simpleName, e)
+            } finally {
+                SpiderNotificationGuard.watch(context, 5_000L)
             }
         }
     }
