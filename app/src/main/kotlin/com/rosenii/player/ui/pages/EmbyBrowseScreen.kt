@@ -566,7 +566,13 @@ private fun EmbyHomeView(
     val tint by animateColorAsState(tintTarget, tween(300), label = "emby-home-tint")
     // The whole page, not just the area under the hero, takes the cover's colour, so nothing turns plain
     // white/black once the hero has scrolled away.
-    Box(modifier = Modifier.fillMaxSize().background(tint)) {
+    EmbyHeroScaffold(
+        backdrop = backdrop,
+        listState = listState,
+        background = tint,
+        onBack = onBack,
+        onRefresh = onRefresh,
+    ) {
         LazyColumn(
             state = listState,
             overscrollEffect = null,
@@ -618,27 +624,6 @@ private fun EmbyHomeView(
                     ),
                 ),
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = statusTop + 8.dp)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EmbyGlassButton(
-                onClick = onBack,
-                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                contentDescription = stringResource(R.string.player_back),
-                backdrop = backdrop,
-            )
-            Spacer(Modifier.weight(1f))
-            EmbyGlassButton(
-                onClick = onRefresh,
-                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                contentDescription = stringResource(R.string.network_refresh),
-                backdrop = backdrop,
-            )
-        }
     }
 }
 
@@ -1162,7 +1147,13 @@ private fun EmbyDetailView(
     val surface = MiuixTheme.colorScheme.surface
     var coverTint by remember(item.id, isDark) { mutableStateOf<Color?>(null) }
     val tint by animateColorAsState(coverTint ?: surface, tween(300), label = "emby-detail-tint")
-    Box(modifier = Modifier.fillMaxSize().background(tint)) {
+    EmbyHeroScaffold(
+        backdrop = backdrop,
+        listState = listState,
+        background = tint,
+        onBack = onBack,
+        onRefresh = onRefresh,
+    ) {
         LazyColumn(
             state = listState,
             overscrollEffect = null,
@@ -1413,27 +1404,6 @@ private fun EmbyDetailView(
                     ),
                 ),
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = statusTop + 8.dp)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EmbyGlassButton(
-                onClick = onBack,
-                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                contentDescription = stringResource(R.string.player_back),
-                backdrop = backdrop,
-            )
-            Spacer(Modifier.weight(1f))
-            EmbyGlassButton(
-                onClick = onRefresh,
-                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                contentDescription = stringResource(R.string.network_refresh),
-                backdrop = backdrop,
-            )
-        }
     }
 }
 
@@ -1723,6 +1693,62 @@ private fun EmbyRatingBadge(rating: Float, modifier: Modifier = Modifier) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 5.dp),
         )
+    }
+}
+
+/**
+ * Page frame of the home and detail pages: the regular top app bar (back and refresh, no title) over a
+ * full-bleed cover. The bar is transparent at the top, so the cover reaches the status bar, and turns into the
+ * progressive-blur glass bar once the content scrolls under it. The content ignores the bar's inset.
+ */
+@Composable
+private fun EmbyHeroScaffold(
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    background: Color,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val scrollBehavior = MiuixScrollBehavior()
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val style = GlassDefaults.style(isDark)
+    val blurEnabled = isRuntimeShaderSupported()
+    val contentUnderTopBar = remember(listState) { computedStateOf { listState.canScrollBackward } }
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            GlassTopAppBar(
+                title = "",
+                isContentScrolled = contentUnderTopBar.value,
+                backdrop = backdrop,
+                scrollBehavior = scrollBehavior,
+                progressiveBlur = blurEnabled,
+                style = style,
+                navigationIcon = {
+                    GlassIconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                            contentDescription = stringResource(R.string.player_back),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                },
+                actions = {
+                    GlassIconButton(onClick = onRefresh) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                            contentDescription = stringResource(R.string.network_refresh),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                },
+            )
+        },
+    ) { _ ->
+        Box(modifier = Modifier.fillMaxSize().background(background)) { content() }
     }
 }
 
