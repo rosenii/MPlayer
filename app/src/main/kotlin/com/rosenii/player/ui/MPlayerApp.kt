@@ -71,6 +71,8 @@ import com.rosenii.player.network.EmbyProvider
 import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.VodLabels
 import com.rosenii.player.network.VodProvider
+import com.rosenii.player.network.SubscriptionStore
+import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.RemoteException
@@ -615,6 +617,7 @@ fun MPlayerApp() {
 
     val sourceMissing = stringResource(R.string.favorite_source_missing)
     val remotePlayFailed = stringResource(R.string.remote_play_failed)
+    val liveUnsupported = stringResource(R.string.network_unsupported)
     // Opens a favorite: local files play, local folders open the library at that folder, network
     // folders open the source at that directory and network files are resolved through their provider.
     val openFavorite: (FavoriteItem) -> Unit = { item ->
@@ -627,6 +630,21 @@ fun MPlayerApp() {
             )
 
             FavoriteKind.LocalFolder -> openRoute(Route.Library(LibraryKind.Folders, item.target))
+
+            FavoriteKind.VodSite -> scope.launch {
+                val entry = withContext(Dispatchers.IO) {
+                    VodAggregate.sites(SubscriptionStore(context).load()).firstOrNull { it.name == item.target }
+                }
+                if (entry == null) {
+                    Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                vodSites[entry.name] = entry
+                openRoute(Route.Vod(entry.name))
+            }
+
+            // IPTV lists cannot be opened yet.
+            FavoriteKind.VodLive -> Toast.makeText(context, liveUnsupported, Toast.LENGTH_SHORT).show()
 
             FavoriteKind.RemoteFolder, FavoriteKind.RemoteFile -> scope.launch {
                 val source = withContext(Dispatchers.IO) {

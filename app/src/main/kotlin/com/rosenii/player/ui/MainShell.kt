@@ -149,7 +149,7 @@ fun MainShell(
     // Records the page content so the glass bars can sample it.
     val backdrop = rememberLayerBackdrop()
 
-    // Favorite long-pressed on Home; its "Manage" dialog lets the user remove it again.
+    // Item long-pressed on Home or in the 订阅源 lists; its "Manage" dialog toggles favorite / private space.
     var managingFavorite by remember { mutableStateOf<FavoriteItem?>(null) }
 
     var selected by rememberSaveable { mutableIntStateOf(Destination.Home.ordinal) }
@@ -505,6 +505,8 @@ fun MainShell(
                                 contentPadding = innerPadding,
                                 onOpenSource = onOpenNetworkSource,
                                 onOpenSite = onOpenVodSite,
+                                privateKeys = privateKeys,
+                                onManage = { managingFavorite = it },
                             )
 
                             Destination.Settings -> SettingsPage(

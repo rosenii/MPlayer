@@ -54,13 +54,16 @@ import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.NetworkSourceType
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.library.favoriteKey
 import com.rosenii.player.network.Subscription
+import com.rosenii.player.network.SourceHealth
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodConfigException
 import com.rosenii.player.network.VodConfigParser
-import com.rosenii.player.network.VodSiteChecker
 import com.rosenii.player.network.VodSiteEntry
-import com.rosenii.player.network.VodSiteHealth
+import com.rosenii.player.network.VodLiveEntry
 import com.rosenii.player.network.VodSiteStatus
 import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.network.createRemoteProvider
@@ -76,8 +79,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -138,6 +139,7 @@ class NetworkPageState(
     private val store: NetworkSourceStore,
     private val subscriptionStore: SubscriptionStore,
     private val scope: CoroutineScope,
+    private val appContext: Context,
 ) {
     var sources by mutableStateOf(store.load())
         private set
@@ -147,43 +149,11 @@ class NetworkPageState(
     var subTab by mutableIntStateOf(SUBTAB_SITES)
     var subscriptions by mutableStateOf(subscriptionStore.load())
         private set
-    /** Finished availability checks of the 站点 cards, by site name. A site without an entry is still pending. */
-    val siteHealth = mutableStateMapOf<String, VodSiteHealth>()
-    private var siteHealthGeneration = 0
+    /** What a 站点 card shows: green / red dot, or "暂不支持" for site types this app cannot run. */
+    fun siteStatus(entry: VodSiteEntry): VodSiteStatus = SourceHealth.siteStatus(entry)
 
-    /** What the site's card shows: green / red dot, or "暂不支持" for site types this app cannot run. */
-    fun siteStatus(entry: VodSiteEntry): VodSiteStatus {
-        if (!VodSiteChecker.isSupported(entry)) return VodSiteStatus.Unsupported
-        val health = siteHealth[entry.name]?.takeIf { it.signature == VodSiteChecker.signature(entry) }
-            ?: return VodSiteStatus.Pending
-        return if (health.available) VodSiteStatus.Available else VodSiteStatus.Unavailable
-    }
-
-    /**
-     * Checks the supported sites that have no up-to-date result yet, a few at a time; every dot turns
-     * green or red as soon as its own check finishes. A refresh throws the earlier results away.
-     */
-    suspend fun checkSites(context: Context, entries: List<VodSiteEntry>) {
-        if (siteHealthGeneration != refreshGeneration) {
-            siteHealthGeneration = refreshGeneration
-            siteHealth.clear()
-        }
-        siteHealth.keys.retainAll(entries.map { it.name }.toSet())
-        val pending = entries.filter {
-            VodSiteChecker.isSupported(it) && siteHealth[it.name]?.signature != VodSiteChecker.signature(it)
-        }
-        val gate = Semaphore(SITE_CHECK_PARALLELISM)
-        coroutineScope {
-            pending.forEach { entry ->
-                launch {
-                    gate.withPermit {
-                        val available = VodSiteChecker.isAvailable(context, entry)
-                        siteHealth[entry.name] = VodSiteHealth(VodSiteChecker.signature(entry), available)
-                    }
-                }
-            }
-        }
-    }
+    /** What an IPTV card shows; same marks as [siteStatus]. */
+    fun liveStatus(entry: VodLiveEntry): VodSiteStatus = SourceHealth.liveStatus(entry)
 
     /** Switches the top tab; entering 订阅源 always lands on its 站点 section. */
     fun selectTab(index: Int) {
@@ -234,6 +204,8 @@ class NetworkPageState(
 
     init {
         NetworkAuthRegistry.update(sources)
+        // Once per cold start, in the background: check every site and IPTV list that was saved.
+        SourceHealth.checkOnColdStart(appContext, subscriptions)
     }
 
     private fun commit(updated: List<NetworkSource>) {
@@ -335,6 +307,8 @@ class NetworkPageState(
             try {
                 val config = VodConfigParser.load(subscription.address)
                 updateSubscription(id) { it.copy(spider = config.spider, sites = config.sites, lives = config.lives) }
+                // A new or changed subscription: check the sites / IPTV lists it brought in (others keep their result).
+                SourceHealth.checkMissing(appContext, subscriptions)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: VodConfigException) {
@@ -493,7 +467,7 @@ fun rememberNetworkPageState(): NetworkPageState {
     val addAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
     val scope = rememberCoroutineScope()
-    val state = remember { NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context), SubscriptionStore(context), scope) }
+    val state = remember { NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context), SubscriptionStore(context), scope, context.applicationContext) }
     val revision = NetworkSourceStore.revision
     LaunchedEffect(revision) { state.syncWithStore() }
     return state
@@ -509,6 +483,10 @@ fun NetworkPage(
     contentPadding: PaddingValues,
     onOpenSource: (NetworkSource) -> Unit,
     onOpenSite: (VodSiteEntry) -> Unit = {},
+    /** Keys of favorites / private items; private sites and IPTV lists are hidden here. */
+    privateKeys: Set<String> = emptySet(),
+    /** Long press on a 站点 / IPTV card: opens the shared "Manage" dialog for it. */
+    onManage: (FavoriteItem) -> Unit = {},
 ) {
     val context = LocalContext.current
     val unsupportedMessage = stringResource(R.string.network_unsupported)
@@ -541,16 +519,18 @@ fun NetworkPage(
         }
     }
 
-    val siteEntries = remember(state.subscriptions) { VodAggregate.sites(state.subscriptions) }
-    val liveEntries = remember(state.subscriptions) { VodAggregate.lives(state.subscriptions) }
+    val siteEntries = remember(state.subscriptions, privateKeys) {
+        VodAggregate.sites(state.subscriptions).filter { siteFavorite(it).key !in privateKeys }
+    }
+    val liveEntries = remember(state.subscriptions, privateKeys) {
+        VodAggregate.lives(state.subscriptions).filter { liveFavorite(it).key !in privateKeys }
+    }
     val sortedSites = remember(siteEntries, view) { siteEntries.sortedFor(view, added = { it.order }, name = { it.name }) }
-    // Usable sites first, then pending, broken and unsupported ones; the top bar's sort orders each group
+    val sortedLives = remember(liveEntries, view) { liveEntries.sortedFor(view, added = { it.order }, name = { it.name }) }
+    // Usable first, then pending, broken and unsupported ones; the top bar's sort orders each group
     // (the sort below is stable, so it keeps the order the top bar chose inside a group).
     val shownSites = sortedSites.sortedBy { state.siteStatus(it).ordinal }
-    LaunchedEffect(state.tab, state.subTab, siteEntries, state.refreshGeneration) {
-        if (state.tab == 1 && state.subTab == SUBTAB_SITES) state.checkSites(context, siteEntries)
-    }
-    val shownLives = remember(liveEntries, view) { liveEntries.sortedFor(view, added = { it.order }, name = { it.name }) }
+    val shownLives = sortedLives.sortedBy { state.liveStatus(it).ordinal }
     // The top bar's sort menu orders the subscriptions too (ids grow with each add, so id = added order).
     val shownSubscriptions = remember(state.subscriptions, view) {
         state.subscriptions.sortedFor(view, added = { it.id }, name = { it.name })
@@ -581,6 +561,7 @@ fun NetworkPage(
                         title = { it.name },
                         summary = { it.source },
                         onClick = onOpenSite,
+                        onLongPress = { onManage(siteFavorite(it)) },
                         sourceOf = { vodSiteModifier(it) },
                         overlay = { SiteStatusBadge(state.siteStatus(it)) },
                         titleReserve = { if (state.siteStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
@@ -597,6 +578,9 @@ fun NetworkPage(
                         keyOf = { "live-${it.order}" },
                         title = { it.name },
                         summary = { it.source },
+                        onLongPress = { onManage(liveFavorite(it)) },
+                        overlay = { SiteStatusBadge(state.liveStatus(it)) },
+                        titleReserve = { if (state.liveStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
                     )
                 }
             } else if (state.subscriptions.isEmpty()) {
@@ -848,6 +832,12 @@ private fun StatusDot(status: SourceStatus, modifier: Modifier = Modifier) {
             .semantics { contentDescription = description },
     )
 }
+
+private fun siteFavorite(entry: VodSiteEntry): FavoriteItem =
+    FavoriteItem(kind = FavoriteKind.VodSite, name = entry.name, target = entry.name)
+
+private fun liveFavorite(entry: VodLiveEntry): FavoriteItem =
+    FavoriteItem(kind = FavoriteKind.VodLive, name = entry.name, target = entry.live.url)
 
 /**
  * Top-right mark of a 站点 card: a green dot when the site answers, red when it does not (unreachable,
@@ -1407,8 +1397,6 @@ private fun NetworkFieldHint(text: String) {
         modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 12.dp),
     )
 }
-
-private const val SITE_CHECK_PARALLELISM = 4
 
 /** Index of the 站点 tab under 订阅源 (the one shown when 订阅源 is opened). */
 const val SUBTAB_SITES = 0

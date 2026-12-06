@@ -22,6 +22,12 @@ enum class FavoriteKind {
 
     /** A media file of a network source. */
     RemoteFile,
+
+    /** A VOD site of the 订阅源 → 站点 tab, identified by its unique display name. */
+    VodSite,
+
+    /** An IPTV list of the 订阅源 → IPTV tab, identified by its address. */
+    VodLive,
 }
 
 /**
@@ -32,6 +38,7 @@ enum class FavoriteKind {
  * - [LocalMedia]: [target] is the content URI.
  * - [RemoteFolder] / [RemoteFile]: [sourceId] is the network source and [target] the path relative to
  *   its root; [thumbnailUri] is only used for the artwork of remote files.
+ * - [VodSite]: [target] is the site's display name. [VodLive]: [target] is the list's address.
  */
 @Immutable
 data class FavoriteItem(
@@ -47,7 +54,8 @@ data class FavoriteItem(
         get() = favoriteKey(kind, sourceId, target)
 
     val isFolder: Boolean
-        get() = kind == FavoriteKind.LocalFolder || kind == FavoriteKind.RemoteFolder
+        get() = kind == FavoriteKind.LocalFolder || kind == FavoriteKind.RemoteFolder ||
+            kind == FavoriteKind.VodSite || kind == FavoriteKind.VodLive
 }
 
 fun favoriteKey(kind: FavoriteKind, sourceId: Long, target: String): String = when (kind) {
@@ -55,6 +63,8 @@ fun favoriteKey(kind: FavoriteKind, sourceId: Long, target: String): String = wh
     FavoriteKind.LocalMedia -> "lm:$target"
     FavoriteKind.RemoteFolder -> "rf:$sourceId:$target"
     FavoriteKind.RemoteFile -> "rm:$sourceId:$target"
+    FavoriteKind.VodSite -> "vs:$target"
+    FavoriteKind.VodLive -> "vl:$target"
 }
 
 fun MediaFolder.toFavorite(): FavoriteItem =

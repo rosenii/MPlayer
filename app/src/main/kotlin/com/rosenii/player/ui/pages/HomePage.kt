@@ -373,6 +373,20 @@ internal fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): Resolve
         folderSummary = stringResource(R.string.home_favorite_network_folder),
     )
 
+    FavoriteKind.VodSite -> ResolvedFavorite(
+        item = item,
+        media = null,
+        description = null,
+        folderSummary = stringResource(R.string.network_subtab_sites),
+    )
+
+    FavoriteKind.VodLive -> ResolvedFavorite(
+        item = item,
+        media = null,
+        description = null,
+        folderSummary = stringResource(R.string.network_subtab_iptv),
+    )
+
     FavoriteKind.LocalMedia -> {
         val entry = library.items.firstOrNull { it.uri == item.target } ?: favoriteMediaEntry(item, item.target)
         ResolvedFavorite(item = item, media = entry, description = null, folderSummary = null)
@@ -822,5 +836,6 @@ fun HomeSearchResults(
 private fun folderSourceRoute(item: FavoriteItem): Route? = when (item.kind) {
     FavoriteKind.LocalFolder -> Route.Library(LibraryKind.Folders, item.target)
     FavoriteKind.RemoteFolder -> Route.Remote(item.sourceId, item.target)
+    FavoriteKind.VodSite -> Route.Vod(item.target)
     else -> null
 }

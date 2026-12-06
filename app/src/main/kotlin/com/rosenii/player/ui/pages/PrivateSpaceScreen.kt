@@ -683,6 +683,7 @@ private fun PrivateRowView(
             when (item.kind) {
                 FavoriteKind.LocalFolder -> Route.Private(LOCATION_LOCAL + item.target)
                 FavoriteKind.RemoteFolder -> Route.Remote(item.sourceId, item.target)
+                FavoriteKind.VodSite -> Route.Vod(item.target)
                 else -> null
             }
         }
