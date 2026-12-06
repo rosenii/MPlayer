@@ -506,4 +506,8 @@
     <string name="pro_feature_subtitle_summary">Customize subtitle font, size and colour.</string>
     <string name="pro_feature_subscriptions_summary">Subscription sources: sites, IPTV and subscriptions.</string>
     <string name="subscription_disabled">Off</string>
+    <string name="music_info_size">Tamaño del archivo</string>
+    <string name="music_info_bit_depth">Profundidad de bits</string>
+    <string name="music_info_quality">Calidad de sonido</string>
+    <string name="music_info_bitrate">Tasa de bits</string>
 </resources>

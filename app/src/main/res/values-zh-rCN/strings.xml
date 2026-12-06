@@ -558,4 +558,8 @@
     <string name="live_prev_channel">上一个频道</string>
     <string name="live_next_channel">下一个频道</string>
     <string name="live_source">线路 %1$d / %2$d</string>
+    <string name="music_info_size">文件大小</string>
+    <string name="music_info_bit_depth">位深</string>
+    <string name="music_info_quality">音质</string>
+    <string name="music_info_bitrate">码率</string>
 </resources>

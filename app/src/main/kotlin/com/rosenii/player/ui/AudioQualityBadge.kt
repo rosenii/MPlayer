@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +44,23 @@ enum class AudioQuality(val code: Int, val label: String, val color: Color) {
         fun fromCode(code: Int): AudioQuality? = entries.firstOrNull { it.code == code }
     }
 }
+
+/** What is known about an audio stream before it is judged; 0 / empty mean "not known". [bitrate] is bit/s. */
+data class AudioFacts(
+    val mime: String = "",
+    val sampleRate: Int = 0,
+    val channels: Int = 0,
+    val bitrate: Int = 0,
+    val bitDepth: Int = 0,
+)
+
+/** What the song info sheet shows: file size in bytes (0 = unknown), bit depth (0 = unknown), kbit/s, tier. */
+data class AudioDetails(
+    val sizeBytes: Long,
+    val bitDepth: Int,
+    val bitrateKbps: Int,
+    val quality: AudioQuality?,
+)
 
 /**
  * Works out the [AudioQuality] of a local audio file from its header ([MediaExtractor]) and the file's size and
@@ -133,66 +151,126 @@ object AudioQualityStore {
         }
     }
 
-    /** The tier code (1..3), [NONE] when the file has no tier to show, null when it cannot be read. */
-    private fun probe(context: Context, entry: MediaEntry): Int? {
-        val uri = Uri.parse(entry.uri)
-        // A list must not hit the network: only local files are probed.
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT && uri.scheme != ContentResolver.SCHEME_FILE) return null
+    private fun isLocal(uri: Uri) =
+        uri.scheme == ContentResolver.SCHEME_CONTENT || uri.scheme == ContentResolver.SCHEME_FILE
 
-        var mime = ""
-        var sampleRate = 0
-        var channels = 0
-        var streamBitrate = 0
-        var bitDepth = 0
+    /** The audio track header of a local file; all zeros / empty when the platform cannot open it. */
+    private fun headerFacts(context: Context, uri: Uri): AudioFacts {
         val extractor = MediaExtractor()
-        try {
+        return try {
             extractor.setDataSource(context.applicationContext, uri, null)
+            var facts = AudioFacts()
             for (i in 0 until extractor.trackCount) {
                 val format = extractor.getTrackFormat(i)
                 val trackMime = format.getString(MediaFormat.KEY_MIME) ?: continue
                 if (trackMime.startsWith("audio/")) {
-                    mime = trackMime
-                    sampleRate = format.intOrZero(MediaFormat.KEY_SAMPLE_RATE)
-                    channels = format.intOrZero(MediaFormat.KEY_CHANNEL_COUNT)
-                    streamBitrate = format.intOrZero(MediaFormat.KEY_BIT_RATE)
-                    bitDepth = bitDepthOf(format)
+                    facts = AudioFacts(
+                        mime = trackMime,
+                        sampleRate = format.intOrZero(MediaFormat.KEY_SAMPLE_RATE),
+                        channels = format.intOrZero(MediaFormat.KEY_CHANNEL_COUNT),
+                        bitrate = format.intOrZero(MediaFormat.KEY_BIT_RATE),
+                        bitDepth = bitDepthOf(format),
+                    )
                     break
                 }
             }
+            facts
         } catch (_: Exception) {
-            // Formats the platform cannot open (APE, DSD ...) still get a tier from the extension and size.
+            // Formats the platform cannot open (APE, DSD ...) still get a verdict from the extension and size.
+            AudioFacts()
         } finally {
             runCatching { extractor.release() }
         }
+    }
 
-        val extension = entry.fileName.substringAfterLast('.', "").lowercase()
-        val lossless = mime in LosslessMimes || (extension in LosslessExtensions && mime != "audio/mp4a-latm")
+    private class Verdict(val code: Int, val kbps: Int)
+
+    private fun judge(facts: AudioFacts, fileName: String, sizeBytes: Long, durationMs: Long): Verdict {
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        val lossless = facts.mime in LosslessMimes || (extension in LosslessExtensions && facts.mime != "audio/mp4a-latm")
         // Average bitrate of the whole file in kbit/s (bits per millisecond).
-        val averageKbps = if (entry.durationMs > 0L && entry.sizeBytes > 0L) {
-            (entry.sizeBytes * 8L / entry.durationMs).toInt()
-        } else {
-            0
-        }
+        val averageKbps = if (durationMs > 0L && sizeBytes > 0L) (sizeBytes * 8L / durationMs).toInt() else 0
+        val kbps = if (facts.bitrate > 0) facts.bitrate / 1000 else averageKbps
 
         if (!lossless) {
-            val kbps = if (streamBitrate > 0) streamBitrate / 1000 else averageKbps
-            return when {
+            val code = when {
                 kbps <= 0 -> NONE
                 kbps >= 256 -> AudioQuality.HQ.code
                 else -> AudioQuality.SQ.code
             }
+            return Verdict(code, kbps)
         }
 
-        if (bitDepth == 0 && sampleRate > 0 && channels > 0 && averageKbps > 0) {
+        var depth = facts.bitDepth
+        if (depth == 0 && facts.sampleRate > 0 && facts.channels > 0 && averageKbps > 0) {
             // Bits per sample actually stored: exact for PCM, a rough guide for compressed lossless
             // (16-bit FLAC settles around 7-11 bits, 24-bit FLAC around 13-18 bits).
-            val storedBits = averageKbps * 1000.0 / (sampleRate.toDouble() * channels)
-            val raw = mime == "audio/raw" || extension == "wav" || extension == "wave" || extension == "aif" || extension == "aiff"
-            bitDepth = if (storedBits >= (if (raw) 20.0 else 12.5)) 24 else 16
+            val storedBits = averageKbps * 1000.0 / (facts.sampleRate.toDouble() * facts.channels)
+            val raw = facts.mime == "audio/raw" || extension == "wav" || extension == "wave" ||
+                extension == "aif" || extension == "aiff"
+            depth = if (storedBits >= (if (raw) 20.0 else 12.5)) 24 else 16
         }
-        val hiRes = bitDepth >= 24 || sampleRate >= 88_200
-        return if (hiRes) AudioQuality.HR.code else AudioQuality.HQ.code
+        val hiRes = depth >= 24 || facts.sampleRate >= 88_200
+        return Verdict(if (hiRes) AudioQuality.HR.code else AudioQuality.HQ.code, kbps)
     }
+
+    /** The tier code (1..3), [NONE] when the file has no tier to show, null when it cannot be probed. */
+    private fun probe(context: Context, entry: MediaEntry): Int? {
+        val uri = Uri.parse(entry.uri)
+        // A list must not hit the network: only local files are probed.
+        if (!isLocal(uri)) return null
+        return judge(headerFacts(context, uri), entry.fileName, entry.sizeBytes, entry.durationMs).code
+    }
+
+    private fun nameAndSize(context: Context, uri: Uri): Pair<String, Long> = when (uri.scheme) {
+        ContentResolver.SCHEME_FILE -> {
+            val f = File(uri.path.orEmpty())
+            f.name to (if (f.isFile) f.length() else 0L)
+        }
+
+        ContentResolver.SCHEME_CONTENT -> {
+            var name = uri.lastPathSegment.orEmpty()
+            var size = 0L
+            runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        cursor.getString(0)?.let { name = it }
+                        if (!cursor.isNull(1)) size = cursor.getLong(1)
+                    }
+                }
+            }
+            name to size
+        }
+
+        else -> uri.lastPathSegment.orEmpty() to 0L
+    }
+
+    /**
+     * Everything the song info sheet shows about the stream. The player's own track format ([playerFacts],
+     * which also covers network streams) wins where it knows a value; for a local file the header and the file
+     * size fill in the rest. Size is 0 when unknown (streams); bit depth is 0 when it was not read from the file
+     * (lossy formats have none); the quality is only a guess from the data we have.
+     */
+    suspend fun details(context: Context, uri: Uri, durationMs: Long, playerFacts: AudioFacts?): AudioDetails =
+        withContext(Dispatchers.IO) {
+            val (name, size) = nameAndSize(context, uri)
+            val header = if (isLocal(uri)) headerFacts(context, uri) else AudioFacts()
+            val facts = AudioFacts(
+                mime = playerFacts?.mime?.takeIf { it.isNotEmpty() } ?: header.mime,
+                sampleRate = playerFacts?.sampleRate?.takeIf { it > 0 } ?: header.sampleRate,
+                channels = playerFacts?.channels?.takeIf { it > 0 } ?: header.channels,
+                bitrate = playerFacts?.bitrate?.takeIf { it > 0 } ?: header.bitrate,
+                bitDepth = playerFacts?.bitDepth?.takeIf { it > 0 } ?: header.bitDepth,
+            )
+            val verdict = judge(facts, name, size, durationMs)
+            AudioDetails(size, facts.bitDepth, verdict.kbps, AudioQuality.fromCode(verdict.code))
+        }
 }
 
 @Composable

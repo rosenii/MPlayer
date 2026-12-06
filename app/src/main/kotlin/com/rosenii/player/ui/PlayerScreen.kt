@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -2686,6 +2687,34 @@ private fun MusicMoreDialogs(
         val lyricist = info?.lyricist ?: clean(meta.writer)
         val composer = info?.composer ?: clean(meta.composer)
         val genre = info?.genre ?: clean(meta.genre)
+        // Size, bit depth, quality and bitrate: the player's own audio track format first (it also covers streams),
+        // the local file's header and size for whatever it does not say.
+        val infoContext = LocalContext.current
+        val playerFacts = remember(mediaUri) {
+            val group = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+            val index = group?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) } }
+            if (group != null && index != null) {
+                val f = group.getTrackFormat(index)
+                AudioFacts(
+                    mime = f.sampleMimeType.orEmpty(),
+                    sampleRate = f.sampleRate.coerceAtLeast(0),
+                    channels = f.channelCount.coerceAtLeast(0),
+                    bitrate = maxOf(f.averageBitrate, f.bitrate, 0),
+                    bitDepth = when (f.pcmEncoding) {
+                        C.ENCODING_PCM_8BIT -> 8
+                        C.ENCODING_PCM_16BIT -> 16
+                        C.ENCODING_PCM_24BIT -> 24
+                        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32
+                        else -> 0
+                    },
+                )
+            } else {
+                null
+            }
+        }
+        val audioDetails by produceState<AudioDetails?>(null, mediaUri, duration) {
+            value = mediaUri?.let { AudioQualityStore.details(infoContext, it, duration, playerFacts) }
+        }
         GlassBottomSheet(
             show = showInfo,
             onDismissRequest = onDismissInfo,
@@ -2707,6 +2736,26 @@ private fun MusicMoreDialogs(
                 composer?.let { Row2(stringResource(R.string.music_info_composer), it) }
                 genre?.let { Row2(stringResource(R.string.music_info_genre), it) }
                 if (duration > 0L) Row2(stringResource(R.string.music_info_duration), formatTime(duration))
+                audioDetails?.let { d ->
+                    if (d.sizeBytes > 0L) {
+                        Row2(
+                            stringResource(R.string.music_info_size),
+                            android.text.format.Formatter.formatFileSize(infoContext, d.sizeBytes),
+                        )
+                    }
+                    if (d.bitDepth > 0) Row2(stringResource(R.string.music_info_bit_depth), "${d.bitDepth} bit")
+                    d.quality?.let { q ->
+                        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                            Text(
+                                text = stringResource(R.string.music_info_quality),
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                fontSize = 13.sp,
+                            )
+                            Text(text = q.label, color = q.color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (d.bitrateKbps > 0) Row2(stringResource(R.string.music_info_bitrate), "${d.bitrateKbps} kbps")
+                }
                 mediaUri?.let { Row2(stringResource(R.string.music_info_source), Uri.decode(it.toString())) }
             }
         }
