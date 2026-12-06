@@ -44,7 +44,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.filter
 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -197,6 +200,11 @@ private fun EmbyBrowseScreenContent(
     var openedInitialPath by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var load by remember(page) { mutableStateOf<EmbyLoad>(EmbyLoad.Loading) }
+    // Paged libraries (VOD): the next page to ask for, whether the end was reached, and a request in flight.
+    var nextPage by remember(page) { mutableIntStateOf(2) }
+    var endReached by remember(page) { mutableStateOf(false) }
+    var loadingMore by remember(page) { mutableStateOf(false) }
+    var moreFailures by remember(page) { mutableIntStateOf(0) }
     var pendingCertificate by remember { mutableStateOf<ServerCertificate?>(null) }
     var inspecting by remember { mutableStateOf(false) }
     val certificateReadFailed = stringResource(R.string.remote_cert_read_failed)
@@ -289,6 +297,9 @@ private fun EmbyBrowseScreenContent(
                 }.let { EmbyLoad.HomeData(it) }
 
                 is EmbyPage.Library -> provider.children(current.item.id).also { list ->
+                    nextPage = 2
+                    endReached = false
+                    moreFailures = 0
                     withContext(Dispatchers.IO) { EmbyCache.saveChildren(source, current.item.id, list) }
                 }.let { EmbyLoad.Children(it) }
 
@@ -348,6 +359,35 @@ private fun EmbyBrowseScreenContent(
             }
         }
     }
+    val loadMore: () -> Unit = more@{
+        val library = page as? EmbyPage.Library ?: return@more
+        if (!provider.pagedChildren || loadingMore || endReached || load !is EmbyLoad.Children) return@more
+        loadingMore = true
+        scope.launch {
+            try {
+                val list = provider.childrenPage(library.item.id, nextPage)
+                // The user may have left this page (or refreshed it) while the request ran.
+                val shown = load as? EmbyLoad.Children
+                if (page != library || shown == null) return@launch
+                val known = shown.items.mapTo(HashSet()) { it.id }
+                val fresh = list.filter { known.add(it.id) }
+                if (fresh.isEmpty()) {
+                    endReached = true
+                } else {
+                    nextPage++
+                    moreFailures = 0
+                    load = EmbyLoad.Children(shown.items + fresh)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A few retries (the next scroll or the loop below asks again), then stop.
+                if (++moreFailures >= 3) endReached = true
+            } finally {
+                loadingMore = false
+            }
+        }
+    }
     val openFolder: (EmbyItem) -> Unit = { item ->
         // Tell the next page what this item is, so it opens straight on its own page instead of the home page.
         EmbyCache.rememberItem(provider.cacheKey, item)
@@ -404,6 +444,9 @@ private fun EmbyBrowseScreenContent(
                     onBack = onBack,
                     onRefresh = refresh,
                     onOpenDetail = openFolder,
+                    hasMore = provider.pagedChildren && !endReached,
+                    loadingMore = loadingMore,
+                    onLoadMore = loadMore,
                 )
 
                 is EmbyLoad.DetailData -> EmbyDetailView(
@@ -981,16 +1024,31 @@ private fun EmbyCategoryView(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onOpenDetail: (EmbyItem) -> Unit,
+    hasMore: Boolean = false,
+    loadingMore: Boolean = false,
+    onLoadMore: () -> Unit = {},
 ) {
     EmbyStatusBarIcons(darkBackground = false)
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
+    val loadingMoreState = rememberUpdatedState(loadingMore)
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val contentUnderTopBar = remember(listState, scrollBehavior) {
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
+    }
+    // Ask for the next page whenever the end of the list is close. The row count and the loading flag are part
+    // of the snapshot, so a page that is too short to fill the screen (or a request that just finished) asks again.
+    val currentHasMore by rememberUpdatedState(hasMore)
+    val currentOnLoadMore by rememberUpdatedState(onLoadMore)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            Triple(last >= info.totalItemsCount - 4, info.totalItemsCount, loadingMoreState.value)
+        }.filter { it.first && currentHasMore }.collect { currentOnLoadMore() }
     }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -1062,6 +1120,16 @@ private fun EmbyCategoryView(
                                 }
                                 repeat(3 - row.size) {
                                     Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        if (hasMore) {
+                            item(key = "emby-category-more") {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    InfiniteProgressIndicator()
                                 }
                             }
                         }

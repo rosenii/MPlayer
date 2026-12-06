@@ -31,7 +31,7 @@ object VodSiteChecker {
 
     /**
      * Whether this app can run the site at all: the CMS types 0 / 1 / 4 and type 3 sites with a `csp_<n>`
-     * spider. Script sites (`./cat/*.js`, drpy2 `*.js`, `*.py`) and unknown types are not supported.
+     * spider. Script sites (cat js, drpy2 js and py scripts) and unknown types are not supported.
      */
     fun isSupported(entry: VodSiteEntry): Boolean = when (entry.site.type) {
         0, 1, 4 -> true

@@ -7,6 +7,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
@@ -75,15 +78,19 @@ class VodProvider(
         }
         val categories = topLevel(classes)
         val latestFolder = folder("c:0", labels.latest, null)
+        // Every category gets its shelf (a few requests at a time, a slow category is skipped after a timeout).
+        val gate = Semaphore(SHELF_PARALLELISM)
         val shelves = coroutineScope {
-            categories.take(MAX_SHELVES).map { category ->
+            categories.map { category ->
                 async {
-                    val page = try {
-                        fetchPage(Op.Videos(1, category.id))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
+                    val page = gate.withPermit {
+                        try {
+                            withTimeoutOrNull(SHELF_TIMEOUT_MS) { fetchPage(Op.Videos(1, category.id)) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
                     }
                     category to page?.entries.orEmpty().map(::listItem).take(SHELF_SIZE)
                 }
@@ -123,25 +130,15 @@ class VodProvider(
         }
     }
 
-    /** The first pages of a category (`c:0` is the latest updates of the whole site). */
-    override suspend fun children(parentId: String): List<EmbyItem> {
+    /** A category is read page by page while the grid is scrolled (`c:0` is the latest updates of the site). */
+    override val pagedChildren: Boolean = true
+
+    override suspend fun children(parentId: String): List<EmbyItem> = childrenPage(parentId, 1)
+
+    override suspend fun childrenPage(parentId: String, page: Int): List<EmbyItem> {
         ensureSupported()
         val typeId = parentId.removePrefix("c:").takeIf { it.isNotBlank() && it != "0" }
-        val pages = coroutineScope {
-            (1..CATEGORY_PAGES).map { page ->
-                async {
-                    try {
-                        fetchPage(Op.Videos(page, typeId))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // The first page decides success; later pages are a bonus.
-                        if (page == 1) throw e else null
-                    }
-                }
-            }.awaitAll()
-        }
-        return pages.filterNotNull().flatMap { it.entries }.distinctBy { it.id }.map(::listItem)
+        return fetchPage(Op.Videos(page, typeId)).entries.distinctBy { it.id }.map(::listItem)
     }
 
     // ---- Detail --------------------------------------------------------------------------------
@@ -628,10 +625,10 @@ class VodProvider(
     private companion object {
         const val USER_AGENT = "okhttp/4.12.0"
         const val LAZY = "vodplay:"
-        const val MAX_SHELVES = 5
+        const val SHELF_PARALLELISM = 4
+        const val SHELF_TIMEOUT_MS = 12_000L
         const val SHELF_SIZE = 12
         const val FEATURED_SIZE = 8
-        const val CATEGORY_PAGES = 3
         val YEAR = Regex("(19|20)\\d{2}")
     }
 }

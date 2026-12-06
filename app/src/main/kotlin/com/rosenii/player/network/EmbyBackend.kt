@@ -15,6 +15,13 @@ interface EmbyBackend {
     suspend fun inspectCertificate(): ServerCertificate?
     suspend fun home(): EmbyHome
     suspend fun children(parentId: String): List<EmbyItem>
+
+    /** True when a library's items arrive page by page ([childrenPage]) instead of all at once by [children]. */
+    val pagedChildren: Boolean get() = false
+
+    /** One 1-based page of a library; an empty list means there is nothing more. Only used when [pagedChildren]. */
+    suspend fun childrenPage(parentId: String, page: Int): List<EmbyItem> =
+        if (page == 1) children(parentId) else emptyList()
     suspend fun detail(id: String): EmbyDetail?
     suspend fun firstPlayable(item: EmbyItem): EmbyItem?
     fun imageUrl(item: EmbyItem, type: EmbyImageType, maxWidth: Int = 640): String?
