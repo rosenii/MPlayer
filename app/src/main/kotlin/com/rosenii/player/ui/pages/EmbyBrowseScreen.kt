@@ -1859,7 +1859,7 @@ private fun EmbySearchResults(
  */
 @Composable
 private fun EmbyHeroScaffold(
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
+    backdrop: top.yukonga.miuix.kmp.blur.LayerBackdrop,
     listState: androidx.compose.foundation.lazy.LazyListState,
     background: Color,
     onBack: () -> Unit,
