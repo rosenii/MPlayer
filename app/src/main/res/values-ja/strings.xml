@@ -91,6 +91,7 @@
     <string name="settings_version">バージョン</string>
     <string name="player_audio_only">音声のみ</string>
     <string name="player_listening">聴いています…</string>
+    <string name="player_loading">読み込み中…</string>
     <string name="player_speed">再生速度</string>
     <string name="player_more">その他</string>
     <string name="player_pip">ピクチャーインピクチャー</string>
@@ -172,6 +173,7 @@
     <string name="remote_error_network">サーバーに接続できません</string>
     <string name="remote_error_server">サーバーがエラーを返しました</string>
     <string name="remote_error_response">サーバーの応答を読み取れません</string>
+    <string name="remote_error_unsupported">このサイト形式にはまだ対応していません</string>
     <string name="remote_error_certificate">サーバーの証明書を確認できません</string>
     <string name="remote_trust_certificate">この証明書を信頼</string>
     <string name="remote_cert_title">この証明書を信頼しますか？</string>
@@ -453,6 +455,10 @@
     <string name="subscription_read_failed">ファイルを読み込めませんでした</string>
     <string name="subscription_json_name">JSON 購読</string>
     <string name="subscription_iptv_name">IPTV 購読</string>
+    <string name="vod_latest">新着</string>
+    <string name="vod_director">監督</string>
+    <string name="vod_actor">出演</string>
+    <string name="vod_area">地域</string>
     <string name="subscription_delete_title">購読を削除</string>
     <string name="subscription_delete_summary">「%1$s」を削除しますか？</string>
     <string name="network_subtab_sites">サイト</string>

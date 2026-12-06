@@ -127,6 +127,7 @@ import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -334,6 +335,8 @@ private fun PlayerContent(
     var tracksStale by remember { mutableStateOf(false) }
     var confirmedMusic by remember { mutableStateOf<Boolean?>(null) }
     var settleTimedOut by remember { mutableStateOf(false) }
+    // The item failed to load or play; the loading screen then says so instead of spinning forever.
+    var playbackFailed by remember { mutableStateOf(false) }
 
     fun sync(p: Player) {
         isPlaying = p.isPlaying
@@ -349,6 +352,7 @@ private fun PlayerContent(
         queueIndex = p.currentMediaItemIndex
         queueSize = p.mediaItemCount
         audioOnly = p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
+        playbackFailed = p.playerError != null
         videoWidth = p.videoSize.width
         videoHeight = p.videoSize.height
         pixelRatio = p.videoSize.pixelWidthHeightRatio
@@ -1420,8 +1424,12 @@ private fun PlayerContent(
                                 },
                             surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
                         )
-                    } else {
+                    } else if (audioOnly) {
+                        // Only when the user switched the picture off ("listen only").
                         AudioScene()
+                    } else {
+                        // No video track yet: the item is still opening (network media), not audio playback.
+                        LoadingScene(title = title, failed = playbackFailed)
                     }
                 }
             }
@@ -2094,6 +2102,62 @@ internal fun SeekIcon(forward: Boolean, description: String) {
             drawPath(path, Color.White, style = Fill)
         }
         Text(text = "10", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/**
+ * Shown while an item is opening and no picture is available yet (slow network sources, a VOD line being
+ * resolved). Replaces the "listening" backdrop, which is only right when the user turned the video off.
+ * Like [AudioScene] it keeps clear of the top bar and the centre transport row.
+ */
+@Composable
+private fun LoadingScene(title: String, failed: Boolean) {
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().background(Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        val top = insets.calculateTopPadding() + 8.dp + ButtonSize + 8.dp
+        val bottom = maxHeight / 2 + PlayButtonSize / 2 + 12.dp
+        val band = (maxHeight - top - bottom).coerceAtLeast(0.dp)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = top)
+                .fillMaxWidth()
+                .height(band)
+                .padding(horizontal = 48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!failed) {
+                    InfiniteProgressIndicator(
+                        color = Color.White,
+                        size = if (band >= 96.dp) 40.dp else 28.dp,
+                        strokeWidth = 3.dp,
+                        orbitingDotSize = 4.dp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+                Text(
+                    text = stringResource(if (failed) R.string.remote_play_failed else R.string.player_loading),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 16.sp,
+                    textAlign = TextAlign.Center,
+                )
+                if (!failed && band >= 96.dp && title.isNotBlank()) {
+                    Text(
+                        text = title,
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

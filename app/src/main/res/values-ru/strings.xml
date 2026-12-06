@@ -103,6 +103,7 @@
     <string name="settings_version">Версия</string>
     <string name="player_audio_only">Только звук</string>
     <string name="player_listening">Идёт прослушивание…</string>
+    <string name="player_loading">Загрузка…</string>
     <string name="player_speed">Скорость воспроизведения</string>
     <string name="player_more">Ещё</string>
     <string name="player_pip">Картинка в картинке</string>
@@ -184,6 +185,7 @@
     <string name="remote_error_network">Не удаётся подключиться к серверу</string>
     <string name="remote_error_server">Сервер вернул ошибку</string>
     <string name="remote_error_response">Не удаётся прочитать ответ сервера</string>
+    <string name="remote_error_unsupported">Этот тип сайта пока не поддерживается</string>
     <string name="remote_error_certificate">Не удаётся проверить сертификат сервера</string>
     <string name="remote_trust_certificate">Доверять этому сертификату</string>
     <string name="remote_cert_title">Доверять этому сертификату?</string>
@@ -465,6 +467,10 @@
     <string name="subscription_read_failed">Не удалось прочитать файл</string>
     <string name="subscription_json_name">Подписка JSON</string>
     <string name="subscription_iptv_name">Подписка IPTV</string>
+    <string name="vod_latest">Новинки</string>
+    <string name="vod_director">Режиссёр</string>
+    <string name="vod_actor">В ролях</string>
+    <string name="vod_area">Регион</string>
     <string name="subscription_delete_title">Удалить подписку</string>
     <string name="subscription_delete_summary">Удалить «%1$s»?</string>
     <string name="network_subtab_sites">Сайты</string>

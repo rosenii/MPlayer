@@ -28,3 +28,9 @@
 # optionally references JDK classes that Android does not have.
 -keep class org.apache.commons.net.ftp.parser.** { *; }
 -dontwarn org.apache.commons.net.**
+
+# VOD spider jars (type 3 sites) are loaded at run time and extend / call these by their original names.
+-keep class com.github.catvod.** { *; }
+-keep class okhttp3.** { *; }
+-keep class okio.** { *; }
+-dontwarn com.github.catvod.**

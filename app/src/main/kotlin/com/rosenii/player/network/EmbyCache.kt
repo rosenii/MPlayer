@@ -219,6 +219,7 @@ object EmbyCache {
         .put("playedPct", playedPercentage.toDouble())
         .put("logoTag", logoTag ?: JSONObject.NULL)
         .put("logoItemId", logoItemId ?: JSONObject.NULL)
+        .put("playUrl", playUrl ?: JSONObject.NULL)
 
     private fun EmbyMediaInfo.toJson(): JSONObject = JSONObject()
         .put("fileName", fileName ?: JSONObject.NULL)
@@ -307,6 +308,7 @@ object EmbyCache {
             playedPercentage = o.optDouble("playedPct", 0.0).toFloat(),
             logoTag = o.str("logoTag"),
             logoItemId = o.str("logoItemId"),
+            playUrl = o.str("playUrl"),
         )
     }
 }

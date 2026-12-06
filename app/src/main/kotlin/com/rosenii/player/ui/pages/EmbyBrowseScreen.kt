@@ -34,7 +34,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -43,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,7 +73,7 @@ import com.rosenii.player.network.EmbyDetail
 import com.rosenii.player.network.EmbyHome
 import com.rosenii.player.network.EmbyImageType
 import com.rosenii.player.network.EmbyItem
-import com.rosenii.player.network.EmbyProvider
+import com.rosenii.player.network.EmbyBackend
 import com.rosenii.player.network.EmbySection
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.ServerCertificate
@@ -147,7 +150,39 @@ private val HeroHeight = 600.dp
 @Composable
 fun EmbyBrowseScreen(
     title: String,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
+    sourceId: Long,
+    onBack: () -> Unit,
+    onOpenFolder: (itemId: String) -> Unit,
+    onPlay: (itemId: String, url: String, title: String, startPositionMs: Long) -> Unit,
+    initialPath: String = "",
+    certificateTrusted: Boolean = false,
+    onTrustCertificate: (String) -> Unit = {},
+    /** The route [onOpenFolder] pushes for an item; the cards expand into it. Defaults to the source's own page. */
+    routeOf: ((itemId: String) -> Route)? = null,
+) {
+    CompositionLocalProvider(LocalEmbyItemRoute provides (routeOf ?: { id -> Route.Remote(sourceId, id) })) {
+        EmbyBrowseScreenContent(
+            title = title,
+            provider = provider,
+            sourceId = sourceId,
+            onBack = onBack,
+            onOpenFolder = onOpenFolder,
+            onPlay = onPlay,
+            initialPath = initialPath,
+            certificateTrusted = certificateTrusted,
+            onTrustCertificate = onTrustCertificate,
+        )
+    }
+}
+
+/** Route that opening an item's page pushes; the item's card is the source of that page's expansion. */
+private val LocalEmbyItemRoute = compositionLocalOf<(String) -> Route> { { id -> Route.Remote(0L, id) } }
+
+@Composable
+private fun EmbyBrowseScreenContent(
+    title: String,
+    provider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onOpenFolder: (itemId: String) -> Unit,
@@ -466,7 +501,7 @@ private fun EmbyStatusBarIcons(darkBackground: Boolean) {
 private fun EmbyHomeView(
     title: String,
     home: EmbyHome,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -571,7 +606,7 @@ private fun EmbyHomeView(
  */
 @Composable
 private fun EmbyTitleLogo(
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     url: String,
     textColor: Color,
     modifier: Modifier = Modifier,
@@ -621,7 +656,7 @@ private fun logoBrightness(image: ImageBitmap): Float {
 @Composable
 private fun EmbyHeroPager(
     featured: List<EmbyItem>,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     pagerState: PagerState,
     onTint: (String, Color) -> Unit,
@@ -670,7 +705,7 @@ private fun EmbyHeroPager(
 @Composable
 private fun EmbyHeroPage(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onTint: (Color) -> Unit,
     onClick: () -> Unit,
@@ -836,7 +871,7 @@ private fun EmbyHeroRating(rating: Float, color: Color = Color.White) {
 @Composable
 private fun EmbyMyMediaRow(
     libraries: List<EmbyItem>,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onOpenLibrary: (EmbyItem) -> Unit,
 ) {
@@ -877,7 +912,7 @@ private fun EmbyMyMediaRow(
 @Composable
 private fun EmbySectionRow(
     section: EmbySection,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onViewAll: () -> Unit,
     onOpenDetail: (EmbyItem) -> Unit,
@@ -941,7 +976,7 @@ private fun EmbySectionRow(
 private fun EmbyCategoryView(
     title: String,
     entries: List<EmbyItem>,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -1040,7 +1075,7 @@ private fun EmbyCategoryView(
 @Composable
 private fun EmbyDetailView(
     detail: EmbyDetail,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -1139,7 +1174,7 @@ private fun EmbyDetailView(
                     val sectionTitle = detail.selectedSeason?.name
                         ?: item.seriesName
                         ?: stringResource(R.string.emby_episodes)
-                    val seasonTarget = detail.selectedSeason?.takeIf { it.id != item.id }
+                    val seasonTarget = detail.selectedSeason?.takeIf { it.id != item.id && provider.hasSeasonPages }
                     Column(modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding),
@@ -1337,7 +1372,7 @@ private fun EmbyDetailView(
 @Composable
 private fun EmbyDetailHero(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     tint: Color,
     isDark: Boolean,
     onTint: (Color) -> Unit,
@@ -1434,7 +1469,7 @@ private fun EmbyPlayButton(onClick: () -> Unit, source: Modifier) {
 @Composable
 private fun EmbyCategoryCell(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1474,7 +1509,7 @@ private fun EmbyCategoryCell(
 @Composable
 private fun EmbyPosterCell(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onClick: () -> Unit,
     width: androidx.compose.ui.unit.Dp,
@@ -1515,7 +1550,7 @@ private fun EmbyPosterCell(
 @Composable
 private fun EmbyLibraryCard(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onClick: () -> Unit,
 ) {
@@ -1546,7 +1581,7 @@ private fun EmbyLibraryCard(
 @Composable
 private fun EmbyEpisodeCard(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     onClick: () -> Unit,
 ) {
     val progress = resumeFraction(item)
@@ -1750,7 +1785,7 @@ private fun EmbyFailure(
 @Composable
 private fun embyCategorySource(item: EmbyItem, sourceId: Long): Modifier =
     Modifier.navTransitionSource(
-        route = Route.Remote(sourceId, item.id),
+        route = LocalEmbyItemRoute.current(item.id),
         cornerRadius = 14.dp,
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
         sourceKey = "emby-category-${item.id}",
@@ -1759,7 +1794,7 @@ private fun embyCategorySource(item: EmbyItem, sourceId: Long): Modifier =
 @Composable
 private fun embyDetailSource(item: EmbyItem, sourceId: Long): Modifier =
     Modifier.navTransitionSource(
-        route = Route.Remote(sourceId, item.id),
+        route = LocalEmbyItemRoute.current(item.id),
         cornerRadius = 12.dp,
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
         sourceKey = "emby-detail-${item.id}",
@@ -1812,4 +1847,5 @@ private fun embyErrorText(reason: RemoteException.Reason): Int = when (reason) {
     RemoteException.Reason.Certificate -> R.string.remote_error_certificate
     RemoteException.Reason.OtpRequired -> R.string.remote_error_otp_required
     RemoteException.Reason.PasswordRequired -> R.string.remote_error_password_required
+    RemoteException.Reason.Unsupported -> R.string.remote_error_unsupported
 }

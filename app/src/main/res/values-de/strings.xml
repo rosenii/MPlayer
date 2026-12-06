@@ -95,6 +95,7 @@
     <string name="settings_version">Version</string>
     <string name="player_audio_only">Nur Audio</string>
     <string name="player_listening">Hört zu …</string>
+    <string name="player_loading">Wird geladen …</string>
     <string name="player_speed">Wiedergabegeschwindigkeit</string>
     <string name="player_more">Mehr</string>
     <string name="player_pip">Bild-im-Bild</string>
@@ -176,6 +177,7 @@
     <string name="remote_error_network">Server nicht erreichbar</string>
     <string name="remote_error_server">Der Server hat einen Fehler zurückgegeben</string>
     <string name="remote_error_response">Die Serverantwort kann nicht gelesen werden</string>
+    <string name="remote_error_unsupported">Dieser Site-Typ wird noch nicht unterstützt</string>
     <string name="remote_error_certificate">Das Zertifikat des Servers kann nicht überprüft werden</string>
     <string name="remote_trust_certificate">Diesem Zertifikat vertrauen</string>
     <string name="remote_cert_title">Diesem Zertifikat vertrauen?</string>
@@ -457,6 +459,10 @@
     <string name="subscription_read_failed">Datei konnte nicht gelesen werden</string>
     <string name="subscription_json_name">JSON-Abonnement</string>
     <string name="subscription_iptv_name">IPTV-Abonnement</string>
+    <string name="vod_latest">Neueste</string>
+    <string name="vod_director">Regie</string>
+    <string name="vod_actor">Besetzung</string>
+    <string name="vod_area">Region</string>
     <string name="subscription_delete_title">Abonnement löschen</string>
     <string name="subscription_delete_summary">„%1$s“ löschen?</string>
     <string name="network_subtab_sites">Sites</string>

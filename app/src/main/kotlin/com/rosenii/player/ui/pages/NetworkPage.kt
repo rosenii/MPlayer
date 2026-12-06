@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -56,6 +58,10 @@ import com.rosenii.player.network.Subscription
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodConfigException
 import com.rosenii.player.network.VodConfigParser
+import com.rosenii.player.network.VodSiteChecker
+import com.rosenii.player.network.VodSiteEntry
+import com.rosenii.player.network.VodSiteHealth
+import com.rosenii.player.network.VodSiteStatus
 import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.ui.FileLayout
@@ -70,6 +76,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -136,9 +144,54 @@ class NetworkPageState(
     /** 0 = 网络源 (the configured servers), 1 = 订阅源 (subscriptions). */
     var tab by mutableIntStateOf(0)
     /** Under 订阅源: 0 = 站点, 1 = IPTV, 2 = 订阅 (where imported subscriptions live). */
-    var subTab by mutableIntStateOf(2)
+    var subTab by mutableIntStateOf(SUBTAB_SITES)
     var subscriptions by mutableStateOf(subscriptionStore.load())
         private set
+    /** Finished availability checks of the 站点 cards, by site name. A site without an entry is still pending. */
+    val siteHealth = mutableStateMapOf<String, VodSiteHealth>()
+    private var siteHealthGeneration = 0
+
+    /** What the site's card shows: green / red dot, or "暂不支持" for site types this app cannot run. */
+    fun siteStatus(entry: VodSiteEntry): VodSiteStatus {
+        if (!VodSiteChecker.isSupported(entry)) return VodSiteStatus.Unsupported
+        val health = siteHealth[entry.name]?.takeIf { it.signature == VodSiteChecker.signature(entry) }
+            ?: return VodSiteStatus.Pending
+        return if (health.available) VodSiteStatus.Available else VodSiteStatus.Unavailable
+    }
+
+    /**
+     * Checks the supported sites that have no up-to-date result yet, a few at a time; every dot turns
+     * green or red as soon as its own check finishes. A refresh throws the earlier results away.
+     */
+    suspend fun checkSites(context: Context, entries: List<VodSiteEntry>) {
+        if (siteHealthGeneration != refreshGeneration) {
+            siteHealthGeneration = refreshGeneration
+            siteHealth.clear()
+        }
+        siteHealth.keys.retainAll(entries.map { it.name }.toSet())
+        val pending = entries.filter {
+            VodSiteChecker.isSupported(it) && siteHealth[it.name]?.signature != VodSiteChecker.signature(it)
+        }
+        val gate = Semaphore(SITE_CHECK_PARALLELISM)
+        coroutineScope {
+            pending.forEach { entry ->
+                launch {
+                    gate.withPermit {
+                        val available = VodSiteChecker.isAvailable(context, entry)
+                        siteHealth[entry.name] = VodSiteHealth(VodSiteChecker.signature(entry), available)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Switches the top tab; entering 订阅源 always lands on its 站点 section. */
+    fun selectTab(index: Int) {
+        if (index == tab) return
+        tab = index
+        if (index == 1) subTab = SUBTAB_SITES
+    }
+
     var showSubscriptionDialog by mutableStateOf(false)
         private set
     /** Id of the subscription open in the dialog; null while adding a new one. */
@@ -455,6 +508,7 @@ fun NetworkPage(
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
     onOpenSource: (NetworkSource) -> Unit,
+    onOpenSite: (VodSiteEntry) -> Unit = {},
 ) {
     val context = LocalContext.current
     val unsupportedMessage = stringResource(R.string.network_unsupported)
@@ -489,7 +543,13 @@ fun NetworkPage(
 
     val siteEntries = remember(state.subscriptions) { VodAggregate.sites(state.subscriptions) }
     val liveEntries = remember(state.subscriptions) { VodAggregate.lives(state.subscriptions) }
-    val shownSites = remember(siteEntries, view) { siteEntries.sortedFor(view, added = { it.order }, name = { it.name }) }
+    val sortedSites = remember(siteEntries, view) { siteEntries.sortedFor(view, added = { it.order }, name = { it.name }) }
+    // Usable sites first, then pending, broken and unsupported ones; the top bar's sort orders each group
+    // (the sort below is stable, so it keeps the order the top bar chose inside a group).
+    val shownSites = sortedSites.sortedBy { state.siteStatus(it).ordinal }
+    LaunchedEffect(state.tab, state.subTab, siteEntries, state.refreshGeneration) {
+        if (state.tab == 1 && state.subTab == SUBTAB_SITES) state.checkSites(context, siteEntries)
+    }
     val shownLives = remember(liveEntries, view) { liveEntries.sortedFor(view, added = { it.order }, name = { it.name }) }
     // The top bar's sort menu orders the subscriptions too (ids grow with each add, so id = added order).
     val shownSubscriptions = remember(state.subscriptions, view) {
@@ -514,22 +574,30 @@ fun NetworkPage(
                 if (shownSites.isEmpty()) {
                     item(key = "subscription-sites-empty") { SubscriptionEmptyCard() }
                 } else {
-                    items(shownSites, key = { "site-${it.order}" }) { entry ->
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                            BasicComponent(title = entry.name, summary = entry.source)
-                        }
-                    }
+                    subscriptionItems(
+                        entries = shownSites,
+                        grid = layout == FileLayout.Grid,
+                        keyOf = { "site-${it.order}" },
+                        title = { it.name },
+                        summary = { it.source },
+                        onClick = onOpenSite,
+                        sourceOf = { vodSiteModifier(it) },
+                        overlay = { SiteStatusBadge(state.siteStatus(it)) },
+                        titleReserve = { if (state.siteStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
+                    )
                 }
             } else if (state.subTab == 1) {
                 // IPTV: the `lives` of every subscription.
                 if (shownLives.isEmpty()) {
                     item(key = "subscription-lives-empty") { SubscriptionEmptyCard() }
                 } else {
-                    items(shownLives, key = { "live-${it.order}" }) { entry ->
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                            BasicComponent(title = entry.name, summary = entry.source)
-                        }
-                    }
+                    subscriptionItems(
+                        entries = shownLives,
+                        grid = layout == FileLayout.Grid,
+                        keyOf = { "live-${it.order}" },
+                        title = { it.name },
+                        summary = { it.source },
+                    )
                 }
             } else if (state.subscriptions.isEmpty()) {
                 item(key = "subscription-empty") {
@@ -541,17 +609,14 @@ fun NetworkPage(
                     }
                 }
             } else {
-                items(shownSubscriptions, key = { "subscription-${it.id}" }) { subscription ->
-                    Card(
-                        modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
-                        onLongPress = { state.openSubscriptionEdit(subscription) },
-                    ) {
-                        BasicComponent(
-                            title = subscription.name,
-                            summary = subscriptionSummary(state, subscription),
-                        )
-                    }
-                }
+                subscriptionItems(
+                    entries = shownSubscriptions,
+                    grid = layout == FileLayout.Grid,
+                    keyOf = { "subscription-${it.id}" },
+                    title = { it.name },
+                    summary = { subscriptionSummary(state, it) },
+                    onLongPress = { state.openSubscriptionEdit(it) },
+                )
             }
             return@PageList
         }
@@ -622,6 +687,87 @@ fun NetworkPage(
                         onToggleSelection = { state.toggleSelection(source.id) },
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The cards of one 订阅源 section (站点 / IPTV / 订阅): one per row in list layout, two per row in grid
+ * layout, following the same 网格 / 列表 choice as the 网络源 tab.
+ */
+private fun <T> LazyListScope.subscriptionItems(
+    entries: List<T>,
+    grid: Boolean,
+    keyOf: (T) -> String,
+    title: (T) -> String,
+    summary: @Composable (T) -> String,
+    onLongPress: ((T) -> Unit)? = null,
+    onClick: ((T) -> Unit)? = null,
+    sourceOf: @Composable (T) -> Modifier = { Modifier },
+    /** Drawn over the card's top-right corner (a status dot or label). */
+    overlay: @Composable BoxScope.(T) -> Unit = {},
+    /** Space kept free at the end of a card's title for the [overlay] (grid cards). */
+    titleReserve: @Composable (T) -> androidx.compose.ui.unit.Dp = { 0.dp },
+) {
+    if (!grid) {
+        items(entries, key = keyOf) { entry ->
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = PageHorizontalPadding)
+                    .padding(bottom = 8.dp)
+                    .then(sourceOf(entry)),
+                onClick = onClick?.let { { it(entry) } },
+                onLongPress = onLongPress?.let { { it(entry) } },
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    BasicComponent(title = title(entry), summary = summary(entry))
+                    overlay(entry)
+                }
+            }
+        }
+        return
+    }
+    items(items = entries.chunked(2), key = { chunk -> chunk.joinToString("|", transform = keyOf) }) { chunk ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PageHorizontalPadding)
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            chunk.forEach { entry ->
+                Card(
+                    modifier = Modifier.weight(1f).then(sourceOf(entry)),
+                    onClick = onClick?.let { { it(entry) } },
+                    onLongPress = onLongPress?.let { { it(entry) } },
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(
+                                text = title(entry),
+                                color = MiuixTheme.colorScheme.onBackground,
+                                fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(end = titleReserve(entry)),
+                            )
+                            Text(
+                                text = summary(entry),
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        overlay(entry)
+                    }
+                }
+            }
+            if (chunk.size < 2) {
+                Spacer(modifier = Modifier.weight(1f))
             }
         }
     }
@@ -702,6 +848,54 @@ private fun StatusDot(status: SourceStatus, modifier: Modifier = Modifier) {
             .semantics { contentDescription = description },
     )
 }
+
+/**
+ * Top-right mark of a 站点 card: a green dot when the site answers, red when it does not (unreachable,
+ * invalid address, bad response, …), grey while it is being checked, and "暂不支持" for site types
+ * this app cannot run (script sites).
+ */
+@Composable
+private fun BoxScope.SiteStatusBadge(status: VodSiteStatus) {
+    if (status == VodSiteStatus.Unsupported) {
+        Text(
+            text = stringResource(R.string.network_status_unsupported),
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+            maxLines = 1,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 14.dp),
+        )
+        return
+    }
+    val description = when (status) {
+        VodSiteStatus.Available -> stringResource(R.string.network_status_connected)
+        VodSiteStatus.Unavailable -> stringResource(R.string.network_status_failed)
+        else -> null
+    }
+    val color = when (status) {
+        VodSiteStatus.Available -> Color(0xFF34C759)
+        VodSiteStatus.Unavailable -> Color(0xFFFF3B30)
+        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
+    }
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = 12.dp, end = 14.dp)
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(color)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
+    )
+}
+
+/** Lets a 站点 card expand into its VOD page (and collapse back into the card) like a network source. */
+@Composable
+private fun vodSiteModifier(entry: VodSiteEntry): Modifier =
+    Modifier.navTransitionSource(
+        route = Route.Vod(entry.name),
+        cornerRadius = CardDefaults.CornerRadius,
+        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+        sourceKey = "vod-site-${entry.name}",
+    )
 
 @Composable
 private fun networkSourceModifier(source: NetworkSource): Modifier =
@@ -1213,6 +1407,11 @@ private fun NetworkFieldHint(text: String) {
         modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 12.dp),
     )
 }
+
+private const val SITE_CHECK_PARALLELISM = 4
+
+/** Index of the 站点 tab under 订阅源 (the one shown when 订阅源 is opened). */
+const val SUBTAB_SITES = 0
 
 /** Index of the 订阅 tab under 订阅源. */
 const val SUBTAB_SUBSCRIPTIONS = 2

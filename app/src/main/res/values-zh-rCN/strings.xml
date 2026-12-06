@@ -91,6 +91,7 @@
     <string name="settings_version">版本</string>
     <string name="player_audio_only">听视频</string>
     <string name="player_listening">正在聆听中...</string>
+    <string name="player_loading">正在加载…</string>
     <string name="player_speed">倍速</string>
     <string name="player_more">更多</string>
     <string name="player_pip">画中画</string>
@@ -174,6 +175,7 @@
     <string name="remote_error_network">无法连接服务器</string>
     <string name="remote_error_server">服务器返回错误</string>
     <string name="remote_error_response">无法解析服务器响应</string>
+    <string name="remote_error_unsupported">暂不支持该站点类型</string>
     <string name="remote_error_certificate">无法验证服务器证书</string>
     <string name="remote_trust_certificate">信任此证书</string>
     <string name="remote_cert_title">信任此证书？</string>
@@ -501,6 +503,10 @@
     <string name="subscription_read_failed">无法读取该文件</string>
     <string name="subscription_json_name">JSON 订阅</string>
     <string name="subscription_iptv_name">IPTV 订阅</string>
+    <string name="vod_latest">最近更新</string>
+    <string name="vod_director">导演</string>
+    <string name="vod_actor">主演</string>
+    <string name="vod_area">地区</string>
     <string name="subscription_delete_title">删除订阅</string>
     <string name="subscription_delete_summary">删除“%1$s”？</string>
     <string name="network_subtab_sites">站点</string>
