@@ -154,6 +154,9 @@ private sealed interface EmbyLoad {
 private val EMBY_LIBRARY_TYPES = setOf("CollectionFolder", "UserView")
 private val HeroHeight = 600.dp
 
+/** Gap between the buttons in the top bar's action slot (Miuix's own 12 dp icon spacing). */
+private val ActionButtonGap = 12.dp
+
 /**
  * Emby with its own full-bleed home and detail pages: the home has a backdrop carousel, a media row and
  * one shelf per library; the library is a three-column poster grid; the detail page is a backdrop hero
@@ -604,7 +607,7 @@ private fun EmbyHomeView(
             state = listState,
             overscrollEffect = null,
             contentPadding = PaddingValues(bottom = navBottom + 24.dp),
-            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (home.featured.isNotEmpty()) {
                 item(key = "emby-hero") {
@@ -1092,6 +1095,7 @@ private fun EmbyCategoryView(
                             modifier = Modifier.size(26.dp),
                         )
                     }
+                    Spacer(Modifier.width(ActionButtonGap))
                     GlassIconButton(onClick = onRefresh) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
@@ -1194,7 +1198,7 @@ private fun EmbyDetailView(
             state = listState,
             overscrollEffect = null,
             contentPadding = PaddingValues(bottom = navBottom + 32.dp),
-            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
+            modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "emby-detail-hero") {
                 EmbyDetailHero(
@@ -1889,6 +1893,7 @@ private fun EmbyHeroScaffold(
                             modifier = Modifier.size(26.dp),
                         )
                     }
+                    Spacer(Modifier.width(ActionButtonGap))
                     GlassIconButton(onClick = onRefresh) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
@@ -1901,7 +1906,11 @@ private fun EmbyHeroScaffold(
             )
         },
     ) { _ ->
-        Box(modifier = Modifier.fillMaxSize().background(background)) { content() }
+        // The layer holds the page colour as well as the content, as on the category page; a layer with only the
+        // list in it has holes where the bar and the buttons sample, which showed as dark blotches.
+        Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            Box(modifier = Modifier.fillMaxSize().background(background)) { content() }
+        }
     }
 }
 
