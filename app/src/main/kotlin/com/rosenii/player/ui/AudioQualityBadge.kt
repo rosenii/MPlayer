@@ -29,14 +29,15 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Sound quality tiers shown on a music card, lowest to highest:
- * - [SQ]: lossy below 256 kbps
- * - [HQ]: lossy at 256 kbps or more, or lossless up to CD quality
- * - [HR]: lossless with 24-bit depth or a sample rate of 88.2 kHz and up (Hi-Res)
+ * Sound quality tiers shown on a music card, lowest to highest (below [HQ] is standard quality: no mark):
+ * - [HQ] (blue): lossy at 256 kbps or more (e.g. ogg / mp3 at 320 kbps)
+ * - [SQ] (green): lossless (flac and the like) up to CD / 48 kHz quality
+ * - [HR] (gold): lossless with a sample rate of 88.2 kHz and up (Hi-Res)
+ * The codes are stored on disk; they changed meaning with the 2nd cache file, so keep them stable from here.
  */
 enum class AudioQuality(val code: Int, val label: String, val color: Color) {
-    SQ(1, "SQ", Color(0xFF4DA3FF)),
-    HQ(2, "HQ", Color(0xFF34C759)),
+    HQ(1, "HQ", Color(0xFF4DA3FF)),
+    SQ(2, "SQ", Color(0xFF34C759)),
     HR(3, "HR", Color(0xFFFFC53D)),
     ;
 
@@ -64,7 +65,7 @@ data class AudioDetails(
 
 /**
  * Works out the [AudioQuality] of a local audio file from its header ([MediaExtractor]) and the file's size and
- * length, and remembers it: in memory for the session and in `filesDir/audio_quality.tsv` across launches. The
+ * length, and remembers it: in memory for the session and in `filesDir/audio_quality_v2.tsv` across launches. The
  * key holds size and added time, so a replaced file is probed again. Network sources are never probed.
  */
 object AudioQualityStore {
@@ -116,7 +117,7 @@ object AudioQualityStore {
         if (loaded) return
         synchronized(fileLock) {
             if (loaded) return
-            val f = File(context.applicationContext.filesDir, "audio_quality.tsv")
+            val f = File(context.applicationContext.filesDir, "audio_quality_v2.tsv")
             file = f
             if (f.isFile) {
                 runCatching {
@@ -196,22 +197,14 @@ object AudioQualityStore {
             val code = when {
                 kbps <= 0 -> NONE
                 kbps >= 256 -> AudioQuality.HQ.code
-                else -> AudioQuality.SQ.code
+                else -> NONE
             }
             return Verdict(code, kbps)
         }
 
-        var depth = facts.bitDepth
-        if (depth == 0 && facts.sampleRate > 0 && facts.channels > 0 && averageKbps > 0) {
-            // Bits per sample actually stored: exact for PCM, a rough guide for compressed lossless
-            // (16-bit FLAC settles around 7-11 bits, 24-bit FLAC around 13-18 bits).
-            val storedBits = averageKbps * 1000.0 / (facts.sampleRate.toDouble() * facts.channels)
-            val raw = facts.mime == "audio/raw" || extension == "wav" || extension == "wave" ||
-                extension == "aif" || extension == "aiff"
-            depth = if (storedBits >= (if (raw) 20.0 else 12.5)) 24 else 16
-        }
-        val hiRes = depth >= 24 || facts.sampleRate >= 88_200
-        return Verdict(if (hiRes) AudioQuality.HR.code else AudioQuality.HQ.code, kbps)
+        // SQ covers lossless up to 24-bit / 48 kHz; only a high sample rate counts as Hi-Res.
+        val hiRes = facts.sampleRate >= 88_200
+        return Verdict(if (hiRes) AudioQuality.HR.code else AudioQuality.SQ.code, kbps)
     }
 
     /** The tier code (1..3), [NONE] when the file has no tier to show, null when it cannot be probed. */
@@ -296,13 +289,13 @@ fun AudioQualityBadge(entry: MediaEntry, onClick: () -> Unit, modifier: Modifier
     val quality = rememberAudioQuality(entry) ?: return
     GlassIconButton(
         onClick = onClick,
-        size = 22.dp,
+        size = 9.dp,
         modifier = modifier,
     ) {
         Text(
             text = quality.label,
             color = quality.color,
-            fontSize = 8.sp,
+            fontSize = 4.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )

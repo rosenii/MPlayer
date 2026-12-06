@@ -80,7 +80,7 @@ fun PlayNextButton(entry: MediaEntry, modifier: Modifier = Modifier) {
     val playNext = LocalPlayNext.current ?: return
     Box(
         modifier = modifier
-            .size(30.dp)
+            .size(26.dp)
             .clip(CircleShape)
             .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             .clickable { playNext(entry) },
@@ -90,7 +90,7 @@ fun PlayNextButton(entry: MediaEntry, modifier: Modifier = Modifier) {
             imageVector = MiuixIcons.Symbol.Add.toImageVector(),
             contentDescription = stringResource(R.string.library_play_next),
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(16.dp),
         )
     }
 }
