@@ -380,7 +380,10 @@ object VodAggregate {
                         } while (!used.add(name))
                         counters[site.name] = n
                     }
-                    add(VodSiteEntry(name, subscription.name, site, order++, spiderUrl(subscription)))
+                    // Names and order are assigned before filtering, so switching one off never renames the rest.
+                    val shown = subscription.enabled && site.toggleId !in subscription.disabledSites
+                    if (shown) add(VodSiteEntry(name, subscription.name, site, order, spiderUrl(subscription)))
+                    order++
                 }
             }
         }
@@ -390,7 +393,11 @@ object VodAggregate {
         var order = 0L
         return buildList {
             for (subscription in subscriptions.sortedBy { it.id }) {
-                for (live in subscription.lives) add(VodLiveEntry(live.name, subscription.name, live, order++))
+                for (live in subscription.lives) {
+                    val shown = subscription.enabled && live.toggleId !in subscription.disabledLives
+                    if (shown) add(VodLiveEntry(live.name, subscription.name, live, order))
+                    order++
+                }
             }
         }
     }

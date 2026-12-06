@@ -539,4 +539,5 @@
     <string name="pro_feature_blur_summary">音樂播放器歌詞的漸進模糊效果。</string>
     <string name="pro_feature_subtitle_summary">自訂字幕字體、大小和顏色。</string>
     <string name="pro_feature_subscriptions_summary">訂閱源：站點、IPTV 與訂閱。</string>
+    <string name="subscription_disabled">已停用</string>
 </resources>

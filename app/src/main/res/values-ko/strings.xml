@@ -491,4 +491,5 @@
     <string name="pro_feature_blur_summary">Progressive blur on the lyric lines in the music player.</string>
     <string name="pro_feature_subtitle_summary">Customize subtitle font, size and colour.</string>
     <string name="pro_feature_subscriptions_summary">Subscription sources: sites, IPTV and subscriptions.</string>
+    <string name="subscription_disabled">Off</string>
 </resources>

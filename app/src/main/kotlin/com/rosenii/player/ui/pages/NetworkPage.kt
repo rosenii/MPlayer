@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -61,6 +62,9 @@ import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.favoriteKey
 import com.rosenii.player.network.Subscription
+import com.rosenii.player.network.VodLive
+import com.rosenii.player.network.VodSite
+import com.rosenii.player.network.toggleId
 import com.rosenii.player.network.SourceHealth
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodConfigException
@@ -83,6 +87,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -290,7 +295,8 @@ class NetworkPageState(
         val id = editing ?: ((subscriptions.maxOfOrNull { it.id } ?: 0L) + 1L)
         // The sites and lives found earlier stay until the new address has been parsed successfully.
         val previous = subscriptions.firstOrNull { it.id == id }
-        val entry = Subscription(id, name, address, previous?.spider, previous?.sites.orEmpty(), previous?.lives.orEmpty())
+        // Editing keeps the parsed sites / lists and every on / off switch.
+        val entry = previous?.copy(name = name, address = address) ?: Subscription(id, name, address)
         subscriptions = if (editing != null) subscriptions.map { if (it.id == id) entry else it } else subscriptions + entry
         subscriptionStore.save(subscriptions)
         loadSubscription(id)
@@ -305,6 +311,8 @@ class NetworkPageState(
      */
     fun loadSubscription(id: Long, toastResult: Boolean = false) {
         val subscription = subscriptions.firstOrNull { it.id == id } ?: return
+        // A switched-off subscription is neither downloaded nor parsed.
+        if (!subscription.enabled) return
         if (id in loadingSubscriptions) return
         loadingSubscriptions = loadingSubscriptions + id
         subscriptionIssues.remove(id)
@@ -333,6 +341,31 @@ class NetworkPageState(
 
     private fun failedToast(name: String) {
         Toast.makeText(appContext, appContext.getString(R.string.subscription_update_failed, name), Toast.LENGTH_SHORT).show()
+    }
+
+    /** Subscription cards currently expanded to show their sites / IPTV lists. */
+    var expandedSubscriptions by mutableStateOf<Set<Long>>(emptySet())
+        private set
+
+    fun toggleSubscriptionExpanded(id: Long) {
+        expandedSubscriptions = if (id in expandedSubscriptions) expandedSubscriptions - id else expandedSubscriptions + id
+    }
+
+    /** The card's top-left switch. Turning one on loads it again; turning one off drops its sites / lists. */
+    fun setSubscriptionEnabled(id: Long, on: Boolean) {
+        updateSubscription(id) { it.copy(enabled = on) }
+        if (on) loadSubscription(id) else subscriptionIssues.remove(id)
+        SourceHealth.checkMissing(appContext, subscriptions)
+    }
+
+    fun setSiteEnabled(id: Long, site: VodSite, on: Boolean) {
+        updateSubscription(id) { it.copy(disabledSites = if (on) it.disabledSites - site.toggleId else it.disabledSites + site.toggleId) }
+        SourceHealth.checkMissing(appContext, subscriptions)
+    }
+
+    fun setLiveEnabled(id: Long, live: VodLive, on: Boolean) {
+        updateSubscription(id) { it.copy(disabledLives = if (on) it.disabledLives - live.toggleId else it.disabledLives + live.toggleId) }
+        SourceHealth.checkMissing(appContext, subscriptions)
     }
 
     private fun updateSubscription(id: Long, transform: (Subscription) -> Subscription) {
@@ -626,25 +659,10 @@ fun NetworkPage(
                     }
                 }
             } else {
-                subscriptionItems(
-                    entries = shownSubscriptions,
-                    grid = layout == FileLayout.Grid,
-                    keyOf = { "subscription-${it.id}" },
-                    title = { it.name },
-                    summary = { subscriptionSummary(state, it) },
-                    onLongPress = { state.openSubscriptionEdit(it) },
-                    overlay = { subscription ->
-                        // Pasted / imported file content has no address to download again.
-                        if (VodConfigParser.isRemote(subscription.address)) {
-                            SubscriptionUpdateButton(
-                                loading = subscription.id in state.loadingSubscriptions,
-                                onClick = { state.loadSubscription(subscription.id, toastResult = true) },
-                            )
-                        }
-                    },
-                    titleReserve = { if (VodConfigParser.isRemote(it.address)) 40.dp else 0.dp },
-                    listTitleReserve = { if (VodConfigParser.isRemote(it.address)) 40.dp else 0.dp },
-                )
+                // Subscriptions are always full-width cards: they expand downwards into their sites / IPTV lists.
+                items(shownSubscriptions, key = { "subscription-${it.id}" }) { subscription ->
+                    SubscriptionCard(state = state, subscription = subscription)
+                }
             }
             return@PageList
         }
@@ -894,16 +912,14 @@ private fun liveFavorite(entry: VodLiveEntry): FavoriteItem =
  * invalid address, bad response, …), grey while it is being checked, and "暂不支持" for site types
  * this app cannot run (script sites).
  */
-/** The refresh button in a subscription card's top-right corner; a spinner while that subscription loads. */
+/** The refresh button in a subscription card's bottom-right corner; a spinner while that subscription loads. */
 @Composable
-private fun BoxScope.SubscriptionUpdateButton(loading: Boolean, onClick: () -> Unit) {
+private fun SubscriptionUpdateButton(loading: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(top = 6.dp, end = 6.dp)
             .size(36.dp)
             .clip(CircleShape)
-            .clickable(enabled = !loading, onClick = onClick),
+            .clickable(enabled = enabled && !loading, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {
@@ -912,10 +928,137 @@ private fun BoxScope.SubscriptionUpdateButton(loading: Boolean, onClick: () -> U
             Icon(
                 imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
                 contentDescription = stringResource(R.string.subscription_update),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 1f else 0.4f),
                 modifier = Modifier.size(20.dp),
             )
         }
+    }
+}
+
+/**
+ * One subscription: enable switch at the top left, update button at the bottom right. Tapping the card
+ * expands it downwards into its sites and IPTV lists, each with its own switch.
+ */
+@Composable
+private fun SubscriptionCard(state: NetworkPageState, subscription: Subscription) {
+    val expanded = subscription.id in state.expandedSubscriptions
+    val enabled = subscription.enabled
+    val remote = VodConfigParser.isRemote(subscription.address)
+    val summary = subscriptionSummary(state, subscription).let {
+        if (enabled) it else stringResource(R.string.subscription_disabled) + " · " + it
+    }
+    Card(
+        modifier = Modifier
+            .padding(horizontal = PageHorizontalPadding)
+            .padding(bottom = 8.dp),
+        onClick = { state.toggleSubscriptionExpanded(subscription.id) },
+        onLongPress = { state.openSubscriptionEdit(subscription) },
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { state.setSubscriptionEnabled(subscription.id, it) },
+                )
+                Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(
+                        text = subscription.name,
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.5f),
+                        fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = summary,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+            if (remote) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(end = 10.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    SubscriptionUpdateButton(
+                        loading = subscription.id in state.loadingSubscriptions,
+                        enabled = enabled,
+                        onClick = { state.loadSubscription(subscription.id, toastResult = true) },
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.padding(bottom = 12.dp))
+            }
+            if (expanded) {
+                if (subscription.sites.isEmpty() && subscription.lives.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.subscription_category_empty),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    )
+                }
+                if (subscription.sites.isNotEmpty()) {
+                    SubscriptionSectionLabel(stringResource(R.string.network_subtab_sites))
+                    subscription.sites.forEach { site ->
+                        SubscriptionToggleRow(
+                            title = site.name,
+                            checked = site.toggleId !in subscription.disabledSites,
+                            enabled = enabled,
+                            onCheckedChange = { state.setSiteEnabled(subscription.id, site, it) },
+                        )
+                    }
+                }
+                if (subscription.lives.isNotEmpty()) {
+                    SubscriptionSectionLabel(stringResource(R.string.network_subtab_iptv))
+                    subscription.lives.forEach { live ->
+                        SubscriptionToggleRow(
+                            title = live.name,
+                            checked = live.toggleId !in subscription.disabledLives,
+                            enabled = enabled,
+                            onCheckedChange = { state.setLiveEnabled(subscription.id, live, it) },
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.padding(bottom = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionSectionLabel(text: String) {
+    Text(
+        text = text,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
+    )
+}
+
+/** One site / IPTV row inside an expanded subscription: its name and an on / off switch. */
+@Composable
+private fun SubscriptionToggleRow(title: String, checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = MiuixTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.4f),
+            fontSize = MiuixTheme.textStyles.body1.fontSize,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 

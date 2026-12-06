@@ -15,7 +15,16 @@ data class Subscription(
     val spider: String? = null,
     val sites: List<VodSite> = emptyList(),
     val lives: List<VodLive> = emptyList(),
+    /** Off: the subscription is not loaded and its sites / IPTV lists are left out everywhere. */
+    val enabled: Boolean = true,
+    /** [toggleId]s of the sites / IPTV lists the user switched off inside this subscription. */
+    val disabledSites: Set<String> = emptySet(),
+    val disabledLives: Set<String> = emptySet(),
 )
+
+/** Identity of a site / IPTV list inside its subscription, for the per-item switches. */
+val VodSite.toggleId: String get() = key.ifBlank { name }
+val VodLive.toggleId: String get() = url.ifBlank { name }
 
 /** Persists the subscriptions of the Network page's 订阅源 tab, with their parsed sites and lives. */
 class SubscriptionStore(context: Context) {
@@ -40,6 +49,9 @@ class SubscriptionStore(context: Context) {
                             lives = o.optJSONArray("lives").mapObjects { l ->
                                 VodLive(l.optString("name"), l.optString("url"), l.optInt("type"), l.optString("raw"))
                             },
+                            enabled = o.optBoolean("enabled", true),
+                            disabledSites = o.optJSONArray("disabledSites").strings().toSet(),
+                            disabledLives = o.optJSONArray("disabledLives").strings().toSet(),
                         ),
                     )
                 }
@@ -54,6 +66,9 @@ class SubscriptionStore(context: Context) {
                 JSONObject()
                     .put("id", s.id).put("name", s.name).put("address", s.address)
                     .put("spider", s.spider ?: JSONObject.NULL)
+                    .put("enabled", s.enabled)
+                    .put("disabledSites", JSONArray(s.disabledSites.toList()))
+                    .put("disabledLives", JSONArray(s.disabledLives.toList()))
                     .put(
                         "sites",
                         JSONArray().also { a ->
@@ -73,6 +88,10 @@ class SubscriptionStore(context: Context) {
             )
         }
         prefs.edit().putString(KEY, array.toString()).apply()
+    }
+
+    private fun JSONArray?.strings(): List<String> = buildList {
+        if (this@strings != null) for (i in 0 until this@strings.length()) add(this@strings.optString(i))
     }
 
     private fun <T> JSONArray?.mapObjects(transform: (JSONObject) -> T): List<T> = buildList {
