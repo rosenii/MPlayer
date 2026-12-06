@@ -42,6 +42,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.height
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -67,6 +85,7 @@ import com.rosenii.player.network.VodLive
 import com.rosenii.player.network.VodSite
 import com.rosenii.player.network.toggleId
 import com.rosenii.player.network.SourceHealth
+import com.rosenii.player.network.NetworkBrowseSettings
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodConfigException
 import com.rosenii.player.network.VodConfigParser
@@ -174,6 +193,54 @@ class NetworkPageState(
         if (index == tab) return
         tab = index
         if (index == 1) subTab = SUBTAB_SITES
+    }
+
+    private val viewPrefs = appContext.getSharedPreferences("network_subscription_view", Context.MODE_PRIVATE)
+
+    /** 网络源 → 隐藏非媒体文件: the file browser lists video and audio files only. On by default. */
+    var hideNonMedia by mutableStateOf(NetworkBrowseSettings.hideNonMedia(appContext))
+        private set
+
+    fun toggleHideNonMedia() {
+        hideNonMedia = !hideNonMedia
+        NetworkBrowseSettings.setHideNonMedia(appContext, hideNonMedia)
+    }
+
+    /** 订阅源 → 隐藏无效源: only sites and IPTV lists with a green dot are listed. Off by default. */
+    var hideInvalid by mutableStateOf(viewPrefs.getBoolean("hide_invalid", false))
+        private set
+
+    /** 订阅源 → 站点分组: the 站点 tab is grouped by subscription. Off by default. */
+    var groupSites by mutableStateOf(viewPrefs.getBoolean("group_sites", false))
+        private set
+
+    fun toggleHideInvalid() {
+        hideInvalid = !hideInvalid
+        viewPrefs.edit().putBoolean("hide_invalid", hideInvalid).apply()
+    }
+
+    fun toggleGroupSites() {
+        groupSites = !groupSites
+        viewPrefs.edit().putBoolean("group_sites", groupSites).apply()
+    }
+
+    /** Subscription ids whose group is folded in the 站点 tab; every group starts expanded. */
+    var collapsedSiteGroups by mutableStateOf<Set<Long>>(emptySet())
+        private set
+
+    fun toggleSiteGroup(id: Long) {
+        collapsedSiteGroups = if (id in collapsedSiteGroups) collapsedSiteGroups - id else collapsedSiteGroups + id
+    }
+
+    /** Moves subscription [id] to where [targetId] is in the saved order, which is the 站点 tab's group order. */
+    fun moveSubscription(id: Long, targetId: Long) {
+        val list = subscriptions.toMutableList()
+        val from = list.indexOfFirst { it.id == id }
+        val to = list.indexOfFirst { it.id == targetId }
+        if (from < 0 || to < 0 || from == to) return
+        list.add(to, list.removeAt(from))
+        subscriptions = list
+        subscriptionStore.save(list)
     }
 
     var showSubscriptionDialog by mutableStateOf(false)
@@ -288,6 +355,15 @@ class NetworkPageState(
     fun saveSubscription(jsonName: String, iptvName: String) {
         val address = subscriptionAddress.trim()
         if (address.isEmpty()) return
+        // A pasted / file collection ({"urls": [{"name", "url"}, …]}) becomes one subscription per entry, named after it.
+        if (editingSubscriptionId == null) {
+            val entries = VodConfigParser.collectionEntries(address)
+            if (entries != null) {
+                addCollection(entries)
+                closeSubscriptionDialog()
+                return
+            }
+        }
         val name = subscriptionName.trim().ifEmpty {
             when {
                 VodConfigParser.looksLikeJson(address) -> jsonName
@@ -303,10 +379,53 @@ class NetworkPageState(
         val entry = previous?.copy(name = name, address = address) ?: Subscription(id, name, address)
         subscriptions = if (editing != null) subscriptions.map { if (it.id == id) entry else it } else subscriptions + entry
         subscriptionStore.save(subscriptions)
-        loadSubscription(id)
+        if (editing == null && VodConfigParser.isRemote(address)) {
+            // A URL may turn out to be a collection: then it is replaced by one subscription per entry.
+            loadingSubscriptions = loadingSubscriptions + id
+            scope.launch {
+                val entries = try {
+                    VodConfigParser.fetchCollection(address)
+                } finally {
+                    loadingSubscriptions = loadingSubscriptions - id
+                }
+                if (entries != null) {
+                    subscriptions = subscriptions.filterNot { it.id == id }
+                    addCollection(entries)
+                } else {
+                    loadSubscription(id)
+                }
+            }
+        } else {
+            loadSubscription(id)
+        }
         // Imported subscriptions are listed under 订阅, so show them there.
         subTab = SUBTAB_SUBSCRIPTIONS
         closeSubscriptionDialog()
+    }
+
+    /** Adds every entry of a collection as its own subscription; addresses that are already subscribed are skipped. */
+    private fun addCollection(entries: List<VodConfigParser.CollectionEntry>) {
+        val known = subscriptions.map { it.address.trim() }.toMutableSet()
+        var nextId = (subscriptions.maxOfOrNull { it.id } ?: 0L) + 1L
+        val added = ArrayList<Subscription>()
+        for (entry in entries) {
+            if (!known.add(entry.url)) continue
+            val name = entry.name.ifEmpty {
+                entry.url.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { entry.url }
+            }
+            added += Subscription(nextId++, name, entry.url)
+        }
+        if (added.isNotEmpty()) {
+            subscriptions = subscriptions + added
+            subscriptionStore.save(subscriptions)
+            added.forEach { loadSubscription(it.id) }
+        }
+        subTab = SUBTAB_SUBSCRIPTIONS
+        Toast.makeText(
+            appContext,
+            appContext.getString(R.string.subscription_collection_added, added.size, entries.size - added.size),
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     /**
@@ -601,10 +720,33 @@ fun NetworkPage(
     // Usable first, then pending, broken and unsupported ones; the top bar's sort orders each group
     // (the sort below is stable, so it keeps the order the top bar chose inside a group).
     val shownSites = sortedSites.sortedBy { state.siteStatus(it).ordinal }
+        .filter { !state.hideInvalid || state.siteStatus(it) == VodSiteStatus.Available }
     val shownLives = sortedLives.sortedBy { state.liveStatus(it).ordinal }
+        .filter { !state.hideInvalid || state.liveStatus(it) == VodSiteStatus.Available }
     // The top bar's sort menu orders the subscriptions too (ids grow with each add, so id = added order).
     val shownSubscriptions = remember(state.subscriptions, view) {
         state.subscriptions.sortedFor(view, added = { it.id }, name = { it.name })
+    }
+
+    // 站点 tab: the visible sites grouped by subscription, groups in the saved subscription order.
+    val siteGroups = if (!state.groupSites) emptyList() else run {
+        val bySubscription = shownSites.groupBy { it.subscriptionId }
+        state.subscriptions.mapNotNull { sub -> bySubscription[sub.id]?.let { SiteGroup(sub.id, sub.name, it) } }
+    }
+    val latestGroupIds by rememberUpdatedState(siteGroups.map { it.id })
+    var draggingGroup by remember { mutableStateOf<Long?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var dragStartTop by remember { mutableStateOf<Int?>(null) }
+    val groupPitchPx = with(LocalDensity.current) { SiteGroupHeaderHeight.toPx() }
+    val haptic = LocalHapticFeedback.current
+    // Folding every group at drag start moves the dragged header; shift the drag so it stays under the finger.
+    LaunchedEffect(draggingGroup) {
+        val id = draggingGroup ?: return@LaunchedEffect
+        val before = dragStartTop ?: return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        val after = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "site-group-$id" }?.offset
+        if (after != null) dragOffset += (before - after).toFloat()
     }
 
     PageList(listState, scrollBehavior, contentPadding) {
@@ -625,18 +767,87 @@ fun NetworkPage(
                 if (shownSites.isEmpty()) {
                     item(key = "subscription-sites-empty") { SubscriptionEmptyCard() }
                 } else {
-                    subscriptionItems(
-                        entries = shownSites,
-                        grid = layout == FileLayout.Grid,
-                        keyOf = { "site-${it.order}" },
-                        title = { it.name },
-                        summary = { it.source },
-                        onClick = onOpenSite,
-                        onLongPress = { onManage(siteFavorite(it)) },
-                        sourceOf = { vodSiteModifier(it) },
-                        overlay = { SiteStatusBadge(state.siteStatus(it)) },
-                        titleReserve = { if (state.siteStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
-                    )
+                    if (!state.groupSites) {
+                        subscriptionItems(
+                            entries = shownSites,
+                            grid = layout == FileLayout.Grid,
+                            keyOf = { "site-${it.order}" },
+                            title = { it.name },
+                            summary = { it.source },
+                            onClick = onOpenSite,
+                            onLongPress = { onManage(siteFavorite(it)) },
+                            sourceOf = { vodSiteModifier(it) },
+                            overlay = { SiteStatusBadge(state.siteStatus(it)) },
+                            titleReserve = { if (state.siteStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
+                        )
+                    }
+                    // Grouped by subscription, in the saved subscription order (long-press the handle to reorder).
+                    siteGroups.forEach { group ->
+                        val sid = group.id
+                        // While a group is being dragged every group is folded, so all headers have the same height.
+                        val folded = draggingGroup != null || sid in state.collapsedSiteGroups
+                        item(key = "site-group-$sid") {
+                            val dragging = draggingGroup == sid
+                            SiteGroupHeader(
+                                name = group.name,
+                                count = group.entries.size,
+                                dot = siteGroupColor(group.entries.map { state.siteStatus(it) }),
+                                folded = folded,
+                                onToggle = { state.toggleSiteGroup(sid) },
+                                handle = Modifier.pointerInput(sid) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            dragStartTop = listState.layoutInfo.visibleItemsInfo
+                                                .firstOrNull { it.key == "site-group-$sid" }?.offset
+                                            draggingGroup = sid
+                                            dragOffset = 0f
+                                        },
+                                        onDragEnd = {
+                                            draggingGroup = null
+                                            dragOffset = 0f
+                                        },
+                                        onDragCancel = {
+                                            draggingGroup = null
+                                            dragOffset = 0f
+                                        },
+                                    ) { change, amount ->
+                                        change.consume()
+                                        dragOffset += amount.y
+                                        val ids = latestGroupIds
+                                        val from = ids.indexOf(sid)
+                                        if (from >= 0) {
+                                            if (dragOffset > groupPitchPx / 2 && from < ids.size - 1) {
+                                                state.moveSubscription(sid, ids[from + 1])
+                                                dragOffset -= groupPitchPx
+                                            } else if (dragOffset < -groupPitchPx / 2 && from > 0) {
+                                                state.moveSubscription(sid, ids[from - 1])
+                                                dragOffset += groupPitchPx
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .then(if (dragging) Modifier else Modifier.animateItem())
+                                    .zIndex(if (dragging) 1f else 0f)
+                                    .graphicsLayer { translationY = if (dragging) dragOffset else 0f },
+                            )
+                        }
+                        if (!folded) {
+                            subscriptionItems(
+                                entries = group.entries,
+                                grid = layout == FileLayout.Grid,
+                                keyOf = { "site-${it.order}" },
+                                title = { it.name },
+                                summary = { it.source },
+                                onClick = onOpenSite,
+                                onLongPress = { onManage(siteFavorite(it)) },
+                                sourceOf = { vodSiteModifier(it) },
+                                overlay = { SiteStatusBadge(state.siteStatus(it)) },
+                                titleReserve = { if (state.siteStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
+                            )
+                        }
+                    }
                 }
             } else if (state.subTab == 1) {
                 // IPTV: the `lives` of every subscription.
@@ -872,6 +1083,88 @@ private fun <T> LazyListScope.subscriptionItems(
             }
             if (chunk.size < 2) {
                 Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+private class SiteGroup(val id: Long, val name: String, val entries: List<VodSiteEntry>)
+
+private val SiteGroupHeaderHeight: Dp = 56.dp
+
+/** Green: every runnable site works; red: none does; yellow: some work or are still being checked; grey: nothing runnable. */
+private fun siteGroupColor(statuses: List<VodSiteStatus>): Color {
+    val usable = statuses.filter { it != VodSiteStatus.Unsupported }
+    val available = usable.count { it == VodSiteStatus.Available }
+    return when {
+        usable.isEmpty() -> Color(0xFF9E9E9E)
+        available == usable.size -> Color(0xFF34C759)
+        available == 0 && usable.none { it == VodSiteStatus.Pending } -> Color(0xFFFF3B30)
+        else -> Color(0xFFFFCC33)
+    }
+}
+
+/**
+ * Header of one subscription's group in the 站点 tab: drag handle (long press, then drag to reorder), status dot,
+ * name, site count, and a round button with a chevron. The whole row folds / unfolds the group.
+ */
+@Composable
+private fun SiteGroupHeader(
+    name: String,
+    count: Int,
+    dot: Color,
+    folded: Boolean,
+    onToggle: () -> Unit,
+    handle: Modifier,
+    modifier: Modifier = Modifier,
+) {
+    val dotColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val rotation by animateFloatAsState(if (folded) 0f else 90f, label = "siteGroupChevron")
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(SiteGroupHeaderHeight)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle)
+            .padding(horizontal = PageHorizontalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(modifier = handle.size(40.dp)) {
+            val radius = 2.dp.toPx()
+            val gap = 7.dp.toPx()
+            val cx = size.width / 2
+            val cy = size.height / 2
+            for (dx in listOf(-gap / 2, gap / 2)) for (dy in listOf(-gap, 0f, gap)) {
+                drawCircle(dotColor, radius, Offset(cx + dx, cy + dy))
+            }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Box(modifier = Modifier.size(18.dp).clip(CircleShape).background(dot))
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = name,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = MiuixTheme.textStyles.headline1.fontSize,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = count.toString(),
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = MiuixTheme.textStyles.headline1.fontSize,
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Box(
+            modifier = Modifier.size(42.dp).clip(CircleShape).background(MiuixTheme.colorScheme.surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.size(14.dp).rotate(rotation)) {
+                val stroke = 2.dp.toPx()
+                val w = size.width
+                val h = size.height
+                drawLine(dotColor, Offset(w * 0.3f, h * 0.1f), Offset(w * 0.75f, h * 0.5f), stroke, StrokeCap.Round)
+                drawLine(dotColor, Offset(w * 0.75f, h * 0.5f), Offset(w * 0.3f, h * 0.9f), stroke, StrokeCap.Round)
             }
         }
     }
@@ -1372,8 +1665,37 @@ fun BoxScope.NetworkPageOverlays(
     }
     val selectLabel = stringResource(R.string.network_select)
     val refreshLabel = stringResource(R.string.network_refresh)
-    val moreEntries = remember(state.selectionMode, selectLabel, refreshLabel) {
-        listOf(
+    val hideInvalidLabel = stringResource(R.string.subscription_hide_invalid)
+    val groupSitesLabel = stringResource(R.string.subscription_group_sites)
+    val hideNonMediaLabel = stringResource(R.string.network_hide_non_media)
+    val moreEntries = remember(
+        state.selectionMode, selectLabel, refreshLabel, state.tab, state.hideInvalid, state.groupSites,
+        state.hideNonMedia, hideInvalidLabel, groupSitesLabel, hideNonMediaLabel,
+    ) {
+        listOfNotNull(
+            if (state.tab != 1) null else DropdownEntry(
+                listOf(
+                    DropdownItem(
+                        text = hideInvalidLabel,
+                        selected = state.hideInvalid,
+                        onClick = { state.toggleHideInvalid() },
+                    ),
+                    DropdownItem(
+                        text = groupSitesLabel,
+                        selected = state.groupSites,
+                        onClick = { state.toggleGroupSites() },
+                    ),
+                ),
+            ),
+            if (state.tab == 1) null else DropdownEntry(
+                listOf(
+                    DropdownItem(
+                        text = hideNonMediaLabel,
+                        selected = state.hideNonMedia,
+                        onClick = { state.toggleHideNonMedia() },
+                    ),
+                ),
+            ),
             DropdownEntry(
                 listOf(
                     DropdownItem(

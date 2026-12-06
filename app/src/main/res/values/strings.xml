@@ -532,6 +532,11 @@
     <string name="subscription_summary">%1$d sites · %2$d live lists</string>
     <string name="subscription_loading">Loading…</string>
     <string name="subscription_update">Update subscription</string>
+    <string name="subscription_collection_added">Added %1$d subscriptions (%2$d already existed)</string>
+    <string name="subscription_hide_invalid">Hide invalid sources</string>
+    <string name="subscription_group_sites">Group sites</string>
+    <string name="network_hide_non_media">Hide non-media files</string>
+    <string name="remote_other_files">Other files</string>
     <string name="subscription_updated">Updated “%1$s”</string>
     <string name="subscription_update_failed">Could not update “%1$s”</string>
     <string name="subscription_fetch_failed">Download failed</string>

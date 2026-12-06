@@ -527,6 +527,11 @@
     <string name="subscription_category_empty_summary">在「订阅」里添加订阅后，其中的站点和直播会显示在这里</string>
     <string name="subscription_summary">%1$d 个站点 · %2$d 个直播源</string>
     <string name="subscription_update">更新订阅</string>
+    <string name="subscription_collection_added">已添加 %1$d 个订阅（%2$d 个已存在）</string>
+    <string name="subscription_hide_invalid">隐藏无效源</string>
+    <string name="subscription_group_sites">站点分组</string>
+    <string name="network_hide_non_media">隐藏非媒体文件</string>
+    <string name="remote_other_files">其他文件</string>
     <string name="subscription_updated">已更新「%1$s」</string>
     <string name="subscription_update_failed">更新「%1$s」失败</string>
     <string name="subscription_loading">加载中…</string>

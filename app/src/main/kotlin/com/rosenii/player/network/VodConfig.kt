@@ -99,6 +99,38 @@ object VodConfigParser {
     fun parse(text: String): VodConfig =
         (parseAny(text, null) as? Parsed.Config)?.config ?: throw VodConfigException(VodConfigException.Kind.Parse)
 
+    /** One entry of a subscription collection: [name] may be blank, [url] is as written in the file. */
+    data class CollectionEntry(val name: String, val url: String)
+
+    /**
+     * If [text] is a subscription collection (a warehouse: `{"urls": [{"name", "url"}, …]}`, `storeHouse`, or an
+     * array of such entries) returns its entries, de-duplicated by URL; null for anything else (a configuration
+     * with sites / lives, IPTV text, not JSON). Only absolute http(s) URLs are returned.
+     */
+    fun collectionEntries(text: String, base: String? = null): List<CollectionEntry>? {
+        if (!looksLikeJson(unwrap(text))) return null
+        val parsed = try {
+            parseAny(text, base)
+        } catch (_: Exception) {
+            return null
+        }
+        val warehouse = parsed as? Parsed.Warehouse ?: return null
+        val list = warehouse.entries
+            .mapNotNull { e -> absoluteUrl(base, e.url.trim())?.let { CollectionEntry(e.name?.trim().orEmpty(), it) } }
+            .distinctBy { it.url }
+        return list.takeIf { it.isNotEmpty() }
+    }
+
+    /** Downloads [url] and returns its collection entries (relative ones resolved against it); null if it is not a collection or cannot be read. */
+    suspend fun fetchCollection(url: String): List<CollectionEntry>? =
+        try {
+            collectionEntries(download(url), url)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
     /** A whole channel list is one IPTV entry; [source] is the URL it came from, null for pasted / file text. */
     private fun iptvConfig(text: String, source: String?): VodConfig {
         val fileName = source?.substringAfter("://", "")?.substringBefore('?')?.substringBefore('#')
@@ -401,6 +433,8 @@ data class VodSiteEntry(
     val order: Long,
     /** The owning subscription's spider jar as an absolute URL, when it has one. */
     val spider: String? = null,
+    /** Id of the owning subscription, for grouping the 站点 tab by subscription. */
+    val subscriptionId: Long = 0L,
 )
 
 /** An IPTV list as shown in the IPTV tab. */
@@ -437,7 +471,7 @@ object VodAggregate {
                     }
                     // Names and order are assigned before filtering, so switching one off never renames the rest.
                     val shown = subscription.enabled && site.toggleId !in subscription.disabledSites
-                    if (shown) add(VodSiteEntry(name, subscription.name, site, order, spiderUrl(subscription)))
+                    if (shown) add(VodSiteEntry(name, subscription.name, site, order, spiderUrl(subscription), subscription.id))
                     order++
                 }
             }

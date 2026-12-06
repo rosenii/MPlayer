@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +44,7 @@ import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.favoriteKey
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.network.NaturalNameComparator
+import com.rosenii.player.network.NetworkBrowseSettings
 import com.rosenii.player.network.RemoteEntry
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.RemoteMediaKind
@@ -217,6 +219,17 @@ fun RemoteBrowserScreen(
         entries
             .filter { it.mediaKind != null && favoriteKey(FavoriteKind.RemoteFile, sourceId, it.path) !in privateKeys }
             .sortedWith(compareBy(NaturalNameComparator) { it.name })
+    }
+    // 隐藏非媒体文件 (the 网络源 tab's more menu) is on by default; off also lists the files that are neither video nor audio.
+    val hideNonMedia = remember { NetworkBrowseSettings.hideNonMedia(context) }
+    val otherFiles = remember(entries, privateKeys, hideNonMedia) {
+        if (hideNonMedia) {
+            emptyList()
+        } else {
+            entries
+                .filter { !it.isDirectory && it.mediaKind == null && favoriteKey(FavoriteKind.RemoteFile, sourceId, it.path) !in privateKeys }
+                .sortedWith(compareBy(NaturalNameComparator) { it.name })
+        }
     }
     val folderRows = remember(folders) { folders.map { FolderItem(key = it.path, name = it.name) } }
     // The shared media rows/cards take MediaEntry; remote files are mapped onto it.
@@ -434,7 +447,7 @@ fun RemoteBrowserScreen(
                             }
 
                             is RemoteLoadState.Loaded -> {
-                                if (folderRows.isEmpty() && mediaEntries.isEmpty()) {
+                                if (folderRows.isEmpty() && mediaEntries.isEmpty() && otherFiles.isEmpty()) {
                                     item(key = "remote-empty") {
                                         Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                                             BasicComponent(title = stringResource(R.string.library_empty_items))
@@ -466,6 +479,22 @@ fun RemoteBrowserScreen(
                                         descriptionOf = describe,
                                         showPlayNext = false,
                                     )
+                                }
+                                if (otherFiles.isNotEmpty()) {
+                                    item(key = "other-files-title") {
+                                        SmallTitle(text = stringResource(R.string.remote_other_files))
+                                    }
+                                    items(otherFiles, key = { "other-file-${it.path}" }) { file ->
+                                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                                            BasicComponent(
+                                                title = file.name,
+                                                summary = listOfNotNull(
+                                                    file.sizeBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) },
+                                                    file.modifiedMs.takeIf { it > 0L }?.let { dateFormat.format(Date(it)) },
+                                                ).joinToString(" · ").ifEmpty { null },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
