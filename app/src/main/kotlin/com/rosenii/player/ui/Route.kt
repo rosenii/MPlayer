@@ -42,6 +42,9 @@ sealed interface Route : NavKey {
     /** Media3 engine configuration, opened from Settings → Advanced. */
     data object Media3Config : Route
 
+    /** M Pro (donation unlock), opened from Settings → Advanced. */
+    data object ProConfig : Route
+
     /**
      * The private space, opened by pulling Home down and verifying with biometrics / the screen lock.
      * [location] is null at the root, `v:<id>` for a private folder and `l:<path>` for an imported device folder.

@@ -118,6 +118,8 @@ fun MainShell(
     onOpenGestureSettings: () -> Unit,
     media3Enabled: Boolean,
     onOpenMedia3Settings: () -> Unit,
+    proUnlocked: Boolean,
+    onOpenPro: () -> Unit,
     library: MediaLibrary,
     recent: List<RecentPlay>,
     libraryLoading: Boolean,
@@ -529,6 +531,8 @@ fun MainShell(
                                 onOpenGestureSettings = onOpenGestureSettings,
                                 media3Enabled = media3Enabled,
                                 onOpenMedia3Settings = onOpenMedia3Settings,
+                                proUnlocked = proUnlocked,
+                                onOpenPro = onOpenPro,
                             )
                         }
                     }

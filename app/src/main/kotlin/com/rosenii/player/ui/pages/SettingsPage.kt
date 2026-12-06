@@ -60,6 +60,8 @@ fun SettingsPage(
     onOpenGestureSettings: () -> Unit,
     media3Enabled: Boolean,
     onOpenMedia3Settings: () -> Unit,
+    proUnlocked: Boolean,
+    onOpenPro: () -> Unit,
 ) {
     val themeItems = listOf(
         stringResource(R.string.settings_theme_system),
@@ -230,6 +232,11 @@ fun SettingsPage(
         item(key = "advanced-title") { SmallTitle(text = stringResource(R.string.settings_advanced)) }
         item(key = "advanced") {
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                ArrowPreference(
+                    title = stringResource(R.string.pro_title),
+                    summary = stringResource(if (proUnlocked) R.string.pro_entry_summary_on else R.string.pro_entry_summary_off),
+                    onClick = onOpenPro,
+                )
                 ArrowPreference(
                     title = stringResource(R.string.media3_title),
                     summary = stringResource(if (media3Enabled) R.string.media3_entry_summary_on else R.string.media3_entry_summary_off),

@@ -87,6 +87,8 @@ import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.GestureSettingsScreen
 import com.rosenii.player.ui.pages.Media3SettingsScreen
+import com.rosenii.player.ui.pages.ProScreen
+import com.rosenii.player.player.ProSettings
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.applyMedia3Settings
 import com.rosenii.player.ui.pages.LibraryScreen
@@ -194,6 +196,7 @@ fun MPlayerApp() {
     var layoutSettings by remember { mutableStateOf(LayoutSettings.read(prefs)) }
     var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
     var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
+    var proSettings by remember { mutableStateOf(ProSettings.read(prefs)) }
     val player by rememberMediaController()
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
     var embyPlayback by remember { mutableStateOf<EmbyPlaybackTarget?>(null) }
@@ -773,6 +776,8 @@ fun MPlayerApp() {
                         onOpenGestureSettings = { openRoute(Route.PlayerGestures) },
                         media3Enabled = media3Settings.enabled,
                         onOpenMedia3Settings = { openRoute(Route.Media3Config) },
+                        proUnlocked = proSettings.unlocked,
+                        onOpenPro = { openRoute(Route.ProConfig) },
                         library = publicLibrary,
                         recent = publicRecent,
                         libraryLoading = mediaLibrary.loading,
@@ -879,6 +884,17 @@ fun MPlayerApp() {
                         onChange = {
                             media3Settings = it
                             Media3Settings.write(prefs, it)
+                        },
+                        onBack = popRoute,
+                    )
+                }
+
+                entry<Route.ProConfig> {
+                    ProScreen(
+                        settings = proSettings,
+                        onChange = {
+                            proSettings = it
+                            ProSettings.write(prefs, it)
                         },
                         onBack = popRoute,
                     )

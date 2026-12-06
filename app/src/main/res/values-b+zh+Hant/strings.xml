@@ -519,4 +519,24 @@
     <string name="subscription_loading">載入中…</string>
     <string name="subscription_fetch_failed">下載失敗</string>
     <string name="subscription_parse_failed">找不到站點或直播源</string>
+
+    <!-- M Pro -->
+    <string name="pro_title">M Pro</string>
+    <string name="pro_entry_summary_on">已解鎖</string>
+    <string name="pro_entry_summary_off">捐贈後解鎖</string>
+    <string name="pro_banner_locked">捐贈並解鎖</string>
+    <string name="pro_banner_locked_summary">點擊使用微信讚賞捐贈，解鎖 M Pro 功能</string>
+    <string name="pro_banner_unlocked">已誠信付費解鎖 M Pro</string>
+    <string name="pro_banner_unlocked_summary">超級感謝你！這會幫助 M 更好地發展下去~</string>
+    <string name="pro_enable_switch">我已誠信付款，啟用 M Pro</string>
+    <string name="pro_feature_eq">等化器</string>
+    <string name="pro_feature_eq_summary">多頻段參數等化</string>
+    <string name="pro_feature_statusbar_lyrics">懸浮窗狀態列歌詞</string>
+    <string name="pro_feature_statusbar_lyrics_summary">隨時看歌詞</string>
+    <string name="pro_feature_material">高級材質</string>
+    <string name="pro_feature_material_summary">高級感桌布效果</string>
+    <string name="pro_donate_title">捐贈並解鎖</string>
+    <string name="pro_donate_qr">微信讚賞碼</string>
+    <string name="pro_donate_hint">請使用微信掃碼捐贈，完成後點擊下方按鈕。</string>
+    <string name="pro_donate_confirm">我已誠信付款捐贈</string>
 </resources>

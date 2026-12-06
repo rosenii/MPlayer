@@ -471,4 +471,24 @@
     <string name="subscription_loading">불러오는 중…</string>
     <string name="subscription_fetch_failed">다운로드 실패</string>
     <string name="subscription_parse_failed">사이트 또는 라이브 목록을 찾을 수 없습니다</string>
+
+    <!-- M Pro -->
+    <string name="pro_title">M Pro</string>
+    <string name="pro_entry_summary_on">Unlocked</string>
+    <string name="pro_entry_summary_off">Donate to unlock</string>
+    <string name="pro_banner_locked">Donate and unlock</string>
+    <string name="pro_banner_locked_summary">Tap to donate via WeChat and unlock M Pro features</string>
+    <string name="pro_banner_unlocked">M Pro unlocked</string>
+    <string name="pro_banner_unlocked_summary">Thank you so much! This helps M keep growing~</string>
+    <string name="pro_enable_switch">I donated in good faith, enable M Pro</string>
+    <string name="pro_feature_eq">Equalizer</string>
+    <string name="pro_feature_eq_summary">Multi-band parametric EQ</string>
+    <string name="pro_feature_statusbar_lyrics">Floating status bar lyrics</string>
+    <string name="pro_feature_statusbar_lyrics_summary">See lyrics anytime</string>
+    <string name="pro_feature_material">Premium material</string>
+    <string name="pro_feature_material_summary">Premium wallpaper-style effects</string>
+    <string name="pro_donate_title">Donate and unlock</string>
+    <string name="pro_donate_qr">WeChat reward code</string>
+    <string name="pro_donate_hint">Scan the code with WeChat to donate, then tap the button below.</string>
+    <string name="pro_donate_confirm">I donated in good faith</string>
 </resources>

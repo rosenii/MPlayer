@@ -524,4 +524,24 @@
     <string name="subscription_loading">加载中…</string>
     <string name="subscription_fetch_failed">下载失败</string>
     <string name="subscription_parse_failed">未找到站点或直播源</string>
+
+    <!-- M Pro -->
+    <string name="pro_title">M Pro</string>
+    <string name="pro_entry_summary_on">已解锁</string>
+    <string name="pro_entry_summary_off">捐赠后解锁</string>
+    <string name="pro_banner_locked">捐赠并解锁</string>
+    <string name="pro_banner_locked_summary">点击使用微信赞赏捐赠，解锁 M Pro 功能</string>
+    <string name="pro_banner_unlocked">已诚信付费解锁 M Pro</string>
+    <string name="pro_banner_unlocked_summary">超级感谢你！这会帮助 M 更好地发展下去~</string>
+    <string name="pro_enable_switch">我已诚信付款，启用 M Pro</string>
+    <string name="pro_feature_eq">均衡器</string>
+    <string name="pro_feature_eq_summary">多频段参数均衡</string>
+    <string name="pro_feature_statusbar_lyrics">悬浮窗状态栏歌词</string>
+    <string name="pro_feature_statusbar_lyrics_summary">随时看歌词</string>
+    <string name="pro_feature_material">高级材质</string>
+    <string name="pro_feature_material_summary">高级感壁纸效果</string>
+    <string name="pro_donate_title">捐赠并解锁</string>
+    <string name="pro_donate_qr">微信赞赏码</string>
+    <string name="pro_donate_hint">请使用微信扫码捐赠，完成后点击下方按钮。</string>
+    <string name="pro_donate_confirm">我已诚信付款捐赠</string>
 </resources>
