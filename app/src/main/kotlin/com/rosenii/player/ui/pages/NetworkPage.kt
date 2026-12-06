@@ -696,7 +696,6 @@ fun NetworkPage(
                             SubscriptionCard(
                                 state = state,
                                 subscription = subscription,
-                                compact = grid && subscription.id !in expandedIds,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -976,15 +975,13 @@ private fun SubscriptionUpdateButton(loading: Boolean, enabled: Boolean, onClick
 }
 
 /**
- * One subscription: update button and enable switch on the right. Tapping the card
- * expands it downwards into its sites and IPTV lists, each with its own switch. [compact] is the
- * collapsed grid cell (the switch row on top, title and summary below it).
+ * One subscription: title top left, enable switch top right, update button bottom right. Tapping the card
+ * expands it downwards into its sites and IPTV lists, each with its own switch.
  */
 @Composable
 private fun SubscriptionCard(
     state: NetworkPageState,
     subscription: Subscription,
-    compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val expanded = subscription.id in state.expandedSubscriptions
@@ -1000,14 +997,9 @@ private fun SubscriptionCard(
         onLongPress = { state.openSubscriptionEdit(subscription) },
     ) {
         Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                val switch: @Composable () -> Unit = {
-                    Switch(
-                        checked = enabled,
-                        onCheckedChange = { state.setSubscriptionEnabled(subscription.id, it) },
-                    )
-                }
-                val title: @Composable () -> Unit = {
+            Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = if (remote) 6.dp else 14.dp)) {
+                // Title top left, enable switch top right.
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = subscription.name,
                         color = titleColor,
@@ -1015,43 +1007,29 @@ private fun SubscriptionCard(
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                     )
-                    Text(
-                        text = summary,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { state.setSubscriptionEnabled(subscription.id, it) },
                     )
                 }
-                // Update button and enable switch both sit on the right.
-                val controls: @Composable () -> Unit = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (remote) {
-                            SubscriptionUpdateButton(
-                                loading = subscription.id in state.loadingSubscriptions,
-                                enabled = enabled,
-                                onClick = { state.loadSubscription(subscription.id, toastResult = true) },
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-                        switch()
-                    }
-                }
-                if (compact) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
-                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { controls() }
-                        Spacer(modifier = Modifier.padding(top = 4.dp))
-                        title()
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) { title() }
-                        controls()
+                Text(
+                    text = summary,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+                // Update button bottom right (only subscriptions that have an address to download again).
+                if (remote) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        SubscriptionUpdateButton(
+                            loading = subscription.id in state.loadingSubscriptions,
+                            enabled = enabled,
+                            onClick = { state.loadSubscription(subscription.id, toastResult = true) },
+                        )
                     }
                 }
             }
