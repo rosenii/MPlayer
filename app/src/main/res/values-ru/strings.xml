@@ -451,4 +451,18 @@
     <string name="emby_media_no">Нет</string>
     <string name="emby_media_minutes">%1$d мин</string>
     <string name="emby_media_hours_minutes">%1$d ч %2$d мин</string>
+    <!-- Network page: subscription tab -->
+    <string name="network_tab_sources">Сетевые источники</string>
+    <string name="network_tab_subscriptions">Подписки</string>
+    <string name="subscription_empty">Подписок нет</string>
+    <string name="subscription_empty_summary">Нажмите +, чтобы добавить URL или JSON подписки</string>
+    <string name="subscription_add_title">Добавить подписку</string>
+    <string name="subscription_address">URL подписки</string>
+    <string name="subscription_name_hint">Необязательно</string>
+    <string name="subscription_address_hint">URL или JSON (поддерживается многострочный JSON)</string>
+    <string name="subscription_add_json">Добавить файл JSON</string>
+    <string name="subscription_read_failed">Не удалось прочитать файл</string>
+    <string name="subscription_json_name">Подписка JSON</string>
+    <string name="subscription_delete_title">Удалить подписку</string>
+    <string name="subscription_delete_summary">Удалить «%1$s»?</string>
 </resources>

@@ -439,4 +439,18 @@
     <string name="emby_media_no">いいえ</string>
     <string name="emby_media_minutes">%1$d分</string>
     <string name="emby_media_hours_minutes">%1$d時間%2$d分</string>
+    <!-- Network page: subscription tab -->
+    <string name="network_tab_sources">ネットワークソース</string>
+    <string name="network_tab_subscriptions">購読</string>
+    <string name="subscription_empty">購読がありません</string>
+    <string name="subscription_empty_summary">+ をタップして購読 URL または JSON を追加</string>
+    <string name="subscription_add_title">購読を追加</string>
+    <string name="subscription_address">購読 URL</string>
+    <string name="subscription_name_hint">任意</string>
+    <string name="subscription_address_hint">URL または JSON 形式（複数行の JSON に対応）</string>
+    <string name="subscription_add_json">JSON ファイルを追加</string>
+    <string name="subscription_read_failed">ファイルを読み込めませんでした</string>
+    <string name="subscription_json_name">JSON 購読</string>
+    <string name="subscription_delete_title">購読を削除</string>
+    <string name="subscription_delete_summary">「%1$s」を削除しますか？</string>
 </resources>

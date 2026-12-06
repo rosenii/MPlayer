@@ -487,4 +487,18 @@
     <string name="emby_media_no">否</string>
     <string name="emby_media_minutes">%1$d分鐘</string>
     <string name="emby_media_hours_minutes">%1$d小時%2$d分鐘</string>
+    <!-- Network page: subscription tab -->
+    <string name="network_tab_sources">網路來源</string>
+    <string name="network_tab_subscriptions">訂閱來源</string>
+    <string name="subscription_empty">尚無訂閱</string>
+    <string name="subscription_empty_summary">點按 + 新增訂閱網址或 JSON</string>
+    <string name="subscription_add_title">新增訂閱</string>
+    <string name="subscription_address">訂閱網址</string>
+    <string name="subscription_name_hint">選填</string>
+    <string name="subscription_address_hint">URL 網址或 JSON 格式（支援多行 JSON）</string>
+    <string name="subscription_add_json">新增 JSON 檔案</string>
+    <string name="subscription_read_failed">無法讀取該檔案</string>
+    <string name="subscription_json_name">JSON 訂閱</string>
+    <string name="subscription_delete_title">刪除訂閱</string>
+    <string name="subscription_delete_summary">刪除「%1$s」？</string>
 </resources>

@@ -71,6 +71,7 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
@@ -272,7 +273,9 @@ fun MainShell(
                     progressiveBlur = true,
                     style = style,
                     actions = {
-                        if (viewPage != null) {
+                        // The sort menu orders the network sources only, so the subscription tab has none.
+                        val showSort = viewPage != null && !(destination == Destination.Network && networkState.tab == 1)
+                        if (showSort) {
                             GlassIconButton(
                                 onClick = { showSortMenu = true },
                                 modifier = Modifier.glassPopupAnchor(
@@ -293,7 +296,7 @@ fun MainShell(
                             if (destination == Destination.Network) Spacer(Modifier.width(4.dp))
                         }
                         if (coverMode) {
-                            if (viewPage != null) Spacer(Modifier.width(4.dp))
+                            if (showSort) Spacer(Modifier.width(4.dp))
                             GlassIconButton(onClick = openSearch) {
                                 Icon(
                                     imageVector = searchIcon,
@@ -305,7 +308,10 @@ fun MainShell(
                         }
                         if (destination == Destination.Network) {
                             GlassIconButton(
-                                onClick = { networkState.showAddMenu = true },
+                                onClick = {
+                                    // On the subscription tab "+" opens the add-subscription dialog directly.
+                                    if (networkState.tab == 1) networkState.openSubscriptionAdd() else networkState.showAddMenu = true
+                                },
                                 modifier = Modifier.glassPopupAnchor(
                                     anchor = networkState.addAnchor,
                                     cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
@@ -339,6 +345,23 @@ fun MainShell(
                                     tint = MiuixTheme.colorScheme.onSurface,
                                 )
                             }
+                        }
+                    },
+                    bottomContent = {
+                        if (destination == Destination.Network) {
+                            GlassSegmentedTabRow(
+                                tabs = listOf(
+                                    stringResource(R.string.network_tab_sources),
+                                    stringResource(R.string.network_tab_subscriptions),
+                                ),
+                                selectedIndex = networkState.tab,
+                                onSelect = { networkState.tab = it },
+                                backdrop = backdrop,
+                                surfaceAlpha = if (contentUnderTopBar.value) 1f else 0f,
+                                modifier = Modifier
+                                    .padding(horizontal = PageHorizontalPadding)
+                                    .padding(top = 6.dp, bottom = 12.dp),
+                            )
                         }
                     },
                 )

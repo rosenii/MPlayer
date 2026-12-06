@@ -1,6 +1,9 @@
 package com.rosenii.player.ui.pages
 
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -42,12 +45,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.ByteArrayOutputStream
 import com.rosenii.player.R
 import com.rosenii.player.network.CertFingerprint
 import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.NetworkSourceType
+import com.rosenii.player.network.Subscription
+import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.PageView
@@ -117,8 +123,19 @@ class NetworkPageState(
     val addAnchor: GlassPopupAnchor,
     val moreAnchor: GlassPopupAnchor,
     private val store: NetworkSourceStore,
+    private val subscriptionStore: SubscriptionStore,
 ) {
     var sources by mutableStateOf(store.load())
+        private set
+    /** 0 = 网络源 (the configured servers), 1 = 订阅源 (subscriptions). */
+    var tab by mutableIntStateOf(0)
+    var subscriptions by mutableStateOf(subscriptionStore.load())
+        private set
+    var showSubscriptionDialog by mutableStateOf(false)
+        private set
+    var subscriptionName by mutableStateOf("")
+    var subscriptionAddress by mutableStateOf("")
+    var deletingSubscription by mutableStateOf<Subscription?>(null)
         private set
     var showAddMenu by mutableStateOf(false)
     var showMoreMenu by mutableStateOf(false)
@@ -186,6 +203,52 @@ class NetworkPageState(
                 }
             }
         }
+    }
+
+    /** The top bar's "+" on the subscription tab: straight to the add-subscription dialog. */
+    fun openSubscriptionAdd() {
+        subscriptionName = ""
+        subscriptionAddress = ""
+        showAddMenu = false
+        showSubscriptionDialog = true
+    }
+
+    fun closeSubscriptionDialog() {
+        showSubscriptionDialog = false
+        subscriptionName = ""
+        subscriptionAddress = ""
+    }
+
+    /** Adds the subscription; a blank name falls back to the URL's host, or [jsonName] for pasted JSON. */
+    fun saveSubscription(jsonName: String) {
+        val address = subscriptionAddress.trim()
+        if (address.isEmpty()) return
+        val name = subscriptionName.trim().ifEmpty {
+            if (address.startsWith("{") || address.startsWith("[")) {
+                jsonName
+            } else {
+                address.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { address }
+            }
+        }
+        val id = (subscriptions.maxOfOrNull { it.id } ?: 0L) + 1L
+        subscriptions = subscriptions + Subscription(id, name, address)
+        subscriptionStore.save(subscriptions)
+        closeSubscriptionDialog()
+    }
+
+    fun requestDeleteSubscription(subscription: Subscription) {
+        deletingSubscription = subscription
+    }
+
+    fun cancelDeleteSubscription() {
+        deletingSubscription = null
+    }
+
+    fun confirmDeleteSubscription() {
+        val target = deletingSubscription ?: return
+        subscriptions = subscriptions.filterNot { it.id == target.id }
+        subscriptionStore.save(subscriptions)
+        deletingSubscription = null
     }
 
     fun toggleSelectionMode() {
@@ -308,7 +371,7 @@ fun rememberNetworkPageState(): NetworkPageState {
     val context = LocalContext.current
     val addAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
-    val state = remember { NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context)) }
+    val state = remember { NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context), SubscriptionStore(context)) }
     val revision = NetworkSourceStore.revision
     LaunchedEffect(revision) { state.syncWithStore() }
     return state
@@ -346,7 +409,45 @@ fun NetworkPage(
         state.sources.sortedFor(view, added = { it.id }, name = { it.name })
     }
 
+    // Each tab starts at the top; the first composition keeps the scroll position it came back with.
+    var shownTab by remember { mutableIntStateOf(state.tab) }
+    LaunchedEffect(state.tab) {
+        if (shownTab != state.tab) {
+            shownTab = state.tab
+            listState.scrollToItem(0)
+        }
+    }
+
     PageList(listState, scrollBehavior, contentPadding) {
+        if (state.tab == 1) {
+            item(key = "subscription-title") { SmallTitle(text = stringResource(R.string.network_tab_subscriptions)) }
+            if (state.subscriptions.isEmpty()) {
+                item(key = "subscription-empty") {
+                    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                        BasicComponent(
+                            title = stringResource(R.string.subscription_empty),
+                            summary = stringResource(R.string.subscription_empty_summary),
+                        )
+                    }
+                }
+            } else {
+                items(state.subscriptions, key = { "subscription-${it.id}" }) { subscription ->
+                    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                        BasicComponent(
+                            title = subscription.name,
+                            summary = subscription.address.lines().first().take(120),
+                            endActions = {
+                                TextButton(
+                                    text = stringResource(R.string.media_delete),
+                                    onClick = { state.requestDeleteSubscription(subscription) },
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            return@PageList
+        }
         item(key = "network-title") { SmallTitle(text = stringResource(R.string.network_title)) }
         if (state.refreshing) {
             item(key = "network-refreshing") {
@@ -787,6 +888,106 @@ fun BoxScope.NetworkPageOverlays(
         }
     }
 
+    val context = LocalContext.current
+    val readFailed = stringResource(R.string.subscription_read_failed)
+    val pickJson = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            val text = readTextLimited(context, uri)
+            if (text.isNullOrBlank()) {
+                Toast.makeText(context, readFailed, Toast.LENGTH_SHORT).show()
+            } else {
+                state.subscriptionAddress = text.trim()
+            }
+        }
+    }
+    val jsonName = stringResource(R.string.subscription_json_name)
+    GlassDialog(
+        show = state.showSubscriptionDialog,
+        onDismissRequest = { state.closeSubscriptionDialog() },
+        backdrop = backdrop,
+        title = stringResource(R.string.subscription_add_title),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            NetworkTextField(
+                label = stringResource(R.string.network_name),
+                value = state.subscriptionName,
+                onValueChange = { state.subscriptionName = it },
+                bottomPadding = 4.dp,
+            )
+            NetworkFieldHint(stringResource(R.string.subscription_name_hint))
+            NetworkTextField(
+                label = stringResource(R.string.subscription_address),
+                value = state.subscriptionAddress,
+                onValueChange = { state.subscriptionAddress = it },
+                keyboardType = KeyboardType.Uri,
+                singleLine = !state.subscriptionAddress.contains('\n'),
+                bottomPadding = 4.dp,
+            )
+            NetworkFieldHint(stringResource(R.string.subscription_address_hint))
+            GlassDialogButton(
+                onClick = { pickJson.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.subscription_add_json),
+                    style = MiuixTheme.textStyles.button,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassDialogButton(
+                    onClick = { state.closeSubscriptionDialog() },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
+                    onClick = { state.saveSubscription(jsonName) },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                    enabled = state.subscriptionAddress.isNotBlank(),
+                ) {
+                    Text(text = stringResource(R.string.network_add), style = MiuixTheme.textStyles.button)
+                }
+            }
+        }
+    }
+
+    val deletingSubscription = state.deletingSubscription
+    GlassDialog(
+        show = deletingSubscription != null,
+        onDismissRequest = { state.cancelDeleteSubscription() },
+        backdrop = backdrop,
+        title = stringResource(R.string.subscription_delete_title),
+        summary = stringResource(R.string.subscription_delete_summary, deletingSubscription?.name.orEmpty()),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlassDialogButton(
+                onClick = { state.cancelDeleteSubscription() },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+            }
+            GlassDialogButton(
+                onClick = { state.confirmDeleteSubscription() },
+                modifier = Modifier.weight(1f),
+                role = GlassDialogButtonRole.Destructive,
+            ) {
+                Text(text = stringResource(R.string.media_delete), style = MiuixTheme.textStyles.button)
+            }
+        }
+    }
+
     val deleting = state.deletingSource
     GlassDialog(
         show = deleting != null,
@@ -829,17 +1030,47 @@ private fun NetworkTextField(
     onValueChange: (String) -> Unit,
     keyboardType: KeyboardType = KeyboardType.Text,
     password: Boolean = false,
+    singleLine: Boolean = true,
+    bottomPadding: androidx.compose.ui.unit.Dp = 12.dp,
 ) {
     TextField(
         value = value,
         onValueChange = onValueChange,
         label = label,
-        singleLine = true,
-        maxLines = 1,
+        singleLine = singleLine,
+        maxLines = if (singleLine) 1 else 6,
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType),
         visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp),
+            .padding(bottom = bottomPadding),
     )
 }
+
+/** Small grey explanation under a dialog field. */
+@Composable
+private fun NetworkFieldHint(text: String) {
+    Text(
+        text = text,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 12.dp),
+    )
+}
+
+private const val MAX_SUBSCRIPTION_BYTES = 2 * 1024 * 1024
+
+/** Text of a picked file, at most 2 MB; null when it cannot be read or is larger than that. */
+private fun readTextLimited(context: android.content.Context, uri: Uri): String? = runCatching {
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            if (out.size() > MAX_SUBSCRIPTION_BYTES) return@use null
+        }
+        out.toString(Charsets.UTF_8.name())
+    }
+}.getOrNull()

@@ -447,4 +447,18 @@
     <string name="emby_media_no">No</string>
     <string name="emby_media_minutes">%1$d min</string>
     <string name="emby_media_hours_minutes">%1$d h %2$d min</string>
+    <!-- Network page: subscription tab -->
+    <string name="network_tab_sources">Fuentes de red</string>
+    <string name="network_tab_subscriptions">Suscripciones</string>
+    <string name="subscription_empty">Sin suscripciones</string>
+    <string name="subscription_empty_summary">Toca + para añadir una URL o JSON de suscripción</string>
+    <string name="subscription_add_title">Añadir suscripción</string>
+    <string name="subscription_address">URL de suscripción</string>
+    <string name="subscription_name_hint">Opcional</string>
+    <string name="subscription_address_hint">URL o JSON (admite JSON de varias líneas)</string>
+    <string name="subscription_add_json">Añadir archivo JSON</string>
+    <string name="subscription_read_failed">No se pudo leer el archivo</string>
+    <string name="subscription_json_name">Suscripción JSON</string>
+    <string name="subscription_delete_title">Eliminar suscripción</string>
+    <string name="subscription_delete_summary">¿Eliminar «%1$s»?</string>
 </resources>
