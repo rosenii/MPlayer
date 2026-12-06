@@ -113,6 +113,8 @@ import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.ShortVideo
+import top.yukonga.miuix.kmp.icon.symbol.Tv
 import androidx.compose.foundation.clickable
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Router
@@ -696,6 +698,7 @@ fun NetworkPage(
                             SubscriptionCard(
                                 state = state,
                                 subscription = subscription,
+                                compact = grid && subscription.id !in expandedIds,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -975,13 +978,15 @@ private fun SubscriptionUpdateButton(loading: Boolean, enabled: Boolean, onClick
 }
 
 /**
- * One subscription: title top left, enable switch top right, update button bottom right. Tapping the card
+ * One subscription. List / expanded: title top left, enable switch top right, update button bottom right.
+ * Collapsed grid cell: type icon top left, update button and switch top right, title and summary below. Tapping the card
  * expands it downwards into its sites and IPTV lists, each with its own switch.
  */
 @Composable
 private fun SubscriptionCard(
     state: NetworkPageState,
     subscription: Subscription,
+    compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val expanded = subscription.id in state.expandedSubscriptions
@@ -997,6 +1002,51 @@ private fun SubscriptionCard(
         onLongPress = { state.openSubscriptionEdit(subscription) },
     ) {
         Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+            if (compact) {
+                // Grid cell: type icon top left, update button and switch top right, title and summary below.
+                val iptv = VodConfigParser.looksLikeIptv(subscription.address) ||
+                    (subscription.sites.isEmpty() && subscription.lives.isNotEmpty())
+                Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = (if (iptv) MiuixIcons.Symbol.Tv else MiuixIcons.Symbol.ShortVideo).toImageVector(),
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 1f else 0.5f),
+                            modifier = Modifier.padding(start = 4.dp).size(28.dp),
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (remote) {
+                            SubscriptionUpdateButton(
+                                loading = subscription.id in state.loadingSubscriptions,
+                                enabled = enabled,
+                                onClick = { state.loadSubscription(subscription.id, toastResult = true) },
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Switch(
+                            checked = enabled,
+                            onCheckedChange = { state.setSubscriptionEnabled(subscription.id, it) },
+                        )
+                    }
+                    Spacer(modifier = Modifier.padding(top = 6.dp))
+                    Text(
+                        text = subscription.name,
+                        color = titleColor,
+                        fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = summary,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            } else {
             Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = if (remote) 6.dp else 14.dp)) {
                 // Title top left, enable switch top right.
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1032,6 +1082,7 @@ private fun SubscriptionCard(
                         )
                     }
                 }
+            }
             }
             if (expanded) {
                 if (subscription.sites.isEmpty() && subscription.lives.isEmpty()) {
