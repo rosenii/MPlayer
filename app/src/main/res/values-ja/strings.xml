@@ -481,14 +481,13 @@
     <string name="pro_banner_unlocked">M Pro unlocked</string>
     <string name="pro_banner_unlocked_summary">Thank you so much! This helps M keep growing~</string>
     <string name="pro_enable_switch">I donated in good faith, enable M Pro</string>
-    <string name="pro_feature_eq">Equalizer</string>
-    <string name="pro_feature_eq_summary">Multi-band parametric EQ</string>
-    <string name="pro_feature_statusbar_lyrics">Floating status bar lyrics</string>
-    <string name="pro_feature_statusbar_lyrics_summary">See lyrics anytime</string>
-    <string name="pro_feature_material">Premium material</string>
-    <string name="pro_feature_material_summary">Premium wallpaper-style effects</string>
     <string name="pro_donate_title">Donate and unlock</string>
     <string name="pro_donate_qr">WeChat reward code</string>
     <string name="pro_donate_hint">Scan the code with WeChat to donate, then tap the button below.</string>
     <string name="pro_donate_confirm">I donated in good faith</string>
+    <string name="pro_locked_toast">Please unlock M Pro</string>
+    <string name="pro_feature_listen_summary">Play a video as audio only.</string>
+    <string name="pro_feature_blur_summary">Progressive blur on the lyric lines in the music player.</string>
+    <string name="pro_feature_subtitle_summary">Customize subtitle font, size and colour.</string>
+    <string name="pro_feature_subscriptions_summary">Subscription sources: sites, IPTV and subscriptions.</string>
 </resources>

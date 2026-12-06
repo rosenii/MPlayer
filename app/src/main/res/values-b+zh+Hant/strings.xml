@@ -529,14 +529,13 @@
     <string name="pro_banner_unlocked">已誠信付費解鎖 M Pro</string>
     <string name="pro_banner_unlocked_summary">超級感謝你！這會幫助 M 更好地發展下去~</string>
     <string name="pro_enable_switch">我已誠信付款，啟用 M Pro</string>
-    <string name="pro_feature_eq">等化器</string>
-    <string name="pro_feature_eq_summary">多頻段參數等化</string>
-    <string name="pro_feature_statusbar_lyrics">懸浮窗狀態列歌詞</string>
-    <string name="pro_feature_statusbar_lyrics_summary">隨時看歌詞</string>
-    <string name="pro_feature_material">高級材質</string>
-    <string name="pro_feature_material_summary">高級感桌布效果</string>
     <string name="pro_donate_title">捐贈並解鎖</string>
     <string name="pro_donate_qr">微信讚賞碼</string>
     <string name="pro_donate_hint">請使用微信掃碼捐贈，完成後點擊下方按鈕。</string>
     <string name="pro_donate_confirm">我已誠信付款捐贈</string>
+    <string name="pro_locked_toast">請解鎖 M Pro</string>
+    <string name="pro_feature_listen_summary">以僅音訊方式播放影片。</string>
+    <string name="pro_feature_blur_summary">音樂播放器歌詞的漸進模糊效果。</string>
+    <string name="pro_feature_subtitle_summary">自訂字幕字體、大小和顏色。</string>
+    <string name="pro_feature_subscriptions_summary">訂閱源：站點、IPTV 與訂閱。</string>
 </resources>

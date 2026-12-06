@@ -727,7 +727,7 @@ internal fun MusicPlayerScreen(
                 onSeek = { onSeekTo((it - lyricsOffsetMs).coerceAtLeast(0L)) },
                 onColor = onColor,
                 secondaryColor = accentLight,
-                progressiveBlur = effects.lyricsBlur,
+                progressiveBlur = effects.lyricsBlur && LocalProUnlocked.current,
                 background = backdrop,
                 // Reach the screen's left / right / bottom edges (the column pads 28dp sides + nav bar).
                 bleedStart = if (compact) 8.dp else 28.dp,

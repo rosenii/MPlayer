@@ -634,7 +634,7 @@ fun MPlayerApp() {
 
             FavoriteKind.LocalFolder -> openRoute(Route.Library(LibraryKind.Folders, item.target))
 
-            FavoriteKind.VodSite -> scope.launch {
+            FavoriteKind.VodSite -> if (!proSettings.unlocked) context.toastProLocked() else scope.launch {
                 val entry = withContext(Dispatchers.IO) {
                     VodAggregate.sites(SubscriptionStore(context).load()).firstOrNull { it.name == item.target }
                 }
@@ -733,7 +733,10 @@ fun MPlayerApp() {
     MiuixTheme(controller = controller) {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         SystemBarsAppearance(isDark || playerOpen)
-        CompositionLocalProvider(LocalPlayNext provides playNext) {
+        CompositionLocalProvider(
+            LocalPlayNext provides playNext,
+            LocalProUnlocked provides proSettings.unlocked,
+        ) {
         Box(modifier = Modifier.fillMaxSize()) {
             NavDisplay(
                 backStack = backStack,
@@ -811,6 +814,10 @@ fun MPlayerApp() {
                             openRoute(Route.Remote(source.id))
                         },
                         onOpenVodSite = { entry ->
+                            if (!proSettings.unlocked) {
+                                context.toastProLocked()
+                                return@MainShell
+                            }
                             vodSites[entry.name] = entry
                             openRoute(Route.Vod(entry.name))
                         },

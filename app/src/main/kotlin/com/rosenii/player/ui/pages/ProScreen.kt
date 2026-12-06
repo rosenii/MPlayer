@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -29,11 +30,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
-import com.rosenii.player.player.ProFeature
 import com.rosenii.player.player.ProSettings
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.ShellHost
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -127,15 +128,9 @@ fun ProScreen(
                             }
                         }
                         item(key = "features") {
-                            Card(modifier = cardModifier) {
-                                ProFeature.entries.forEach { feature ->
-                                    SwitchPreference(
-                                        title = stringResource(feature.titleRes()),
-                                        summary = stringResource(feature.summaryRes()),
-                                        checked = settings.isEnabled(feature),
-                                        onCheckedChange = { onChange(settings.withFeature(feature, it)) },
-                                        enabled = unlocked,
-                                    )
+                            Card(modifier = cardModifier.alpha(if (unlocked) 1f else 0.4f)) {
+                                proFeatureList().forEach { (title, summary) ->
+                                    BasicComponent(title = stringResource(title), summary = stringResource(summary))
                                 }
                             }
                         }
@@ -143,17 +138,18 @@ fun ProScreen(
                 }
             }
         }
-    }
 
-    DonateSheet(
-        show = showDonate,
-        backdrop = backdrop,
-        onDismiss = { showDonate = false },
-        onConfirm = {
-            onChange(settings.copy(unlocked = true))
-            showDonate = false
-        },
-    )
+        // The glass sheet renders into ShellHost's popup host, so it has to sit inside it.
+        DonateSheet(
+            show = showDonate,
+            backdrop = backdrop,
+            onDismiss = { showDonate = false },
+            onConfirm = {
+                onChange(settings.copy(unlocked = true))
+                showDonate = false
+            },
+        )
+    }
 }
 
 @Composable
@@ -221,14 +217,10 @@ private fun DonateSheet(
     }
 }
 
-private fun ProFeature.titleRes(): Int = when (this) {
-    ProFeature.Equalizer -> R.string.pro_feature_eq
-    ProFeature.StatusBarLyrics -> R.string.pro_feature_statusbar_lyrics
-    ProFeature.PremiumMaterial -> R.string.pro_feature_material
-}
-
-private fun ProFeature.summaryRes(): Int = when (this) {
-    ProFeature.Equalizer -> R.string.pro_feature_eq_summary
-    ProFeature.StatusBarLyrics -> R.string.pro_feature_statusbar_lyrics_summary
-    ProFeature.PremiumMaterial -> R.string.pro_feature_material_summary
-}
+/** The features that need M Pro: title and summary string resources. */
+private fun proFeatureList(): List<Pair<Int, Int>> = listOf(
+    R.string.player_audio_only to R.string.pro_feature_listen_summary,
+    R.string.settings_music_lyrics_blur to R.string.pro_feature_blur_summary,
+    R.string.subtitle_style to R.string.pro_feature_subtitle_summary,
+    R.string.network_tab_subscriptions to R.string.pro_feature_subscriptions_summary,
+)

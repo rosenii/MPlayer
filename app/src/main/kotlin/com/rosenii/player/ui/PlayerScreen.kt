@@ -844,6 +844,7 @@ private fun PlayerContent(
     val primarySubLabel = stringResource(R.string.subtitle_primary)
     val secondarySubLabel = stringResource(R.string.subtitle_secondary)
     val subStyleLabel = stringResource(R.string.subtitle_style)
+    val proUnlocked = LocalProUnlocked.current
     val primaryTrackLabel = stringResource(R.string.subtitle_primary_track)
     val secondaryTrackLabel = stringResource(R.string.subtitle_secondary_track)
     val subNoneLabel = stringResource(R.string.subtitle_none)
@@ -898,7 +899,10 @@ private fun PlayerContent(
                     selected = subtitleStyle.secondaryOn,
                     onClick = { updateSubtitleStyle(subtitleStyle.copy(secondaryOn = !subtitleStyle.secondaryOn)) },
                 ),
-                DropdownItem(text = subStyleLabel, onClick = { showSubtitleStyleDialog = true }),
+                DropdownItem(
+                    text = subStyleLabel,
+                    onClick = { if (proUnlocked) showSubtitleStyleDialog = true else context.toastProLocked() },
+                ),
                 DropdownItem(
                     text = primaryTrackLabel,
                     summary = textTracks.getOrNull(primaryTrack)?.label(subFallback, primaryTrack + 1) ?: subNoneLabel,
@@ -1500,6 +1504,11 @@ private fun PlayerContent(
                                     tint = if (audioOnly) MiuixTheme.colorScheme.primary else Color.White,
                                     onClick = {
                                         touch()
+                                        // Turning listen-only on is Pro; turning it back off is always allowed.
+                                        if (!audioOnly && !proUnlocked) {
+                                            context.toastProLocked()
+                                            return@ControlButton
+                                        }
                                         player.trackSelectionParameters = player.trackSelectionParameters
                                             .buildUpon()
                                             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !audioOnly)

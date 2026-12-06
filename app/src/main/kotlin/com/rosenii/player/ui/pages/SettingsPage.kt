@@ -27,6 +27,8 @@ import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.LayoutSettings
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
+import com.rosenii.player.ui.LocalProUnlocked
+import com.rosenii.player.ui.toastProLocked
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -86,6 +88,7 @@ fun SettingsPage(
     var skipSettings by remember { mutableStateOf(SkipSettings.read(prefs)) }
     var defaultChannel by remember { mutableStateOf(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2)) }
     var showSubtitleStyle by remember { mutableStateOf(false) }
+    val pro = LocalProUnlocked.current
     var showSkipSettings by remember { mutableStateOf(false) }
     val channelItems = listOf(
         stringResource(R.string.audio_channels_auto),
@@ -182,7 +185,7 @@ fun SettingsPage(
                 )
                 ArrowPreference(
                     title = stringResource(R.string.subtitle_style),
-                    onClick = { showSubtitleStyle = true },
+                    onClick = { if (pro) showSubtitleStyle = true else context.toastProLocked() },
                 )
                 GlassDropdownPreference(
                     title = stringResource(R.string.settings_default_channels),
@@ -218,8 +221,8 @@ fun SettingsPage(
                 SwitchPreference(
                     title = stringResource(R.string.settings_music_lyrics_blur),
                     summary = stringResource(R.string.settings_music_lyrics_blur_summary),
-                    checked = layout.musicLyricsBlur,
-                    onCheckedChange = { onLayoutChange(layout.copy(musicLyricsBlur = it)) },
+                    checked = pro && layout.musicLyricsBlur,
+                    onCheckedChange = { if (pro) onLayoutChange(layout.copy(musicLyricsBlur = it)) else context.toastProLocked() },
                 )
                 SwitchPreference(
                     title = stringResource(R.string.settings_music_mini_lyrics),

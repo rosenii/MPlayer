@@ -534,14 +534,13 @@
     <string name="pro_banner_unlocked">已诚信付费解锁 M Pro</string>
     <string name="pro_banner_unlocked_summary">超级感谢你！这会帮助 M 更好地发展下去~</string>
     <string name="pro_enable_switch">我已诚信付款，启用 M Pro</string>
-    <string name="pro_feature_eq">均衡器</string>
-    <string name="pro_feature_eq_summary">多频段参数均衡</string>
-    <string name="pro_feature_statusbar_lyrics">悬浮窗状态栏歌词</string>
-    <string name="pro_feature_statusbar_lyrics_summary">随时看歌词</string>
-    <string name="pro_feature_material">高级材质</string>
-    <string name="pro_feature_material_summary">高级感壁纸效果</string>
     <string name="pro_donate_title">捐赠并解锁</string>
     <string name="pro_donate_qr">微信赞赏码</string>
     <string name="pro_donate_hint">请使用微信扫码捐赠，完成后点击下方按钮。</string>
     <string name="pro_donate_confirm">我已诚信付款捐赠</string>
+    <string name="pro_locked_toast">请解锁 M Pro</string>
+    <string name="pro_feature_listen_summary">以仅音频方式播放视频。</string>
+    <string name="pro_feature_blur_summary">音乐播放器歌词的渐进模糊效果。</string>
+    <string name="pro_feature_subtitle_summary">自定义字幕字体、大小和颜色。</string>
+    <string name="pro_feature_subscriptions_summary">订阅源：站点、IPTV 与订阅。</string>
 </resources>

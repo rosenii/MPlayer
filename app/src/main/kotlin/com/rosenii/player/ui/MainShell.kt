@@ -187,6 +187,12 @@ fun MainShell(
     val networkList = rememberLazyListState()
     val searchList = rememberLazyListState()
     val networkState = rememberNetworkPageState()
+    val proUnlocked = LocalProUnlocked.current
+    val shellContext = androidx.compose.ui.platform.LocalContext.current
+    // 订阅源 is Pro only: a saved or stale tab selection falls back to 网络源 while locked.
+    LaunchedEffect(proUnlocked, networkState.tab) {
+        if (!proUnlocked && networkState.tab == 1) networkState.selectTab(0)
+    }
 
     val destination = Destination.entries[selected]
     // Home / Network have a top-bar sort + view menu; Media and Settings have none.
@@ -367,7 +373,9 @@ fun MainShell(
                                         stringResource(R.string.network_tab_subscriptions),
                                     ),
                                     selectedIndex = networkState.tab,
-                                    onSelect = { networkState.selectTab(it) },
+                                    onSelect = {
+                                        if (it == 1 && !proUnlocked) shellContext.toastProLocked() else networkState.selectTab(it)
+                                    },
                                     backdrop = backdrop,
                                     surfaceAlpha = tabSurface,
                                 )
