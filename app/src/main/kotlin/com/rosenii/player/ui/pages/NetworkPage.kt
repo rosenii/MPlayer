@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -56,6 +57,7 @@ import com.rosenii.player.network.Subscription
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodConfigException
 import com.rosenii.player.network.VodConfigParser
+import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.ui.FileLayout
@@ -455,6 +457,7 @@ fun NetworkPage(
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
     onOpenSource: (NetworkSource) -> Unit,
+    onOpenSite: (VodSiteEntry) -> Unit = {},
 ) {
     val context = LocalContext.current
     val unsupportedMessage = stringResource(R.string.network_unsupported)
@@ -514,22 +517,27 @@ fun NetworkPage(
                 if (shownSites.isEmpty()) {
                     item(key = "subscription-sites-empty") { SubscriptionEmptyCard() }
                 } else {
-                    items(shownSites, key = { "site-${it.order}" }) { entry ->
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                            BasicComponent(title = entry.name, summary = entry.source)
-                        }
-                    }
+                    subscriptionItems(
+                        entries = shownSites,
+                        grid = layout == FileLayout.Grid,
+                        keyOf = { "site-${it.order}" },
+                        title = { it.name },
+                        summary = { it.source },
+                        onClick = onOpenSite,
+                    )
                 }
             } else if (state.subTab == 1) {
                 // IPTV: the `lives` of every subscription.
                 if (shownLives.isEmpty()) {
                     item(key = "subscription-lives-empty") { SubscriptionEmptyCard() }
                 } else {
-                    items(shownLives, key = { "live-${it.order}" }) { entry ->
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                            BasicComponent(title = entry.name, summary = entry.source)
-                        }
-                    }
+                    subscriptionItems(
+                        entries = shownLives,
+                        grid = layout == FileLayout.Grid,
+                        keyOf = { "live-${it.order}" },
+                        title = { it.name },
+                        summary = { it.source },
+                    )
                 }
             } else if (state.subscriptions.isEmpty()) {
                 item(key = "subscription-empty") {
@@ -541,17 +549,14 @@ fun NetworkPage(
                     }
                 }
             } else {
-                items(shownSubscriptions, key = { "subscription-${it.id}" }) { subscription ->
-                    Card(
-                        modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
-                        onLongPress = { state.openSubscriptionEdit(subscription) },
-                    ) {
-                        BasicComponent(
-                            title = subscription.name,
-                            summary = subscriptionSummary(state, subscription),
-                        )
-                    }
-                }
+                subscriptionItems(
+                    entries = shownSubscriptions,
+                    grid = layout == FileLayout.Grid,
+                    keyOf = { "subscription-${it.id}" },
+                    title = { it.name },
+                    summary = { subscriptionSummary(state, it) },
+                    onLongPress = { state.openSubscriptionEdit(it) },
+                )
             }
             return@PageList
         }
@@ -622,6 +627,72 @@ fun NetworkPage(
                         onToggleSelection = { state.toggleSelection(source.id) },
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The cards of one 订阅源 section (站点 / IPTV / 订阅): one per row in list layout, two per row in grid
+ * layout, following the same 网格 / 列表 choice as the 网络源 tab.
+ */
+private fun <T> LazyListScope.subscriptionItems(
+    entries: List<T>,
+    grid: Boolean,
+    keyOf: (T) -> String,
+    title: (T) -> String,
+    summary: @Composable (T) -> String,
+    onLongPress: ((T) -> Unit)? = null,
+    onClick: ((T) -> Unit)? = null,
+) {
+    if (!grid) {
+        items(entries, key = keyOf) { entry ->
+            Card(
+                modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
+                onClick = onClick?.let { { it(entry) } },
+                onLongPress = onLongPress?.let { { it(entry) } },
+            ) {
+                BasicComponent(title = title(entry), summary = summary(entry))
+            }
+        }
+        return
+    }
+    items(items = entries.chunked(2), key = { chunk -> chunk.joinToString("|", transform = keyOf) }) { chunk ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PageHorizontalPadding)
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            chunk.forEach { entry ->
+                Card(
+                    modifier = Modifier.weight(1f),
+                    onClick = onClick?.let { { it(entry) } },
+                    onLongPress = onLongPress?.let { { it(entry) } },
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(
+                            text = title(entry),
+                            color = MiuixTheme.colorScheme.onBackground,
+                            fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = summary(entry),
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            fontSize = MiuixTheme.textStyles.body2.fontSize,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+            if (chunk.size < 2) {
+                Spacer(modifier = Modifier.weight(1f))
             }
         }
     }

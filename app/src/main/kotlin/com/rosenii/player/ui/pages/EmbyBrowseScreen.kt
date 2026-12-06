@@ -70,7 +70,7 @@ import com.rosenii.player.network.EmbyDetail
 import com.rosenii.player.network.EmbyHome
 import com.rosenii.player.network.EmbyImageType
 import com.rosenii.player.network.EmbyItem
-import com.rosenii.player.network.EmbyProvider
+import com.rosenii.player.network.EmbyBackend
 import com.rosenii.player.network.EmbySection
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.ServerCertificate
@@ -147,7 +147,7 @@ private val HeroHeight = 600.dp
 @Composable
 fun EmbyBrowseScreen(
     title: String,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onOpenFolder: (itemId: String) -> Unit,
@@ -466,7 +466,7 @@ private fun EmbyStatusBarIcons(darkBackground: Boolean) {
 private fun EmbyHomeView(
     title: String,
     home: EmbyHome,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -571,7 +571,7 @@ private fun EmbyHomeView(
  */
 @Composable
 private fun EmbyTitleLogo(
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     url: String,
     textColor: Color,
     modifier: Modifier = Modifier,
@@ -621,7 +621,7 @@ private fun logoBrightness(image: ImageBitmap): Float {
 @Composable
 private fun EmbyHeroPager(
     featured: List<EmbyItem>,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     pagerState: PagerState,
     onTint: (String, Color) -> Unit,
@@ -670,7 +670,7 @@ private fun EmbyHeroPager(
 @Composable
 private fun EmbyHeroPage(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onTint: (Color) -> Unit,
     onClick: () -> Unit,
@@ -836,7 +836,7 @@ private fun EmbyHeroRating(rating: Float, color: Color = Color.White) {
 @Composable
 private fun EmbyMyMediaRow(
     libraries: List<EmbyItem>,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onOpenLibrary: (EmbyItem) -> Unit,
 ) {
@@ -877,7 +877,7 @@ private fun EmbyMyMediaRow(
 @Composable
 private fun EmbySectionRow(
     section: EmbySection,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onViewAll: () -> Unit,
     onOpenDetail: (EmbyItem) -> Unit,
@@ -941,7 +941,7 @@ private fun EmbySectionRow(
 private fun EmbyCategoryView(
     title: String,
     entries: List<EmbyItem>,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -1040,7 +1040,7 @@ private fun EmbyCategoryView(
 @Composable
 private fun EmbyDetailView(
     detail: EmbyDetail,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -1139,7 +1139,7 @@ private fun EmbyDetailView(
                     val sectionTitle = detail.selectedSeason?.name
                         ?: item.seriesName
                         ?: stringResource(R.string.emby_episodes)
-                    val seasonTarget = detail.selectedSeason?.takeIf { it.id != item.id }
+                    val seasonTarget = detail.selectedSeason?.takeIf { it.id != item.id && provider.hasSeasonPages }
                     Column(modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding),
@@ -1337,7 +1337,7 @@ private fun EmbyDetailView(
 @Composable
 private fun EmbyDetailHero(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     tint: Color,
     isDark: Boolean,
     onTint: (Color) -> Unit,
@@ -1434,7 +1434,7 @@ private fun EmbyPlayButton(onClick: () -> Unit, source: Modifier) {
 @Composable
 private fun EmbyCategoryCell(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1474,7 +1474,7 @@ private fun EmbyCategoryCell(
 @Composable
 private fun EmbyPosterCell(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onClick: () -> Unit,
     width: androidx.compose.ui.unit.Dp,
@@ -1515,7 +1515,7 @@ private fun EmbyPosterCell(
 @Composable
 private fun EmbyLibraryCard(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     sourceId: Long,
     onClick: () -> Unit,
 ) {
@@ -1546,7 +1546,7 @@ private fun EmbyLibraryCard(
 @Composable
 private fun EmbyEpisodeCard(
     item: EmbyItem,
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     onClick: () -> Unit,
 ) {
     val progress = resumeFraction(item)

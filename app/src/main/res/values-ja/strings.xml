@@ -453,6 +453,10 @@
     <string name="subscription_read_failed">ファイルを読み込めませんでした</string>
     <string name="subscription_json_name">JSON 購読</string>
     <string name="subscription_iptv_name">IPTV 購読</string>
+    <string name="vod_latest">新着</string>
+    <string name="vod_director">監督</string>
+    <string name="vod_actor">出演</string>
+    <string name="vod_area">地域</string>
     <string name="subscription_delete_title">購読を削除</string>
     <string name="subscription_delete_summary">「%1$s」を削除しますか？</string>
     <string name="network_subtab_sites">サイト</string>

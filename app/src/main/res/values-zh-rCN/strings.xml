@@ -501,6 +501,10 @@
     <string name="subscription_read_failed">无法读取该文件</string>
     <string name="subscription_json_name">JSON 订阅</string>
     <string name="subscription_iptv_name">IPTV 订阅</string>
+    <string name="vod_latest">最近更新</string>
+    <string name="vod_director">导演</string>
+    <string name="vod_actor">主演</string>
+    <string name="vod_area">地区</string>
     <string name="subscription_delete_title">删除订阅</string>
     <string name="subscription_delete_summary">删除“%1$s”？</string>
     <string name="network_subtab_sites">站点</string>

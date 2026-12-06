@@ -461,6 +461,10 @@
     <string name="subscription_read_failed">No se pudo leer el archivo</string>
     <string name="subscription_json_name">Suscripción JSON</string>
     <string name="subscription_iptv_name">Suscripción IPTV</string>
+    <string name="vod_latest">Recientes</string>
+    <string name="vod_director">Director</string>
+    <string name="vod_actor">Reparto</string>
+    <string name="vod_area">Región</string>
     <string name="subscription_delete_title">Eliminar suscripción</string>
     <string name="subscription_delete_summary">¿Eliminar «%1$s»?</string>
     <string name="network_subtab_sites">Sitios</string>

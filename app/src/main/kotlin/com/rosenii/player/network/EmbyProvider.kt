@@ -142,6 +142,8 @@ data class EmbyItem(
     val logoTag: String? = null,
     /** Item that owns the logo when it is inherited (a season or episode shows its series' logo). */
     val logoItemId: String? = null,
+    /** Direct stream URL carried by the item itself (VOD episodes); Emby items build theirs from the id. */
+    val playUrl: String? = null,
 ) {
     /** True when the item can be handed to the player directly. */
     val isPlayable: Boolean
@@ -235,12 +237,12 @@ data class EmbyDetail(
  * added by [NetworkAuthRegistry.embyTokenInterceptor]. Paths are opaque item-id chains ("view/series/…"),
  * so they survive restarts and can be stored in favorites; [title] resolves their display names.
  */
-class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
+class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBackend {
     private val client = HttpClients.forPin(endpoint.certSha256)
     private val itemNames = ConcurrentHashMap<String, String>()
 
     /** Stable key for the persistent page/image cache (address + account, no password). */
-    val cacheKey: String = "${endpoint.base}|${endpoint.username}"
+    override val cacheKey: String = "${endpoint.base}|${endpoint.username}"
 
     override suspend fun inspectCertificate(): ServerCertificate? {
         if (!endpoint.base.isHttps) return null
@@ -281,7 +283,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
     // ---- Native Emby home / library / detail ------------------------------------------------
 
     /** The native Emby home: hero candidates, libraries and a latest shelf for each library. */
-    suspend fun home(): EmbyHome {
+    override suspend fun home(): EmbyHome {
         val libraries = fetchViewsItems()
         // Older servers may not have the Resume endpoint; a missing row must not hide the libraries.
         val resume = try {
@@ -325,10 +327,10 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
     }
 
     /** Direct children of a library, folder, series, season or album, for the native poster grid. */
-    suspend fun children(parentId: String): List<EmbyItem> = fetchChildren(parentId, INCLUDE_TYPES)
+    override suspend fun children(parentId: String): List<EmbyItem> = fetchChildren(parentId, INCLUDE_TYPES)
 
     /** One item plus the children, seasons and episodes/tracks the detail page should list. */
-    suspend fun detail(id: String): EmbyDetail? {
+    override suspend fun detail(id: String): EmbyDetail? {
         val json = fetchItemJson(id) ?: return null
         val item = parseEmbyItem(json, forceFolder = false) ?: return null
         val media = if (item.isPlayable) parseMediaInfo(json) else null
@@ -373,7 +375,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
     }
 
     /** Resolves the first playable episode/track under a folder; null when there is none. */
-    suspend fun firstPlayable(item: EmbyItem): EmbyItem? {
+    override suspend fun firstPlayable(item: EmbyItem): EmbyItem? {
         if (item.isPlayable) return item
         if (!item.isFolder) return null
         var current = item
@@ -386,7 +388,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
     }
 
     /** Image URL, or null when the item has no artwork of that kind. */
-    fun imageUrl(item: EmbyItem, type: EmbyImageType, maxWidth: Int = 640): String? {
+    override fun imageUrl(item: EmbyItem, type: EmbyImageType, maxWidth: Int): String? {
         val tag = when (type) {
             EmbyImageType.Primary -> item.imageTag
             EmbyImageType.Backdrop -> item.backdropTag
@@ -403,7 +405,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
     }
 
     /** Raw image bytes through the source's pinned HTTP client (which adds the Emby token). */
-    suspend fun imageBytes(url: String): ByteArray? {
+    override suspend fun imageBytes(url: String): ByteArray? {
         val request = Request.Builder().url(url).build()
         val response = execute(request)
         if (!response.isSuccessful) {
@@ -435,13 +437,13 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider {
             .toString()
     }
 
-    suspend fun playbackUrl(item: EmbyItem): String {
+    override suspend fun playbackUrl(item: EmbyItem): String {
         tokenOrLogin()
         return playUrl(item)
     }
 
     /** Opens the player from a card immediately after browsing signed in. */
-    fun immediatePlaybackUrl(item: EmbyItem): String? {
+    override fun immediatePlaybackUrl(item: EmbyItem): String? {
         val session = EmbySessions.get(endpoint.sessionKey) ?: return null
         NetworkAuthRegistry.setEmbyToken(endpoint.base, session.token)
         return playUrl(item)

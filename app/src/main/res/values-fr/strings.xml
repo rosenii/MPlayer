@@ -461,6 +461,10 @@
     <string name="subscription_read_failed">Impossible de lire le fichier</string>
     <string name="subscription_json_name">Abonnement JSON</string>
     <string name="subscription_iptv_name">Abonnement IPTV</string>
+    <string name="vod_latest">Récents</string>
+    <string name="vod_director">Réalisateur</string>
+    <string name="vod_actor">Distribution</string>
+    <string name="vod_area">Région</string>
     <string name="subscription_delete_title">Supprimer l’abonnement</string>
     <string name="subscription_delete_summary">Supprimer « %1$s » ?</string>
     <string name="network_subtab_sites">Sites</string>

@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.rosenii.player.network.EmbyCache
-import com.rosenii.player.network.EmbyProvider
+import com.rosenii.player.network.EmbyBackend
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
@@ -42,12 +42,12 @@ private val RemoteImageCache = object : LruCache<String, ImageBitmap>(16 * 1024 
 }
 
 /**
- * Artwork for an Emby card. The image goes through [EmbyProvider.imageBytes], so it reuses the source's
+ * Artwork for an Emby card. The image goes through [EmbyBackend.imageBytes], so it reuses the source's
  * pinned certificate and `X-Emby-Token`; failures leave the placeholder instead of breaking the list.
  */
 @Composable
 internal fun EmbyImage(
-    provider: EmbyProvider,
+    provider: EmbyBackend,
     url: String?,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 12.dp,

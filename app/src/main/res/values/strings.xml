@@ -505,6 +505,10 @@
     <string name="subscription_read_failed">Could not read the file</string>
     <string name="subscription_json_name">JSON subscription</string>
     <string name="subscription_iptv_name">IPTV subscription</string>
+    <string name="vod_latest">Latest</string>
+    <string name="vod_director">Director</string>
+    <string name="vod_actor">Cast</string>
+    <string name="vod_area">Region</string>
     <string name="subscription_delete_title">Delete subscription</string>
     <string name="subscription_delete_summary">Delete “%1$s”?</string>
     <string name="network_subtab_sites">Sites</string>

@@ -453,6 +453,10 @@
     <string name="subscription_read_failed">파일을 읽을 수 없습니다</string>
     <string name="subscription_json_name">JSON 구독</string>
     <string name="subscription_iptv_name">IPTV 구독</string>
+    <string name="vod_latest">최근 업데이트</string>
+    <string name="vod_director">감독</string>
+    <string name="vod_actor">출연</string>
+    <string name="vod_area">지역</string>
     <string name="subscription_delete_title">구독 삭제</string>
     <string name="subscription_delete_summary">“%1$s”을(를) 삭제할까요?</string>
     <string name="network_subtab_sites">사이트</string>
