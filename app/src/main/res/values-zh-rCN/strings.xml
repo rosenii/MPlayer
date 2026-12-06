@@ -502,4 +502,9 @@
     <string name="subscription_json_name">JSON 订阅</string>
     <string name="subscription_delete_title">删除订阅</string>
     <string name="subscription_delete_summary">删除“%1$s”？</string>
+    <string name="network_subtab_sites">站点</string>
+    <string name="network_subtab_iptv">IPTV</string>
+    <string name="network_subtab_subscriptions">订阅</string>
+    <string name="subscription_category_empty">这里还没有内容</string>
+    <string name="subscription_update_file">更新订阅文件</string>
 </resources>

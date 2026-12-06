@@ -72,6 +72,8 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
+import top.yukonga.miuix.kmp.glass.GlassTabRow
+import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
@@ -273,8 +275,7 @@ fun MainShell(
                     progressiveBlur = true,
                     style = style,
                     actions = {
-                        // The sort menu orders the network sources only, so the subscription tab has none.
-                        val showSort = viewPage != null && !(destination == Destination.Network && networkState.tab == 1)
+                        val showSort = viewPage != null
                         if (showSort) {
                             GlassIconButton(
                                 onClick = { showSortMenu = true },
@@ -349,19 +350,40 @@ fun MainShell(
                     },
                     bottomContent = {
                         if (destination == Destination.Network) {
-                            GlassSegmentedTabRow(
-                                tabs = listOf(
-                                    stringResource(R.string.network_tab_sources),
-                                    stringResource(R.string.network_tab_subscriptions),
-                                ),
-                                selectedIndex = networkState.tab,
-                                onSelect = { networkState.tab = it },
-                                backdrop = backdrop,
-                                surfaceAlpha = if (contentUnderTopBar.value) 1f else 0f,
+                            val tabSurface = if (contentUnderTopBar.value) 1f else 0f
+                            Column(
                                 modifier = Modifier
                                     .padding(horizontal = PageHorizontalPadding)
                                     .padding(top = 6.dp, bottom = 12.dp),
-                            )
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                GlassSegmentedTabRow(
+                                    tabs = listOf(
+                                        stringResource(R.string.network_tab_sources),
+                                        stringResource(R.string.network_tab_subscriptions),
+                                    ),
+                                    selectedIndex = networkState.tab,
+                                    onSelect = { networkState.tab = it },
+                                    backdrop = backdrop,
+                                    surfaceAlpha = tabSurface,
+                                )
+                                // Second row under 订阅源: 站点 / IPTV / 订阅.
+                                if (networkState.tab == 1) {
+                                    GlassTabRow(
+                                        tabs = listOf(
+                                            stringResource(R.string.network_subtab_sites),
+                                            stringResource(R.string.network_subtab_iptv),
+                                            stringResource(R.string.network_subtab_subscriptions),
+                                        ),
+                                        selectedIndex = networkState.subTab,
+                                        onSelect = { networkState.subTab = it },
+                                        backdrop = backdrop,
+                                        surfaceAlpha = tabSurface,
+                                        height = GlassTabRowDefaults.NeutralHeight,
+                                        colors = GlassTabRowDefaults.neutralColors(),
+                                    )
+                                }
+                            }
                         }
                     },
                 )

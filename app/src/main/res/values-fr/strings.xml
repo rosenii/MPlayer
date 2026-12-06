@@ -462,4 +462,9 @@
     <string name="subscription_json_name">Abonnement JSON</string>
     <string name="subscription_delete_title">Supprimer l’abonnement</string>
     <string name="subscription_delete_summary">Supprimer « %1$s » ?</string>
+    <string name="network_subtab_sites">Sites</string>
+    <string name="network_subtab_iptv">IPTV</string>
+    <string name="network_subtab_subscriptions">Abonnements</string>
+    <string name="subscription_category_empty">Rien pour l’instant</string>
+    <string name="subscription_update_file">Mettre à jour le fichier d’abonnement</string>
 </resources>

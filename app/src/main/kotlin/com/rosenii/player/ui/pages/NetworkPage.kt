@@ -129,6 +129,8 @@ class NetworkPageState(
         private set
     /** 0 = 网络源 (the configured servers), 1 = 订阅源 (subscriptions). */
     var tab by mutableIntStateOf(0)
+    /** Under 订阅源: 0 = 站点, 1 = IPTV, 2 = 订阅 (where imported subscriptions live). */
+    var subTab by mutableIntStateOf(2)
     var subscriptions by mutableStateOf(subscriptionStore.load())
         private set
     var showSubscriptionDialog by mutableStateOf(false)
@@ -251,6 +253,8 @@ class NetworkPageState(
             subscriptions + Subscription(id, name, address)
         }
         subscriptionStore.save(subscriptions)
+        // Imported subscriptions are listed under 订阅, so show them there.
+        subTab = SUBTAB_SUBSCRIPTIONS
         closeSubscriptionDialog()
     }
 
@@ -439,10 +443,31 @@ fun NetworkPage(
         }
     }
 
+    // The top bar's sort menu orders the subscriptions too (ids grow with each add, so id = added order).
+    val shownSubscriptions = remember(state.subscriptions, view) {
+        state.subscriptions.sortedFor(view, added = { it.id }, name = { it.name })
+    }
+
     PageList(listState, scrollBehavior, contentPadding) {
         if (state.tab == 1) {
-            item(key = "subscription-title") { SmallTitle(text = stringResource(R.string.network_tab_subscriptions)) }
-            if (state.subscriptions.isEmpty()) {
+            item(key = "subscription-title") {
+                SmallTitle(
+                    text = stringResource(
+                        when (state.subTab) {
+                            0 -> R.string.network_subtab_sites
+                            1 -> R.string.network_subtab_iptv
+                            else -> R.string.network_subtab_subscriptions
+                        },
+                    ),
+                )
+            }
+            if (state.subTab != SUBTAB_SUBSCRIPTIONS) {
+                item(key = "subscription-category-empty-${state.subTab}") {
+                    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                        BasicComponent(title = stringResource(R.string.subscription_category_empty))
+                    }
+                }
+            } else if (state.subscriptions.isEmpty()) {
                 item(key = "subscription-empty") {
                     Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
                         BasicComponent(
@@ -452,7 +477,7 @@ fun NetworkPage(
                     }
                 }
             } else {
-                items(state.subscriptions, key = { "subscription-${it.id}" }) { subscription ->
+                items(shownSubscriptions, key = { "subscription-${it.id}" }) { subscription ->
                     Card(
                         modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
                         onLongPress = { state.openSubscriptionEdit(subscription) },
@@ -953,7 +978,9 @@ fun BoxScope.NetworkPageOverlays(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.subscription_add_json),
+                    text = stringResource(
+                        if (state.editingSubscriptionId != null) R.string.subscription_update_file else R.string.subscription_add_json,
+                    ),
                     style = MiuixTheme.textStyles.button,
                     color = MiuixTheme.colorScheme.primary,
                 )
@@ -1092,6 +1119,9 @@ private fun NetworkFieldHint(text: String) {
         modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 12.dp),
     )
 }
+
+/** Index of the 订阅 tab under 订阅源. */
+const val SUBTAB_SUBSCRIPTIONS = 2
 
 private const val MAX_SUBSCRIPTION_BYTES = 2 * 1024 * 1024
 

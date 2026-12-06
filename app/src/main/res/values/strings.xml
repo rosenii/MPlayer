@@ -506,4 +506,9 @@
     <string name="subscription_json_name">JSON subscription</string>
     <string name="subscription_delete_title">Delete subscription</string>
     <string name="subscription_delete_summary">Delete “%1$s”?</string>
+    <string name="network_subtab_sites">Sites</string>
+    <string name="network_subtab_iptv">IPTV</string>
+    <string name="network_subtab_subscriptions">Subscriptions</string>
+    <string name="subscription_category_empty">Nothing here yet</string>
+    <string name="subscription_update_file">Update subscription file</string>
 </resources>

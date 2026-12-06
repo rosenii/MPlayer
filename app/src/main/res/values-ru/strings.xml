@@ -466,4 +466,9 @@
     <string name="subscription_json_name">Подписка JSON</string>
     <string name="subscription_delete_title">Удалить подписку</string>
     <string name="subscription_delete_summary">Удалить «%1$s»?</string>
+    <string name="network_subtab_sites">Сайты</string>
+    <string name="network_subtab_iptv">IPTV</string>
+    <string name="network_subtab_subscriptions">Подписки</string>
+    <string name="subscription_category_empty">Здесь пока пусто</string>
+    <string name="subscription_update_file">Обновить файл подписки</string>
 </resources>
