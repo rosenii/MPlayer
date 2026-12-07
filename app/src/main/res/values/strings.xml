@@ -430,6 +430,9 @@
     <string name="settings_music_lyrics_blur_summary">Blurs the lyric lines above and below the current line, strongest toward the edges.</string>
     <string name="settings_music_mini_lyrics">Mini lyrics on the player page</string>
     <string name="settings_music_mini_lyrics_summary">Shows the current lyric line above the seek bar; tap it to open the lyrics.</string>
+    <string name="settings_net_music_cache">Network music cache</string>
+    <string name="settings_net_music_cache_summary">Keeps recently played online songs on this device, so replaying or seeking does not download them again.</string>
+    <string name="settings_net_music_cache_off">No cache</string>
     <string name="music_info_album_artist">Album artist</string>
     <string name="music_info_release_date">Release date</string>
     <string name="music_info_lyricist">Lyricist</string>

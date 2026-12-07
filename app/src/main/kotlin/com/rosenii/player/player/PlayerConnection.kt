@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,13 +53,15 @@ fun Player.playUri(
     uri: Uri,
     title: String? = null,
     startPositionMs: Long = 0L,
+    /** The item is a song from the network: it joins the network music cache. */
+    networkMusic: Boolean = false,
 ) {
     runCatching {
         context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     val item = MediaItem.Builder()
         .setUri(uri)
-        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+        .setRequestMetadata(songRequest(uri, networkMusic))
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(title ?: displayName(context, uri))
@@ -81,9 +84,19 @@ private fun Player.resetPlayMode() {
 /** One entry of a queue handed to [playQueue]. */
 data class QueueItem(val uri: Uri, val title: String, val artist: String? = null)
 
+/** Request metadata of a song; a network one is marked so the service caches it (Settings → Network music cache). */
+private fun songRequest(uri: Uri, networkMusic: Boolean): MediaItem.RequestMetadata {
+    val builder = MediaItem.RequestMetadata.Builder().setMediaUri(uri)
+    val scheme = uri.scheme?.lowercase()
+    if (networkMusic && (scheme == "http" || scheme == "https")) {
+        builder.setExtras(Bundle().apply { putBoolean(com.rosenii.player.network.NetworkMusicCache.EXTRA, true) })
+    }
+    return builder.build()
+}
+
 private fun QueueItem.toMediaItem(): MediaItem = MediaItem.Builder()
     .setUri(uri)
-    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+    .setRequestMetadata(songRequest(uri, networkMusic = true))
     .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build())
     .build()
 
@@ -112,6 +125,18 @@ fun Player.playNext(item: QueueItem): Boolean {
 fun Player.playNextAll(items: List<QueueItem>): Boolean {
     if (mediaItemCount == 0 || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) return false
     items.asReversed().forEach { playNext(it) }
+    return true
+}
+
+/**
+ * Adds [items] to the end of the queue (songs that are already queued are skipped). Returns false when nothing
+ * is loaded, so the caller can try again a moment later.
+ */
+fun Player.appendAll(items: List<QueueItem>): Boolean {
+    if (mediaItemCount == 0 || playbackState == Player.STATE_IDLE) return false
+    val existing = (0 until mediaItemCount).mapNotNullTo(HashSet()) { getMediaItemAt(it).uriString() }
+    val fresh = items.filter { existing.add(it.uri.toString()) }
+    if (fresh.isNotEmpty()) addMediaItems(fresh.map { it.toMediaItem() })
     return true
 }
 

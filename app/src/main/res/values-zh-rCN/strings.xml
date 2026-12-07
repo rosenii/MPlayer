@@ -426,6 +426,9 @@
     <string name="settings_music_lyrics_blur_summary">控制歌词的渐进模糊效果：当前行上下的歌词越靠近边缘越模糊。</string>
     <string name="settings_music_mini_lyrics">播放页小歌词</string>
     <string name="settings_music_mini_lyrics_summary">开启后，在进度条左上方显示当前歌词行，点击可打开歌词。</string>
+    <string name="settings_net_music_cache">网络音乐缓存</string>
+    <string name="settings_net_music_cache_summary">将播放过的在线歌曲缓存到本机，重复播放和拖动进度时无需重新下载。</string>
+    <string name="settings_net_music_cache_off">不缓存</string>
     <string name="music_info_album_artist">专辑艺术家</string>
     <string name="music_info_release_date">发行日期</string>
     <string name="music_info_lyricist">词作者</string>

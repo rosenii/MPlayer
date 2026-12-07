@@ -88,6 +88,8 @@ import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.player.QueueItem
+import com.rosenii.player.player.appendAll
+import com.rosenii.player.network.AudioFeed
 import com.rosenii.player.player.playNext
 import com.rosenii.player.player.playNextAll
 import com.rosenii.player.player.playQueue
@@ -161,6 +163,9 @@ private fun sameMedia(a: String?, b: String?): Boolean {
 
 private const val LIVE_MAX_RETRIES = 6
 
+/** The next batch of a music source is loaded when this many songs (the playing one included) are left in the queue. */
+private const val AUDIO_FEED_REMAINING = 3
+
 /** A pending playback request, kept while the media controller is still connecting. */
 private data class PlayRequest(
     val uri: Uri,
@@ -170,6 +175,8 @@ private data class PlayRequest(
     val queue: List<MediaEntry>? = null,
     /** Tapping the song that is already playing keeps it going (queue taps) instead of replacing the queue (play all). */
     val continueIfPlaying: Boolean = false,
+    /** A song streamed from the network (a music source): it goes through the network music cache. */
+    val networkAudio: Boolean = false,
 )
 
 /** One active Emby playback, so watch position can be written back to the server's Continue Watching. */
@@ -464,7 +471,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     startPositionMs = request.startPositionMs,
                 )
             } else {
-                p.playUri(context, request.uri, request.title, request.startPositionMs)
+                p.playUri(context, request.uri, request.title, request.startPositionMs, networkMusic = request.networkAudio)
             }
         }
         pendingPlay = null
@@ -835,7 +842,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     // Network audio: the tapped file plays with the folder's other audio files queued after it.
     val playRemoteQueue: (List<MediaEntry>, MediaEntry) -> Unit = { list, start ->
         embyPlayback = null
-        pendingPlay = PlayRequest(Uri.parse(start.uri), start.title, 0L, queue = list, continueIfPlaying = true)
+        pendingPlay = PlayRequest(Uri.parse(start.uri), start.title, 0L, queue = list, continueIfPlaying = true, networkAudio = true)
         openRoute(Route.Player)
         requestNotificationPermission()
     }
@@ -846,9 +853,30 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         scope.launch {
             repeat(20) {
                 val p = player
-                if (p != null && p.playNextAll(list.map { QueueItem(Uri.parse(it.uri), it.title, it.artist) })) return@launch
+                if (p != null && p.appendAll(list.map { QueueItem(Uri.parse(it.uri), it.title, it.artist) })) return@launch
                 delay(500)
             }
+        }
+    }
+
+    // A music source's queue is fed a batch at a time: when the songs left in the queue run low, the next batch
+    // is resolved in the background and added to the end (see AudioFeed).
+    DisposableEffect(player) {
+        val p = player
+        if (p == null) {
+            onDispose { }
+        } else {
+            val feedIfLow = {
+                val uri = p.currentMediaItem?.let { (it.localConfiguration?.uri ?: it.requestMetadata.mediaUri)?.toString() }
+                if (AudioFeed.owns(uri) && p.mediaItemCount - p.currentMediaItemIndex <= AUDIO_FEED_REMAINING) {
+                    AudioFeed.loadNext(appendToQueue)
+                }
+            }
+            val listener = object : Player.Listener {
+                override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = feedIfLow()
+            }
+            p.addListener(listener)
+            onDispose { p.removeListener(listener) }
         }
     }
 

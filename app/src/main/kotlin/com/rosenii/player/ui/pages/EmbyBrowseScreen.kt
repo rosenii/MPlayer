@@ -116,6 +116,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.network.AudioFeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -363,41 +364,21 @@ private fun EmbyBrowseScreenContent(
         }
     }
 
-    // A song of a music source joins the music player's queue: it starts alone, and the songs after it on this
-    // page are resolved in the background and queued behind it (the page may be left meanwhile, hence no page scope).
+    // A song of a music source joins the music player's queue: it starts alone, and the songs after it on this page
+    // are resolved in the background, a batch at a time, and queued behind it (see AudioFeed).
     val playAudio: (EmbyItem, String) -> Unit = { item, url ->
-        val generation = audioGeneration.incrementAndGet()
-        val first = embyAudioEntry(item, url, title)
+        val first = AudioFeed.entryFor(item, url, title)
         onPlayAudioQueue?.invoke(listOf(first), first)
         val following = when (val shown = load) {
             is EmbyLoad.DetailData -> shown.detail.episodes.ifEmpty { shown.detail.children }
             is EmbyLoad.Children -> shown.items
             else -> emptyList()
-        }.filter { it.isPlayable }.dropWhile { it.id != item.id }.drop(1).take(AUDIO_QUEUE_AHEAD)
-        if (following.isNotEmpty() && onAppendAudio != null) {
-            audioScope.launch {
-                val gate = Semaphore(AUDIO_RESOLVE_PARALLEL)
-                val entries = coroutineScope {
-                    following.map { next ->
-                        async {
-                            gate.withPermit {
-                                try {
-                                    val u = provider.immediatePlaybackUrl(next) ?: provider.playbackUrl(next)
-                                    embyAudioEntry(next, u, title)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    null
-                                }
-                            }
-                        }
-                    }.awaitAll()
-                }.filterNotNull()
-                // Another song was started meanwhile: this queue is stale.
-                if (entries.isNotEmpty() && generation == audioGeneration.get()) {
-                    withContext(Dispatchers.Main) { onAppendAudio(entries) }
-                }
-            }
+        }.filter { it.isPlayable }.dropWhile { it.id != item.id }.drop(1)
+        if (onAppendAudio != null && following.isNotEmpty()) {
+            AudioFeed.begin(provider, following, title, url)
+            AudioFeed.loadNext(onAppendAudio)
+        } else {
+            AudioFeed.clear()
         }
     }
     val playItem: (EmbyItem) -> Unit = { item ->
@@ -2183,30 +2164,6 @@ private fun resumeFraction(item: EmbyItem): Float? {
     if (item.played || item.runtimeMs <= 0L || item.resumeMs <= 0L) return null
     return (item.resumeMs.toFloat() / item.runtimeMs).coerceIn(0f, 1f)
 }
-
-/** Songs queued behind the one that was tapped, and how many are resolved at once (each can be a spider call). */
-private const val AUDIO_QUEUE_AHEAD = 30
-private const val AUDIO_RESOLVE_PARALLEL = 4
-private val audioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-/** Bumped whenever a song is started, so a queue that was still being resolved for an earlier one is dropped. */
-private val audioGeneration = java.util.concurrent.atomic.AtomicInteger()
-
-private fun embyAudioEntry(item: EmbyItem, url: String, folder: String) = MediaEntry(
-    id = item.id.hashCode().toLong(),
-    uri = url,
-    fileName = item.name,
-    title = item.displayTitle,
-    artist = item.seriesName?.takeIf { it.isNotBlank() },
-    album = null,
-    durationMs = item.runtimeMs,
-    dateAddedMs = 0L,
-    sizeBytes = 0L,
-    mimeType = null,
-    folderPath = folder,
-    folderName = folder,
-    isVideo = false,
-)
 
 /** What an item shows as its subtitle when it has no year / meta: the generic "Movie" of VOD cards reads "Media". */
 private fun typeLabel(type: String): String = if (type == "Movie") "Media" else type

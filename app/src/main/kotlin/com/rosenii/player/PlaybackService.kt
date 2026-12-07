@@ -121,7 +121,11 @@ class PlaybackService : MediaSessionService() {
         // A browser one is the default; a User-Agent a site asked for (PlayHeaders) still replaces it per host.
         val http = OkHttpDataSource.Factory(callFactory).setUserAgent(BROWSER_USER_AGENT)
         // smb:// goes to the SMB data source, ftp(es|s):// to the FTP one; every other scheme to ExoPlayer's default one.
-        val dataSources = NetworkDataSourceFactory(DefaultDataSource.Factory(this, http))
+        // Network songs (marked by the music player) go through the disk cache of Settings → Network music cache.
+        val dataSources = com.rosenii.player.network.NetworkMusicCache.Factory(
+            this,
+            NetworkDataSourceFactory(DefaultDataSource.Factory(this, http)),
+        )
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSources)
         if (custom) mediaSourceFactory.setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(s.loadRetries))
 
@@ -406,6 +410,9 @@ class PlaybackService : MediaSessionService() {
                 val uri = item.requestMetadata.mediaUri ?: item.localConfiguration?.uri
                 if (uri != null) {
                     val builder = item.buildUpon().setUri(uri)
+                    if (item.requestMetadata.extras?.getBoolean(com.rosenii.player.network.NetworkMusicCache.EXTRA) == true) {
+                        com.rosenii.player.network.NetworkMusicCache.keyFor(uri)?.let { builder.setCustomCacheKey(it) }
+                    }
                     // A VOD link that is an HLS playlist without `.m3u8` in it: ExoPlayer needs to be told.
                     com.rosenii.player.network.PlayMime.of(uri.toString())?.let { builder.setMimeType(it) }
                     builder.build()

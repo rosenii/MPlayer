@@ -424,6 +424,9 @@
     <string name="settings_music_lyrics_blur_summary">控制歌詞的漸進模糊效果：當前行上下的歌詞越靠近邊緣越模糊。</string>
     <string name="settings_music_mini_lyrics">播放頁小歌詞</string>
     <string name="settings_music_mini_lyrics_summary">開啟後，在進度條左上方顯示當前歌詞行，點擊可開啟歌詞。</string>
+    <string name="settings_net_music_cache">網路音樂快取</string>
+    <string name="settings_net_music_cache_summary">將播放過的線上歌曲快取到本機，重複播放與拖動進度時無需重新下載。</string>
+    <string name="settings_net_music_cache_off">不快取</string>
     <string name="music_info_album_artist">專輯藝人</string>
     <string name="music_info_release_date">發行日期</string>
     <string name="music_info_lyricist">詞作者</string>

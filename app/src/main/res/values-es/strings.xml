@@ -394,6 +394,9 @@
     <string name="music_next">Siguiente</string>
     <string name="favorite_added">Añadido a favoritos</string>
     <string name="settings_music_playback">Reproducción de música</string>
+    <string name="settings_net_music_cache">Caché de música en red</string>
+    <string name="settings_net_music_cache_summary">Guarda en el dispositivo las canciones en línea reproducidas para no descargarlas de nuevo al repetirlas o adelantarlas.</string>
+    <string name="settings_net_music_cache_off">Sin caché</string>
     <string name="settings_filter_short_audio">Ocultar audios cortos</string>
     <string name="settings_filter_short_audio_summary">Omitir los archivos de audio de menos de 60 segundos al escanear</string>
     <string name="library_play_all">Reproducir todo</string>

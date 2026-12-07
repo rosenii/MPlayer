@@ -92,6 +92,10 @@ fun SettingsPage(
     var skipSettings by remember { mutableStateOf(SkipSettings.read(prefs)) }
     var defaultChannel by remember { mutableStateOf(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2)) }
     var showSubtitleStyle by remember { mutableStateOf(false) }
+    var netMusicCacheMb by remember { mutableStateOf(com.rosenii.player.network.NetworkMusicCache.limitMb(context)) }
+    val netMusicCacheItems = listOf(
+        stringResource(R.string.settings_net_music_cache_off), "100 MB", "200 MB", "500 MB", "1 GB",
+    )
     val pro = LocalProUnlocked.current
     var showSkipSettings by remember { mutableStateOf(false) }
     val channelItems = listOf(
@@ -239,6 +243,18 @@ fun SettingsPage(
                     summary = stringResource(R.string.settings_music_mini_lyrics_summary),
                     checked = layout.musicMiniLyrics,
                     onCheckedChange = { onLayoutChange(layout.copy(musicMiniLyrics = it)) },
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_net_music_cache),
+                    summary = stringResource(R.string.settings_net_music_cache_summary),
+                    items = netMusicCacheItems,
+                    selectedIndex = com.rosenii.player.network.NetworkMusicCache.OPTIONS_MB.indexOf(netMusicCacheMb).coerceAtLeast(0),
+                    onSelectedIndexChange = { index ->
+                        val mb = com.rosenii.player.network.NetworkMusicCache.OPTIONS_MB[index]
+                        netMusicCacheMb = mb
+                        com.rosenii.player.network.NetworkMusicCache.setLimitMb(context, mb)
+                    },
+                    backdrop = backdrop,
                 )
             }
         }

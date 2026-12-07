@@ -390,6 +390,9 @@
     <string name="music_next">Nächster Titel</string>
     <string name="favorite_added">Zu Favoriten hinzugefügt</string>
     <string name="settings_music_playback">Musikwiedergabe</string>
+    <string name="settings_net_music_cache">Netzwerk-Musikcache</string>
+    <string name="settings_net_music_cache_summary">Speichert zuletzt gespielte Online-Titel auf dem Gerät, damit sie beim erneuten Abspielen oder Spulen nicht neu geladen werden.</string>
+    <string name="settings_net_music_cache_off">Kein Cache</string>
     <string name="settings_filter_short_audio">Kurze Audiodateien ausblenden</string>
     <string name="settings_filter_short_audio_summary">Audiodateien unter 60 Sekunden beim Scannen überspringen</string>
     <string name="library_play_all">Alle abspielen</string>
