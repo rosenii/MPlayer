@@ -91,6 +91,7 @@ import com.rosenii.player.player.playNextAll
 import com.rosenii.player.player.playQueue
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
+import com.rosenii.player.ui.pages.DebugScreen
 import com.rosenii.player.ui.pages.GestureSettingsScreen
 import com.rosenii.player.ui.pages.Media3SettingsScreen
 import com.rosenii.player.ui.pages.ProScreen
@@ -940,6 +941,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         onOpenMedia3Settings = { openRoute(Route.Media3Config) },
                         proUnlocked = proSettings.unlocked,
                         onOpenPro = { openRoute(Route.ProConfig) },
+                        onOpenDebug = { openRoute(Route.Debug) },
                         library = publicLibrary,
                         recent = publicRecent,
                         libraryLoading = mediaLibrary.loading,
@@ -1075,6 +1077,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         },
                         onBack = popRoute,
                     )
+                }
+
+                entry<Route.Debug> {
+                    DebugScreen(onBack = popRoute)
                 }
 
                 entry<Route.ProConfig> {

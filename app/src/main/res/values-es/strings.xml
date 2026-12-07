@@ -512,4 +512,29 @@
     <string name="music_info_bit_depth">Profundidad de bits</string>
     <string name="music_info_quality">Calidad de sonido</string>
     <string name="music_info_bitrate">Tasa de bits</string>
+
+    <!-- Advanced / Debug log -->
+    <string name="debug_title">Depuración</string>
+    <string name="debug_entry_summary_on">Registro activado</string>
+    <string name="debug_entry_summary_off">Registro desactivado</string>
+    <string name="debug_record">Registrar eventos</string>
+    <string name="debug_record_summary">Guarda cierres inesperados, fallos de reproducción y otros errores en un registro en este dispositivo</string>
+    <string name="debug_footer">El registro se queda en este dispositivo y nunca se sube. Si el archivo crece demasiado, se descartan los registros más antiguos. Las direcciones se guardan sin contraseñas ni parámetros de consulta.</string>
+    <string name="debug_section_log">Registro</string>
+    <string name="debug_filter">Mostrar</string>
+    <string name="debug_filter_all">Todo (%1$d)</string>
+    <string name="debug_filter_crash">Cierres inesperados (%1$d)</string>
+    <string name="debug_filter_playback">Fallos de reproducción (%1$d)</string>
+    <string name="debug_filter_other">Otros (%1$d)</string>
+    <string name="debug_cat_crash">Cierre inesperado</string>
+    <string name="debug_cat_playback">Fallo de reproducción</string>
+    <string name="debug_cat_other">Otros</string>
+    <string name="debug_copy_all">Copiar registro</string>
+    <string name="debug_copy_all_summary">Copia los registros del filtro actual con información de la app y del dispositivo</string>
+    <string name="debug_clear">Borrar registro</string>
+    <string name="debug_clear_confirm">Se eliminarán todos los registros.</string>
+    <string name="debug_copied">Copiado</string>
+    <string name="debug_empty">Sin registros</string>
+    <string name="debug_hint">Toca un registro para expandirlo; mantén pulsado para copiarlo.</string>
+    <string name="debug_truncated">Solo se muestran los %1$d registros más recientes. «Copiar registro» incluye todos.</string>
 </resources>

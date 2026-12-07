@@ -516,4 +516,29 @@
     <string name="music_info_bit_depth">Разрядность</string>
     <string name="music_info_quality">Качество звука</string>
     <string name="music_info_bitrate">Битрейт</string>
+
+    <!-- Advanced / Debug log -->
+    <string name="debug_title">Отладка</string>
+    <string name="debug_entry_summary_on">Запись журнала включена</string>
+    <string name="debug_entry_summary_off">Запись журнала выключена</string>
+    <string name="debug_record">Вести журнал</string>
+    <string name="debug_record_summary">Сохранять сбои, ошибки воспроизведения и другие ошибки в журнале на этом устройстве</string>
+    <string name="debug_footer">Журнал хранится только на этом устройстве и никуда не отправляется. Когда файл становится слишком большим, самые старые записи удаляются. Адреса сохраняются без паролей и параметров запроса.</string>
+    <string name="debug_section_log">Журнал</string>
+    <string name="debug_filter">Показывать</string>
+    <string name="debug_filter_all">Все (%1$d)</string>
+    <string name="debug_filter_crash">Сбои (%1$d)</string>
+    <string name="debug_filter_playback">Ошибки воспроизведения (%1$d)</string>
+    <string name="debug_filter_other">Прочее (%1$d)</string>
+    <string name="debug_cat_crash">Сбой</string>
+    <string name="debug_cat_playback">Ошибка воспроизведения</string>
+    <string name="debug_cat_other">Прочее</string>
+    <string name="debug_copy_all">Копировать журнал</string>
+    <string name="debug_copy_all_summary">Копирует записи текущего фильтра вместе со сведениями о приложении и устройстве</string>
+    <string name="debug_clear">Очистить журнал</string>
+    <string name="debug_clear_confirm">Все записи будут удалены.</string>
+    <string name="debug_copied">Скопировано</string>
+    <string name="debug_empty">Записей нет</string>
+    <string name="debug_hint">Нажмите на запись, чтобы развернуть, удерживайте, чтобы скопировать.</string>
+    <string name="debug_truncated">Показаны только %1$d последних записей. «Копировать журнал» включает все.</string>
 </resources>

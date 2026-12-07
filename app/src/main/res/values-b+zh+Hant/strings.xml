@@ -561,4 +561,29 @@
     <string name="music_info_bitrate">位元率</string>
     <string name="badge_dolby_vision">杜比</string>
     <string name="badge_atmos">全景聲</string>
+
+    <!-- Advanced / Debug log -->
+    <string name="debug_title">除錯</string>
+    <string name="debug_entry_summary_on">已開啟記錄</string>
+    <string name="debug_entry_summary_off">已關閉記錄</string>
+    <string name="debug_record">記錄日誌</string>
+    <string name="debug_record_summary">將當機閃退、播放失敗及其他異常儲存到本機日誌</string>
+    <string name="debug_footer">日誌僅儲存在本機，不會上傳。檔案過大時會自動捨棄最舊的記錄。位址會移除密碼和查詢參數後再儲存。</string>
+    <string name="debug_section_log">日誌</string>
+    <string name="debug_filter">顯示</string>
+    <string name="debug_filter_all">全部（%1$d）</string>
+    <string name="debug_filter_crash">當機閃退（%1$d）</string>
+    <string name="debug_filter_playback">播放失敗（%1$d）</string>
+    <string name="debug_filter_other">其他（%1$d）</string>
+    <string name="debug_cat_crash">當機閃退</string>
+    <string name="debug_cat_playback">播放失敗</string>
+    <string name="debug_cat_other">其他</string>
+    <string name="debug_copy_all">複製日誌</string>
+    <string name="debug_copy_all_summary">複製目前篩選的記錄，並附上應用程式與裝置資訊</string>
+    <string name="debug_clear">清除日誌</string>
+    <string name="debug_clear_confirm">將刪除所有記錄。</string>
+    <string name="debug_copied">已複製</string>
+    <string name="debug_empty">尚無記錄</string>
+    <string name="debug_hint">點按記錄可展開，長按可複製該筆。</string>
+    <string name="debug_truncated">僅顯示最新的 %1$d 筆，「複製日誌」包含全部記錄。</string>
 </resources>

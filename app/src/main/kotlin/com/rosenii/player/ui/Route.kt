@@ -48,6 +48,9 @@ sealed interface Route : NavKey {
     /** Media3 engine configuration, opened from Settings → Advanced. */
     data object Media3Config : Route
 
+    /** Debug log (recording switch, crash / playback failure / other records), opened from Settings → Advanced. */
+    data object Debug : Route
+
     /** M Pro (donation unlock), opened from Settings → Advanced. */
     data object ProConfig : Route
 

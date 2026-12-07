@@ -512,4 +512,29 @@
     <string name="music_info_bit_depth">Profondeur de bits</string>
     <string name="music_info_quality">Qualité sonore</string>
     <string name="music_info_bitrate">Débit</string>
+
+    <!-- Advanced / Debug log -->
+    <string name="debug_title">Débogage</string>
+    <string name="debug_entry_summary_on">Journalisation activée</string>
+    <string name="debug_entry_summary_off">Journalisation désactivée</string>
+    <string name="debug_record">Enregistrer le journal</string>
+    <string name="debug_record_summary">Conserve les plantages, échecs de lecture et autres erreurs dans un journal sur cet appareil</string>
+    <string name="debug_footer">Le journal reste sur cet appareil et n\'est jamais envoyé. Quand le fichier devient trop gros, les entrées les plus anciennes sont supprimées. Les adresses sont enregistrées sans mot de passe ni paramètres de requête.</string>
+    <string name="debug_section_log">Journal</string>
+    <string name="debug_filter">Afficher</string>
+    <string name="debug_filter_all">Tout (%1$d)</string>
+    <string name="debug_filter_crash">Plantages (%1$d)</string>
+    <string name="debug_filter_playback">Échecs de lecture (%1$d)</string>
+    <string name="debug_filter_other">Autres (%1$d)</string>
+    <string name="debug_cat_crash">Plantage</string>
+    <string name="debug_cat_playback">Échec de lecture</string>
+    <string name="debug_cat_other">Autre</string>
+    <string name="debug_copy_all">Copier le journal</string>
+    <string name="debug_copy_all_summary">Copie les entrées du filtre actuel avec les informations sur l\'app et l\'appareil</string>
+    <string name="debug_clear">Effacer le journal</string>
+    <string name="debug_clear_confirm">Toutes les entrées seront supprimées.</string>
+    <string name="debug_copied">Copié</string>
+    <string name="debug_empty">Aucune entrée</string>
+    <string name="debug_hint">Touchez une entrée pour la développer, appuyez longuement pour la copier.</string>
+    <string name="debug_truncated">Seules les %1$d entrées les plus récentes sont affichées. « Copier le journal » les inclut toutes.</string>
 </resources>

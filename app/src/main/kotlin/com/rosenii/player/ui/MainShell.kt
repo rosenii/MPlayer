@@ -123,6 +123,7 @@ fun MainShell(
     onOpenMedia3Settings: () -> Unit,
     proUnlocked: Boolean,
     onOpenPro: () -> Unit,
+    onOpenDebug: () -> Unit,
     library: MediaLibrary,
     recent: List<RecentPlay>,
     libraryLoading: Boolean,
@@ -548,6 +549,7 @@ fun MainShell(
                                 onOpenMedia3Settings = onOpenMedia3Settings,
                                 proUnlocked = proUnlocked,
                                 onOpenPro = onOpenPro,
+                                onOpenDebug = onOpenDebug,
                             )
                         }
                     }

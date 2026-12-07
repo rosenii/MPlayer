@@ -190,6 +190,10 @@ class PlaybackService : MediaSessionService() {
         }
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) = updateSubtitleSlots(player)
+
+            // Settings → Advanced → Debug: every failure the player reports, whatever recovers from it afterwards.
+            override fun onPlayerError(error: PlaybackException) =
+                AppLog.playbackFailure(player.currentMediaItem, player.currentPosition, error)
         })
         return player
     }

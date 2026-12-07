@@ -508,4 +508,29 @@
     <string name="music_info_bit_depth">Bittiefe</string>
     <string name="music_info_quality">Klangqualität</string>
     <string name="music_info_bitrate">Bitrate</string>
+
+    <!-- Advanced / Debug log -->
+    <string name="debug_title">Debug</string>
+    <string name="debug_entry_summary_on">Protokollierung ist aktiv</string>
+    <string name="debug_entry_summary_off">Protokollierung ist aus</string>
+    <string name="debug_record">Protokoll aufzeichnen</string>
+    <string name="debug_record_summary">Abstürze, Wiedergabefehler und andere Fehler im Protokoll auf diesem Gerät speichern</string>
+    <string name="debug_footer">Das Protokoll bleibt auf diesem Gerät und wird nicht hochgeladen. Wird die Datei zu groß, werden die ältesten Einträge verworfen. Adressen werden ohne Passwörter und Abfrageparameter gespeichert.</string>
+    <string name="debug_section_log">Protokoll</string>
+    <string name="debug_filter">Anzeigen</string>
+    <string name="debug_filter_all">Alle (%1$d)</string>
+    <string name="debug_filter_crash">Abstürze (%1$d)</string>
+    <string name="debug_filter_playback">Wiedergabefehler (%1$d)</string>
+    <string name="debug_filter_other">Sonstiges (%1$d)</string>
+    <string name="debug_cat_crash">Absturz</string>
+    <string name="debug_cat_playback">Wiedergabefehler</string>
+    <string name="debug_cat_other">Sonstiges</string>
+    <string name="debug_copy_all">Protokoll kopieren</string>
+    <string name="debug_copy_all_summary">Kopiert die Einträge des aktuellen Filters samt App- und Geräteinformationen</string>
+    <string name="debug_clear">Protokoll löschen</string>
+    <string name="debug_clear_confirm">Alle Einträge werden gelöscht.</string>
+    <string name="debug_copied">Kopiert</string>
+    <string name="debug_empty">Keine Einträge</string>
+    <string name="debug_hint">Eintrag antippen zum Aufklappen, lange drücken zum Kopieren.</string>
+    <string name="debug_truncated">Es werden nur die neuesten %1$d Einträge angezeigt. „Protokoll kopieren“ enthält alle.</string>
 </resources>

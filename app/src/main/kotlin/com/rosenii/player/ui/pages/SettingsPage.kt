@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.AppLanguage
+import com.rosenii.player.AppLog
 import com.rosenii.player.BuildConfig
 import com.rosenii.player.R
 import com.rosenii.player.player.PREF_CHANNEL_MODE
@@ -66,6 +67,7 @@ fun SettingsPage(
     onOpenMedia3Settings: () -> Unit,
     proUnlocked: Boolean,
     onOpenPro: () -> Unit,
+    onOpenDebug: () -> Unit,
 ) {
     val themeItems = listOf(
         stringResource(R.string.settings_theme_system),
@@ -252,6 +254,11 @@ fun SettingsPage(
                     title = stringResource(R.string.media3_title),
                     summary = stringResource(if (media3Enabled) R.string.media3_entry_summary_on else R.string.media3_entry_summary_off),
                     onClick = onOpenMedia3Settings,
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.debug_title),
+                    summary = stringResource(if (AppLog.enabled) R.string.debug_entry_summary_on else R.string.debug_entry_summary_off),
+                    onClick = onOpenDebug,
                 )
             }
         }

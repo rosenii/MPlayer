@@ -504,4 +504,29 @@
     <string name="music_info_bit_depth">ビット深度</string>
     <string name="music_info_quality">音質</string>
     <string name="music_info_bitrate">ビットレート</string>
+
+    <!-- Advanced / Debug log -->
+    <string name="debug_title">デバッグ</string>
+    <string name="debug_entry_summary_on">ログ記録はオンです</string>
+    <string name="debug_entry_summary_off">ログ記録はオフです</string>
+    <string name="debug_record">ログを記録</string>
+    <string name="debug_record_summary">クラッシュ、再生失敗、その他のエラーを端末内のログに保存します</string>
+    <string name="debug_footer">ログは端末内にのみ保存され、アップロードされません。ファイルが大きくなると古い記録から削除されます。アドレスはパスワードとクエリを除いて保存されます。</string>
+    <string name="debug_section_log">ログ</string>
+    <string name="debug_filter">表示</string>
+    <string name="debug_filter_all">すべて（%1$d）</string>
+    <string name="debug_filter_crash">クラッシュ（%1$d）</string>
+    <string name="debug_filter_playback">再生失敗（%1$d）</string>
+    <string name="debug_filter_other">その他（%1$d）</string>
+    <string name="debug_cat_crash">クラッシュ</string>
+    <string name="debug_cat_playback">再生失敗</string>
+    <string name="debug_cat_other">その他</string>
+    <string name="debug_copy_all">ログをコピー</string>
+    <string name="debug_copy_all_summary">現在のフィルターの記録を、アプリと端末の情報つきでコピーします</string>
+    <string name="debug_clear">ログを消去</string>
+    <string name="debug_clear_confirm">すべての記録が削除されます。</string>
+    <string name="debug_copied">コピーしました</string>
+    <string name="debug_empty">記録はありません</string>
+    <string name="debug_hint">記録をタップで展開、長押しでコピーします。</string>
+    <string name="debug_truncated">最新の %1$d 件のみ表示しています。「ログをコピー」にはすべて含まれます。</string>
 </resources>

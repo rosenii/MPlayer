@@ -575,4 +575,29 @@
     <string name="music_info_bitrate">Bitrate</string>
     <string name="badge_dolby_vision">DV</string>
     <string name="badge_atmos">Atmos</string>
+
+    <!-- Advanced / Debug log -->
+    <string name="debug_title">Debug</string>
+    <string name="debug_entry_summary_on">Logging is on</string>
+    <string name="debug_entry_summary_off">Logging is off</string>
+    <string name="debug_record">Record logs</string>
+    <string name="debug_record_summary">Keep crashes, playback failures and other errors in a log on this device</string>
+    <string name="debug_footer">Logs stay on this device and are never uploaded. When the file gets too large the oldest records are dropped. Addresses are stored without passwords and query parameters.</string>
+    <string name="debug_section_log">Log</string>
+    <string name="debug_filter">Show</string>
+    <string name="debug_filter_all">All (%1$d)</string>
+    <string name="debug_filter_crash">Crashes (%1$d)</string>
+    <string name="debug_filter_playback">Playback failures (%1$d)</string>
+    <string name="debug_filter_other">Other (%1$d)</string>
+    <string name="debug_cat_crash">Crash</string>
+    <string name="debug_cat_playback">Playback failure</string>
+    <string name="debug_cat_other">Other</string>
+    <string name="debug_copy_all">Copy logs</string>
+    <string name="debug_copy_all_summary">Copies the records of the current filter, with app and device info</string>
+    <string name="debug_clear">Clear logs</string>
+    <string name="debug_clear_confirm">All records will be deleted.</string>
+    <string name="debug_copied">Copied</string>
+    <string name="debug_empty">No records</string>
+    <string name="debug_hint">Tap a record to expand it, long-press to copy it.</string>
+    <string name="debug_truncated">Only the newest %1$d records are shown. Copy logs includes all of them.</string>
 </resources>

@@ -22,15 +22,18 @@ object CrashLog {
 
     fun install(context: Context) {
         dir = context.applicationContext.filesDir
+        AppLog.install(context)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { File(dir, FATAL_FILE).writeText(format("FATAL on ${thread.name}", error) + recentEvents()) }
+            runCatching { AppLog.crash(thread.name, error) }
             previous?.uncaughtException(thread, error)
         }
     }
 
     /** A failure that did not end the app (a jar's callback, a swallowed jar crash). */
     fun event(what: String, error: Throwable) {
+        AppLog.other(what, error)
         val folder = dir ?: return
         runCatching {
             val file = File(folder, EVENTS_FILE)

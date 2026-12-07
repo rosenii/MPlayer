@@ -504,4 +504,29 @@
     <string name="music_info_bit_depth">비트 심도</string>
     <string name="music_info_quality">음질</string>
     <string name="music_info_bitrate">비트레이트</string>
+
+    <!-- Advanced / Debug log -->
+    <string name="debug_title">디버그</string>
+    <string name="debug_entry_summary_on">로그 기록 켜짐</string>
+    <string name="debug_entry_summary_off">로그 기록 꺼짐</string>
+    <string name="debug_record">로그 기록</string>
+    <string name="debug_record_summary">비정상 종료, 재생 실패 및 기타 오류를 이 기기의 로그에 저장합니다</string>
+    <string name="debug_footer">로그는 이 기기에만 저장되며 업로드되지 않습니다. 파일이 너무 커지면 가장 오래된 기록부터 삭제됩니다. 주소는 비밀번호와 쿼리 매개변수를 제외하고 저장됩니다.</string>
+    <string name="debug_section_log">로그</string>
+    <string name="debug_filter">표시</string>
+    <string name="debug_filter_all">전체 (%1$d)</string>
+    <string name="debug_filter_crash">비정상 종료 (%1$d)</string>
+    <string name="debug_filter_playback">재생 실패 (%1$d)</string>
+    <string name="debug_filter_other">기타 (%1$d)</string>
+    <string name="debug_cat_crash">비정상 종료</string>
+    <string name="debug_cat_playback">재생 실패</string>
+    <string name="debug_cat_other">기타</string>
+    <string name="debug_copy_all">로그 복사</string>
+    <string name="debug_copy_all_summary">현재 필터의 기록을 앱 및 기기 정보와 함께 복사합니다</string>
+    <string name="debug_clear">로그 지우기</string>
+    <string name="debug_clear_confirm">모든 기록이 삭제됩니다.</string>
+    <string name="debug_copied">복사됨</string>
+    <string name="debug_empty">기록 없음</string>
+    <string name="debug_hint">기록을 탭하면 펼쳐지고, 길게 누르면 복사됩니다.</string>
+    <string name="debug_truncated">최신 %1$d개만 표시됩니다. “로그 복사”에는 전체가 포함됩니다.</string>
 </resources>

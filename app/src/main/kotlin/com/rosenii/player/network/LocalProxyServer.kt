@@ -53,6 +53,7 @@ object LocalProxyServer {
             return
         }
         Log.w(TAG, "No free port for the local proxy")
+        com.rosenii.player.AppLog.other("Local proxy: no free port to listen on")
     }
 
     private fun acceptLoop(server: ServerSocket) {
@@ -64,6 +65,7 @@ object LocalProxyServer {
                 if (server.isClosed) return
             } catch (e: Throwable) {
                 Log.w(TAG, "accept failed", e)
+                com.rosenii.player.AppLog.other("Local proxy: accept failed", e)
             }
         }
     }
@@ -83,6 +85,7 @@ object LocalProxyServer {
                 // The player closed the connection (a seek, a stop): normal.
             } catch (e: Throwable) {
                 Log.w(TAG, "request failed: ${e.javaClass.simpleName}", e)
+                com.rosenii.player.AppLog.other("Local proxy: request failed (${e.javaClass.simpleName})", e)
             }
         }
     }
@@ -148,6 +151,7 @@ object LocalProxyServer {
             SpiderRuntime.proxy(params)
         } catch (e: Throwable) {
             Log.w(TAG, "proxy failed: ${e.javaClass.simpleName}", e)
+            com.rosenii.player.AppLog.other("Spider proxy callback failed (${e.javaClass.simpleName})", e)
             null
         }
         if (answer == null || answer.size < 3) {
