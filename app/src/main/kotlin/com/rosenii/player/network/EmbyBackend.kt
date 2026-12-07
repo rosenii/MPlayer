@@ -12,6 +12,12 @@ interface EmbyBackend {
     /** Whether opening a season (VOD: a play line) is a page of its own with a "view all" link. */
     val hasSeasonPages: Boolean get() = true
 
+    /**
+     * True when the detail page's play button plays the first episode of the season / play line the page is
+     * showing (VOD), rather than asking [firstPlayable] (which only knows the item, not the selected line).
+     */
+    val playsShownSeason: Boolean get() = false
+
     /** True when tapping a playable card plays it at once instead of opening its page (IPTV channels). */
     val playsOnOpen: Boolean get() = false
 

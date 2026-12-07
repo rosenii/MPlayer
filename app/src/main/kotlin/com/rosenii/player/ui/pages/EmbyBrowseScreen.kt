@@ -380,8 +380,14 @@ private fun EmbyBrowseScreenContent(
         }
     }
     val playOrResolve: (EmbyItem) -> Unit = { item ->
+        // The detail page's own button plays the line the page shows (VOD: the line picked in the line menu).
+        val shownEpisode = (load as? EmbyLoad.DetailData)?.detail
+            ?.takeIf { provider.playsShownSeason && it.item.id == item.id }
+            ?.episodes?.firstOrNull()
         if (item.isPlayable) {
             playItem(item)
+        } else if (shownEpisode != null) {
+            playItem(shownEpisode)
         } else {
             scope.launch {
                 try {

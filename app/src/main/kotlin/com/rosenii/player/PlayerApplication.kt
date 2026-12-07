@@ -5,6 +5,7 @@ import android.app.Application
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.rosenii.player.network.SpiderCrashGuard
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
@@ -29,10 +30,48 @@ class PlayerApplication : Application() {
         SpiderCrashGuard.install()
     }
 
+    // A jar's callback is registered through this wrapper, so one that throws (a dialog it cannot show, a class
+    // its host did not provide) fails alone: left to propagate, the exception would abort the framework's own
+    // lifecycle dispatch of the activity half way (and SpiderCrashGuard would then swallow it, leaving the
+    // activity in an inconsistent state that crashes the app a moment later).
+    private val wrapped = java.util.IdentityHashMap<ActivityLifecycleCallbacks, ActivityLifecycleCallbacks>()
+
     override fun registerActivityLifecycleCallbacks(callback: ActivityLifecycleCallbacks) {
-        super.registerActivityLifecycleCallbacks(callback)
-        // Only callbacks defined by a loaded jar (another class loader than the app's) are caught up.
-        if (callback.javaClass.classLoader !== PlayerApplication::class.java.classLoader) replay(callback)
+        // Only callbacks defined by a loaded jar (another class loader than the app's) are guarded and caught up.
+        if (callback.javaClass.classLoader === PlayerApplication::class.java.classLoader) {
+            super.registerActivityLifecycleCallbacks(callback)
+            return
+        }
+        val safe = synchronized(wrapped) { wrapped.getOrPut(callback) { SafeCallbacks(callback) } }
+        super.registerActivityLifecycleCallbacks(safe)
+        replay(safe)
+    }
+
+    override fun unregisterActivityLifecycleCallbacks(callback: ActivityLifecycleCallbacks) {
+        val safe = synchronized(wrapped) { wrapped.remove(callback) }
+        super.unregisterActivityLifecycleCallbacks(safe ?: callback)
+    }
+
+    private class SafeCallbacks(private val inner: ActivityLifecycleCallbacks) : ActivityLifecycleCallbacks {
+        private inline fun guarded(block: () -> Unit) {
+            try {
+                block()
+            } catch (e: Throwable) {
+                Log.w("SpiderCallbacks", "A spider lifecycle callback failed: ${e.javaClass.simpleName}", e)
+            }
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) =
+            guarded { inner.onActivityCreated(activity, savedInstanceState) }
+
+        override fun onActivityStarted(activity: Activity) = guarded { inner.onActivityStarted(activity) }
+        override fun onActivityResumed(activity: Activity) = guarded { inner.onActivityResumed(activity) }
+        override fun onActivityPaused(activity: Activity) = guarded { inner.onActivityPaused(activity) }
+        override fun onActivityStopped(activity: Activity) = guarded { inner.onActivityStopped(activity) }
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) =
+            guarded { inner.onActivitySaveInstanceState(activity, outState) }
+
+        override fun onActivityDestroyed(activity: Activity) = guarded { inner.onActivityDestroyed(activity) }
     }
 
     private fun replay(callback: ActivityLifecycleCallbacks) {

@@ -79,6 +79,8 @@ class VodProvider(
     /** A line is not a page of its own: the detail page switches line in place. */
     override val hasSeasonPages: Boolean = false
 
+    override val playsShownSeason: Boolean = true
+
     override suspend fun inspectCertificate(): ServerCertificate? = null
 
     // ---- Home ----------------------------------------------------------------------------------
