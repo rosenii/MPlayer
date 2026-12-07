@@ -442,6 +442,8 @@ private fun HomeContentSheet(
     backdrop: Backdrop,
 ) {
     // Option order: show 2 / 4 / 6, then hidden (limit 0).
+    val pro = LocalProUnlocked.current
+    val context = LocalContext.current
     val limits = listOf(2, 4, 6, 0)
     val limitLabels = limits.map { limit ->
         if (limit == 0) stringResource(R.string.settings_hidden) else stringResource(R.string.settings_show_count, limit)
