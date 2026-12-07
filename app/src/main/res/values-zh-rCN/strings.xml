@@ -438,8 +438,8 @@
     <string name="settings_net_music_cache_clear">清理网络缓存</string>
     <string name="settings_net_music_cache_clear_summary">确定清除所有已缓存的网络音乐吗？再次播放时需要重新下载。</string>
     <string name="settings_net_music_cache_clear_action">清除</string>
-    <string name="settings_spider_popup">订阅源弹窗</string>
-    <string name="settings_spider_popup_summary">控制订阅源插件弹出的对话框和全屏广告。「拦截广告」会移除疑似广告的弹窗并保留登录提示；「全部拦截」则不允许订阅源弹出任何窗口（包括登录）。</string>
+    <string name="settings_spider_popup">订阅源净化</string>
+    <string name="settings_spider_popup_summary">拦截订阅源发起的对话框、toast以及全屏广告</string>
     <string name="settings_spider_popup_allow">全部允许</string>
     <string name="settings_spider_popup_smart">拦截广告</string>
     <string name="settings_spider_popup_block">全部拦截</string>

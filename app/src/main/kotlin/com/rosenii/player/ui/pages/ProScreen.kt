@@ -59,9 +59,9 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val DONATE_COUNTDOWN_SECONDS = 15
-private val GoldStart = Color(0xFFF4DFA9)
-private val GoldEnd = Color(0xFFE6B889)
-private val GoldText = Color(0xFF6B4A1E)
+internal val GoldStart = Color(0xFFF4DFA9)
+internal val GoldEnd = Color(0xFFE6B889)
+internal val GoldText = Color(0xFF6B4A1E)
 
 /**
  * Settings → Advanced → M Pro. While not unlocked every feature is greyed out and the gold banner opens a

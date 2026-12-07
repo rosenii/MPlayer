@@ -410,8 +410,8 @@
     <string name="settings_net_music_cache_clear">Очистить сетевой кэш</string>
     <string name="settings_net_music_cache_clear_summary">Удалить все сохранённые сетевые треки? При следующем воспроизведении они будут загружены снова.</string>
     <string name="settings_net_music_cache_clear_action">Очистить</string>
-    <string name="settings_spider_popup">Всплывающие окна источников подписки</string>
-    <string name="settings_spider_popup_summary">Управляет диалогами и полноэкранной рекламой, которые показывают плагины источников подписки. «Блокировать рекламу» убирает окна, похожие на рекламу, и оставляет окна входа; «Блокировать всё» запрещает любые окна (включая вход).</string>
+    <string name="settings_spider_popup">Очистка источников подписки</string>
+    <string name="settings_spider_popup_summary">Блокирует диалоги, тосты и полноэкранную рекламу источников подписки</string>
     <string name="settings_spider_popup_allow">Разрешить все</string>
     <string name="settings_spider_popup_smart">Блокировать рекламу</string>
     <string name="settings_spider_popup_block">Блокировать всё</string>

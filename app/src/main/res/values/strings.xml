@@ -442,8 +442,8 @@
     <string name="settings_net_music_cache_clear">Clear network cache</string>
     <string name="settings_net_music_cache_clear_summary">Delete all cached network songs? They will be downloaded again the next time they are played.</string>
     <string name="settings_net_music_cache_clear_action">Clear</string>
-    <string name="settings_spider_popup">Subscription source pop-ups</string>
-    <string name="settings_spider_popup_summary">Controls the dialogs and full-screen ads that subscription source plug-ins show. “Block ads” removes the ones that look like ads and keeps login prompts; “Block all” stops sources from showing any pop-up, logins included.</string>
+    <string name="settings_spider_popup">Subscription source purifier</string>
+    <string name="settings_spider_popup_summary">Blocks dialogs, toasts and full-screen ads from subscription sources</string>
     <string name="settings_spider_popup_allow">Allow all</string>
     <string name="settings_spider_popup_smart">Block ads</string>
     <string name="settings_spider_popup_block">Block all</string>

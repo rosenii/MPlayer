@@ -1,5 +1,10 @@
 package com.rosenii.player.ui.pages
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -162,6 +167,41 @@ fun SettingsPage(
     )
 
     PageList(state, scrollBehavior, contentPadding) {
+        item(key = "pro-title") { SmallTitle(text = stringResource(R.string.pro_title)) }
+        item(key = "pro") {
+            if (proUnlocked) {
+                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                    ArrowPreference(
+                        title = stringResource(R.string.pro_title),
+                        summary = stringResource(R.string.pro_entry_summary_on),
+                        onClick = onOpenPro,
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = PageHorizontalPadding)
+                        .padding(bottom = 12.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.horizontalGradient(listOf(GoldStart, GoldEnd)))
+                        .clickable(onClick = onOpenPro)
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.pro_title),
+                        color = GoldText,
+                        fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                    )
+                    Text(
+                        text = stringResource(R.string.pro_entry_summary_off),
+                        color = GoldText.copy(alpha = 0.7f),
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    )
+                }
+            }
+        }
         item(key = "appearance-title") { SmallTitle(text = stringResource(R.string.settings_appearance)) }
         item(key = "appearance") {
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
@@ -310,11 +350,6 @@ fun SettingsPage(
                         com.rosenii.player.network.SpiderPopupGuard.setMode(context, index)
                     },
                     backdrop = backdrop,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.pro_title),
-                    summary = stringResource(if (proUnlocked) R.string.pro_entry_summary_on else R.string.pro_entry_summary_off),
-                    onClick = onOpenPro,
                 )
                 ArrowPreference(
                     title = stringResource(R.string.media3_title),

@@ -406,8 +406,8 @@
     <string name="settings_net_music_cache_clear">Vider le cache réseau</string>
     <string name="settings_net_music_cache_clear_summary">Supprimer tous les titres réseau en cache ? Ils seront retéléchargés à la prochaine lecture.</string>
     <string name="settings_net_music_cache_clear_action">Vider</string>
-    <string name="settings_spider_popup">Fenêtres des sources d’abonnement</string>
-    <string name="settings_spider_popup_summary">Contrôle les boîtes de dialogue et publicités plein écran affichées par les modules des sources d’abonnement. « Bloquer les pubs » retire celles qui ressemblent à de la publicité et garde les connexions ; « Tout bloquer » interdit toute fenêtre (connexions comprises).</string>
+    <string name="settings_spider_popup">Nettoyage des sources d’abonnement</string>
+    <string name="settings_spider_popup_summary">Bloque les boîtes de dialogue, toasts et publicités plein écran des sources</string>
     <string name="settings_spider_popup_allow">Tout autoriser</string>
     <string name="settings_spider_popup_smart">Bloquer les pubs</string>
     <string name="settings_spider_popup_block">Tout bloquer</string>
