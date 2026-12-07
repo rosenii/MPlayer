@@ -507,6 +507,8 @@
     <string name="pro_feature_blur_summary">Progressive blur on the lyric lines in the music player.</string>
     <string name="pro_feature_subtitle_summary">Customize subtitle font, size and colour.</string>
     <string name="pro_feature_subscriptions_summary">Subscription sources: sites, IPTV and subscriptions.</string>
+    <string name="pro_feature_home_title">Inicio personalizado</string>
+    <string name="pro_feature_home_summary">Establece Vídeos, Música o Carpetas como inicio de la app desde su menú Más. Mantén pulsada la pestaña Inicio para cambiar.</string>
     <string name="subscription_disabled">Off</string>
     <string name="music_info_size">Tamaño del archivo</string>
     <string name="music_info_bit_depth">Profundidad de bits</string>

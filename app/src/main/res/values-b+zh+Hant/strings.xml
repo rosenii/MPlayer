@@ -547,6 +547,8 @@
     <string name="pro_feature_blur_summary">音樂播放器歌詞的漸進模糊效果。</string>
     <string name="pro_feature_subtitle_summary">自訂字幕字體、大小和顏色。</string>
     <string name="pro_feature_subscriptions_summary">訂閱源：站點、IPTV 與訂閱。</string>
+    <string name="pro_feature_home_title">自訂首頁</string>
+    <string name="pro_feature_home_summary">在影片、音樂、資料夾頁的更多選單中設為應用程式首頁，長按底部列的首頁可切換。</string>
     <string name="subscription_disabled">已停用</string>
     <string name="iptv_ungrouped">未分組</string>
     <string name="live_badge">直播</string>

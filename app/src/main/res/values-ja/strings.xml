@@ -499,6 +499,8 @@
     <string name="pro_feature_blur_summary">Progressive blur on the lyric lines in the music player.</string>
     <string name="pro_feature_subtitle_summary">Customize subtitle font, size and colour.</string>
     <string name="pro_feature_subscriptions_summary">Subscription sources: sites, IPTV and subscriptions.</string>
+    <string name="pro_feature_home_title">ホームのカスタマイズ</string>
+    <string name="pro_feature_home_summary">動画・音楽・フォルダのその他メニューからアプリのホームに設定できます。ホームタブを長押しで切り替え。</string>
     <string name="subscription_disabled">Off</string>
     <string name="music_info_size">ファイルサイズ</string>
     <string name="music_info_bit_depth">ビット深度</string>

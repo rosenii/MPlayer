@@ -499,6 +499,8 @@
     <string name="pro_feature_blur_summary">Progressive blur on the lyric lines in the music player.</string>
     <string name="pro_feature_subtitle_summary">Customize subtitle font, size and colour.</string>
     <string name="pro_feature_subscriptions_summary">Subscription sources: sites, IPTV and subscriptions.</string>
+    <string name="pro_feature_home_title">홈 사용자 지정</string>
+    <string name="pro_feature_home_summary">동영상·음악·폴더의 더보기 메뉴에서 앱 홈으로 설정합니다. 홈 탭을 길게 눌러 전환합니다.</string>
     <string name="subscription_disabled">Off</string>
     <string name="music_info_size">파일 크기</string>
     <string name="music_info_bit_depth">비트 심도</string>

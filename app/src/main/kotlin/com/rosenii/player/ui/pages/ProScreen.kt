@@ -243,4 +243,5 @@ private fun proFeatureList(): List<Pair<Int, Int>> = listOf(
     R.string.settings_music_lyrics_blur to R.string.pro_feature_blur_summary,
     R.string.subtitle_style to R.string.pro_feature_subtitle_summary,
     R.string.network_tab_subscriptions to R.string.pro_feature_subscriptions_summary,
+    R.string.pro_feature_home_title to R.string.pro_feature_home_summary,
 )
