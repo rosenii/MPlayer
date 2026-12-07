@@ -36,6 +36,11 @@ object Media3Commands {
     const val KEY_PRIMARY_TEXT = "primary_text"
     const val KEY_SECONDARY_TEXT = "secondary_text"
 
+    /** Switch the video decoder preference live (argument [KEY_DECODER], 0 = hardware first, 1 = software first). */
+    const val ACTION_VIDEO_DECODER = "com.rosenii.player.VIDEO_DECODER"
+    const val KEY_DECODER = "decoder"
+
+    val VideoDecoder = SessionCommand(ACTION_VIDEO_DECODER, Bundle.EMPTY)
     val SubtitleSelect = SessionCommand(ACTION_SUBTITLE_SELECT, Bundle.EMPTY)
     val AudioTweak = SessionCommand(ACTION_AUDIO_TWEAK, Bundle.EMPTY)
     val VideoColorCommand = SessionCommand(ACTION_VIDEO_COLOR, Bundle.EMPTY)
@@ -76,6 +81,20 @@ fun Player.setScrubbingMode(enabled: Boolean) {
 fun Player.applyVideoColor() {
     val controller = this as? MediaController ?: return
     controller.sendCustomCommand(Media3Commands.VideoColorCommand, Bundle.EMPTY)
+}
+
+/** Tells the playback service which video decoder to prefer ([DecoderChoice]); the current video restarts its codec. */
+fun Player.applyVideoDecoder(choice: Int) {
+    val controller = this as? MediaController ?: return
+    val args = Bundle().apply { putInt(Media3Commands.KEY_DECODER, choice) }
+    controller.sendCustomCommand(Media3Commands.VideoDecoder, args)
+}
+
+/** Preference key (in the shared "settings" file) and values of the player menu's decoder choice. */
+object DecoderChoice {
+    const val PREF = "video_decoder"
+    const val HARDWARE = 0
+    const val SOFTWARE = 1
 }
 
 /** Sets the channel mode ([ChannelMode]) and audio delay of the playback service. */

@@ -42,6 +42,7 @@ import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetworkDataSourceFactory
 import com.rosenii.player.network.SourceCallFactory
 import com.rosenii.player.player.AudioTweakProcessor
+import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.DecoderMode
 import com.rosenii.player.player.Media3Commands
 import com.rosenii.player.player.Media3Settings
@@ -68,6 +69,10 @@ class PlaybackService : MediaSessionService() {
     private var exoPlayer: ExoPlayer? = null
     private var appliedKey: Media3Settings? = null
 
+    /** The decoder the player menu asked for (null = never chosen: follow the Media3 settings). Read on every codec init. */
+    @Volatile
+    private var videoDecoder: DecoderMode? = null
+
     /** Channel mode and audio delay; one instance shared by every player this service builds. */
     private val audioTweak = AudioTweakProcessor()
 
@@ -85,6 +90,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val settings = Media3Settings.read(prefs)
+        videoDecoder = decoderFromPref(prefs.getInt(DecoderChoice.PREF, -1))
         val player = buildPlayer(settings)
         applyVideoColor(player)
         exoPlayer = player
@@ -147,14 +153,14 @@ class PlaybackService : MediaSessionService() {
                 /* handleAudioFocus = */ s.audioFocus,
             )
             .setHandleAudioBecomingNoisy(s.pauseOnNoisy)
-            .setRenderersFactory(TweakedRenderersFactory())
+            .setRenderersFactory(TweakedRenderersFactory().setMediaCodecSelector(codecSelector(DecoderMode.Auto)))
 
         if (custom) {
             // Decoding.
             val renderers = TweakedRenderersFactory()
                 .setEnableDecoderFallback(s.decoderFallback)
                 .setEnableAudioFloatOutput(s.audioFloatOutput)
-            if (s.decoderMode != DecoderMode.Auto) renderers.setMediaCodecSelector(codecSelector(s.decoderMode))
+            renderers.setMediaCodecSelector(codecSelector(s.decoderMode))
             when (s.asyncQueue) {
                 TriState.On -> renderers.forceEnableMediaCodecAsynchronousQueueing()
                 TriState.Off -> renderers.forceDisableMediaCodecAsynchronousQueueing()
@@ -247,13 +253,36 @@ class PlaybackService : MediaSessionService() {
 
     /** Reorders MediaCodec's decoder list so hardware (or software) decoders are tried first. Nothing is removed. */
     @OptIn(UnstableApi::class)
-    private fun codecSelector(mode: DecoderMode): MediaCodecSelector = MediaCodecSelector { mimeType, secure, tunneling ->
+    private fun codecSelector(base: DecoderMode): MediaCodecSelector = MediaCodecSelector { mimeType, secure, tunneling ->
         val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
+        // The player menu's choice only concerns video; it is read here (not captured) so it can change while playing.
+        val chosen = videoDecoder
+        val mode = if (chosen != null && mimeType.startsWith("video/")) chosen else base
         when (mode) {
             DecoderMode.HardwareFirst -> all.sortedByDescending { it.hardwareAccelerated }
             DecoderMode.SoftwareFirst -> all.sortedBy { it.hardwareAccelerated }
             DecoderMode.Auto -> all
         }
+    }
+
+    private fun decoderFromPref(value: Int): DecoderMode? = when (value) {
+        DecoderChoice.HARDWARE -> DecoderMode.HardwareFirst
+        DecoderChoice.SOFTWARE -> DecoderMode.SoftwareFirst
+        else -> null
+    }
+
+    /** Switches the preferred video decoder; the codec is only chosen when it is created, so a playing video re-creates it. */
+    private fun setVideoDecoder(choice: Int) {
+        val mode = decoderFromPref(choice) ?: return
+        if (mode == videoDecoder) return
+        videoDecoder = mode
+        val player = exoPlayer ?: return
+        if (player.playbackState == Player.STATE_IDLE || player.mediaItemCount == 0) return
+        // stop() keeps the playlist and the position; prepare() brings the renderers (and their codecs) back up.
+        val resume = player.playWhenReady
+        player.stop()
+        player.prepare()
+        player.playWhenReady = resume
     }
 
     /** Default renderers, with the channel-mode / delay stage in the audio sink. */
@@ -366,6 +395,7 @@ class PlaybackService : MediaSessionService() {
                 .add(Media3Commands.Apply)
                 .add(Media3Commands.Scrubbing)
                 .add(Media3Commands.VideoColorCommand)
+                .add(Media3Commands.VideoDecoder)
                 .add(Media3Commands.AudioTweak)
                 .add(Media3Commands.SubtitleSelect)
                 .build()
@@ -387,6 +417,8 @@ class PlaybackService : MediaSessionService() {
                     audioTweak.channelMode = args.getInt(Media3Commands.KEY_CHANNEL_MODE, 0)
                     audioTweak.delayMs = args.getLong(Media3Commands.KEY_DELAY_MS, 0L)
                 }
+                Media3Commands.ACTION_VIDEO_DECODER ->
+                    setVideoDecoder(args.getInt(Media3Commands.KEY_DECODER, -1))
                 Media3Commands.ACTION_VIDEO_COLOR -> exoPlayer?.let { applyVideoColor(it) }
                 Media3Commands.ACTION_SUBTITLE_SELECT -> exoPlayer?.let {
                     selectSubtitles(

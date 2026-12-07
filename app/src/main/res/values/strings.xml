@@ -643,4 +643,24 @@
     <string name="music_search_local">Local</string>
     <string name="music_search_searching">Searching…</string>
     <string name="music_search_failed">Search failed</string>
+    <!-- Player menu: decoding + cast -->
+    <string name="player_decoder">Decoder</string>
+    <string name="player_decoder_hardware">Hardware</string>
+    <string name="player_decoder_software">Software</string>
+    <string name="player_cast">Cast</string>
+    <string name="cast_title">Cast to</string>
+    <string name="cast_searching">Searching…</string>
+    <string name="cast_found">%d devices found</string>
+    <string name="cast_searching_lan">Searching for devices on the local network…</string>
+    <string name="cast_none">No devices found</string>
+    <string name="cast_refresh">Search again</string>
+    <string name="cast_mirror">Screen mirroring</string>
+    <string name="cast_mirror_summary">System cast, shows the whole screen</string>
+    <string name="cast_external">Open externally</string>
+    <string name="cast_external_summary">Hand over to a player or cast app</string>
+    <string name="cast_local_unsupported">This video cannot be cast to a device. Try screen mirroring.</string>
+    <string name="cast_started">Casting to %s</string>
+    <string name="cast_failed">The device did not accept the video</string>
+    <string name="cast_no_app">No app can handle this</string>
+    <string name="cast_permission_denied">Allow “Local network” access to find devices, then tap refresh</string>
 </resources>

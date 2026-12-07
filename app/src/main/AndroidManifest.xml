@@ -3,6 +3,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Finding DLNA cast targets on the local network (SSDP multicast). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Android 17+ guards every local-network connection (SSDP, the cast server, devices) behind this runtime permission. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Saving a downloaded song into the Music folder below Android 10 (newer versions need no permission). -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"

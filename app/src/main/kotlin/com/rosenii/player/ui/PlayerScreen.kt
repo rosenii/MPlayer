@@ -135,7 +135,9 @@ import com.rosenii.player.player.VideoColor
 import com.rosenii.player.player.ChannelMode
 import com.rosenii.player.player.applyAudioTweaks
 import com.rosenii.player.player.applySubtitleSelection
+import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.applyVideoColor
+import com.rosenii.player.player.applyVideoDecoder
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -475,6 +477,7 @@ private fun PlayerContent(
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showColorDialog by remember { mutableStateOf(false) }
+    var showCastSheet by remember { mutableStateOf(false) }
     var showAudioDelayDialog by remember { mutableStateOf(false) }
     var showAudioTrackDialog by remember { mutableStateOf(false) }
     var showSubtitleStyleDialog by remember { mutableStateOf(false) }
@@ -654,8 +657,8 @@ private fun PlayerContent(
     }
 
     // Auto-hide the controls during video playback.
-    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showColorDialog, showSubtitleStyleDialog, showPrimaryTrackDialog, showSecondaryTrackDialog, showVolume, dragFraction, showSurface, showPlaylist) {
-        val busy = showPlaylist || showSpeedMenu || showMoreMenu || showColorDialog || showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showVolume || dragFraction != null
+    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showColorDialog, showCastSheet, showSubtitleStyleDialog, showPrimaryTrackDialog, showSecondaryTrackDialog, showVolume, dragFraction, showSurface, showPlaylist) {
+        val busy = showPlaylist || showSpeedMenu || showMoreMenu || showColorDialog || showCastSheet || showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showVolume || dragFraction != null
         if (controlsVisible && isPlaying && showSurface && !busy) {
             delay(AUTO_HIDE_MS)
             controlsVisible = false
@@ -1006,6 +1009,14 @@ private fun PlayerContent(
     val aspectTitle = stringResource(R.string.player_aspect_ratio)
     val skipLabel = stringResource(R.string.player_skip_intro_outro)
     val colorLabel = stringResource(R.string.player_color_equalizer)
+    val decoderLabel = stringResource(R.string.player_decoder)
+    val decoderNames = listOf(
+        stringResource(R.string.player_decoder_hardware),
+        stringResource(R.string.player_decoder_software),
+    )
+    val castLabel = stringResource(R.string.player_cast)
+    // Hardware first unless the user picked software; saved, and the playback service re-creates the video codec.
+    var videoDecoder by remember { mutableIntStateOf(settingsPrefs.getInt(DecoderChoice.PREF, DecoderChoice.HARDWARE).coerceIn(0, 1)) }
     val audioLabel = stringResource(R.string.player_audio)
     val trackLabel = stringResource(R.string.audio_track)
     val channelsLabel = stringResource(R.string.audio_channels)
@@ -1026,7 +1037,7 @@ private fun PlayerContent(
     val subNoneLabel = stringResource(R.string.subtitle_none)
     val subFallback = stringResource(R.string.subtitle_track_n)
     val moreEntries = remember(
-        videoMode, modeLabels, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, playModeLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel,
+        videoMode, modeLabels, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, playModeLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel, decoderLabel, decoderNames, castLabel, videoDecoder,
         audioTracks, channelMode, audioDelayMs, audioLabel, trackLabel, channelsLabel, delayLabel, channelNames, trackFallback,
         subtitleStyle.primaryOn, subtitleStyle.secondaryOn, textTrackKey, primaryTrack, secondaryTrack,
         subtitlesLabel, primarySubLabel, secondarySubLabel, subStyleLabel, primaryTrackLabel, secondaryTrackLabel, subNoneLabel, subFallback,
@@ -1091,37 +1102,49 @@ private fun PlayerContent(
                 ),
             ),
         )
-        // Order: aspect ratio, audio, subtitles, colour equalizer | skip intro/outro, loop, keep screen on.
+        val decoderItem = DropdownItem(
+            text = decoderLabel,
+            summary = decoderNames[videoDecoder],
+            children = decoderNames.mapIndexed { index, name ->
+                DropdownItem(
+                    text = name,
+                    selected = index == videoDecoder,
+                    onClick = {
+                        if (index != videoDecoder) {
+                            videoDecoder = index
+                            settingsPrefs.edit().putInt(DecoderChoice.PREF, index).apply()
+                            player.applyVideoDecoder(index)
+                        }
+                    },
+                )
+            },
+        )
+        val playModeItem = DropdownItem(
+            text = playModeLabel,
+            children = VideoPlayMode.entries.mapIndexed { index, mode ->
+                DropdownItem(
+                    text = modeLabels[index],
+                    selected = mode == videoMode,
+                    onClick = {
+                        videoMode = mode
+                        settingsPrefs.edit().putString(PREF_VIDEO_PLAY_MODE, mode.name).apply()
+                    },
+                )
+            },
+        )
+        // Order: aspect ratio, audio, subtitles, decoder, play mode | colour equalizer, cast, skip intro/outro, keep screen on.
         listOf(
+            DropdownEntry(listOf(aspectItem, audioItem, subtitleItem, decoderItem, playModeItem)),
             DropdownEntry(
                 listOf(
-                    aspectItem,
-                    audioItem,
-                    subtitleItem,
                     DropdownItem(text = colorLabel, onClick = { showColorDialog = true }),
-                ),
-            ),
-            DropdownEntry(
-                listOf(
+                    DropdownItem(text = castLabel, onClick = { showCastSheet = true }),
                     DropdownItem(
                         text = skipLabel,
                         selected = skipIntroOutro,
                         onClick = {
                             skipIntroOutro = !skipIntroOutro
                             settingsPrefs.edit().putBoolean(PREF_SKIP_INTRO_OUTRO, skipIntroOutro).apply()
-                        },
-                    ),
-                    DropdownItem(
-                        text = playModeLabel,
-                        children = VideoPlayMode.entries.mapIndexed { index, mode ->
-                            DropdownItem(
-                                text = modeLabels[index],
-                                selected = mode == videoMode,
-                                onClick = {
-                                    videoMode = mode
-                                    settingsPrefs.edit().putString(PREF_VIDEO_PLAY_MODE, mode.name).apply()
-                                },
-                            )
                         },
                     ),
                     DropdownItem(
@@ -2120,7 +2143,7 @@ private fun PlayerContent(
                 // Only composed while a dialog is up (plus a short grace period for its exit animation): the
                 // Scaffold covers the whole screen and would otherwise swallow every touch meant for the player.
                 val anyDialog = showAudioTrackDialog || showChannelDialog || showAudioDelayDialog ||
-                    showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showColorDialog
+                    showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showColorDialog || showCastSheet
                 var dialogHostAlive by remember { mutableStateOf(false) }
                 LaunchedEffect(anyDialog) {
                     if (anyDialog) {
@@ -2205,6 +2228,14 @@ private fun PlayerContent(
                             secondaryTrack = i
                             showSecondaryTrackDialog = false
                         },
+                    )
+                    CastSheet(
+                        show = showCastSheet,
+                        onDismiss = { showCastSheet = false },
+                        backdrop = uiBackdrop,
+                        player = player,
+                        uri = mediaUri,
+                        title = title,
                     )
                     ColorEqualizerDialog(
                         show = showColorDialog,

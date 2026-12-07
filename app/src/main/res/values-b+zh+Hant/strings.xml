@@ -629,4 +629,24 @@
     <string name="music_search_local">本機</string>
     <string name="music_search_searching">正在搜尋…</string>
     <string name="music_search_failed">搜尋失敗</string>
+    <!-- 播放器選單：解碼方式 + 投放 -->
+    <string name="player_decoder">解碼方式</string>
+    <string name="player_decoder_hardware">硬解</string>
+    <string name="player_decoder_software">軟解</string>
+    <string name="player_cast">投放</string>
+    <string name="cast_title">投放到</string>
+    <string name="cast_searching">正在搜尋…</string>
+    <string name="cast_found">發現 %d 台裝置</string>
+    <string name="cast_searching_lan">正在搜尋區域網路裝置…</string>
+    <string name="cast_none">未發現可投放的裝置</string>
+    <string name="cast_refresh">重新搜尋</string>
+    <string name="cast_mirror">螢幕鏡像</string>
+    <string name="cast_mirror_summary">系統投放，投出整個畫面</string>
+    <string name="cast_external">外部開啟</string>
+    <string name="cast_external_summary">交給播放器或投放 App</string>
+    <string name="cast_local_unsupported">該影片無法直接投放到裝置，請使用螢幕鏡像</string>
+    <string name="cast_started">正在投放到 %s</string>
+    <string name="cast_failed">裝置未接受該影片</string>
+    <string name="cast_no_app">沒有可處理的應用程式</string>
+    <string name="cast_permission_denied">需要允許「區域網路」權限才能搜尋裝置，授權後點右上角重新整理</string>
 </resources>

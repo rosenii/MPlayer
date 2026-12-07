@@ -639,4 +639,24 @@
     <string name="music_search_local">本地</string>
     <string name="music_search_searching">正在搜索…</string>
     <string name="music_search_failed">搜索失败</string>
+    <!-- 播放器菜单：解码方式 + 投屏 -->
+    <string name="player_decoder">解码方式</string>
+    <string name="player_decoder_hardware">硬解</string>
+    <string name="player_decoder_software">软解</string>
+    <string name="player_cast">投屏</string>
+    <string name="cast_title">投屏到</string>
+    <string name="cast_searching">正在搜索…</string>
+    <string name="cast_found">发现 %d 台设备</string>
+    <string name="cast_searching_lan">正在搜索局域网设备…</string>
+    <string name="cast_none">未发现可投屏的设备</string>
+    <string name="cast_refresh">重新搜索</string>
+    <string name="cast_mirror">屏幕镜像</string>
+    <string name="cast_mirror_summary">系统投屏，投出整个画面</string>
+    <string name="cast_external">外部打开</string>
+    <string name="cast_external_summary">交给播放器或投屏 App</string>
+    <string name="cast_local_unsupported">该视频无法直接投屏到设备，请使用屏幕镜像</string>
+    <string name="cast_started">正在投屏到 %s</string>
+    <string name="cast_failed">设备未接受该视频</string>
+    <string name="cast_no_app">没有可处理的应用</string>
+    <string name="cast_permission_denied">需要允许“本地网络”权限才能搜索设备，授权后点右上角刷新</string>
 </resources>
