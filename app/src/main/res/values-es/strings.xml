@@ -403,6 +403,9 @@
     <string name="settings_net_music_cache">Caché de música en red</string>
     <string name="settings_net_music_cache_summary">Guarda en el dispositivo las canciones en línea reproducidas para no descargarlas de nuevo al repetirlas o adelantarlas.</string>
     <string name="settings_net_music_cache_off">Sin caché</string>
+    <string name="settings_net_music_cache_clear">Borrar caché de red</string>
+    <string name="settings_net_music_cache_clear_summary">¿Borrar todas las canciones de red en caché? Se descargarán de nuevo la próxima vez que se reproduzcan.</string>
+    <string name="settings_net_music_cache_clear_action">Borrar</string>
     <string name="settings_filter_short_audio">Ocultar audios cortos</string>
     <string name="settings_filter_short_audio_summary">Omitir los archivos de audio de menos de 60 segundos al escanear</string>
     <string name="library_play_all">Reproducir todo</string>

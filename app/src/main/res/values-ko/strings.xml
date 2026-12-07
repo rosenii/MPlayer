@@ -395,6 +395,9 @@
     <string name="settings_net_music_cache">네트워크 음악 캐시</string>
     <string name="settings_net_music_cache_summary">재생한 온라인 곡을 기기에 저장해 다시 재생하거나 탐색할 때 다시 받지 않습니다.</string>
     <string name="settings_net_music_cache_off">캐시 안 함</string>
+    <string name="settings_net_music_cache_clear">네트워크 캐시 지우기</string>
+    <string name="settings_net_music_cache_clear_summary">캐시된 네트워크 음악을 모두 삭제할까요? 다시 재생할 때 다시 받아야 합니다.</string>
+    <string name="settings_net_music_cache_clear_action">지우기</string>
     <string name="settings_filter_short_audio">짧은 오디오 숨기기</string>
     <string name="settings_filter_short_audio_summary">스캔할 때 60초 미만의 오디오 파일을 제외합니다</string>
     <string name="library_play_all">모두 재생</string>

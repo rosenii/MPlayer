@@ -91,19 +91,54 @@ object NetworkMusicCache {
         return SimpleCache(File(app.cacheDir, DIR), evictor, StandaloneDatabaseProvider(app)).also { cache = it }
     }
 
+    /** Query parameters that only sign / time-stamp a stream address: they differ on every resolve of the same song. */
+    private val VOLATILE_PARAMS = setOf(
+        "sign", "signature", "sig", "token", "t", "ts", "time", "timestamp", "expires", "expire", "expiry", "e",
+        "auth", "auth_key", "authkey", "nonce", "rand", "random", "_", "hdnts", "wssecret", "wstime", "upsig", "vkey",
+        "ossaccesskeyid", "policy",
+    )
+    private val VOLATILE_PREFIXES = listOf("x-amz-", "x-oss-", "x-goog-")
+
+    private fun isVolatile(name: String): Boolean {
+        val n = name.lowercase()
+        return n in VOLATILE_PARAMS || VOLATILE_PREFIXES.any { n.startsWith(it) }
+    }
+
     /**
      * The cache key of a network song, or null for anything that is not http(s). A song with an audio extension is
-     * keyed by host and path, so a changing signature / token in the query does not make it a new song each time.
+     * keyed by host and path; any other address by host, path and its query without the signing / time-stamp
+     * parameters. Either way a changing signature / token does not make it a new song each time it is played.
      */
     fun keyFor(uri: Uri): String? {
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return null
         val path = uri.encodedPath.orEmpty()
-        return if (AUDIO_EXTENSION.containsMatchIn(path)) {
-            KEY_PREFIX + scheme + "://" + uri.encodedAuthority + path
-        } else {
-            KEY_PREFIX + uri.toString()
+        val base = KEY_PREFIX + scheme + "://" + uri.encodedAuthority + path
+        if (AUDIO_EXTENSION.containsMatchIn(path)) return base
+        val query = runCatching {
+            uri.queryParameterNames
+                .filterNot(::isVolatile)
+                .sorted()
+                .flatMap { name -> uri.getQueryParameters(name).map { "$name=$it" } }
+                .joinToString("&")
+        }.getOrNull() ?: return KEY_PREFIX + uri.toString()
+        return if (query.isEmpty()) base else "$base?$query"
+    }
+
+    /** How many songs are in the cache right now. Blocking disk work: call it off the main thread. */
+    fun songCount(context: Context): Int {
+        if (limitMb(context) == 0) return 0
+        val c = cacheFor(context)
+        return c.keys.toList().count { key -> c.getCachedSpans(key).isNotEmpty() }
+    }
+
+    /** Removes every cached song (the limit stays as it is). Blocking disk work: call it off the main thread. */
+    fun clearAll(context: Context) {
+        if (limitMb(context) == 0) {
+            File(context.applicationContext.cacheDir, DIR).deleteRecursively()
+            return
         }
+        clear(cacheFor(context))
     }
 
     /** Wraps [upstream]: songs marked by [keyFor] go through the cache while it is on, everything else is untouched. */

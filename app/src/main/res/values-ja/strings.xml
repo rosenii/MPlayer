@@ -395,6 +395,9 @@
     <string name="settings_net_music_cache">ネットワーク音楽キャッシュ</string>
     <string name="settings_net_music_cache_summary">再生したオンライン曲を端末に保存し、再生や頭出しのたびに再ダウンロードしません。</string>
     <string name="settings_net_music_cache_off">キャッシュしない</string>
+    <string name="settings_net_music_cache_clear">ネットワークキャッシュを消去</string>
+    <string name="settings_net_music_cache_clear_summary">キャッシュしたネットワーク音楽をすべて削除しますか？次回の再生時に再ダウンロードされます。</string>
+    <string name="settings_net_music_cache_clear_action">消去</string>
     <string name="settings_filter_short_audio">短い音声を除外</string>
     <string name="settings_filter_short_audio_summary">スキャン時に 60 秒未満の音声ファイルを除外します</string>
     <string name="library_play_all">すべて再生</string>

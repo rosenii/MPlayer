@@ -407,6 +407,9 @@
     <string name="settings_net_music_cache">Кэш сетевой музыки</string>
     <string name="settings_net_music_cache_summary">Сохраняет прослушанные онлайн-треки на устройстве, чтобы не загружать их повторно при повторе или перемотке.</string>
     <string name="settings_net_music_cache_off">Без кэша</string>
+    <string name="settings_net_music_cache_clear">Очистить сетевой кэш</string>
+    <string name="settings_net_music_cache_clear_summary">Удалить все сохранённые сетевые треки? При следующем воспроизведении они будут загружены снова.</string>
+    <string name="settings_net_music_cache_clear_action">Очистить</string>
     <string name="settings_filter_short_audio">Скрывать короткие аудио</string>
     <string name="settings_filter_short_audio_summary">Пропускать аудиофайлы короче 60 секунд при сканировании</string>
     <string name="library_play_all">Воспроизвести всё</string>

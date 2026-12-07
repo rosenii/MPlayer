@@ -1,18 +1,24 @@
 package com.rosenii.player.ui.pages
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.AppLanguage
@@ -36,7 +42,13 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -93,6 +105,19 @@ fun SettingsPage(
     var defaultChannel by remember { mutableStateOf(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2)) }
     var showSubtitleStyle by remember { mutableStateOf(false) }
     var netMusicCacheMb by remember { mutableStateOf(com.rosenii.player.network.NetworkMusicCache.limitMb(context)) }
+    // Songs in the network music cache (null until counted); only counted while the cache is on.
+    var netMusicCacheSongs by remember { mutableStateOf<Int?>(null) }
+    var showClearNetMusicCache by remember { mutableStateOf(false) }
+    val settingsScope = rememberCoroutineScope()
+    LaunchedEffect(netMusicCacheMb) {
+        netMusicCacheSongs = if (netMusicCacheMb > 0) {
+            withContext(Dispatchers.IO) {
+                runCatching { com.rosenii.player.network.NetworkMusicCache.songCount(context) }.getOrDefault(0)
+            }
+        } else {
+            null
+        }
+    }
     val netMusicCacheItems = listOf(
         stringResource(R.string.settings_net_music_cache_off), "100 MB", "200 MB", "500 MB", "1 GB",
     )
@@ -256,6 +281,14 @@ fun SettingsPage(
                     },
                     backdrop = backdrop,
                 )
+                if (netMusicCacheMb > 0) {
+                    val songs = netMusicCacheSongs
+                    BasicComponent(
+                        title = stringResource(R.string.settings_net_music_cache_clear),
+                        summary = songs?.let { pluralStringResource(R.plurals.media_count_music, it, it) },
+                        onClick = { showClearNetMusicCache = true },
+                    )
+                }
             }
         }
         item(key = "advanced-title") { SmallTitle(text = stringResource(R.string.settings_advanced)) }
@@ -289,6 +322,36 @@ fun SettingsPage(
         }
     }
 
+    GlassDialog(
+        show = showClearNetMusicCache,
+        onDismissRequest = { showClearNetMusicCache = false },
+        backdrop = backdrop,
+        title = stringResource(R.string.settings_net_music_cache_clear),
+        summary = stringResource(R.string.settings_net_music_cache_clear_summary),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            GlassDialogButton(onClick = { showClearNetMusicCache = false }, modifier = Modifier.weight(1f)) {
+                Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+            }
+            GlassDialogButton(
+                onClick = {
+                    showClearNetMusicCache = false
+                    settingsScope.launch {
+                        netMusicCacheSongs = withContext(Dispatchers.IO) {
+                            runCatching {
+                                com.rosenii.player.network.NetworkMusicCache.clearAll(context)
+                                com.rosenii.player.network.NetworkMusicCache.songCount(context)
+                            }.getOrDefault(0)
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                role = GlassDialogButtonRole.Destructive,
+            ) {
+                Text(text = stringResource(R.string.settings_net_music_cache_clear_action), style = MiuixTheme.textStyles.button)
+            }
+        }
+    }
     SubtitleStyleDialog(
         show = showSubtitleStyle,
         onDismiss = { showSubtitleStyle = false },

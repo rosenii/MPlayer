@@ -403,6 +403,9 @@
     <string name="settings_net_music_cache">Cache de la musique réseau</string>
     <string name="settings_net_music_cache_summary">Conserve sur l\'appareil les titres en ligne écoutés pour ne pas les retélécharger en cas de relecture ou de déplacement.</string>
     <string name="settings_net_music_cache_off">Pas de cache</string>
+    <string name="settings_net_music_cache_clear">Vider le cache réseau</string>
+    <string name="settings_net_music_cache_clear_summary">Supprimer tous les titres réseau en cache ? Ils seront retéléchargés à la prochaine lecture.</string>
+    <string name="settings_net_music_cache_clear_action">Vider</string>
     <string name="settings_filter_short_audio">Masquer les audios courts</string>
     <string name="settings_filter_short_audio_summary">Ignorer les fichiers audio de moins de 60 secondes lors de l’analyse</string>
     <string name="library_play_all">Tout lire</string>
