@@ -11,6 +11,7 @@ import android.os.Build
 import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.BackHandler
+import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.compose.animation.Crossfade
@@ -607,12 +608,16 @@ internal fun MusicPlayerScreen(
     val navEvent: (Float) -> NavigationEvent = { progress ->
         NavigationEvent(touchX = 0f, touchY = 0f, progress = progress, swipeEdge = NavigationEvent.EDGE_NONE)
     }
+    // navigationevent 1.2 removed the dispatcher's dispatchOnXxx(); events now go through an input attached to it.
+    val navInput = remember { DirectNavigationEventInput() }
     DisposableEffect(navDispatcher) {
+        navDispatcher?.addInput(navInput)
         onDispose {
             if (navDragging) {
                 navDragging = false
-                navDispatcher?.dispatchOnCancelled()
+                navInput.backCancelled()
             }
+            navDispatcher?.removeInput(navInput)
         }
     }
     val handleDrag = Modifier.pointerInput(onClose, queueMode, lyricsMode, navDispatcher) {
@@ -622,7 +627,7 @@ internal fun MusicPlayerScreen(
                     val progress = (navDrag[0] / navRange).coerceIn(0f, 1f)
                     navDragging = false
                     navDrag[0] = 0f
-                    if (progress > 0.3f) navDispatcher?.dispatchOnCompleted() else navDispatcher?.dispatchOnCancelled()
+                    if (progress > 0.3f) navInput.backCompleted() else navInput.backCancelled()
                 } else {
                     val offset = panY.value
                     when {
@@ -639,7 +644,7 @@ internal fun MusicPlayerScreen(
                 if (navDragging) {
                     navDragging = false
                     navDrag[0] = 0f
-                    navDispatcher?.dispatchOnCancelled()
+                    navInput.backCancelled()
                 } else {
                     scope.launch { panY.animateTo(0f) }
                 }
@@ -651,10 +656,10 @@ internal fun MusicPlayerScreen(
                 navDrag[0] = (navDrag[0] + delta).coerceAtLeast(0f)
                 val event = navEvent((navDrag[0] / navRange).coerceIn(0f, 1f))
                 if (navDragging) {
-                    navDispatcher?.dispatchOnProgressed(event)
+                    navInput.backProgressed(event)
                 } else {
                     navDragging = true
-                    navDispatcher?.dispatchOnStarted(event)
+                    navInput.backStarted(event)
                 }
             } else {
                 // Pulling up is damped: the player is already full screen.
