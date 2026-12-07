@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,10 +31,6 @@ import com.rosenii.player.network.EmbyCache
 import com.rosenii.player.network.EmbyBackend
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Photos
-import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val RemoteImageCache = object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
@@ -107,12 +102,7 @@ internal fun EmbyImage(
                 modifier = if (provider.playsOnOpen) Modifier.fillMaxSize().padding(14.dp) else Modifier.fillMaxSize(),
             )
         } else if (!transparentBackground) {
-            Icon(
-                imageVector = MiuixIcons.Symbol.Photos.toImageVector(),
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
-                modifier = Modifier.size(iconSize),
-            )
+            CoverPlaceholder(Modifier.fillMaxSize())
         }
     }
 }
@@ -171,12 +161,7 @@ internal fun CoverUrlImage(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Icon(
-                imageVector = MiuixIcons.Symbol.Photos.toImageVector(),
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
-                modifier = Modifier.size(iconSize),
-            )
+            CoverPlaceholder(Modifier.fillMaxSize())
         }
     }
 }
