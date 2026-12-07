@@ -711,6 +711,8 @@ fun MainShell(
                     layout = layout.fileLayout,
                     library = if (searchTarget == Destination.Home.ordinal && searchKind != null) library.scopedTo(searchKind) else library,
                     hasMediaPermission = hasMediaPermission,
+                    // The Music page as the Home tab searches its bound sites too.
+                    network = if (searchTarget == Destination.Home.ordinal && searchKind == LibraryKind.Music) LocalMusicNetworkSearch.current else null,
                 ) { entry ->
                     dismissSearchInput()
                     onPlayMedia(entry)

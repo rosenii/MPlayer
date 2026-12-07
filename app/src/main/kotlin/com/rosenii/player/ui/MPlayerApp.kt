@@ -90,6 +90,10 @@ import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.player.QueueItem
 import com.rosenii.player.player.appendAll
 import com.rosenii.player.network.AudioFeed
+import com.rosenii.player.network.EmbyBackend
+import com.rosenii.player.network.MusicBindingStore
+import com.rosenii.player.network.bindKey
+import com.rosenii.player.network.resolveBoundSites
 import com.rosenii.player.player.playNext
 import com.rosenii.player.player.playNextAll
 import com.rosenii.player.player.playQueue
@@ -106,6 +110,7 @@ import com.rosenii.player.ui.pages.LibraryScreen
 import com.rosenii.player.ui.pages.PrivateSpaceScreen
 import com.rosenii.player.ui.pages.EmbyBrowseScreen
 import com.rosenii.player.ui.pages.RemoteBrowserScreen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
@@ -859,6 +864,105 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         }
     }
 
+    // ---- Music page ↔ bound VOD music sites (Music → More → Bind music sites) ----
+    // The page's search lists the bound sites' results under the local ones; they play / queue like any network song.
+    val musicBindingStore = remember { MusicBindingStore(context) }
+    var musicBoundKeys by remember { mutableStateOf(musicBindingStore.load()) }
+    val musicVodLabels = VodLabels(
+        latest = stringResource(R.string.vod_latest),
+        director = stringResource(R.string.vod_director),
+        actor = stringResource(R.string.vod_actor),
+        area = stringResource(R.string.vod_area),
+    )
+    val musicProviders = remember { HashMap<String, EmbyBackend>() }
+    val musicProviderFor: (VodSiteEntry) -> EmbyBackend = { entry ->
+        musicProviders.getOrPut(entry.bindKey + "|" + entry.site.api) {
+            VodProvider(context, entry.site, entry.spider, musicVodLabels)
+        }
+    }
+    // A search result is a title: its first play line is the song, resolved to a stream only when it is played.
+    val resolveMusicSong: suspend (NetworkSong) -> Pair<EmbyBackend, String>? = { song ->
+        val provider = musicProviderFor(song.site)
+        val target = provider.firstPlayable(song.item)
+        if (target == null) null else provider to (provider.immediatePlaybackUrl(target) ?: provider.playbackUrl(target))
+    }
+    val musicSearchPlay: (NetworkSong, List<NetworkSong>) -> Unit = { song, siblings ->
+        scope.launch {
+            try {
+                val resolved = resolveMusicSong(song)
+                if (resolved == null) {
+                    Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val (provider, url) = resolved
+                if (provider.isAudioUrl(url)) {
+                    val first = AudioFeed.entryFor(song.item, url, song.site.name)
+                    playRemoteQueue(listOf(first), first)
+                    // The results of the same site after this one follow it in the queue, a batch at a time.
+                    val following = siblings
+                        .filter { it.site.bindKey == song.site.bindKey }
+                        .map { it.item }
+                        .dropWhile { it.id != song.item.id }
+                        .drop(1)
+                    if (following.isNotEmpty()) {
+                        AudioFeed.begin(provider, following, song.site.name, url)
+                        AudioFeed.loadNext(appendToQueue)
+                    } else {
+                        AudioFeed.clear()
+                    }
+                } else {
+                    // Not a music site after all: whatever it hands out plays like any other video.
+                    startMedia(url, song.item.name, history.positionFor(url))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val musicSearchPlayNext: (NetworkSong) -> Unit = { song ->
+        scope.launch {
+            try {
+                val resolved = resolveMusicSong(song)
+                if (resolved == null || !resolved.first.isAudioUrl(resolved.second)) {
+                    Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val entry = AudioFeed.entryFor(song.item, resolved.second, song.site.name)
+                val p = player
+                if (p != null && p.playNext(QueueItem(Uri.parse(entry.uri), entry.title, entry.artist))) {
+                    Toast.makeText(context, queuedNextText, Toast.LENGTH_SHORT).show()
+                } else {
+                    AudioFeed.clear()
+                    playRemoteQueue(listOf(entry), entry)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val latestMusicPlay by rememberUpdatedState(musicSearchPlay)
+    val latestMusicPlayNext by rememberUpdatedState(musicSearchPlayNext)
+    val latestMusicProviderFor by rememberUpdatedState(musicProviderFor)
+    // M Pro gates subscriptions, so a locked app searches locally only (the binding itself is kept).
+    val musicNetworkSearch = remember(musicBoundKeys, proSettings.unlocked) {
+        val keys = musicBoundKeys
+        MusicNetworkSearch(
+            boundKeys = if (proSettings.unlocked) keys else emptySet(),
+            setBound = { updated ->
+                musicBindingStore.save(updated)
+                musicBoundKeys = updated
+            },
+            resolveSites = { withContext(Dispatchers.IO) { resolveBoundSites(context, keys) } },
+            providerFor = { entry -> latestMusicProviderFor(entry) },
+            play = { song, siblings -> latestMusicPlay(song, siblings) },
+            playNext = { song -> latestMusicPlayNext(song) },
+        )
+    }
+
     // A music source's queue is fed a batch at a time: when the songs left in the queue run low, the next batch
     // is resolved in the background and added to the end (see AudioFeed).
     DisposableEffect(player) {
@@ -1019,6 +1123,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         SystemBarsAppearance(isDark || playerOpen)
         CompositionLocalProvider(
             LocalPlayNext provides playNext,
+            LocalMusicNetworkSearch provides musicNetworkSearch,
             LocalProUnlocked provides proSettings.unlocked,
         ) {
         Box(modifier = Modifier.fillMaxSize()) {

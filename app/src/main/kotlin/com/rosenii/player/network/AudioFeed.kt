@@ -111,8 +111,14 @@ object AudioFeed {
                 async {
                     gate.withPermit {
                         try {
-                            val url = source.immediatePlaybackUrl(item) ?: source.playbackUrl(item)
-                            entryFor(item, url, folder)
+                            // A search result of a VOD site is a title, not a song: its first play line is the song.
+                            val playable = if (item.isPlayable) item else source.firstPlayable(item)
+                            if (playable == null) {
+                                null
+                            } else {
+                                val url = source.immediatePlaybackUrl(playable) ?: source.playbackUrl(playable)
+                                entryFor(item, url, folder)
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
@@ -130,7 +136,8 @@ object AudioFeed {
         uri = url,
         fileName = item.name,
         title = item.displayTitle,
-        artist = item.seriesName?.takeIf { it.isNotBlank() },
+        artist = item.seriesName?.takeIf { it.isNotBlank() }
+            ?: item.officialRating?.takeIf { item.isFolder && it.isNotBlank() },
         album = null,
         durationMs = item.runtimeMs,
         dateAddedMs = 0L,

@@ -556,4 +556,17 @@
     <string name="home_page_unset_toast">Больше не главная страница</string>
     <string name="home_switch_title">Сменить главную</string>
     <string name="home_default">Главная по умолчанию</string>
+
+    <!-- Music page: bind VOD music sites -->
+    <string name="music_bind_menu">Привязать музыкальные сайты</string>
+    <string name="music_bind_menu_count">Привязано: %d</string>
+    <string name="music_bind_title">Привязать музыкальные сайты</string>
+    <string name="music_bind_group">Подписка</string>
+    <string name="music_bind_button">Привязать сайтов: %d</string>
+    <string name="music_bind_empty">Нет доступных сайтов. Сначала добавьте подписку в разделе «Сеть → Подписки».</string>
+    <string name="music_bind_done">Привязано сайтов: %d</string>
+    <string name="music_bind_cleared">Привязка снята</string>
+    <string name="music_search_local">Локально</string>
+    <string name="music_search_searching">Поиск…</string>
+    <string name="music_search_failed">Ошибка поиска</string>
 </resources>

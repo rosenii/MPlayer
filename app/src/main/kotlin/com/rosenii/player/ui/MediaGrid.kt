@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.library.MediaEntry
 import top.yukonga.miuix.kmp.basic.Card
@@ -107,6 +108,10 @@ fun MediaGridCard(
     description: String? = null,
     selected: Boolean? = null,
     showPlayNext: Boolean = true,
+    /** Replaces the local artwork (network results draw their cover); receives modifier, corner radius, icon size. */
+    artwork: (@Composable (Modifier, Dp, Dp) -> Unit)? = null,
+    onPlayNext: ((MediaEntry) -> Unit)? = null,
+    showQualityBadge: Boolean = true,
 ) {
     Card(
         modifier = modifier.navTransitionSource(
@@ -124,14 +129,18 @@ fun MediaGridCard(
                     .fillMaxWidth()
                     .height(GridArtworkHeight),
             ) {
-                MediaArtwork(
-                    uri = entry.uri,
-                    isVideo = entry.isVideo,
-                    modifier = Modifier.fillMaxSize(),
-                    cornerRadius = 10.dp,
-                    iconSize = 32.dp,
-                )
-                if (!entry.isVideo) {
+                if (artwork != null) {
+                    artwork(Modifier.fillMaxSize(), 10.dp, 32.dp)
+                } else {
+                    MediaArtwork(
+                        uri = entry.uri,
+                        isVideo = entry.isVideo,
+                        modifier = Modifier.fillMaxSize(),
+                        cornerRadius = 10.dp,
+                        iconSize = 32.dp,
+                    )
+                }
+                if (!entry.isVideo && showQualityBadge) {
                     AudioQualityBadge(
                         entry = entry,
                         onClick = onClick,
@@ -154,7 +163,7 @@ fun MediaGridCard(
                     )
                     MediaDescriptionLine(entry = entry, description = description)
                 }
-                EntryTrailing(entry, selected, showPlayNext, onToggle = onClick, modifier = Modifier.padding(start = 6.dp))
+                EntryTrailing(entry, selected, showPlayNext, onToggle = onClick, modifier = Modifier.padding(start = 6.dp), onPlayNext = onPlayNext)
             }
         }
     }

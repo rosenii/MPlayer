@@ -615,4 +615,17 @@
     <string name="home_page_unset_toast">Removed as app home</string>
     <string name="home_switch_title">Switch home</string>
     <string name="home_default">Default home</string>
+
+    <!-- Music page: bind VOD music sites -->
+    <string name="music_bind_menu">Bind music sites</string>
+    <string name="music_bind_menu_count">%d bound</string>
+    <string name="music_bind_title">Bind music sites</string>
+    <string name="music_bind_group">Subscription</string>
+    <string name="music_bind_button">Bind %d sites</string>
+    <string name="music_bind_empty">No sites available yet. Add a subscription in Network → Subscriptions first.</string>
+    <string name="music_bind_done">Bound %d sites</string>
+    <string name="music_bind_cleared">Binding removed</string>
+    <string name="music_search_local">Local</string>
+    <string name="music_search_searching">Searching…</string>
+    <string name="music_search_failed">Search failed</string>
 </resources>

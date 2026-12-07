@@ -548,4 +548,17 @@
     <string name="home_page_unset_toast">Nicht mehr App-Startseite</string>
     <string name="home_switch_title">Startseite wechseln</string>
     <string name="home_default">Standard-Startseite</string>
+
+    <!-- Music page: bind VOD music sites -->
+    <string name="music_bind_menu">Musikseiten verknüpfen</string>
+    <string name="music_bind_menu_count">%d verknüpft</string>
+    <string name="music_bind_title">Musikseiten verknüpfen</string>
+    <string name="music_bind_group">Abonnement</string>
+    <string name="music_bind_button">%d Seiten verknüpfen</string>
+    <string name="music_bind_empty">Noch keine Seiten verfügbar. Füge zuerst unter Netzwerk → Abonnements ein Abonnement hinzu.</string>
+    <string name="music_bind_done">%d Seiten verknüpft</string>
+    <string name="music_bind_cleared">Verknüpfung entfernt</string>
+    <string name="music_search_local">Lokal</string>
+    <string name="music_search_searching">Suche läuft…</string>
+    <string name="music_search_failed">Suche fehlgeschlagen</string>
 </resources>

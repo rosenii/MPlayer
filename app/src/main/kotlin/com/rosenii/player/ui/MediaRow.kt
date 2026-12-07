@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
@@ -76,8 +77,8 @@ val LocalPlayNext = compositionLocalOf<((MediaEntry) -> Unit)?> { null }
 
 /** The small "+" at the end of a music card: play this song next. */
 @Composable
-fun PlayNextButton(entry: MediaEntry, modifier: Modifier = Modifier) {
-    val playNext = LocalPlayNext.current ?: return
+fun PlayNextButton(entry: MediaEntry, modifier: Modifier = Modifier, onPlayNext: ((MediaEntry) -> Unit)? = null) {
+    val playNext = onPlayNext ?: LocalPlayNext.current ?: return
     Box(
         modifier = modifier
             .size(26.dp)
@@ -103,6 +104,8 @@ fun EntryTrailing(
     showPlayNext: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Overrides the app's play-next action (network search results resolve their stream first). */
+    onPlayNext: ((MediaEntry) -> Unit)? = null,
 ) {
     if (selected != null) {
         Checkbox(
@@ -110,8 +113,8 @@ fun EntryTrailing(
             onClick = onToggle,
             modifier = modifier,
         )
-    } else if (showPlayNext && !entry.isVideo && LocalPlayNext.current != null) {
-        PlayNextButton(entry, modifier)
+    } else if (showPlayNext && !entry.isVideo && (onPlayNext != null || LocalPlayNext.current != null)) {
+        PlayNextButton(entry, modifier, onPlayNext)
     }
 }
 
@@ -128,6 +131,10 @@ fun MediaRowCard(
     description: String? = null,
     selected: Boolean? = null,
     showPlayNext: Boolean = true,
+    /** Replaces the local artwork (network results draw their cover); receives modifier, corner radius, icon size. */
+    artwork: (@Composable (Modifier, Dp, Dp) -> Unit)? = null,
+    onPlayNext: ((MediaEntry) -> Unit)? = null,
+    showQualityBadge: Boolean = true,
 ) {
     Card(
         modifier = modifier
@@ -157,14 +164,18 @@ fun MediaRowCard(
                     .fillMaxHeight()
                     .aspectRatio(1f),
             ) {
-                MediaArtwork(
-                    uri = entry.uri,
-                    isVideo = entry.isVideo,
-                    modifier = Modifier.fillMaxSize(),
-                    cornerRadius = 12.dp,
-                    iconSize = 28.dp,
-                )
-                if (!entry.isVideo) {
+                if (artwork != null) {
+                    artwork(Modifier.fillMaxSize(), 12.dp, 28.dp)
+                } else {
+                    MediaArtwork(
+                        uri = entry.uri,
+                        isVideo = entry.isVideo,
+                        modifier = Modifier.fillMaxSize(),
+                        cornerRadius = 12.dp,
+                        iconSize = 28.dp,
+                    )
+                }
+                if (!entry.isVideo && showQualityBadge) {
                     AudioQualityBadge(
                         entry = entry,
                         onClick = onClick,
@@ -191,6 +202,7 @@ fun MediaRowCard(
             EntryTrailing(
                 entry, selected, showPlayNext, onToggle = onClick,
                 modifier = Modifier.padding(start = 8.dp, end = MediaRowInsets),
+                onPlayNext = onPlayNext,
             )
         }
     }

@@ -552,4 +552,17 @@
     <string name="home_page_unset_toast">N\'est plus l\'accueil de l\'app</string>
     <string name="home_switch_title">Changer d\'accueil</string>
     <string name="home_default">Accueil par défaut</string>
+
+    <!-- Music page: bind VOD music sites -->
+    <string name="music_bind_menu">Lier des sites musicaux</string>
+    <string name="music_bind_menu_count">%d lié(s)</string>
+    <string name="music_bind_title">Lier des sites musicaux</string>
+    <string name="music_bind_group">Abonnement</string>
+    <string name="music_bind_button">Lier %d site(s)</string>
+    <string name="music_bind_empty">Aucun site disponible. Ajoutez d\'abord un abonnement dans Réseau → Abonnements.</string>
+    <string name="music_bind_done">%d site(s) lié(s)</string>
+    <string name="music_bind_cleared">Liaison supprimée</string>
+    <string name="music_search_local">Local</string>
+    <string name="music_search_searching">Recherche…</string>
+    <string name="music_search_failed">Échec de la recherche</string>
 </resources>

@@ -544,4 +544,17 @@
     <string name="home_page_unset_toast">アプリのホームを解除しました</string>
     <string name="home_switch_title">ホームを切り替え</string>
     <string name="home_default">標準のホーム</string>
+
+    <!-- Music page: bind VOD music sites -->
+    <string name="music_bind_menu">音楽サイトを連携</string>
+    <string name="music_bind_menu_count">%d 件連携中</string>
+    <string name="music_bind_title">音楽サイトを連携</string>
+    <string name="music_bind_group">購読ソース</string>
+    <string name="music_bind_button">%d 件のサイトを連携</string>
+    <string name="music_bind_empty">利用できるサイトがありません。先に「ネットワーク → 購読ソース」で追加してください</string>
+    <string name="music_bind_done">%d 件のサイトを連携しました</string>
+    <string name="music_bind_cleared">連携を解除しました</string>
+    <string name="music_search_local">ローカル</string>
+    <string name="music_search_searching">検索中…</string>
+    <string name="music_search_failed">検索に失敗しました</string>
 </resources>

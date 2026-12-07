@@ -552,4 +552,17 @@
     <string name="home_page_unset_toast">Ya no es el inicio de la app</string>
     <string name="home_switch_title">Cambiar inicio</string>
     <string name="home_default">Inicio predeterminado</string>
+
+    <!-- Music page: bind VOD music sites -->
+    <string name="music_bind_menu">Vincular sitios de música</string>
+    <string name="music_bind_menu_count">%d vinculados</string>
+    <string name="music_bind_title">Vincular sitios de música</string>
+    <string name="music_bind_group">Suscripción</string>
+    <string name="music_bind_button">Vincular %d sitios</string>
+    <string name="music_bind_empty">Aún no hay sitios disponibles. Añade primero una suscripción en Red → Suscripciones.</string>
+    <string name="music_bind_done">%d sitios vinculados</string>
+    <string name="music_bind_cleared">Vinculación eliminada</string>
+    <string name="music_search_local">Local</string>
+    <string name="music_search_searching">Buscando…</string>
+    <string name="music_search_failed">Error en la búsqueda</string>
 </resources>

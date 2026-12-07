@@ -601,4 +601,17 @@
     <string name="home_page_unset_toast">已取消設為應用程式首頁</string>
     <string name="home_switch_title">切換首頁</string>
     <string name="home_default">預設首頁</string>
+
+    <!-- Music page: bind VOD music sites -->
+    <string name="music_bind_menu">綁定音樂站點</string>
+    <string name="music_bind_menu_count">已綁定 %d 個</string>
+    <string name="music_bind_title">綁定音樂站點</string>
+    <string name="music_bind_group">訂閱源</string>
+    <string name="music_bind_button">綁定%d個站點</string>
+    <string name="music_bind_empty">暫無可用站點，請先在「網路 → 訂閱源」中新增訂閱</string>
+    <string name="music_bind_done">已綁定 %d 個站點</string>
+    <string name="music_bind_cleared">已解除綁定</string>
+    <string name="music_search_local">本機</string>
+    <string name="music_search_searching">正在搜尋…</string>
+    <string name="music_search_failed">搜尋失敗</string>
 </resources>

@@ -20,6 +20,7 @@ import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,7 +45,11 @@ import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.SortKey
 import com.rosenii.player.ui.FolderGridCard
 import com.rosenii.player.ui.FolderRowCard
+import com.rosenii.player.ui.LocalMusicNetworkSearch
+import com.rosenii.player.ui.LocalProUnlocked
 import com.rosenii.player.ui.ManageDialog
+import com.rosenii.player.ui.MusicBindSheet
+import com.rosenii.player.ui.toastProLocked
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.musicEffective
 import com.rosenii.player.ui.PageHorizontalPadding
@@ -147,6 +152,11 @@ fun LibraryScreen(
     var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    // Music only: the sheet that binds VOD music sites to this page's search.
+    var showBindSheet by remember { mutableStateOf(false) }
+    val musicSearch = LocalMusicNetworkSearch.current
+    val proUnlocked = LocalProUnlocked.current
+    val context = LocalContext.current
     // Pushed pages search in their own overlay; the embedded Home tab uses the shell's one (see [onOpenSearch]).
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
@@ -429,6 +439,8 @@ fun LibraryScreen(
             val playNextSelectedLabel = stringResource(R.string.library_play_next_selected, selectedUris.size)
             val setHomeLabel = stringResource(R.string.home_page_set)
             val unsetHomeLabel = stringResource(R.string.home_page_unset)
+            val bindMusicLabel = stringResource(R.string.music_bind_menu)
+            val bindMusicCount = stringResource(R.string.music_bind_menu_count, musicSearch?.boundKeys?.size ?: 0)
             val moreEntries = buildList {
                 add(
                     DropdownEntry(
@@ -458,6 +470,23 @@ fun LibraryScreen(
                         },
                     ),
                 )
+                if (kind == LibraryKind.Music && musicSearch != null) {
+                    val bound = musicSearch.boundKeys.size
+                    add(
+                        DropdownEntry(
+                            listOf(
+                                DropdownItem(
+                                    text = bindMusicLabel,
+                                    summary = if (bound > 0) bindMusicCount else null,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        if (proUnlocked) showBindSheet = true else context.toastProLocked()
+                                    },
+                                ),
+                            ),
+                        ),
+                    )
+                }
                 if (onToggleHomePage != null) {
                     add(
                         DropdownEntry(
@@ -536,11 +565,26 @@ fun LibraryScreen(
                     layout = fileLayout,
                     library = library.scopedTo(kind),
                     hasMediaPermission = hasMediaPermission,
+                    // Bound music sites add their results under the local ones.
+                    network = if (kind == LibraryKind.Music) musicSearch else null,
                 ) { entry ->
                     dismissSearchInput()
                     onPlay(entry)
                 }
             }
+        }
+
+        if (kind == LibraryKind.Music && musicSearch != null) {
+            MusicBindSheet(
+                show = showBindSheet,
+                onDismiss = { showBindSheet = false },
+                backdrop = backdrop,
+                boundKeys = musicSearch.boundKeys,
+                onConfirm = { keys ->
+                    musicSearch.setBound(keys)
+                    showBindSheet = false
+                },
+            )
         }
 
         val renameEntry = editingEntry
