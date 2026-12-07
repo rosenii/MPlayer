@@ -888,7 +888,12 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         if (index >= 0) backStack.removeAt(index)
     }
 
-    val toggleHomePage: (LibraryKind) -> Unit = { kind ->
+    val toggleHomePage: (LibraryKind) -> Unit = toggle@{ kind ->
+        // Setting a page as Home is an M Pro feature; taking one off the list never is.
+        if (!proSettings.unlocked && kind !in homePages.pages) {
+            context.toastProLocked()
+            return@toggle
+        }
         val updated = if (kind in homePages.pages) homePages.unset(kind) else homePages.set(kind)
         homePages = updated
         updated.write(prefs)

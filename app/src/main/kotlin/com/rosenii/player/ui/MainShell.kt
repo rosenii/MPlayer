@@ -211,7 +211,8 @@ fun MainShell(
 
     val destination = Destination.entries[selected]
     // A page (Music, ...) set as Home replaces the Home tab: it brings its own top bar, and has no search.
-    val homeKind = homePages.active
+    // M Pro feature: without Pro the regular Home shows and the long-press menu stays closed.
+    val homeKind = homePages.active.takeIf { proUnlocked }
     val homeTabIsPage = destination == Destination.Home && homeKind != null
     var showHomeSwitcher by remember { mutableStateOf(false) }
     // Home / Network have a top-bar sort + view menu; Media and Settings have none.
@@ -434,7 +435,7 @@ fun MainShell(
                         backdrop = backdrop,
                         modifier = Modifier.fillMaxWidth().navFirstItemLongPress(
                             // Only once a page was set as Home: without one there is nothing to switch between.
-                            enabled = homePages.pages.isNotEmpty(),
+                            enabled = proUnlocked && homePages.pages.isNotEmpty(),
                             itemCount = navItems.size,
                             hasTrailingAction = nowPlaying != null || searchAvailable,
                             onLongPress = { showHomeSwitcher = true },
