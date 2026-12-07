@@ -961,6 +961,11 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             onSetFavorite = favoritesStore::setFavorite,
             privateKeys = privateKeys,
             onSetPrivate = privateStore::setPrivate,
+            embedded = embedded,
+            bottomPadding = bottomPadding,
+            isHomePage = kind in homePages.pages,
+            // Inside a single folder the item is hidden; only the Videos / Music / Folders list pages offer it.
+            onToggleHomePage = if (folderPath == null) ({ toggleHomePage(kind) }) else null,
         )
     }
 
