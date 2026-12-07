@@ -170,6 +170,14 @@ data class EmbyItem(
     }
 }
 
+/** Process-wide memo of the big-cover pick: empty after a cold start, so the cover is re-picked once per launch. */
+object EmbyFeaturedPick {
+    private val picks = ConcurrentHashMap<String, List<EmbyItem>>()
+    fun get(key: String): List<EmbyItem>? = picks[key]
+    fun put(key: String, items: List<EmbyItem>) { picks[key] = items }
+    fun clear(key: String) { picks.remove(key) }
+}
+
 /** A home shelf for one library. */
 data class EmbySection(val library: EmbyItem, val items: List<EmbyItem>)
 
@@ -531,24 +539,58 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
      * Hero candidates: from every library take the newest titles that have a logo image, then keep the
      * ten with the highest community rating.
      */
-    private suspend fun fetchFeatured(libraries: List<EmbyItem>): List<EmbyItem> = coroutineScope {
-        libraries.map { library ->
-            async {
-                try {
-                    fetchLogoPool(library.id)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    emptyList()
+    /**
+     * The 10 big-cover items: well rated, recent and with a title logo, spread over all libraries (round-robin by
+     * score so one library can't take every slot). Picked once per cold start; later home loads in the same
+     * process reuse the pick so the cover doesn't change while the app is in use (see [EmbyFeaturedPick]).
+     */
+    private suspend fun fetchFeatured(libraries: List<EmbyItem>): List<EmbyItem> {
+        EmbyFeaturedPick.get(cacheKey)?.let { return it }
+        val perLibrary = coroutineScope {
+            libraries.map { library ->
+                async {
+                    try {
+                        fetchLogoPool(library.id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
                 }
+            }.map { it.await() }
+        }
+        val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        // Rating dominates; every year of age costs 0.3, so a 8.0 from this year beats a 8.6 from five years ago.
+        fun score(item: EmbyItem): Float {
+            val age = if (item.productionYear > 0) (year - item.productionYear).coerceAtLeast(0) else 10
+            return item.communityRating - 0.3f * age
+        }
+        val seen = HashSet<String>()
+        val queues = perLibrary.map { pool ->
+            val usable = pool
+                .filter { it.logoTag != null && (it.backdropTag != null || it.imageTag != null) }
+                .filter { it.communityRating >= MIN_FEATURED_RATING }
+                .sortedByDescending(::score)
+            ArrayDeque(usable)
+        }
+        val picked = ArrayList<EmbyItem>(FEATURED_COUNT)
+        while (picked.size < FEATURED_COUNT && queues.any { it.isNotEmpty() }) {
+            for (queue in queues) {
+                while (queue.isNotEmpty()) {
+                    val next = queue.removeFirst()
+                    if (seen.add(next.id)) {
+                        picked.add(next)
+                        break
+                    }
+                }
+                if (picked.size >= FEATURED_COUNT) break
             }
-        }.flatMap { it.await() }
-            .distinctBy { it.id }
-            .filter { it.logoTag != null && (it.backdropTag != null || it.imageTag != null) }
-            .sortedByDescending { it.communityRating }
-            .take(10)
+        }
+        if (picked.isNotEmpty()) EmbyFeaturedPick.put(cacheKey, picked)
+        return picked
     }
 
+    /** Recently released Movie / Series of a library that have a logo; ranking happens in [fetchFeatured]. */
     private suspend fun fetchLogoPool(parentId: String): List<EmbyItem> {
         val json = authedJson { session ->
             get(
@@ -558,9 +600,9 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
                     .addQueryParameter("Recursive", "true")
                     .addQueryParameter("IncludeItemTypes", "Movie,Series")
                     .addQueryParameter("ImageTypes", "Logo")
-                    .addQueryParameter("SortBy", "DateCreated")
+                    .addQueryParameter("SortBy", "PremiereDate,DateCreated")
                     .addQueryParameter("SortOrder", "Descending")
-                    .addQueryParameter("Limit", "40")
+                    .addQueryParameter("Limit", "80")
                     .addQueryParameter("Fields", FIELDS)
                     .addQueryParameter("ImageTypeLimit", "1")
                     .addQueryParameter("EnableImageTypes", "Primary,Backdrop,Logo")
@@ -1048,6 +1090,8 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
     }
 
     private companion object {
+        const val FEATURED_COUNT = 10
+        const val MIN_FEATURED_RATING = 6.5f
         const val EMBY_TOKEN_HEADER = "X-Emby-Token"
         const val EMBY_AUTHORIZATION_HEADER = "X-Emby-Authorization"
         val JSON = "application/json; charset=utf-8".toMediaType()

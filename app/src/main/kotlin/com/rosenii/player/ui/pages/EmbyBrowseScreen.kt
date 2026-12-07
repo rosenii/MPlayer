@@ -323,6 +323,7 @@ private fun EmbyBrowseScreenContent(
     val refresh: () -> Unit = {
         scope.launch {
             withContext(Dispatchers.IO) { EmbyCache.clearPages(provider.cacheKey) }
+            com.rosenii.player.network.EmbyFeaturedPick.clear(provider.cacheKey)
             skipCache[0] = true
             load = EmbyLoad.Loading
             reload++
