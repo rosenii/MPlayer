@@ -615,7 +615,10 @@ class VodProvider(
                 throw e
             } catch (e: Throwable) {
                 com.rosenii.player.CrashLog.event("A spider call failed", e)
-                throw RemoteException(RemoteException.Reason.Server, e.javaClass.simpleName, e)
+                // The jar's own message ("not configured yet, add a server in the config centre") is what the user
+                // can act on; a bare class name tells them nothing. Null / blank messages (NPE, ...) keep the name.
+                val hint = e.message?.takeIf { it.isNotBlank() && e !is NullPointerException }
+                throw RemoteException(RemoteException.Reason.Server, hint ?: e.javaClass.simpleName, e)
             } finally {
                 SpiderNotificationGuard.watch(context, 5_000L)
             }

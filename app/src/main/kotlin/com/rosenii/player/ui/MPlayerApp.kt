@@ -890,23 +890,26 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
 
     val toggleHomePage: (LibraryKind) -> Unit = toggle@{ kind ->
         // Setting a page as Home is an M Pro feature; taking one off the list never is.
-        if (!proSettings.unlocked && kind !in homePages.pages) {
+        if (!proSettings.unlocked && kind != homePages.active) {
             context.toastProLocked()
             return@toggle
         }
-        val updated = if (kind in homePages.pages) homePages.unset(kind) else homePages.set(kind)
+        // Only the page that is the Home tab right now is "set"; one that another page replaced is set again
+        // (and becomes the Home tab) rather than taken off the list.
+        val updated = if (kind == homePages.active) homePages.unset(kind) else homePages.set(kind)
         homePages = updated
         updated.write(prefs)
         Toast.makeText(
             context,
-            if (kind in updated.pages) R.string.home_page_set_toast else R.string.home_page_unset_toast,
+            if (kind == updated.active) R.string.home_page_set_toast else R.string.home_page_unset_toast,
             Toast.LENGTH_SHORT,
         ).show()
     }
 
     // The Videos / Music / Folders page. Pushed on the nav stack from Home / Media, and, when it was set as the app's
     // Home from its More menu, embedded as the Home tab ([embedded]) above [bottomPadding] of bottom bar.
-    val libraryPage: @Composable (LibraryKind, String?, Boolean, Dp) -> Unit = { kind, folderPath, embedded, bottomPadding ->
+    val libraryPage: @Composable (LibraryKind, String?, Boolean, Dp, Boolean, () -> Unit) -> Unit =
+        { kind, folderPath, embedded, bottomPadding, showTopSearch, onOpenSearch ->
         // Videos, Music and Folders each keep their own sort / list-grid choice.
         val viewPage = when (kind) {
             LibraryKind.Videos -> ViewPage.Videos
@@ -963,7 +966,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             onSetPrivate = privateStore::setPrivate,
             embedded = embedded,
             bottomPadding = bottomPadding,
-            isHomePage = kind in homePages.pages,
+            isHomePage = kind == homePages.active,
+            showSearchButton = if (embedded) showTopSearch else true,
+            onOpenSearch = onOpenSearch,
             // Inside a single folder the item is hidden; only the Videos / Music / Folders list pages offer it.
             onToggleHomePage = if (folderPath == null) ({ toggleHomePage(kind) }) else null,
         )
@@ -1033,7 +1038,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                             homePages = updated
                             updated.write(prefs)
                         },
-                        homePageContent = { kind, bottomPadding -> libraryPage(kind, null, true, bottomPadding) },
+                        homePageContent = { kind, bottomPadding, showTopSearch, onSearch -> libraryPage(kind, null, true, bottomPadding, showTopSearch, onSearch) },
                         library = publicLibrary,
                         recent = publicRecent,
                         libraryLoading = mediaLibrary.loading,
@@ -1187,7 +1192,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                 }
 
                 entry<Route.Library>(transition = NavTransitions.Expansion) { route ->
-                    libraryPage(route.kind, route.folderPath, false, 0.dp)
+                    libraryPage(route.kind, route.folderPath, false, 0.dp, true) {}
                 }
 
                 entry<Route.Private>(transition = NavTransitions.Expansion) { route ->

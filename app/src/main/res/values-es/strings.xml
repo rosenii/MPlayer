@@ -10,6 +10,8 @@
     <string name="now_playing_open">Reproduciendo</string>
     <string name="action_cancel">Cancelar</string>
     <string name="search_label">Buscar archivos multimedia locales</string>
+    <string name="search_label_videos">Buscar vídeos</string>
+    <string name="search_label_music">Buscar música</string>
     <string name="search_label_home">Buscar en el inicio</string>
     <string name="sort_title">Ordenar y vista</string>
     <string name="sort_by">Ordenar por</string>

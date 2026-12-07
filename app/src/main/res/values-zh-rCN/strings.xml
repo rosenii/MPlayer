@@ -10,6 +10,8 @@
     <string name="now_playing_open">正在播放</string>
     <string name="action_cancel">取消</string>
     <string name="search_label">搜索本地媒体</string>
+    <string name="search_label_videos">搜索视频</string>
+    <string name="search_label_music">搜索音乐</string>
     <string name="search_label_home">搜索首页内容</string>
     <string name="sort_title">排序与视图</string>
     <string name="sort_by">排序方式</string>

@@ -18,6 +18,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,6 +74,9 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
+import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
@@ -76,6 +84,8 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -119,6 +129,14 @@ fun LibraryScreen(
     /** This page is one of the pages set as app home; null [onToggleHomePage] hides the menu item (inside a folder). */
     isHomePage: Boolean = false,
     onToggleHomePage: (() -> Unit)? = null,
+    /**
+     * Whether the top bar shows its search button. A pushed page always does; [embedded] as the Home tab the bottom
+     * bar's search button is used instead, and this button only appears while audio plays (the bottom one is the
+     * cover button then).
+     */
+    showSearchButton: Boolean = !embedded,
+    /** [embedded]: opens the shell's search overlay for this page's scope; a pushed page searches in its own overlay. */
+    onOpenSearch: (() -> Unit)? = null,
 ) {
     val folderPath = initialFolderPath
     var editingEntry by remember { mutableStateOf<MediaEntry?>(null) }
@@ -129,6 +147,17 @@ fun LibraryScreen(
     var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    // Pushed pages search in their own overlay; the embedded Home tab uses the shell's one (see [onOpenSearch]).
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
+    val searchList = rememberLazyListState()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val dismissSearchInput: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
+    val openSearch: () -> Unit = { if (embedded) onOpenSearch?.invoke() else searchExpanded = true }
     val sortAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
     val favoriteKeys = remember(favorites) { favorites.mapTo(HashSet()) { it.key } }
@@ -175,11 +204,15 @@ fun LibraryScreen(
     // Glass dialogs render in the outermost Scaffold, so they need a host around the page.
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = searchBarAlpha.value }
+                .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
             topBar = {
                 GlassTopAppBar(
                     title = title,
                     isContentScrolled = contentUnderTopBar.value,
+                    contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = blurEnabled,
@@ -197,7 +230,18 @@ fun LibraryScreen(
                         }
                     },
                     actions = {
-                        // Videos, Folders and Music share the same two buttons: Sort and More.
+                        // Videos, Folders and Music share the same buttons: Search, Sort and More.
+                        if (showSearchButton) {
+                            GlassIconButton(onClick = openSearch) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                                    contentDescription = stringResource(R.string.action_search),
+                                    modifier = Modifier.size(28.dp),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        }
                         GlassIconButton(
                             onClick = { showSortMenu = true },
                             modifier = Modifier.glassPopupAnchor(
@@ -463,6 +507,40 @@ fun LibraryScreen(
                 backdrop = backdrop,
                 collapseOnSelection = true,
             )
+        }
+
+        if (!embedded) {
+            GlassSearchOverlay(
+                expanded = searchExpanded,
+                onDismissRequest = { searchExpanded = false },
+                label = stringResource(
+                    when (kind) {
+                        LibraryKind.Videos -> R.string.search_label_videos
+                        LibraryKind.Music -> R.string.search_label_music
+                        LibraryKind.Folders -> R.string.search_label
+                    },
+                ),
+                scrollMaterialThreshold = SearchResultsTopGap,
+                scrollOffset = {
+                    if (searchList.firstVisibleItemIndex > 0) Float.MAX_VALUE else searchList.firstVisibleItemScrollOffset.toFloat()
+                },
+                blurEnabled = blurEnabled,
+                style = style,
+                searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
+                closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+            ) { query ->
+                // Videos search the videos, Music the music, Folders every media file (Media's own scope).
+                SearchResults(
+                    query = query,
+                    state = searchList,
+                    layout = fileLayout,
+                    library = library.scopedTo(kind),
+                    hasMediaPermission = hasMediaPermission,
+                ) { entry ->
+                    dismissSearchInput()
+                    onPlay(entry)
+                }
+            }
         }
 
         val renameEntry = editingEntry

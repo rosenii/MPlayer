@@ -10,6 +10,8 @@
     <string name="now_playing_open">재생 중</string>
     <string name="action_cancel">취소</string>
     <string name="search_label">로컬 미디어 검색</string>
+    <string name="search_label_videos">동영상 검색</string>
+    <string name="search_label_music">음악 검색</string>
     <string name="search_label_home">홈 검색</string>
     <string name="sort_title">정렬 및 보기</string>
     <string name="sort_by">정렬 기준</string>

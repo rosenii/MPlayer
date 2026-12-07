@@ -10,6 +10,8 @@
     <string name="now_playing_open">再生中</string>
     <string name="action_cancel">キャンセル</string>
     <string name="search_label">ローカルメディアを検索</string>
+    <string name="search_label_videos">動画を検索</string>
+    <string name="search_label_music">音楽を検索</string>
     <string name="search_label_home">ホームを検索</string>
     <string name="sort_title">並べ替えと表示</string>
     <string name="sort_by">並べ替え</string>

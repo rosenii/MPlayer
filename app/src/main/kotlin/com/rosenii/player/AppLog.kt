@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -94,6 +96,7 @@ object AppLog {
     }
 
     /** The player reported [error] while playing [item]. */
+    @androidx.annotation.OptIn(UnstableApi::class)
     fun playbackFailure(item: MediaItem?, positionMs: Long, error: PlaybackException) {
         if (!recording) return
         val detail = buildString {
@@ -103,6 +106,16 @@ object AppLog {
             item?.localConfiguration?.mimeType?.let { appendLine("mime: $it") }
             appendLine("position: ${positionMs}ms")
             appendLine("error: ${error.errorCodeName} (${error.errorCode})")
+            // A refused request: what the server answered (a "referer not allowed" page, a CDN block, ...) says why.
+            generateSequence<Throwable>(error) { it.cause }
+                .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+                .firstOrNull()
+                ?.let { http ->
+                    appendLine("http: ${http.responseCode} ${http.responseMessage.orEmpty()}")
+                    http.headerFields.forEach { (k, v) -> if (k != null) appendLine("  $k: ${v.joinToString(", ").take(200)}") }
+                    val body = runCatching { String(http.responseBody, Charsets.UTF_8).trim().take(300) }.getOrDefault("")
+                    if (body.isNotEmpty()) appendLine("body: ${redactAll(body)}")
+                }
             appendLine()
             append(trace(error))
         }

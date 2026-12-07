@@ -10,6 +10,8 @@
     <string name="now_playing_open">Now playing</string>
     <string name="action_cancel">Cancel</string>
     <string name="search_label">Search local media</string>
+    <string name="search_label_videos">Search videos</string>
+    <string name="search_label_music">Search music</string>
     <string name="search_label_home">Search home</string>
     <string name="sort_title">Sort and view</string>
     <string name="sort_by">Sort by</string>

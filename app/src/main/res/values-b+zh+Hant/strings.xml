@@ -10,6 +10,8 @@
     <string name="now_playing_open">正在播放</string>
     <string name="action_cancel">取消</string>
     <string name="search_label">搜尋本機媒體</string>
+    <string name="search_label_videos">搜尋影片</string>
+    <string name="search_label_music">搜尋音樂</string>
     <string name="search_label_home">搜尋首頁內容</string>
     <string name="sort_title">排序與檢視</string>
     <string name="sort_by">排序方式</string>

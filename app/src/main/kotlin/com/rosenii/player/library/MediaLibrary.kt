@@ -81,6 +81,13 @@ data class MediaLibrary(
             .toList()
     }
 
+    /** This library narrowed to what a page of [kind] searches: its videos, its music, or every media file. */
+    fun scopedTo(kind: LibraryKind): MediaLibrary = when (kind) {
+        LibraryKind.Videos -> copy(items = videos)
+        LibraryKind.Music -> copy(items = music)
+        LibraryKind.Folders -> this
+    }
+
     private companion object {
         const val SEARCH_RESULT_LIMIT = 100
     }

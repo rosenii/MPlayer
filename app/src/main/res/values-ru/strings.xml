@@ -10,6 +10,8 @@
     <string name="now_playing_open">Сейчас играет</string>
     <string name="action_cancel">Отмена</string>
     <string name="search_label">Поиск локальных медиафайлов</string>
+    <string name="search_label_videos">Поиск видео</string>
+    <string name="search_label_music">Поиск музыки</string>
     <string name="search_label_home">Поиск на главной</string>
     <string name="sort_title">Сортировка и вид</string>
     <string name="sort_by">Сортировать по</string>

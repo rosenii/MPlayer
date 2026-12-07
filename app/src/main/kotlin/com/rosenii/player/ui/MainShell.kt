@@ -133,7 +133,7 @@ fun MainShell(
     homePages: HomePages,
     onSelectHomePage: (LibraryKind?) -> Unit,
     /** The Home tab's content for a page set as Home: the library page without back button, above [Dp] of bottom bar. */
-    homePageContent: @Composable (LibraryKind, Dp) -> Unit,
+    homePageContent: @Composable (LibraryKind, Dp, Boolean, () -> Unit) -> Unit,
     library: MediaLibrary,
     recent: List<RecentPlay>,
     libraryLoading: Boolean,
@@ -191,6 +191,8 @@ fun MainShell(
     }
     // The search overlay searches whatever the tab it was opened from shows.
     var searchTarget by rememberSaveable { mutableIntStateOf(Destination.Home.ordinal) }
+    // A page set as Home searches its own scope (videos, music, everything) instead of the regular Home's sections.
+    var searchKindName by rememberSaveable { mutableStateOf<String?>(null) }
 
     // One scroll behavior + list state per tab so scroll position survives tab switches.
     val homeScroll = MiuixScrollBehavior()
@@ -226,13 +228,14 @@ fun MainShell(
     val sortAnchor = rememberGlassPopupAnchor()
     var showSortMenu by remember { mutableStateOf(false) }
     LaunchedEffect(destination) { showSortMenu = false }
-    // Search only exists on Home (its three sections) and Media (the device library).
-    val searchAvailable = (destination == Destination.Home && homeKind == null) || destination == Destination.Browse
+    // Search exists on Home (its three sections, or the scope of the page set as Home) and Media (the device library).
+    val searchAvailable = destination == Destination.Home || destination == Destination.Browse
     // While audio plays (music, or a video played as audio only) the bottom search button turns into a
     // spinning cover that reopens the player, and search moves to the top bar.
     val coverMode = searchAvailable && nowPlaying != null
     val openSearch: () -> Unit = {
         searchTarget = selected
+        searchKindName = if (homeTabIsPage) homeKind?.name else null
         searchExpanded = true
     }
     val networkScroll = MiuixScrollBehavior()
@@ -499,7 +502,8 @@ fun MainShell(
                     ) { page ->
                         when (Destination.entries[page]) {
                             Destination.Home -> if (homeKind != null) {
-                                homePageContent(homeKind, innerPadding.calculateBottomPadding())
+                                // The page's own top bar carries the search button only while the bottom one is the cover button.
+                                homePageContent(homeKind, innerPadding.calculateBottomPadding(), coverMode, openSearch)
                             } else HomePage(
                                 state = homeList,
                                 scrollBehavior = homeScroll,
@@ -653,7 +657,13 @@ fun MainShell(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
             label = stringResource(
-                if (searchTarget == Destination.Home.ordinal) R.string.search_label_home else R.string.search_label,
+                when {
+                    searchTarget != Destination.Home.ordinal -> R.string.search_label
+                    searchKindName == LibraryKind.Videos.name -> R.string.search_label_videos
+                    searchKindName == LibraryKind.Music.name -> R.string.search_label_music
+                    searchKindName != null -> R.string.search_label
+                    else -> R.string.search_label_home
+                },
             ),
             scrollMaterialThreshold = SearchResultsTopGap,
             scrollOffset = {
@@ -668,7 +678,8 @@ fun MainShell(
             searchIcon = searchIcon,
             closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
         ) { query ->
-            if (searchTarget == Destination.Home.ordinal) {
+            val searchKind = LibraryKind.entries.firstOrNull { it.name == searchKindName }
+            if (searchTarget == Destination.Home.ordinal && searchKind == null) {
                 HomeSearchResults(
                     query = query,
                     state = searchList,
@@ -698,7 +709,7 @@ fun MainShell(
                     query = query,
                     state = searchList,
                     layout = layout.fileLayout,
-                    library = library,
+                    library = if (searchTarget == Destination.Home.ordinal && searchKind != null) library.scopedTo(searchKind) else library,
                     hasMediaPermission = hasMediaPermission,
                 ) { entry ->
                     dismissSearchInput()

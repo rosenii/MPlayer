@@ -10,6 +10,8 @@
     <string name="now_playing_open">Wiedergabe</string>
     <string name="action_cancel">Abbrechen</string>
     <string name="search_label">Lokale Medien durchsuchen</string>
+    <string name="search_label_videos">Videos durchsuchen</string>
+    <string name="search_label_music">Musik durchsuchen</string>
     <string name="search_label_home">Startseite durchsuchen</string>
     <string name="sort_title">Sortieren und Ansicht</string>
     <string name="sort_by">Sortieren nach</string>
