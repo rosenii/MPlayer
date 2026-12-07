@@ -746,6 +746,16 @@ private fun PlayerContent(
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
+    // The status bar of a playing video comes and goes with the controls. Only once the controls have auto-hidden
+    // (never while the player is still expanding out of a card, where a resize would break the transition), and
+    // never for music, picture-in-picture or a paused / not yet rendering video, where barsVisible is true.
+    val hideStatusBar = !barsVisible && showSurface && !musicMode && !modeUnknown && !inPip
+    DisposableEffect(activity, view, hideStatusBar) {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        if (hideStatusBar) controller?.hide(WindowInsetsCompat.Type.statusBars())
+        else controller?.show(WindowInsetsCompat.Type.statusBars())
+        onDispose { controller?.show(WindowInsetsCompat.Type.statusBars()) }
+    }
     DisposableEffect(view, keepScreenOn, isPlaying, showSurface) {
         view.keepScreenOn = keepScreenOn && isPlaying && showSurface
         onDispose { view.keepScreenOn = false }
@@ -1633,18 +1643,6 @@ private fun PlayerContent(
 
             if (showSurface) {
                 SubtitleOverlay(style = subtitleStyle, lift = subtitleLift)
-            }
-
-            // The window keeps its system bars (hiding them resizes the page mid-expansion), so give the
-            // status bar icons a constant dark backing even when the controls are hidden.
-            if (showSurface && !inPip) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .height(96.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))),
-                )
             }
 
             if (!inPip) {

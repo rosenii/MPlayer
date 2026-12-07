@@ -398,6 +398,11 @@
     <string name="settings_net_music_cache_clear">네트워크 캐시 지우기</string>
     <string name="settings_net_music_cache_clear_summary">캐시된 네트워크 음악을 모두 삭제할까요? 다시 재생할 때 다시 받아야 합니다.</string>
     <string name="settings_net_music_cache_clear_action">지우기</string>
+    <string name="settings_spider_popup">구독 소스 팝업</string>
+    <string name="settings_spider_popup_summary">구독 소스 플러그인이 띄우는 대화상자와 전체 화면 광고를 제어합니다. “광고 차단”은 광고로 보이는 창을 없애고 로그인 창은 유지하며, “모두 차단”은 로그인을 포함한 모든 팝업을 막습니다.</string>
+    <string name="settings_spider_popup_allow">모두 허용</string>
+    <string name="settings_spider_popup_smart">광고 차단</string>
+    <string name="settings_spider_popup_block">모두 차단</string>
     <string name="settings_filter_short_audio">짧은 오디오 숨기기</string>
     <string name="settings_filter_short_audio_summary">스캔할 때 60초 미만의 오디오 파일을 제외합니다</string>
     <string name="library_play_all">모두 재생</string>

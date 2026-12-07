@@ -436,6 +436,11 @@
     <string name="settings_net_music_cache_clear">清理網路快取</string>
     <string name="settings_net_music_cache_clear_summary">確定清除所有已快取的網路音樂嗎？再次播放時需要重新下載。</string>
     <string name="settings_net_music_cache_clear_action">清除</string>
+    <string name="settings_spider_popup">訂閱源彈窗</string>
+    <string name="settings_spider_popup_summary">控制訂閱源外掛彈出的對話框與全螢幕廣告。「攔截廣告」會移除疑似廣告的彈窗並保留登入提示；「全部攔截」則不允許訂閱源彈出任何視窗（包括登入）。</string>
+    <string name="settings_spider_popup_allow">全部允許</string>
+    <string name="settings_spider_popup_smart">攔截廣告</string>
+    <string name="settings_spider_popup_block">全部攔截</string>
     <string name="music_info_album_artist">專輯藝人</string>
     <string name="music_info_release_date">發行日期</string>
     <string name="music_info_lyricist">詞作者</string>

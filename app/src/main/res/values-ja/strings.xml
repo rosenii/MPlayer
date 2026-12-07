@@ -398,6 +398,11 @@
     <string name="settings_net_music_cache_clear">ネットワークキャッシュを消去</string>
     <string name="settings_net_music_cache_clear_summary">キャッシュしたネットワーク音楽をすべて削除しますか？次回の再生時に再ダウンロードされます。</string>
     <string name="settings_net_music_cache_clear_action">消去</string>
+    <string name="settings_spider_popup">購読ソースのポップアップ</string>
+    <string name="settings_spider_popup_summary">購読ソースのプラグインが表示するダイアログや全画面広告を制御します。「広告をブロック」は広告らしきものを消してログイン画面は残し、「すべてブロック」はログインを含むすべてのポップアップを禁止します。</string>
+    <string name="settings_spider_popup_allow">すべて許可</string>
+    <string name="settings_spider_popup_smart">広告をブロック</string>
+    <string name="settings_spider_popup_block">すべてブロック</string>
     <string name="settings_filter_short_audio">短い音声を除外</string>
     <string name="settings_filter_short_audio_summary">スキャン時に 60 秒未満の音声ファイルを除外します</string>
     <string name="library_play_all">すべて再生</string>

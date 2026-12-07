@@ -118,6 +118,12 @@ fun SettingsPage(
             null
         }
     }
+    var spiderPopupMode by remember { mutableStateOf(com.rosenii.player.network.SpiderPopupGuard.mode) }
+    val spiderPopupItems = listOf(
+        stringResource(R.string.settings_spider_popup_allow),
+        stringResource(R.string.settings_spider_popup_smart),
+        stringResource(R.string.settings_spider_popup_block),
+    )
     val netMusicCacheItems = listOf(
         stringResource(R.string.settings_net_music_cache_off), "100 MB", "200 MB", "500 MB", "1 GB",
     )
@@ -294,6 +300,17 @@ fun SettingsPage(
         item(key = "advanced-title") { SmallTitle(text = stringResource(R.string.settings_advanced)) }
         item(key = "advanced") {
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_spider_popup),
+                    summary = stringResource(R.string.settings_spider_popup_summary),
+                    items = spiderPopupItems,
+                    selectedIndex = spiderPopupMode.coerceIn(0, 2),
+                    onSelectedIndexChange = { index ->
+                        spiderPopupMode = index
+                        com.rosenii.player.network.SpiderPopupGuard.setMode(context, index)
+                    },
+                    backdrop = backdrop,
+                )
                 ArrowPreference(
                     title = stringResource(R.string.pro_title),
                     summary = stringResource(if (proUnlocked) R.string.pro_entry_summary_on else R.string.pro_entry_summary_off),

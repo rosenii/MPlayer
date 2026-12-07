@@ -402,6 +402,11 @@
     <string name="settings_net_music_cache_clear">Netzwerk-Cache leeren</string>
     <string name="settings_net_music_cache_clear_summary">Alle zwischengespeicherten Online-Titel löschen? Sie werden beim nächsten Abspielen erneut geladen.</string>
     <string name="settings_net_music_cache_clear_action">Leeren</string>
+    <string name="settings_spider_popup">Pop-ups von Abo-Quellen</string>
+    <string name="settings_spider_popup_summary">Steuert Dialoge und Vollbild-Werbung, die Plug-ins von Abo-Quellen anzeigen. „Werbung blockieren“ entfernt werbeähnliche Fenster und lässt Anmeldedialoge zu, „Alle blockieren“ verhindert jedes Pop-up (auch Anmeldungen).</string>
+    <string name="settings_spider_popup_allow">Alle zulassen</string>
+    <string name="settings_spider_popup_smart">Werbung blockieren</string>
+    <string name="settings_spider_popup_block">Alle blockieren</string>
     <string name="settings_filter_short_audio">Kurze Audiodateien ausblenden</string>
     <string name="settings_filter_short_audio_summary">Audiodateien unter 60 Sekunden beim Scannen überspringen</string>
     <string name="library_play_all">Alle abspielen</string>

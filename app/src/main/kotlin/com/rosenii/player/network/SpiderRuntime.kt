@@ -64,6 +64,9 @@ object SpiderRuntime {
         return null
     }
 
+    /** True once a spider jar has been loaded in this process. */
+    fun hasLoaded(): Boolean = loaders.isNotEmpty()
+
     /** True when [className] is defined by one of the loaded spider jars (not by the app or the framework). */
     fun isSpiderClass(className: String): Boolean {
         for (loader in loaders.values) {
@@ -79,6 +82,7 @@ object SpiderRuntime {
     private fun create(context: Context, jarUrl: String, className: String, ext: String): Spider {
         try {
             val loader = loaders.getOrPut(jarUrl) { loadJar(context, jarUrl) }
+            SpiderPopupGuard.ensureRunning()
             val clazz = loader.loadClass("com.github.catvod.spider.$className")
             val spider = clazz.getDeclaredConstructor().newInstance() as Spider
             spider.init(context, ext)

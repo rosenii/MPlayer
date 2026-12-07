@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.rosenii.player.network.SpiderCrashGuard
+import com.rosenii.player.network.SpiderPopupGuard
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -29,6 +30,7 @@ class PlayerApplication : Application() {
         super.registerActivityLifecycleCallbacks(tracker)
         CrashLog.install(this)
         SpiderCrashGuard.install()
+        SpiderPopupGuard.init(this)
     }
 
     // A jar's callback is registered through this wrapper, so one that throws (a dialog it cannot show, a class
@@ -64,6 +66,12 @@ class PlayerApplication : Application() {
     }
 
     private class SafeCallbacks(private val inner: ActivityLifecycleCallbacks) : ActivityLifecycleCallbacks {
+        // "Block all" (Settings → Subscription source pop-ups): the jars never learn about an activity, so they cannot
+        // show a dialog on it.
+        private inline fun withActivity(block: () -> Unit) {
+            if (SpiderPopupGuard.mode != SpiderPopupGuard.MODE_BLOCK) guarded(block)
+        }
+
         private inline fun guarded(block: () -> Unit) {
             try {
                 block()
@@ -74,10 +82,10 @@ class PlayerApplication : Application() {
         }
 
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) =
-            guarded { inner.onActivityCreated(activity, savedInstanceState) }
+            withActivity { inner.onActivityCreated(activity, savedInstanceState) }
 
-        override fun onActivityStarted(activity: Activity) = guarded { inner.onActivityStarted(activity) }
-        override fun onActivityResumed(activity: Activity) = guarded { inner.onActivityResumed(activity) }
+        override fun onActivityStarted(activity: Activity) = withActivity { inner.onActivityStarted(activity) }
+        override fun onActivityResumed(activity: Activity) = withActivity { inner.onActivityResumed(activity) }
         override fun onActivityPaused(activity: Activity) = guarded { inner.onActivityPaused(activity) }
         override fun onActivityStopped(activity: Activity) = guarded { inner.onActivityStopped(activity) }
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) =
@@ -87,6 +95,7 @@ class PlayerApplication : Application() {
     }
 
     private fun replay(callback: ActivityLifecycleCallbacks, onlyResumed: Boolean = false) {
+        if (SpiderPopupGuard.mode == SpiderPopupGuard.MODE_BLOCK) return
         val work = Runnable {
             val snapshot = synchronized(tracked) {
                 tracked.filter { !onlyResumed || it.resumed }.mapNotNull { t -> t.activity.get()?.let { Triple(it, t.started, t.resumed) } }
