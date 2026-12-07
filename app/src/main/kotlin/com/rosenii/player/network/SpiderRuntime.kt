@@ -31,11 +31,38 @@ object SpiderRuntime {
     /** The spider for [className] (api without `csp_`) from the jar at [jarUrl], created on first use. */
     suspend fun obtain(context: Context, jarUrl: String, className: String, ext: String): Spider =
         withContext(Dispatchers.IO) {
+            // Net-disk spiders answer with `127.0.0.1:9978/proxy` addresses and look for that server while they load.
+            LocalProxyServer.ensureStarted()
             val key = "$jarUrl|$className|$ext"
             spiders[key] ?: mutex.withLock {
                 spiders[key] ?: create(context.applicationContext, jarUrl, className, ext).also { spiders[key] = it }
             }
         }
+
+    /**
+     * A request of the local proxy ([LocalProxyServer]): what TVBox does for `/proxy`, the jars' own `Proxy.proxy(params)`
+     * (static) first, then the `proxyLocal(params)` of the live spiders. The answer is `{status, mime, stream[, headers]}`.
+     */
+    fun proxy(params: Map<String, String>): Array<Any?>? {
+        for (loader in loaders.values) {
+            try {
+                val method = loader.loadClass("com.github.catvod.spider.Proxy").getMethod("proxy", Map::class.java)
+                @Suppress("UNCHECKED_CAST")
+                val answer = method.invoke(null, HashMap(params)) as? Array<Any?>
+                if (answer != null && answer.size >= 3 && answer[0] is Number) return answer
+            } catch (e: java.lang.reflect.InvocationTargetException) {
+                throw e.targetException ?: e
+            } catch (_: ClassNotFoundException) {
+                // This jar has no proxy class.
+            } catch (_: NoSuchMethodException) {
+            }
+        }
+        for (spider in spiders.values) {
+            val answer = spider.proxyLocal(HashMap(params))
+            if (answer != null && answer.size >= 3 && answer[0] is Number) return answer
+        }
+        return null
+    }
 
     /** True when [className] is defined by one of the loaded spider jars (not by the app or the framework). */
     fun isSpiderClass(className: String): Boolean {

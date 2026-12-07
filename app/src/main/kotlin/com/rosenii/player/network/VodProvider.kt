@@ -317,7 +317,7 @@ class VodProvider(
         }
         val headers = readHeaders(o.opt("header"))
         val url = when (val value = o.opt("url")) {
-            is JSONArray -> (0 until value.length()).map { value.optString(it) }.firstOrNull { it.startsWith("http") }
+            is JSONArray -> (0 until value.length()).map { value.optString(it) }.firstOrNull { it.startsWith("http") || it.startsWith("proxy://") }
             else -> o.optString("url").takeIf { it.isNotBlank() }
         } ?: id.takeIf { it.startsWith("http") }
         val prefix = o.optString("playUrl").trim()
@@ -330,7 +330,7 @@ class VodProvider(
         }
         val direct = url ?: throw RemoteException(RemoteException.Reason.NotFound)
         // Without parse, a `playUrl` is a prefix for a link the answer gives without a scheme.
-        val full = if (prefix.isNotEmpty() && !direct.startsWith("http")) prefix + direct else direct
+        val full = if (prefix.isNotEmpty() && !direct.startsWith("http") && !direct.startsWith("proxy://")) prefix + direct else direct
         return playable(flag, full, headers)
     }
 
@@ -349,6 +349,11 @@ class VodProvider(
         val own = WebSniffer.sniff(context, page, headers.ifEmpty { siteHeaders })
         if (own != null && own.url != page) return withInlineHeaders(own.url, headers + own.headers)
         return null
+    }
+
+    private fun isLocalProxy(url: String): Boolean {
+        val host = url.toHttpUrlOrNull()?.host ?: return false
+        return host == "127.0.0.1" || host == "localhost"
     }
 
     private enum class Kind { Page, Hls, Other }
@@ -383,8 +388,11 @@ class VodProvider(
      * is resolved further and an HLS playlist is announced as such.
      */
     private suspend fun playable(flag: String, url: String, headers: Map<String, String>): String {
-        val clean = withInlineHeaders(url, headers)
-        if (!clean.startsWith("http") || isDirectMedia(clean)) return clean
+        // `proxy://do=...` is the short form of the local proxy's address.
+        val address = if (url.startsWith("proxy://")) LocalProxyServer.url() + "?" + url.removePrefix("proxy://") else url
+        val clean = withInlineHeaders(address, headers)
+        // The local proxy's own answer is the stream (and is not to be read twice).
+        if (!clean.startsWith("http") || isDirectMedia(clean) || isLocalProxy(clean)) return clean
         when (probe(clean)) {
             Kind.Hls -> PlayMime.register(clean, PlayMime.HLS)
             Kind.Page -> resolvePage(flag, clean, null, headers)?.let { return playableStream(it) }

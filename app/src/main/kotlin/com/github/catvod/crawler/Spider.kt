@@ -25,6 +25,9 @@ abstract class Spider {
 
     open fun playerContent(flag: String?, id: String?, vipFlags: List<String>?): String? = ""
 
+    /** The answer to a request of the local proxy (`/proxy?...`): `{status, mime, stream[, headers]}`, or null. */
+    open fun proxyLocal(params: Map<String, String>?): Array<Any?>? = null
+
     open fun liveContent(url: String?): String? = ""
 
     open fun manualVideoCheck(): Boolean = false
