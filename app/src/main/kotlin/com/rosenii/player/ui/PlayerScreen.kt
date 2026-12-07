@@ -746,15 +746,16 @@ private fun PlayerContent(
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
-    // The status bar of a playing video comes and goes with the controls. Only once the controls have auto-hidden
+    // The status bar and bottom navigation bar (gesture pill) of a playing video come and go with the controls. Only once the controls have auto-hidden
     // (never while the player is still expanding out of a card, where a resize would break the transition), and
     // never for music, picture-in-picture or a paused / not yet rendering video, where barsVisible is true.
     val hideStatusBar = !barsVisible && showSurface && !musicMode && !modeUnknown && !inPip
     DisposableEffect(activity, view, hideStatusBar) {
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
-        if (hideStatusBar) controller?.hide(WindowInsetsCompat.Type.statusBars())
-        else controller?.show(WindowInsetsCompat.Type.statusBars())
-        onDispose { controller?.show(WindowInsetsCompat.Type.statusBars()) }
+        // The bottom gesture pill / navigation bar follows the status bar: hidden and shown with the controls.
+        val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
+        if (hideStatusBar) controller?.hide(bars) else controller?.show(bars)
+        onDispose { controller?.show(bars) }
     }
     DisposableEffect(view, keepScreenOn, isPlaying, showSurface) {
         view.keepScreenOn = keepScreenOn && isPlaying && showSurface
