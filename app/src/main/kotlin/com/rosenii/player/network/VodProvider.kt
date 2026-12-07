@@ -72,6 +72,20 @@ class VodProvider(
         }
     }
 
+    /** The configuration's web-sniffing parse services (`parses` of type 0): the page is loaded behind them in a WebView. */
+    private val sniffApis: List<ParseApi> = buildList {
+        val array = siteJson.optJSONArray(VodConfigParser.PARSES_KEY) ?: return@buildList
+        for (i in 0 until array.length()) {
+            val p = array.optJSONObject(i) ?: continue
+            if (p.optInt("type") != 0) continue
+            val url = p.optString("url").trim()
+            if (!url.startsWith("http")) continue
+            val ext = p.optJSONObject("ext")
+            val flags = ext?.optJSONArray("flag")?.let { f -> (0 until f.length()).map { f.optString(it) }.toSet() }.orEmpty()
+            add(ParseApi(url, readHeaders(ext?.opt("header")), flags))
+        }
+    }
+
     init {
         PlayHeaders.register(site.api, siteHeaders)
     }
@@ -271,7 +285,8 @@ class VodProvider(
     private fun streamFor(flag: String, id: String): String {
         val lazy = when (site.type) {
             3, 4 -> true
-            else -> parseApis.isNotEmpty() && id.startsWith("http") && !isDirectMedia(id)
+            // A web page needs resolving (parse services, else web sniffing); a stream plays as it is.
+            else -> id.startsWith("http") && !isDirectMedia(id)
         }
         return when {
             lazy -> LAZY + URLEncoder.encode(flag, "UTF-8") + ":" + URLEncoder.encode(id, "UTF-8")
@@ -285,10 +300,10 @@ class VodProvider(
     private suspend fun resolvePlay(flag: String, id: String): String {
         if (site.type != 3 && site.type != 4) {
             // A CMS site's link: a stream plays as is, a web page goes through the configuration's parse services.
-            if (parseApis.isNotEmpty() && !isDirectMedia(id)) {
-                parseWithApis(flag, id, null)?.let { return withInlineHeaders(it, emptyMap()) }
+            if (id.startsWith("http") && !isDirectMedia(id)) {
+                resolvePage(flag, id, null, emptyMap())?.let { return it }
             }
-            return withInlineHeaders(id, emptyMap())
+            return playable(flag, id, emptyMap())
         }
         val text = if (site.type == 3) {
             callSpider { it.playerContent(flag, id, emptyList()) }
@@ -310,14 +325,78 @@ class VodProvider(
         // the answer's own `playUrl` when that is a parse service address.
         if (o.optInt("parse") == 1 || o.optInt("jx") == 1) {
             val own = prefix.takeIf { it.startsWith("http") }?.let { ParseApi(it, emptyMap(), emptySet()) }
-            val parsed = parseWithApis(flag, url ?: id, own)
+            return resolvePage(flag, url ?: id, own, headers)
                 ?: throw RemoteException(RemoteException.Reason.Unsupported, "parse")
-            return withInlineHeaders(parsed, headers)
         }
         val direct = url ?: throw RemoteException(RemoteException.Reason.NotFound)
         // Without parse, a `playUrl` is a prefix for a link the answer gives without a scheme.
         val full = if (prefix.isNotEmpty() && !direct.startsWith("http")) prefix + direct else direct
-        return withInlineHeaders(full, headers)
+        return playable(flag, full, headers)
+    }
+
+    /**
+     * The stream behind a web page [page]: JSON parse services first (cheap), then the web-sniffing services of the
+     * configuration, last the page itself in the sniffing WebView. Null when nothing yields a stream. The returned
+     * URL is bare; the headers the stream needs are registered for it.
+     */
+    private suspend fun resolvePage(flag: String, page: String, extra: ParseApi?, headers: Map<String, String>): String? {
+        parseWithApis(flag, page, extra)?.let { return withInlineHeaders(it, headers) }
+        val ordered = sniffApis.sortedBy { if (it.flags.isEmpty() || flag in it.flags) 0 else 1 }.take(MAX_SNIFF_TRIES)
+        for (api in ordered) {
+            val found = WebSniffer.sniff(context, api.url + page, api.headers)
+            if (found != null && found.url != page) return withInlineHeaders(found.url, headers + found.headers)
+        }
+        val own = WebSniffer.sniff(context, page, headers.ifEmpty { siteHeaders })
+        if (own != null && own.url != page) return withInlineHeaders(own.url, headers + own.headers)
+        return null
+    }
+
+    private enum class Kind { Page, Hls, Other }
+
+    /** Looks at the first bytes of a link with no media extension: a web page, an HLS playlist or something else. */
+    private suspend fun probe(url: String): Kind = withContext(Dispatchers.IO) {
+        try {
+            withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+                val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Range", "bytes=0-1023").build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use Kind.Other
+                    val type = response.header("Content-Type").orEmpty().lowercase()
+                    val head = ByteArray(1024)
+                    val n = response.body?.byteStream()?.read(head) ?: -1
+                    val text = if (n > 0) String(head, 0, n, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r', '\t') else ""
+                    when {
+                        text.startsWith("#EXTM3U") -> Kind.Hls
+                        type.startsWith("text/html") || text.startsWith("<!") || text.startsWith("<html", ignoreCase = true) -> Kind.Page
+                        else -> Kind.Other
+                    }
+                }
+            } ?: Kind.Other
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Kind.Other
+        }
+    }
+
+    /**
+     * A resolved link goes to the player: one without a media extension is looked at first, so that a web page
+     * is resolved further and an HLS playlist is announced as such.
+     */
+    private suspend fun playable(flag: String, url: String, headers: Map<String, String>): String {
+        val clean = withInlineHeaders(url, headers)
+        if (!clean.startsWith("http") || isDirectMedia(clean)) return clean
+        when (probe(clean)) {
+            Kind.Hls -> PlayMime.register(clean, PlayMime.HLS)
+            Kind.Page -> resolvePage(flag, clean, null, headers)?.let { return playableStream(it) }
+            Kind.Other -> Unit
+        }
+        return clean
+    }
+
+    /** A sniffed stream link: an extensionless HLS one is still announced as HLS. */
+    private suspend fun playableStream(url: String): String {
+        if (url.startsWith("http") && !isDirectMedia(url) && probe(url) == Kind.Hls) PlayMime.register(url, PlayMime.HLS)
+        return url
     }
 
     private class ParseApi(val url: String, val headers: Map<String, String>, val flags: Set<String>)
@@ -771,6 +850,8 @@ class VodProvider(
         const val FEATURED_SIZE = 8
         val YEAR = Regex("(19|20)\\d{2}")
         const val MAX_PARSE_TRIES = 3
+        const val MAX_SNIFF_TRIES = 2
+        const val PROBE_TIMEOUT_MS = 6_000L
         const val PARSE_TIMEOUT_MS = 8_000L
         val DIRECT_MEDIA = Regex(
             "\\.(m3u8|mp4|flv|mkv|mpd|ts|avi|mov|webm|m4v|wmv|rmvb|mp3|m4a|aac|flac)([?#|]|$)",

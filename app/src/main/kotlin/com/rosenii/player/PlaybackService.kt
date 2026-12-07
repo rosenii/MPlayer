@@ -398,7 +398,14 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<MutableList<MediaItem>> {
             val resolved = mediaItems.map { item ->
                 val uri = item.requestMetadata.mediaUri ?: item.localConfiguration?.uri
-                if (uri != null) item.buildUpon().setUri(uri).build() else item
+                if (uri != null) {
+                    val builder = item.buildUpon().setUri(uri)
+                    // A VOD link that is an HLS playlist without `.m3u8` in it: ExoPlayer needs to be told.
+                    com.rosenii.player.network.PlayMime.of(uri.toString())?.let { builder.setMimeType(it) }
+                    builder.build()
+                } else {
+                    item
+                }
             }.toMutableList()
             return Futures.immediateFuture(resolved)
         }
