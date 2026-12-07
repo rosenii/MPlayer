@@ -62,6 +62,7 @@ import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.FavoritesStore
 import com.rosenii.player.library.favoriteKey
+import com.rosenii.player.library.networkSongKey
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.PlaybackHistory
@@ -90,6 +91,11 @@ import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.player.QueueItem
 import com.rosenii.player.player.appendAll
 import com.rosenii.player.network.AudioFeed
+import com.rosenii.player.network.EmbyImageType
+import com.rosenii.player.network.EmbyItem
+import com.rosenii.player.network.SearchSongInfo
+import com.rosenii.player.network.SearchSongs
+import com.rosenii.player.network.SongDownloader
 import com.rosenii.player.network.EmbyBackend
 import com.rosenii.player.network.MusicBindingStore
 import com.rosenii.player.network.bindKey
@@ -100,6 +106,7 @@ import com.rosenii.player.player.playQueue
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.DebugScreen
+import com.rosenii.player.ui.pages.FavoritesScreen
 import com.rosenii.player.ui.pages.GestureSettingsScreen
 import com.rosenii.player.ui.pages.Media3SettingsScreen
 import com.rosenii.player.ui.pages.ProScreen
@@ -234,6 +241,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     var homePages by remember { mutableStateOf(HomePages.read(prefs)) }
     val player by rememberMediaController()
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
+    // A site song was tapped and its stream is being resolved: the player page is already open (so it expands
+    // from the tapped card and closes back into it) and shows its black loading surface until playback is handed over.
+    var resolvingPlay by remember { mutableStateOf(false) }
+    var resolveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var embyPlayback by remember { mutableStateOf<EmbyPlaybackTarget?>(null) }
 
     // Pages above the tabbed shell live in a miuix-nav back stack, so they slide in/out and follow the
@@ -739,6 +750,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     }
 
     val sourceMissing = stringResource(R.string.favorite_source_missing)
+    // Filled in below, once the music-site playback machinery it needs has been declared.
+    val netSongOpener = remember { arrayOfNulls<(FavoriteItem) -> Unit>(1) }
     val remotePlayFailed = stringResource(R.string.remote_play_failed)
     // Opens a favorite: local files play, local folders open the library at that folder, network
     // folders open the source at that directory and network files are resolved through their provider.
@@ -752,6 +765,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             )
 
             FavoriteKind.LocalFolder -> openRoute(Route.Library(LibraryKind.Folders, item.target))
+
+            FavoriteKind.NetworkSong -> if (!proSettings.unlocked) context.toastProLocked() else netSongOpener[0]?.invoke(item)
 
             FavoriteKind.VodSite -> if (!proSettings.unlocked) context.toastProLocked() else scope.launch {
                 val entry = withContext(Dispatchers.IO) {
@@ -886,18 +901,39 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         val target = provider.firstPlayable(song.item)
         if (target == null) null else provider to (provider.immediatePlaybackUrl(target) ?: provider.playbackUrl(target))
     }
-    val musicSearchPlay: (NetworkSong, List<NetworkSong>) -> Unit = { song, siblings ->
-        scope.launch {
+    val searchSongInfoOf: (NetworkSong, EmbyBackend, String) -> SearchSongInfo = { song, provider, title ->
+        SearchSongInfo(
+            siteKey = song.site.bindKey,
+            siteName = song.site.name,
+            itemId = song.item.id,
+            title = title,
+            artist = SearchSongs.artistOf(song.item),
+            coverUrl = provider.imageUrl(song.item, EmbyImageType.Primary),
+            durationMs = song.item.runtimeMs,
+        )
+    }
+    // Leaves the player page that was opened ahead of the stream being resolved.
+    val abandonResolving: () -> Unit = {
+        resolvingPlay = false
+        val index = backStack.indexOf(Route.Player)
+        if (index >= 0) backStack.removeAt(index)
+    }
+    // Resolves the song's stream and plays it (the player page is already open and showing its loading surface).
+    val resolveAndPlay: suspend (NetworkSong, List<NetworkSong>) -> Unit = resolveAndPlay@{ song, siblings ->
+        run {
             try {
                 val resolved = resolveMusicSong(song)
                 if (resolved == null) {
                     Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
-                    return@launch
+                    abandonResolving()
+                    return@resolveAndPlay
                 }
                 val (provider, url) = resolved
                 if (provider.isAudioUrl(url)) {
                     val first = AudioFeed.entryFor(song.item, url, song.site.name)
+                    SearchSongs.register(url, searchSongInfoOf(song, provider, first.title))
                     playRemoteQueue(listOf(first), first)
+                    resolvingPlay = false
                     // The results of the same site after this one follow it in the queue, a batch at a time.
                     val following = siblings
                         .filter { it.site.bindKey == song.site.bindKey }
@@ -905,21 +941,136 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         .dropWhile { it.id != song.item.id }
                         .drop(1)
                     if (following.isNotEmpty()) {
-                        AudioFeed.begin(provider, following, song.site.name, url)
+                        AudioFeed.begin(provider, following, song.site.name, url, song.site.bindKey)
                         AudioFeed.loadNext(appendToQueue)
                     } else {
                         AudioFeed.clear()
                     }
                 } else {
                     // Not a music site after all: whatever it hands out plays like any other video.
+                    resolvingPlay = false
                     startMedia(url, song.item.name, history.positionFor(url))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                abandonResolving()
             }
         }
+    }
+    val musicSearchPlay: (NetworkSong, List<NetworkSong>) -> Unit = { song, siblings ->
+        resolveJob?.cancel()
+        // Open the player right away, while the tapped card is still the active expansion source: resolving the
+        // stream can take seconds, and a page pushed after that no longer collapses back into the card.
+        resolvingPlay = true
+        openRoute(Route.Player)
+        resolveJob = scope.launch { resolveAndPlay(song, siblings) }
+    }
+    // A favorited site song: the player opens at once (expanding from the tapped card), then the site is looked
+    // up again and the song's stream resolved like a fresh search result.
+    netSongOpener[0] = { item ->
+        resolveJob?.cancel()
+        resolvingPlay = true
+        openRoute(Route.Player)
+        resolveJob = scope.launch {
+            try {
+                val site = withContext(Dispatchers.IO) {
+                    VodAggregate.sites(SubscriptionStore(context).load()).firstOrNull { it.bindKey == item.siteKey }
+                }
+                if (site == null) {
+                    Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
+                    abandonResolving()
+                    return@launch
+                }
+                val title = EmbyItem(
+                    id = item.target,
+                    name = item.name,
+                    type = "Series",
+                    isFolder = true,
+                    mediaType = null,
+                    overview = null,
+                    genres = emptyList(),
+                    productionYear = 0,
+                    runtimeMs = 0L,
+                    officialRating = item.artist,
+                    communityRating = 0f,
+                    imageTag = item.thumbnailUri,
+                    backdropTag = null,
+                    parentId = null,
+                    seriesName = null,
+                    seasonNumber = 0,
+                    episodeNumber = 0,
+                    played = false,
+                    resumeMs = 0L,
+                    playedPercentage = 0f,
+                )
+                val song = NetworkSong(
+                    site = site,
+                    item = title,
+                    entry = MediaEntry(
+                        id = item.target.hashCode().toLong(),
+                        uri = "netsearch:${site.bindKey}:${item.target}",
+                        fileName = item.name,
+                        title = item.name,
+                        artist = item.artist,
+                        album = null,
+                        durationMs = 0L,
+                        dateAddedMs = 0L,
+                        sizeBytes = 0L,
+                        mimeType = null,
+                        folderPath = site.name,
+                        folderName = site.name,
+                        isVideo = false,
+                    ),
+                    coverUrl = item.thumbnailUri,
+                )
+                resolveAndPlay(song, listOf(song))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                abandonResolving()
+            }
+        }
+    }
+
+    // Favorite / download buttons of the music screen for a song from a bound music site.
+    val downloadStartedText = stringResource(R.string.music_download_started)
+    val downloadDoneText = stringResource(R.string.music_download_done)
+    val downloadFailedText = stringResource(R.string.music_download_failed)
+    val netSongActions = remember(favoritesStore, mediaLibrary) {
+        NetSongActions(
+            isFavorite = { info -> favoritesStore.isFavorite(networkSongKey(info.siteKey, info.itemId)) },
+            setFavorite = { info, favorite ->
+                favoritesStore.setFavorite(
+                    FavoriteItem(
+                        kind = FavoriteKind.NetworkSong,
+                        name = info.title,
+                        target = info.itemId,
+                        thumbnailUri = info.coverUrl,
+                        siteKey = info.siteKey,
+                        artist = info.artist,
+                    ),
+                    favorite,
+                )
+            },
+            download = { info, url ->
+                if (SongDownloader.statusOf(url) == SongDownloader.Status.Idle) {
+                    Toast.makeText(context, downloadStartedText, Toast.LENGTH_SHORT).show()
+                    scope.launch {
+                        val saved = SongDownloader.download(context, url, info)
+                        if (saved != null) {
+                            Toast.makeText(context, downloadDoneText, Toast.LENGTH_SHORT).show()
+                            // The new file joins the local music list.
+                            mediaLibrary.refresh()
+                        } else {
+                            Toast.makeText(context, downloadFailedText, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            },
+        )
     }
     val musicSearchPlayNext: (NetworkSong) -> Unit = { song ->
         scope.launch {
@@ -930,6 +1081,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     return@launch
                 }
                 val entry = AudioFeed.entryFor(song.item, resolved.second, song.site.name)
+                SearchSongs.register(resolved.second, searchSongInfoOf(song, resolved.first, entry.title))
                 val p = player
                 if (p != null && p.playNext(QueueItem(Uri.parse(entry.uri), entry.title, entry.artist))) {
                     Toast.makeText(context, queuedNextText, Toast.LENGTH_SHORT).show()
@@ -1108,6 +1260,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             onSetFavorite = favoritesStore::setFavorite,
             privateKeys = privateKeys,
             onSetPrivate = privateStore::setPrivate,
+            // The Music page's first row: the favorited songs, opening "My favorites" on its Music tab.
+            favoriteMusicCount = publicFavorites.count { !it.isFolder && !it.isVideo },
+            onOpenFavoriteMusic = { openRoute(Route.Favorites(0)) },
             embedded = embedded,
             bottomPadding = bottomPadding,
             isHomePage = kind == homePages.active,
@@ -1234,6 +1389,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         },
                         favorites = publicFavorites,
                         onOpenFavorite = openFavorite,
+                        onOpenAllFavorites = { openRoute(Route.Favorites()) },
                         onSetFavorite = favoritesStore::setFavorite,
                         privateKeys = privateKeys,
                         onSetPrivate = privateStore::setPrivate,
@@ -1250,6 +1406,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                             // Leaving while the black loading page is up cancels the queued playback instead
                             // of letting it start invisibly and reopen the player later.
                             pendingPlay = null
+                            resolveJob?.cancel()
+                            resolvingPlay = false
                             liveSession = null
                             videoPlaylist = null
                         }
@@ -1262,7 +1420,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                             }
                         }
                     }
-                    if (pendingPlay != null) {
+                    if (pendingPlay != null || resolvingPlay) {
                         // The route expands from the clicked card while playback is still being handed to
                         // the service; keep the destination a plain dark surface so no stale item flashes.
                         Box(modifier = Modifier.fillMaxSize().background(Color.Black))
@@ -1287,6 +1445,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                                     p.playUri(context, Uri.parse(url), channel.name, 0L)
                                 }
                             },
+                            netSong = netSongActions,
                             // The music screen's star: only for local files, which is what the Home favorites hold.
                             isFavorite = { uri -> favoritesStore.isFavorite(favoriteKey(FavoriteKind.LocalMedia, 0L, uri)) },
                             onSetFavorite = { uri, name, favorite ->
@@ -1297,6 +1456,20 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                             },
                         )
                     }
+                }
+
+                entry<Route.Favorites>(transition = NavTransitions.Expansion) { route ->
+                    FavoritesScreen(
+                        initialTab = route.tab,
+                        favorites = publicFavorites,
+                        library = mediaLibrary.library,
+                        fileLayout = layoutSettings.layoutFor(ViewPage.Home),
+                        privateKeys = privateKeys,
+                        onBack = popRoute,
+                        onOpenFavorite = openFavorite,
+                        onSetFavorite = favoritesStore::setFavorite,
+                        onSetPrivate = privateStore::setPrivate,
+                    )
                 }
 
                 entry<Route.PlayerGestures> {

@@ -266,6 +266,12 @@
     <string name="manage_title">Verwalten</string>
     <string name="manage_favorite">Zu Favoriten hinzufügen</string>
     <string name="home_favorites">Favoriten</string>
+    <string name="favorites_title">Meine Favoriten</string>
+    <string name="music_download">Herunterladen</string>
+    <string name="music_download_started">Wird heruntergeladen …</string>
+    <string name="music_download_done">Zur lokalen Musik hinzugefügt</string>
+    <string name="music_download_failed">Download fehlgeschlagen</string>
+    <string name="favorites_tab_empty">Noch nichts vorhanden</string>
     <string name="home_favorites_empty">Noch keine Favoriten</string>
     <string name="home_favorites_empty_summary">Ordner oder Datei lange drücken und „Zu Favoriten hinzufügen“ ankreuzen</string>
     <string name="home_favorite_network_folder">Netzwerkordner</string>

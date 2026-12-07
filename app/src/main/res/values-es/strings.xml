@@ -270,6 +270,12 @@
     <string name="manage_title">Administrar</string>
     <string name="manage_favorite">Añadir a favoritos</string>
     <string name="home_favorites">Favoritos</string>
+    <string name="favorites_title">Mis favoritos</string>
+    <string name="music_download">Descargar</string>
+    <string name="music_download_started">Descargando…</string>
+    <string name="music_download_done">Añadida a la música local</string>
+    <string name="music_download_failed">Error en la descarga</string>
+    <string name="favorites_tab_empty">Todavía no hay nada</string>
     <string name="home_favorites_empty">Aún no hay favoritos</string>
     <string name="home_favorites_empty_summary">Mantén pulsada una carpeta o archivo y marca «Añadir a favoritos»</string>
     <string name="home_favorite_network_folder">Carpeta de red</string>

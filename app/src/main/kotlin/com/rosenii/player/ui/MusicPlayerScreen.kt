@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
+import com.rosenii.player.network.SongDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -548,6 +549,9 @@ internal fun MusicPlayerScreen(
     onQueueRemove: (List<Int>) -> Unit,
     isFavorite: Boolean,
     onToggleFavorite: (() -> Unit)?,
+    /** Download of a site song: null hides the button, the status says whether it is idle / running / saved. */
+    onDownload: (() -> Unit)? = null,
+    downloadStatus: SongDownloader.Status? = null,
     /** Loop / shuffle mode of the queue; shown as a three-segment pill in place of the speed button while the queue is open. */
     playMode: PlayMode,
     onPlayModeChange: (PlayMode) -> Unit,
@@ -679,6 +683,30 @@ internal fun MusicPlayerScreen(
                 }
             }
             Spacer(Modifier.width(12.dp))
+            if (onDownload != null) {
+                val downloading = downloadStatus == SongDownloader.Status.Downloading
+                val saved = downloadStatus == SongDownloader.Status.Done
+                GlassIconButton(
+                    onClick = { if (!downloading && !saved) onDownload() },
+                    backdrop = backdrop,
+                    size = ButtonSize,
+                    style = style,
+                    material = glassMaterial,
+                    shadow = GlassShadows.Float,
+                ) {
+                    Icon(
+                        imageVector = DownloadIcon,
+                        contentDescription = stringResource(R.string.music_download),
+                        tint = when {
+                            saved -> onColor
+                            downloading -> onColor.copy(alpha = 0.35f)
+                            else -> onColor.copy(alpha = 0.7f)
+                        },
+                        modifier = Modifier.size(ButtonIconSize),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+            }
             if (onToggleFavorite != null) {
                 GlassIconButton(
                     onClick = onToggleFavorite,

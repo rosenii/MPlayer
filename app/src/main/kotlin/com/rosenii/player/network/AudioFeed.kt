@@ -29,15 +29,18 @@ object AudioFeed {
 
     private var provider: EmbyBackend? = null
     private var folder = ""
+    /** Identity of the music site the feed comes from (see [SearchSongs]); null for other sources. */
+    private var siteKey: String? = null
     private var pending: List<EmbyItem> = emptyList()
     private var generation = 0
     private var loading = false
     private val queued = HashSet<String>()
 
     /** Starts a new feed (any earlier one is dropped): [following] are the songs after the one playing from [firstUrl]. */
-    fun begin(provider: EmbyBackend, following: List<EmbyItem>, folder: String, firstUrl: String) {
+    fun begin(provider: EmbyBackend, following: List<EmbyItem>, folder: String, firstUrl: String, siteKey: String? = null) {
         synchronized(lock) {
             generation++
+            this.siteKey = siteKey
             this.provider = provider
             this.folder = folder
             pending = following
@@ -52,6 +55,7 @@ object AudioFeed {
         synchronized(lock) {
             generation++
             provider = null
+            siteKey = null
             pending = emptyList()
             loading = false
             queued.clear()
@@ -69,6 +73,7 @@ object AudioFeed {
         val gen: Int
         val source: EmbyBackend
         val name: String
+        val site: String?
         var batch: List<EmbyItem>
         synchronized(lock) {
             val p = provider ?: return
@@ -77,6 +82,7 @@ object AudioFeed {
             gen = generation
             source = p
             name = folder
+            site = siteKey
             batch = pending.take(BATCH)
             pending = pending.drop(BATCH)
         }
@@ -84,7 +90,7 @@ object AudioFeed {
             var entries = emptyList<MediaEntry>()
             var attempts = 0
             while (true) {
-                entries = resolve(source, batch, name)
+                entries = resolve(source, batch, name, site)
                 if (entries.isNotEmpty() || ++attempts >= MAX_EMPTY_BATCHES) break
                 val next = synchronized(lock) {
                     if (gen != generation || pending.isEmpty()) null else pending.take(BATCH).also { pending = pending.drop(BATCH) }
@@ -104,7 +110,7 @@ object AudioFeed {
         }
     }
 
-    private suspend fun resolve(source: EmbyBackend, items: List<EmbyItem>, folder: String): List<MediaEntry> {
+    private suspend fun resolve(source: EmbyBackend, items: List<EmbyItem>, folder: String, siteKey: String?): List<MediaEntry> {
         val gate = Semaphore(PARALLEL)
         return coroutineScope {
             items.map { item ->
@@ -117,6 +123,20 @@ object AudioFeed {
                                 null
                             } else {
                                 val url = source.immediatePlaybackUrl(playable) ?: source.playbackUrl(playable)
+                                if (siteKey != null) {
+                                    SearchSongs.register(
+                                        url,
+                                        SearchSongInfo(
+                                            siteKey = siteKey,
+                                            siteName = folder,
+                                            itemId = item.id,
+                                            title = item.displayTitle,
+                                            artist = SearchSongs.artistOf(item),
+                                            coverUrl = source.imageUrl(item, EmbyImageType.Primary),
+                                            durationMs = item.runtimeMs,
+                                        ),
+                                    )
+                                }
                                 entryFor(item, url, folder)
                             }
                         } catch (e: CancellationException) {

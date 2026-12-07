@@ -149,6 +149,8 @@ class PrivateSpaceStore(context: Context) {
                                 isVideo = json.optBoolean(KEY_VIDEO, false),
                                 thumbnailUri = json.optString(KEY_THUMB, "").takeIf { it.isNotEmpty() },
                                 addedAt = json.optLong(KEY_ADDED, 0L),
+                                siteKey = json.optString(KEY_SITE, ""),
+                                artist = json.optString(KEY_ARTIST, "").takeIf { it.isNotEmpty() },
                             ),
                             parentId = json.optString(KEY_PARENT, PRIVATE_ROOT),
                         ),
@@ -193,6 +195,8 @@ class PrivateSpaceStore(context: Context) {
                     .put(KEY_VIDEO, item.isVideo)
                     .put(KEY_THUMB, item.thumbnailUri.orEmpty())
                     .put(KEY_ADDED, item.addedAt)
+                    .put(KEY_SITE, item.siteKey)
+                    .put(KEY_ARTIST, item.artist.orEmpty())
                     .put(KEY_PARENT, entry.parentId),
             )
         }
@@ -219,6 +223,8 @@ class PrivateSpaceStore(context: Context) {
         const val KEY_ID = "id"
         const val KEY_KIND = "kind"
         const val KEY_NAME = "name"
+        const val KEY_SITE = "site"
+        const val KEY_ARTIST = "artist"
         const val KEY_TARGET = "target"
         const val KEY_SOURCE = "source"
         const val KEY_VIDEO = "video"

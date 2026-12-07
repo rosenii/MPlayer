@@ -264,6 +264,12 @@
     <string name="manage_title">管理</string>
     <string name="manage_favorite">加入收藏</string>
     <string name="home_favorites">收藏</string>
+    <string name="favorites_title">我的收藏</string>
+    <string name="music_download">下載</string>
+    <string name="music_download_started">開始下載…</string>
+    <string name="music_download_done">已下載並加入本機音樂</string>
+    <string name="music_download_failed">下載失敗</string>
+    <string name="favorites_tab_empty">這裡還沒有內容</string>
     <string name="home_favorites_empty">尚無收藏</string>
     <string name="home_favorites_empty_summary">長按資料夾或媒體檔案，勾選「加入收藏」</string>
     <string name="home_favorite_network_folder">網路資料夾</string>

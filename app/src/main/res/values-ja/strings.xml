@@ -262,6 +262,12 @@
     <string name="manage_title">管理</string>
     <string name="manage_favorite">お気に入りに追加</string>
     <string name="home_favorites">お気に入り</string>
+    <string name="favorites_title">お気に入り一覧</string>
+    <string name="music_download">ダウンロード</string>
+    <string name="music_download_started">ダウンロード中…</string>
+    <string name="music_download_done">ローカル音楽に追加しました</string>
+    <string name="music_download_failed">ダウンロードに失敗しました</string>
+    <string name="favorites_tab_empty">まだ何もありません</string>
     <string name="home_favorites_empty">お気に入りはまだありません</string>
     <string name="home_favorites_empty_summary">フォルダやファイルを長押しして「お気に入りに追加」にチェック</string>
     <string name="home_favorite_network_folder">ネットワークフォルダ</string>

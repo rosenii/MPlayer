@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -74,6 +76,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Music1
@@ -100,6 +103,7 @@ fun HomePage(
     favorites: List<FavoriteItem>,
     onOpenFavorite: (FavoriteItem) -> Unit,
     onManageFavorite: (FavoriteItem) -> Unit,
+    onOpenAllFavorites: () -> Unit = {},
     onPullDown: (() -> Unit)? = null,
 ) {
     val allHidden = layout.homeRecentLimit == 0 &&
@@ -164,7 +168,34 @@ fun HomePage(
 
         // Shown (with a hint when empty) unless hidden in Settings, so the long-press → "Add to favorites" flow is discoverable.
         if (layout.homeFavoritesLimit > 0) {
-        item(key = "favorites-title") { SmallTitle(text = stringResource(R.string.home_favorites)) }
+        item(key = "favorites-title") {
+            // Same title as the other sections, with "View all >" on the right opening the favorites page.
+            Box(modifier = Modifier.fillMaxWidth()) {
+                SmallTitle(text = stringResource(R.string.home_favorites))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = PageHorizontalPadding - 2.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenAllFavorites)
+                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.emby_view_all),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 2.dp).size(16.dp),
+                    )
+                }
+            }
+        }
         if (favorites.isEmpty()) {
             item(key = "favorites-empty") {
                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
@@ -392,6 +423,13 @@ internal fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): Resolve
         ResolvedFavorite(item = item, media = entry, description = null, folderSummary = null)
     }
 
+    FavoriteKind.NetworkSong -> ResolvedFavorite(
+        item = item,
+        media = favoriteMediaEntry(item, "netfav:${item.key}").copy(artist = item.artist, folderName = item.name),
+        description = null,
+        folderSummary = null,
+    )
+
     FavoriteKind.RemoteFile -> ResolvedFavorite(
         item = item,
         media = favoriteMediaEntry(item, item.thumbnailUri ?: item.target),
@@ -399,6 +437,21 @@ internal fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): Resolve
         folderSummary = null,
     )
 }
+
+/** The cover of a favorited site song (loaded from its URL); null for every other favorite, which draws its own. */
+internal fun favoriteArtwork(item: FavoriteItem): (@Composable (Modifier, androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit)? =
+    if (item.kind == FavoriteKind.NetworkSong) {
+        { modifier, cornerRadius, iconSize ->
+            com.rosenii.player.ui.CoverUrlImage(
+                url = item.thumbnailUri,
+                modifier = modifier,
+                cornerRadius = cornerRadius,
+                iconSize = iconSize,
+            )
+        }
+    } else {
+        null
+    }
 
 /** Placeholder entry for a favorite the library does not currently list (offline, deleted or no permission). */
 private fun favoriteMediaEntry(item: FavoriteItem, uri: String) = MediaEntry(
@@ -447,6 +500,8 @@ private fun FavoritesPageContent(
                             onClick = { onOpen(item) },
                             onLongClick = { onManage(item) },
                             description = favorite.description,
+                            artwork = favoriteArtwork(item),
+                            showQualityBadge = item.kind != FavoriteKind.NetworkSong,
                         )
                     }
                 }
@@ -479,6 +534,8 @@ private fun FavoritesPageContent(
                                 onClick = { onOpen(item) },
                                 onLongClick = { onManage(item) },
                                 description = favorite.description,
+                                artwork = favoriteArtwork(item),
+                                showQualityBadge = item.kind != FavoriteKind.NetworkSong,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -796,6 +853,8 @@ fun HomeSearchResults(
                                     entry = media,
                                     onClick = { onOpenFavorite(item) },
                                     description = favorite.description,
+                                    artwork = favoriteArtwork(item),
+                                    showQualityBadge = item.kind != FavoriteKind.NetworkSong,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -820,6 +879,8 @@ fun HomeSearchResults(
                             entry = media,
                             onClick = { onOpenFavorite(item) },
                             description = favorite.description,
+                            artwork = favoriteArtwork(item),
+                            showQualityBadge = item.kind != FavoriteKind.NetworkSong,
                         )
                     }
                 }
@@ -833,7 +894,7 @@ fun HomeSearchResults(
 }
 
 /** The page a favorite folder opens, used as the shared-element source for its expansion. */
-private fun folderSourceRoute(item: FavoriteItem): Route? = when (item.kind) {
+internal fun folderSourceRoute(item: FavoriteItem): Route? = when (item.kind) {
     FavoriteKind.LocalFolder -> Route.Library(LibraryKind.Folders, item.target)
     FavoriteKind.RemoteFolder -> Route.Remote(item.sourceId, item.target)
     FavoriteKind.VodSite -> Route.Vod(item.target)

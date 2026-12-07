@@ -117,6 +117,70 @@ internal fun EmbyImage(
     }
 }
 
+/**
+ * A cover loaded from a plain URL (no source provider), e.g. the cover of a favorited site song. Shares the
+ * in-memory and on-disk image caches with [EmbyImage]; a failed load leaves the placeholder.
+ */
+@Composable
+internal fun CoverUrlImage(
+    url: String?,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 12.dp,
+    iconSize: Dp = 28.dp,
+) {
+    EmbyCache.init(LocalContext.current)
+    val key = url.orEmpty()
+    var image by remember(key) { mutableStateOf(RemoteImageCache.get(key)) }
+    LaunchedEffect(key) {
+        if (image == null && url != null) {
+            val decoded = withContext(Dispatchers.IO) {
+                val cached = EmbyCache.readImage(url)?.let(::decodeArtwork)
+                if (cached != null) {
+                    cached
+                } else {
+                    runCatching {
+                        val request = okhttp3.Request.Builder().url(url).build()
+                        com.rosenii.player.network.HttpClients.forPin("").newCall(request).execute().use { response ->
+                            if (response.isSuccessful) response.body?.bytes() else null
+                        }
+                    }.getOrNull()?.let { bytes ->
+                        EmbyCache.writeImage(url, bytes)
+                        decodeArtwork(bytes)
+                    }
+                }
+            }
+            if (decoded != null) {
+                val bitmap = decoded.asImageBitmap()
+                RemoteImageCache.put(key, bitmap)
+                image = bitmap
+            }
+        }
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(MiuixTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        val bitmap = image
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Photos.toImageVector(),
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
 private fun decodeArtwork(bytes: ByteArray): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

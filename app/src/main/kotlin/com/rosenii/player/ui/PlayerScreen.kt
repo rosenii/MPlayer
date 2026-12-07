@@ -119,6 +119,9 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.rosenii.player.R
+import com.rosenii.player.network.SearchSongInfo
+import com.rosenii.player.network.SearchSongs
+import com.rosenii.player.network.SongDownloader
 import com.rosenii.player.player.PREF_CHANNEL_MODE
 import com.rosenii.player.player.SkipSettings
 import com.rosenii.player.player.SubtitleStyle
@@ -221,6 +224,8 @@ fun PlayerScreen(
     modifier: Modifier = Modifier,
     isFavorite: (String) -> Boolean = { false },
     onSetFavorite: ((uri: String, title: String, favorite: Boolean) -> Unit)? = null,
+    // Favorite / download of a song that came from a bound music site's search results (null = not offered).
+    netSong: NetSongActions? = null,
     // The app's light / dark mode. Video controls are always dark; the music screen follows the app.
     appDark: Boolean = true,
     musicEffects: MusicEffects = MusicEffects(),
@@ -245,6 +250,7 @@ fun PlayerScreen(
             onClose = onClose,
             isFavorite = isFavorite,
             onSetFavorite = onSetFavorite,
+            netSong = netSong,
             appDark = appDark,
             musicEffects = musicEffects,
             live = live,
@@ -254,6 +260,16 @@ fun PlayerScreen(
         )
     }
 }
+
+/**
+ * What the music screen can do with a song from a bound music site's search results (see [SearchSongs]):
+ * favorite it (kept as a site + title id, so it can be played again later) and download it into the local music.
+ */
+class NetSongActions(
+    val isFavorite: (SearchSongInfo) -> Boolean,
+    val setFavorite: (SearchSongInfo, Boolean) -> Unit,
+    val download: (SearchSongInfo, url: String) -> Unit,
+)
 
 /** What the transient gesture overlay is showing. */
 private sealed interface GestureHud {
@@ -304,6 +320,7 @@ private fun PlayerContent(
     onClose: () -> Unit,
     isFavorite: (String) -> Boolean,
     onSetFavorite: ((uri: String, title: String, favorite: Boolean) -> Unit)?,
+    netSong: NetSongActions?,
     appDark: Boolean,
     musicEffects: MusicEffects,
     live: LiveSession?,
@@ -830,7 +847,13 @@ private fun PlayerContent(
     val lyricsState = rememberLyrics(mediaUri.takeIf { musicMode })
     val musicTitle = title.ifBlank { mediaUri?.lastPathSegment.orEmpty() }
     val favoriteUri = mediaUri?.takeIf { it.scheme == "content" || it.scheme == "file" }?.toString()
-    val isFavoriteNow = favoriteUri?.let(isFavorite) ?: false
+    // A song streamed from a bound music site: it gets download + favorite buttons of its own.
+    val searchSong = if (netSong != null) mediaUri?.toString()?.let(SearchSongs::find) else null
+    val isFavoriteNow = if (searchSong != null && netSong != null) {
+        netSong.isFavorite(searchSong)
+    } else {
+        favoriteUri?.let(isFavorite) ?: false
+    }
 
     fun onSeekDrag(fraction: Float) {
         val starting = dragFraction == null
@@ -1244,7 +1267,24 @@ private fun PlayerContent(
                         indices.sortedDescending().forEach { if (it in 0 until player.mediaItemCount) player.removeMediaItem(it) }
                     },
                     isFavorite = isFavoriteNow,
-                    onToggleFavorite = if (favoriteUri != null && onSetFavorite != null) {
+                    downloadStatus = if (searchSong != null && mediaUri != null) {
+                        SongDownloader.statusOf(mediaUri.toString())
+                    } else {
+                        null
+                    },
+                    onDownload = if (searchSong != null && netSong != null && mediaUri != null) {
+                        { netSong.download(searchSong, mediaUri.toString()) }
+                    } else {
+                        null
+                    },
+                    onToggleFavorite = if (searchSong != null && netSong != null) {
+                        {
+                            netSong.setFavorite(searchSong, !isFavoriteNow)
+                            if (!isFavoriteNow) {
+                                Toast.makeText(context, R.string.favorite_added, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } else if (favoriteUri != null && onSetFavorite != null) {
                         {
                             onSetFavorite(favoriteUri, musicTitle, !isFavoriteNow)
                             if (!isFavoriteNow) {

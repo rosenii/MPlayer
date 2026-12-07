@@ -59,3 +59,24 @@ internal val StarOutlineIcon: ImageVector by lazy {
         }
     }.build()
 }
+
+/** Download: an arrow into a tray. Miuix has no download symbol, so the music screen draws its own. */
+internal val DownloadIcon: ImageVector by lazy {
+    ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 4f)
+            lineTo(12f, 15f)
+            moveTo(7.5f, 10.8f)
+            lineTo(12f, 15.3f)
+            lineTo(16.5f, 10.8f)
+            moveTo(5f, 19f)
+            lineTo(19f, 19f)
+        }
+    }.build()
+}

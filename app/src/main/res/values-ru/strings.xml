@@ -274,6 +274,12 @@
     <string name="manage_title">Управление</string>
     <string name="manage_favorite">Добавить в избранное</string>
     <string name="home_favorites">Избранное</string>
+    <string name="favorites_title">Моё избранное</string>
+    <string name="music_download">Скачать</string>
+    <string name="music_download_started">Загрузка…</string>
+    <string name="music_download_done">Добавлено в локальную музыку</string>
+    <string name="music_download_failed">Не удалось скачать</string>
+    <string name="favorites_tab_empty">Пока ничего нет</string>
     <string name="home_favorites_empty">Избранного пока нет</string>
     <string name="home_favorites_empty_summary">Удерживайте папку или файл и отметьте «Добавить в избранное»</string>
     <string name="home_favorite_network_folder">Сетевая папка</string>

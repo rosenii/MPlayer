@@ -1,5 +1,12 @@
 package com.rosenii.player.ui.pages
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.rosenii.player.ui.StarFillIcon
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -127,6 +134,9 @@ fun LibraryScreen(
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     privateKeys: Set<String>,
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
+    /** Music page only: how many songs are favorited, shown on the first row; null [onOpenFavoriteMusic] hides the row. */
+    favoriteMusicCount: Int = 0,
+    onOpenFavoriteMusic: (() -> Unit)? = null,
     /** Shown as the app's Home tab (under the bottom bar, no back button) instead of as a pushed page. */
     embedded: Boolean = false,
     /** Extra space under the list for the floating bottom bar when [embedded]. */
@@ -360,6 +370,19 @@ fun LibraryScreen(
                             }
 
                             else -> {
+                                // First row of the Music page: favorites, opening "My favorites" on its Music tab.
+                                if (kind == LibraryKind.Music && folder == null && onOpenFavoriteMusic != null) {
+                                    item(key = "favorites-entry") {
+                                        FavoritesEntryCard(
+                                            summary = pluralStringResource(
+                                                R.plurals.media_count_music,
+                                                favoriteMusicCount,
+                                                favoriteMusicCount,
+                                            ),
+                                            onClick = onOpenFavoriteMusic,
+                                        )
+                                    }
+                                }
                                 item(key = "items-title") {
                                     val count = when (kind) {
                                         LibraryKind.Videos -> pluralStringResource(R.plurals.media_count_videos, entries.size, entries.size)
@@ -729,5 +752,49 @@ private fun PermissionCard(onRequestPermission: () -> Unit) {
 private fun EmptyCard(text: String) {
     Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
         BasicComponent(title = text)
+    }
+}
+
+/**
+ * First row of the Music page: "My favorites" with a star as its cover. Opens the favorites page on its Music
+ * tab; the page expands from this card and closes back into it.
+ */
+@Composable
+private fun FavoritesEntryCard(summary: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .padding(horizontal = PageHorizontalPadding)
+            .padding(bottom = 8.dp)
+            .navTransitionSource(
+                route = Route.Favorites(0),
+                cornerRadius = CardDefaults.CornerRadius,
+                containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                sourceKey = "music-favorites-entry",
+            ),
+        onClick = onClick,
+    ) {
+        ArrowPreference(
+            title = stringResource(R.string.favorites_title),
+            summary = summary,
+            startAction = {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 16.dp)
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = StarFillIcon,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            },
+            // The card owns the tap, like the folder cards.
+            onClick = null,
+        )
     }
 }

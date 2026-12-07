@@ -270,6 +270,12 @@
     <string name="manage_title">Gérer</string>
     <string name="manage_favorite">Ajouter aux favoris</string>
     <string name="home_favorites">Favoris</string>
+    <string name="favorites_title">Mes favoris</string>
+    <string name="music_download">Télécharger</string>
+    <string name="music_download_started">Téléchargement…</string>
+    <string name="music_download_done">Ajouté à la musique locale</string>
+    <string name="music_download_failed">Échec du téléchargement</string>
+    <string name="favorites_tab_empty">Rien pour l’instant</string>
     <string name="home_favorites_empty">Aucun favori pour l’instant</string>
     <string name="home_favorites_empty_summary">Appuyez longuement sur un dossier ou un fichier et cochez « Ajouter aux favoris »</string>
     <string name="home_favorite_network_folder">Dossier réseau</string>

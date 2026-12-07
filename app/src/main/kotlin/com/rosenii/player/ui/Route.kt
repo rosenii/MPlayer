@@ -42,6 +42,9 @@ sealed interface Route : NavKey {
      */
     data class Iptv(val key: String, val path: String = "") : Route
 
+    /** All favorites, sorted into Music / Videos / Folders tabs; opened from "View all" on Home's Favorites title. */
+    data class Favorites(val tab: Int = 0) : Route
+
     /** Player gesture configuration, opened from Settings → Playback. */
     data object PlayerGestures : Route
 

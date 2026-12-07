@@ -270,6 +270,12 @@
     <string name="manage_title">Manage</string>
     <string name="manage_favorite">Add to favorites</string>
     <string name="home_favorites">Favorites</string>
+    <string name="favorites_title">My favorites</string>
+    <string name="music_download">Download</string>
+    <string name="music_download_started">Downloading…</string>
+    <string name="music_download_done">Added to local music</string>
+    <string name="music_download_failed">Download failed</string>
+    <string name="favorites_tab_empty">Nothing here yet</string>
     <string name="home_favorites_empty">No favorites yet</string>
     <string name="home_favorites_empty_summary">Long-press a folder or file and tick “Add to favorites”</string>
     <string name="home_favorite_network_folder">Network folder</string>

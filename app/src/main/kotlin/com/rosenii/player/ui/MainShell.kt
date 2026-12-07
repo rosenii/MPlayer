@@ -151,6 +151,7 @@ fun MainShell(
     onOpenLive: (VodLiveEntry) -> Unit = {},
     favorites: List<FavoriteItem>,
     onOpenFavorite: (FavoriteItem) -> Unit,
+    onOpenAllFavorites: () -> Unit,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     privateKeys: Set<String>,
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
@@ -521,6 +522,7 @@ fun MainShell(
                                 favorites = homeFavorites,
                                 onOpenFavorite = onOpenFavorite,
                                 onManageFavorite = { managingFavorite = it },
+                                onOpenAllFavorites = onOpenAllFavorites,
                                 onPullDown = onPullDownHome,
                             )
 

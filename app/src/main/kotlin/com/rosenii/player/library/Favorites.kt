@@ -28,6 +28,9 @@ enum class FavoriteKind {
 
     /** An IPTV list of the 订阅源 → IPTV tab, identified by its address. */
     VodLive,
+
+    /** A song found by searching a bound music site: [FavoriteItem.siteKey] is the site, [FavoriteItem.target] the title's id. */
+    NetworkSong,
 }
 
 /**
@@ -39,6 +42,8 @@ enum class FavoriteKind {
  * - [RemoteFolder] / [RemoteFile]: [sourceId] is the network source and [target] the path relative to
  *   its root; [thumbnailUri] is only used for the artwork of remote files.
  * - [VodSite]: [target] is the site's display name. [VodLive]: [target] is the list's address.
+ * - [NetworkSong]: [siteKey] is the music site's bind key, [target] the search result's id, [thumbnailUri] its
+ *   cover URL and [artist] the line under its title; the stream is resolved again when it is played.
  */
 @Immutable
 data class FavoriteItem(
@@ -49,9 +54,11 @@ data class FavoriteItem(
     val isVideo: Boolean = false,
     val thumbnailUri: String? = null,
     val addedAt: Long = 0L,
+    val siteKey: String = "",
+    val artist: String? = null,
 ) {
     val key: String
-        get() = favoriteKey(kind, sourceId, target)
+        get() = if (kind == FavoriteKind.NetworkSong) networkSongKey(siteKey, target) else favoriteKey(kind, sourceId, target)
 
     val isFolder: Boolean
         get() = kind == FavoriteKind.LocalFolder || kind == FavoriteKind.RemoteFolder ||
@@ -65,7 +72,10 @@ fun favoriteKey(kind: FavoriteKind, sourceId: Long, target: String): String = wh
     FavoriteKind.RemoteFile -> "rm:$sourceId:$target"
     FavoriteKind.VodSite -> "vs:$target"
     FavoriteKind.VodLive -> "vl:$target"
+    FavoriteKind.NetworkSong -> "ns:$target"
 }
+
+fun networkSongKey(siteKey: String, itemId: String): String = "ns:$siteKey:$itemId"
 
 fun MediaFolder.toFavorite(): FavoriteItem =
     FavoriteItem(kind = FavoriteKind.LocalFolder, name = name, target = path)
@@ -144,6 +154,8 @@ class FavoritesStore(context: Context) {
                             isVideo = json.optBoolean(KEY_VIDEO, false),
                             thumbnailUri = json.optString(KEY_THUMB, "").takeIf { it.isNotEmpty() },
                             addedAt = json.optLong(KEY_ADDED, 0L),
+                            siteKey = json.optString(KEY_SITE, ""),
+                            artist = json.optString(KEY_ARTIST, "").takeIf { it.isNotEmpty() },
                         ),
                     )
                 }
@@ -162,7 +174,9 @@ class FavoritesStore(context: Context) {
                     .put(KEY_SOURCE, item.sourceId)
                     .put(KEY_VIDEO, item.isVideo)
                     .put(KEY_THUMB, item.thumbnailUri.orEmpty())
-                    .put(KEY_ADDED, item.addedAt),
+                    .put(KEY_ADDED, item.addedAt)
+                    .put(KEY_SITE, item.siteKey)
+                    .put(KEY_ARTIST, item.artist.orEmpty()),
             )
         }
         prefs.edit().putString(KEY_ITEMS, array.toString()).apply()
@@ -178,5 +192,7 @@ class FavoritesStore(context: Context) {
         const val KEY_VIDEO = "video"
         const val KEY_THUMB = "thumb"
         const val KEY_ADDED = "added"
+        const val KEY_SITE = "site"
+        const val KEY_ARTIST = "artist"
     }
 }
