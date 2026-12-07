@@ -40,4 +40,10 @@ interface EmbyBackend {
     suspend fun imageBytes(url: String): ByteArray?
     fun immediatePlaybackUrl(item: EmbyItem): String?
     suspend fun playbackUrl(item: EmbyItem): String
+
+    /**
+     * True when the resolved stream [url] of this source is a song, so that it opens the music player and joins
+     * its queue instead of playing as a video. Cheap and synchronous: it looks at the address / the source only.
+     */
+    fun isAudioUrl(url: String): Boolean = false
 }

@@ -28,6 +28,10 @@ class VodSiteHealth(val signature: String, val available: Boolean)
 
 object VodSiteChecker {
     private const val TIMEOUT_MS = 15_000L
+    private const val MAX_TIMEOUT_MS = 120_000L
+
+    /** The check's time limit: 15 s, or the site's own `timeout` when that is longer (at most 120 s). */
+    fun timeoutMs(entry: VodSiteEntry): Long = maxOf(TIMEOUT_MS, minOf(entry.site.timeoutMs() ?: 0L, MAX_TIMEOUT_MS))
 
     /**
      * Whether this app can run the site at all: the CMS types 0 / 1 / 4 and type 3 sites with a `csp_<n>`
@@ -50,7 +54,7 @@ object VodSiteChecker {
     suspend fun isAvailable(context: Context, entry: VodSiteEntry): Boolean {
         val provider = VodProvider(context, entry.site, entry.spider, VodLabels("", "", "", ""))
         return try {
-            withTimeoutOrNull(TIMEOUT_MS) {
+            withTimeoutOrNull(timeoutMs(entry)) {
                 provider.probe()
                 true
             } ?: false
@@ -85,8 +89,11 @@ object VodLiveChecker {
 
     /** True when the address answers with a non-empty body; any failure or timeout counts as unavailable. */
     suspend fun isAvailable(entry: VodLiveEntry): Boolean {
+        val headers = entry.live.requestHeaders()
         val request = try {
-            Request.Builder().url(entry.live.url.trim()).header("Range", "bytes=0-${PROBE_BYTES - 1}").build()
+            Request.Builder().url(entry.live.url.trim()).header("User-Agent", "okhttp/4.12.0")
+                .apply { headers.forEach { (name, value) -> header(name, value) } }
+                .header("Range", "bytes=0-${PROBE_BYTES - 1}").build()
         } catch (e: IllegalArgumentException) {
             return false
         }

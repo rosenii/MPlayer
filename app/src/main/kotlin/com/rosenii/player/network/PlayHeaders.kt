@@ -13,6 +13,7 @@ import java.util.Collections
  */
 object PlayHeaders {
     private const val MAX_HOSTS = 64
+    private const val MAX_LIVE_HOSTS = 2048
 
     /** Headers the HTTP stack owns; a subscription must not set them. */
     private val FORBIDDEN = setOf("host", "content-length", "transfer-encoding", "connection", "range", "accept-encoding")
@@ -22,6 +23,17 @@ object PlayHeaders {
         object : LinkedHashMap<String, Map<String, String>>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, String>>?): Boolean =
                 size > MAX_HOSTS
+        },
+    )
+
+    /**
+     * Headers of the IPTV list that is being played, per stream host. Kept apart from [byHost] (and much larger)
+     * because a list has a different host for nearly every channel and must not push a site's headers out.
+     */
+    private val liveByHost: MutableMap<String, Map<String, String>> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, Map<String, String>>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, String>>?): Boolean =
+                size > MAX_LIVE_HOSTS
         },
     )
 
@@ -46,14 +58,35 @@ object PlayHeaders {
         byHost[host] = cleaned
     }
 
+    /** Remembers [headers] for a bare [host] (the form a configuration's top-level `headers` uses). */
+    fun registerHost(host: String, headers: Map<String, String>) {
+        val h = host.trim().lowercase().removePrefix("http://").removePrefix("https://").substringBefore('/')
+        if (h.isEmpty()) return
+        register("https://$h/", headers)
+    }
+
+    /** Remembers an IPTV list's [headers] (its `ua` / `referer` / `header`) for the host of every stream in [urls]. */
+    fun registerLive(urls: Collection<String>, headers: Map<String, String>) {
+        val cleaned = clean(headers)
+        if (cleaned.isEmpty()) return
+        for (url in urls) {
+            val host = url.toHttpUrlOrNull()?.host ?: continue
+            liveByHost[host] = cleaned
+        }
+    }
+
     val interceptor: Interceptor = Interceptor { chain ->
         val request = chain.request()
-        val extra = byHost[request.url.host]
-        if (extra.isNullOrEmpty()) {
+        val host = request.url.host
+        val extra = byHost[host] ?: liveByHost[host]
+        // A `rules` mirror (`a=b`) sends the requests of host a to host b.
+        val mirror = WebRules.mirrorOf(host)
+        if (extra.isNullOrEmpty() && mirror == null) {
             chain.proceed(request)
         } else {
             val builder = request.newBuilder()
-            extra.forEach { (name, value) -> builder.header(name, value) }
+            extra?.forEach { (name, value) -> builder.header(name, value) }
+            if (mirror != null) builder.url(request.url.newBuilder().host(mirror).build())
             chain.proceed(builder.build())
         }
     }

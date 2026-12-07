@@ -86,8 +86,33 @@ class VodProvider(
         }
     }
 
+    /** The site's `timeout` (ms) when it has one; longer than the default it widens the site's own requests. */
+    private val siteTimeoutMs: Long? = site.timeoutMs()
+
+    /** Client for the site's own API calls: the configured `timeout` raises the read limit (never lowers it). */
+    private val apiClient get() = client.let { base ->
+        val t = siteTimeoutMs
+        if (t != null && t > base.readTimeoutMillis) {
+            base.newBuilder().readTimeout(t, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+        } else {
+            base
+        }
+    }
+
     init {
         PlayHeaders.register(site.api, siteHeaders)
+        WebRules.set(siteJson.optJSONArray(VodConfigParser.RULES_KEY))
+        // The configuration's top-level `headers`: [{"host": "…", "header": {"User-Agent": "…"}}].
+        siteJson.optJSONArray(VodConfigParser.HEADERS_KEY)?.let { array ->
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                val headers = readHeaders(o.opt("header"))
+                if (headers.isEmpty()) continue
+                val hosts = o.optJSONArray("hosts")?.let { h -> (0 until h.length()).map { h.optString(it) } }
+                    ?: listOf(o.optString("host"))
+                hosts.forEach { PlayHeaders.registerHost(it, headers) }
+            }
+        }
     }
 
     /** A line is not a page of its own: the detail page switches line in place. */
@@ -124,7 +149,7 @@ class VodProvider(
                 async {
                     val page = gate.withPermit {
                         try {
-                            withTimeoutOrNull(SHELF_TIMEOUT_MS) { fetchPage(Op.Videos(1, category.id)) }
+                            withTimeoutOrNull(maxOf(SHELF_TIMEOUT_MS, minOf(siteTimeoutMs ?: 0L, 60_000L))) { fetchPage(Op.Videos(1, category.id)) }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
@@ -268,6 +293,17 @@ class VodProvider(
     }
 
     /** Direct URLs play at once; `vodplay:` ids need a request first (see [playbackUrl]). */
+    /**
+     * Music and audio-book spiders (csp_Music*, csp_Book*; the dance-lesson and opera ones are video) hand out
+     * songs, often as extensionless links or `proxy://` addresses; any other source is judged by the file extension.
+     */
+    override fun isAudioUrl(url: String): Boolean {
+        val api = site.api
+        val audioSite = site.type == 3 &&
+            ((api.startsWith("csp_Music") && !api.contains("TangDou") && !api.contains("LiYuan")) || api.startsWith("csp_Book"))
+        return audioSite || AUDIO_MEDIA.containsMatchIn(url)
+    }
+
     override fun immediatePlaybackUrl(item: EmbyItem): String? = item.playUrl?.takeUnless { it.startsWith(LAZY) }
 
     override suspend fun playbackUrl(item: EmbyItem): String {
@@ -561,7 +597,7 @@ class VodProvider(
             val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
                 .apply { headers.forEach { (name, value) -> header(name, value) } }
                 .build()
-            client.newCall(request).execute().use { response ->
+            apiClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     throw RemoteException(
                         when (response.code) {
@@ -872,6 +908,7 @@ class VodProvider(
             "\\.(m3u8|mp4|flv|mkv|mpd|ts|avi|mov|webm|m4v|wmv|rmvb|mp3|m4a|aac|flac)([?#|]|$)",
             RegexOption.IGNORE_CASE,
         )
+        val AUDIO_MEDIA = Regex("\\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|ape)([?#|]|$)", RegexOption.IGNORE_CASE)
         val INLINE_HEADER = Regex("^(user-agent|referer|origin|cookie|authorization|accept[a-z-]*)=", RegexOption.IGNORE_CASE)
     }
 }

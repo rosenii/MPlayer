@@ -840,6 +840,18 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         requestNotificationPermission()
     }
 
+    // Songs resolved after the player started: queued right behind the playing one (in order). The player may
+    // still be loading the first song, so a few retries.
+    val appendToQueue: (List<MediaEntry>) -> Unit = { list ->
+        scope.launch {
+            repeat(20) {
+                val p = player
+                if (p != null && p.playNextAll(list.map { QueueItem(Uri.parse(it.uri), it.title, it.artist) })) return@launch
+                delay(500)
+            }
+        }
+    }
+
     // Picking another video in the player's playlist: resolve its URL, then replace what the player is playing.
     val switchPlaylistVideo: (PlaylistEntry) -> Unit = { entry ->
         val current = videoPlaylist
@@ -1252,6 +1264,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                                 }
                             },
                             onPlay = { _, url, name, _, playlist -> startMedia(url, name, history.positionFor(url), playlist = playlist) },
+                            // Songs of a music site open the music player; the songs after the tapped one join its queue.
+                            onPlayAudioQueue = playRemoteQueue,
+                            onAppendAudio = appendToQueue,
                             initialPath = route.path,
                             // Cards expand into the Route.Vod page they push, not into a network source's page.
                             routeOf = { itemId -> Route.Vod(route.site, itemId) },

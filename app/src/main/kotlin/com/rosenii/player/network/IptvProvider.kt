@@ -152,6 +152,13 @@ class IptvProvider(
     private val client get() = HttpClients.forPin("")
     private val mutex = Mutex()
 
+    /** The list's `ua` / `referer` / `header`; sent when the list is downloaded and when its channels play. */
+    private val headers: Map<String, String> = live.requestHeaders()
+
+    init {
+        PlayHeaders.register(live.url, headers)
+    }
+
     @Volatile
     private var loaded: List<LiveChannel>? = null
 
@@ -172,12 +179,18 @@ class IptvProvider(
     private fun read(): List<LiveChannel> {
         val raw = runCatching { JSONObject(live.raw) }.getOrNull()
         val inline = raw?.let { IptvParser.parseInline(it, ungroupedLabel) }.orEmpty()
-        if (inline.isNotEmpty()) return inline
+        if (inline.isNotEmpty()) return inline.also(::registerStreams)
         val pasted = raw?.optString("content")?.takeIf { it.isNotBlank() }
         val text = pasted ?: download(live.url.trim())
         val list = IptvParser.parse(text, ungroupedLabel)
         if (list.isEmpty()) throw RemoteException(RemoteException.Reason.InvalidResponse)
+        registerStreams(list)
         return list
+    }
+
+    /** The player reaches the streams through the shared HTTP client, which adds the list's headers per host. */
+    private fun registerStreams(list: List<LiveChannel>) {
+        if (headers.isNotEmpty()) PlayHeaders.registerLive(list.flatMap { it.urls }, headers)
     }
 
     private fun download(url: String): String {
@@ -185,7 +198,9 @@ class IptvProvider(
             throw RemoteException(RemoteException.Reason.InvalidAddress)
         }
         try {
-            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
+                .apply { headers.forEach { (name, value) -> header(name, value) } }
+                .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     throw RemoteException(

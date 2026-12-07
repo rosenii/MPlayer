@@ -37,6 +37,42 @@ data class VodConfig(
     val lives: List<VodLive>,
 )
 
+/**
+ * The site's `timeout` (seconds, a number or a numeric string) as milliseconds, or null when it has none.
+ * Limited to 1..300 s so a typo cannot make a check or a request hang for ever.
+ */
+fun VodSite.timeoutMs(): Long? {
+    val value = runCatching { JSONObject(raw).opt("timeout") }.getOrNull()
+    val seconds = when (value) {
+        is Number -> value.toDouble()
+        is String -> value.trim().toDoubleOrNull()
+        else -> null
+    } ?: return null
+    return if (seconds > 0.0) (seconds.coerceIn(1.0, 300.0) * 1000).toLong() else null
+}
+
+/**
+ * Headers an IPTV list asks for: `ua`, `referer`, `origin` and a `header` object (which wins). They are used to
+ * download the list, to check it and to play its channels.
+ */
+fun VodLive.requestHeaders(): Map<String, String> {
+    val o = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+    val out = LinkedHashMap<String, String>()
+    fun put(name: String, key: String) {
+        if (!o.isNull(key)) o.optString(key).trim().takeIf { it.isNotEmpty() }?.let { out[name] = it }
+    }
+    put("User-Agent", "ua")
+    put("Referer", "referer")
+    put("Origin", "origin")
+    val extra = when (val h = o.opt("header")) {
+        is JSONObject -> h
+        is String -> runCatching { JSONObject(h) }.getOrNull()
+        else -> null
+    }
+    if (extra != null) for (k in extra.keys()) out[k] = extra.optString(k)
+    return PlayHeaders.clean(out)
+}
+
 class VodConfigException(val kind: Kind, cause: Throwable? = null) : Exception(cause) {
     enum class Kind { Fetch, Parse }
 }
@@ -56,6 +92,12 @@ class VodConfigException(val kind: Kind, cause: Throwable? = null) : Exception(c
 object VodConfigParser {
     /** Key under which a site's raw JSON carries the configuration's `parses` array. */
     internal const val PARSES_KEY = "__parses"
+
+    /** Key under which a site's raw JSON carries the configuration's top-level `headers` array (per-host request headers). */
+    internal const val HEADERS_KEY = "__headers"
+
+    /** Key under which a site's raw JSON carries the configuration's top-level `rules` array (see [WebRules]). */
+    internal const val RULES_KEY = "__rules"
 
     private const val MAX_BYTES = 8 * 1024 * 1024
     private const val MAX_DEPTH = 2
@@ -197,6 +239,8 @@ object VodConfigParser {
                 // site can resolve web-page play links on its own (see VodProvider).
                 val shared = JSONObject().also { extras ->
                     value.optJSONArray("parses")?.let { extras.put(PARSES_KEY, it) }
+                    value.optJSONArray("headers")?.let { extras.put(HEADERS_KEY, it) }
+                    value.optJSONArray("rules")?.let { extras.put(RULES_KEY, it) }
                 }
                 value.optJSONArray("sites")?.forEachObject { siteFrom(it, 0, source, shared)?.let(sites::add) }
                 value.optJSONArray("lives")?.forEachObject { liveFrom(it)?.let(lives::add) }

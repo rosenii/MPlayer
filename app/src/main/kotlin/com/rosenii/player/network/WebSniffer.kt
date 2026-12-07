@@ -78,9 +78,23 @@ object WebSniffer {
                     userAgentString = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: DEFAULT_UA
                 }
                 view.webViewClient = object : WebViewClient() {
+                    // `rules` scripts (click a play button, accept a dialog): the player often appears late, so repeat a few times.
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        val scripts = WebRules.scriptsFor(url ?: return)
+                        if (scripts.isEmpty()) return
+                        for (delay in longArrayOf(0L, 1_500L, 3_500L)) {
+                            handler.postDelayed({
+                                if (done) return@postDelayed
+                                scripts.forEach { s ->
+                                    runCatching { view.evaluateJavascript("try{" + s + "}catch(e){}", null) }
+                                }
+                            }, delay)
+                        }
+                    }
+
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                         val url = request.url.toString()
-                        if (isStream(url)) {
+                        if (isStream(url) || WebRules.isStream(url)) {
                             val sent = LinkedHashMap<String, String>()
                             request.requestHeaders?.forEach { (k, v) ->
                                 if (k.equals("User-Agent", true) || k.equals("Referer", true) || k.equals("Origin", true)) sent[k] = v

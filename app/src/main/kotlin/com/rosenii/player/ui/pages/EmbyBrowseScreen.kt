@@ -108,6 +108,14 @@ import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.formatDuration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import com.rosenii.player.library.MediaEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -184,6 +192,10 @@ fun EmbyBrowseScreen(
     initialPath: String = "",
     certificateTrusted: Boolean = false,
     onTrustCertificate: (String) -> Unit = {},
+    /** A song of a music source: start the music player on [start] (the queue's first entry). Null = songs play as videos. */
+    onPlayAudioQueue: ((queue: List<MediaEntry>, start: MediaEntry) -> Unit)? = null,
+    /** Songs that follow the one just started, resolved in the background; they join the music player's queue. */
+    onAppendAudio: ((List<MediaEntry>) -> Unit)? = null,
     /** The route [onOpenFolder] pushes for an item; the cards expand into it. Defaults to the source's own page. */
     routeOf: ((itemId: String) -> Route)? = null,
 ) {
@@ -195,6 +207,8 @@ fun EmbyBrowseScreen(
             onBack = onBack,
             onOpenFolder = onOpenFolder,
             onPlay = onPlay,
+            onPlayAudioQueue = onPlayAudioQueue,
+            onAppendAudio = onAppendAudio,
             initialPath = initialPath,
             certificateTrusted = certificateTrusted,
             onTrustCertificate = onTrustCertificate,
@@ -216,6 +230,8 @@ private fun EmbyBrowseScreenContent(
     initialPath: String = "",
     certificateTrusted: Boolean = false,
     onTrustCertificate: (String) -> Unit = {},
+    onPlayAudioQueue: ((queue: List<MediaEntry>, start: MediaEntry) -> Unit)? = null,
+    onAppendAudio: ((List<MediaEntry>) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -347,6 +363,43 @@ private fun EmbyBrowseScreenContent(
         }
     }
 
+    // A song of a music source joins the music player's queue: it starts alone, and the songs after it on this
+    // page are resolved in the background and queued behind it (the page may be left meanwhile, hence no page scope).
+    val playAudio: (EmbyItem, String) -> Unit = { item, url ->
+        val generation = audioGeneration.incrementAndGet()
+        val first = embyAudioEntry(item, url, title)
+        onPlayAudioQueue?.invoke(listOf(first), first)
+        val following = when (val shown = load) {
+            is EmbyLoad.DetailData -> shown.detail.episodes.ifEmpty { shown.detail.children }
+            is EmbyLoad.Children -> shown.items
+            else -> emptyList()
+        }.filter { it.isPlayable }.dropWhile { it.id != item.id }.drop(1).take(AUDIO_QUEUE_AHEAD)
+        if (following.isNotEmpty() && onAppendAudio != null) {
+            audioScope.launch {
+                val gate = Semaphore(AUDIO_RESOLVE_PARALLEL)
+                val entries = coroutineScope {
+                    following.map { next ->
+                        async {
+                            gate.withPermit {
+                                try {
+                                    val u = provider.immediatePlaybackUrl(next) ?: provider.playbackUrl(next)
+                                    embyAudioEntry(next, u, title)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }.filterNotNull()
+                // Another song was started meanwhile: this queue is stale.
+                if (entries.isNotEmpty() && generation == audioGeneration.get()) {
+                    withContext(Dispatchers.Main) { onAppendAudio(entries) }
+                }
+            }
+        }
+    }
     val playItem: (EmbyItem) -> Unit = { item ->
         if (item.isPlayable) {
             val start = if (item.played) 0L else item.resumeMs
@@ -363,13 +416,20 @@ private fun EmbyBrowseScreenContent(
                 is EmbyLoad.Children -> embyVideoPlaylist(provider, sourceId, title, shown.items, item)
                 else -> null
             }
+            val deliver: (String) -> Unit = { url ->
+                if (onPlayAudioQueue != null && provider.isAudioUrl(url)) {
+                    playAudio(item, url)
+                } else {
+                    onPlay(item.id, url, item.displayTitle, start, playlist)
+                }
+            }
             val immediate = provider.immediatePlaybackUrl(item)
             if (immediate != null) {
-                onPlay(item.id, immediate, item.displayTitle, start, playlist)
+                deliver(immediate)
             } else {
                 scope.launch {
                     try {
-                        onPlay(item.id, provider.playbackUrl(item), item.displayTitle, start, playlist)
+                        deliver(provider.playbackUrl(item))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -2124,6 +2184,33 @@ private fun resumeFraction(item: EmbyItem): Float? {
     return (item.resumeMs.toFloat() / item.runtimeMs).coerceIn(0f, 1f)
 }
 
+/** Songs queued behind the one that was tapped, and how many are resolved at once (each can be a spider call). */
+private const val AUDIO_QUEUE_AHEAD = 30
+private const val AUDIO_RESOLVE_PARALLEL = 4
+private val audioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+/** Bumped whenever a song is started, so a queue that was still being resolved for an earlier one is dropped. */
+private val audioGeneration = java.util.concurrent.atomic.AtomicInteger()
+
+private fun embyAudioEntry(item: EmbyItem, url: String, folder: String) = MediaEntry(
+    id = item.id.hashCode().toLong(),
+    uri = url,
+    fileName = item.name,
+    title = item.displayTitle,
+    artist = item.seriesName?.takeIf { it.isNotBlank() },
+    album = null,
+    durationMs = item.runtimeMs,
+    dateAddedMs = 0L,
+    sizeBytes = 0L,
+    mimeType = null,
+    folderPath = folder,
+    folderName = folder,
+    isVideo = false,
+)
+
+/** What an item shows as its subtitle when it has no year / meta: the generic "Movie" of VOD cards reads "Media". */
+private fun typeLabel(type: String): String = if (type == "Movie") "Media" else type
+
 private fun embyMeta(item: EmbyItem): String {
     val parts = ArrayList<String>(5)
     if (item.communityRating > 0f) parts += "★ %.1f".format(item.communityRating)
@@ -2132,7 +2219,7 @@ private fun embyMeta(item: EmbyItem): String {
     if (item.runtimeMs > 0L) parts += formatDuration(item.runtimeMs)
     item.officialRating?.takeIf { it.isNotBlank() }?.let(parts::add)
     item.seriesName?.takeIf { it.isNotBlank() && it != item.name }?.let { parts += it }
-    return parts.joinToString(" · ").ifBlank { item.type }
+    return parts.joinToString(" · ").ifBlank { typeLabel(item.type) }
 }
 
 private fun embyYear(item: EmbyItem): String =
@@ -2140,7 +2227,7 @@ private fun embyYear(item: EmbyItem): String =
         item.productionYear > 0 -> item.productionYear.toString()
         // An IPTV channel: its group instead of "Video".
         item.type == "Video" && item.parentId == null && !item.seriesName.isNullOrBlank() -> item.seriesName
-        else -> item.type
+        else -> typeLabel(item.type)
     }
 
 private fun embyErrorText(reason: RemoteException.Reason): Int = when (reason) {
