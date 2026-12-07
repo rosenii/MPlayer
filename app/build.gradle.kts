@@ -101,4 +101,6 @@ dependencies {
     implementation(libs.commons.net)
     // SVG renderer for the Dolby Vision / Atmos badges on video cards.
     implementation(libs.androidsvg)
+    // Host-provided library for VOD spider jars (they reference com.google.gson.Gson but do not bundle it).
+    implementation(libs.gson)
 }
