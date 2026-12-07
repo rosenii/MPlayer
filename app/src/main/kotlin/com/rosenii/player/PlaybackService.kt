@@ -117,7 +117,9 @@ class PlaybackService : MediaSessionService() {
         // answers Basic/Digest challenges for configured network sources (WebDAV, ...), exactly like the
         // file browser does. It follows redirects across http/https by default.
         val callFactory: Call.Factory = if (custom) TimeoutCallFactory(s.connectTimeoutMs, s.readTimeoutMs) else SourceCallFactory
-        val http = OkHttpDataSource.Factory(callFactory)
+        // Without a User-Agent of its own OkHttp sends "okhttp/x.y", which many VOD / CDN hosts answer with 403.
+        // A browser one is the default; a User-Agent a site asked for (PlayHeaders) still replaces it per host.
+        val http = OkHttpDataSource.Factory(callFactory).setUserAgent(BROWSER_USER_AGENT)
         // smb:// goes to the SMB data source, ftp(es|s):// to the FTP one; every other scheme to ExoPlayer's default one.
         val dataSources = NetworkDataSourceFactory(DefaultDataSource.Factory(this, http))
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSources)
@@ -457,5 +459,7 @@ class PlaybackService : MediaSessionService() {
         const val BYTES_PER_MEGABYTE = 1024 * 1024
         const val MAX_RECOVERY_ATTEMPTS = 2
         const val RECOVERY_RESET_DISTANCE_MS = 10_000L
+        const val BROWSER_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
     }
 }
