@@ -78,6 +78,8 @@ fun FavoritesScreen(
     privateKeys: Set<String>,
     onBack: () -> Unit,
     onOpenFavorite: (FavoriteItem) -> Unit,
+    /** Music tab: plays [start] with the given favorites (in list order) as the queue. */
+    onPlayMusicQueue: (List<FavoriteItem>, FavoriteItem) -> Unit = { _, start -> onOpenFavorite(start) },
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
     initialTab: Int = 0,
@@ -99,6 +101,14 @@ fun FavoritesScreen(
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
     }
     val unknownFolder = stringResource(R.string.media_unknown_folder)
+    // A local song tapped in the Music tab replaces the play queue with the favorited songs.
+    val openItem: (FavoriteItem) -> Unit = { item ->
+        if (tab == FavoriteTab.Music && item.kind == FavoriteKind.LocalMedia) {
+            onPlayMusicQueue(tabItems.filter { it.kind == FavoriteKind.LocalMedia }, item)
+        } else {
+            onOpenFavorite(item)
+        }
+    }
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -189,7 +199,7 @@ fun FavoritesScreen(
                                             FolderGridCard(
                                                 name = item.name.ifBlank { unknownFolder },
                                                 summary = favorite.folderSummary,
-                                                onClick = { onOpenFavorite(item) },
+                                                onClick = { openItem(item) },
                                                 onLongClick = { managing = item },
                                                 sourceRoute = folderSourceRoute(item),
                                                 sourceKey = "favorite-folder-${item.key}",
@@ -198,7 +208,7 @@ fun FavoritesScreen(
                                         } else if (media != null) {
                                             MediaGridCard(
                                                 entry = media,
-                                                onClick = { onOpenFavorite(item) },
+                                                onClick = { openItem(item) },
                                                 onLongClick = { managing = item },
                                                 description = favorite.description,
                                                 artwork = favoriteArtwork(item),
@@ -220,7 +230,7 @@ fun FavoritesScreen(
                                     FolderRowCard(
                                         name = item.name.ifBlank { unknownFolder },
                                         summary = favorite.folderSummary,
-                                        onClick = { onOpenFavorite(item) },
+                                        onClick = { openItem(item) },
                                         onLongClick = { managing = item },
                                         sourceRoute = folderSourceRoute(item),
                                         sourceKey = "favorite-folder-${item.key}",
@@ -228,7 +238,7 @@ fun FavoritesScreen(
                                 } else if (media != null) {
                                     MediaRowCard(
                                         entry = media,
-                                        onClick = { onOpenFavorite(item) },
+                                        onClick = { openItem(item) },
                                         onLongClick = { managing = item },
                                         description = favorite.description,
                                         artwork = favoriteArtwork(item),

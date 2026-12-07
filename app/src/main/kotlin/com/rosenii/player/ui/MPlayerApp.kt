@@ -1502,6 +1502,18 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         privateKeys = privateKeys,
                         onBack = popRoute,
                         onOpenFavorite = openFavorite,
+                        onPlayMusicQueue = { items, start ->
+                            val byUri = mediaLibrary.library.items.associateBy { it.uri }
+                            val queue = items.mapNotNull { byUri[it.target] }
+                            val first = byUri[start.target]
+                            if (first == null || queue.size < 2) {
+                                openFavorite(start)
+                            } else {
+                                pendingPlay = PlayRequest(Uri.parse(first.uri), first.title, 0L, queue = queue)
+                                openRoute(Route.Player)
+                                requestNotificationPermission()
+                            }
+                        },
                         onSetFavorite = favoritesStore::setFavorite,
                         onSetPrivate = setPrivateGated,
                     )

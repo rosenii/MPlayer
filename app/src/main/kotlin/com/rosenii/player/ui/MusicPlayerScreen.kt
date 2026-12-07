@@ -11,6 +11,8 @@ import android.os.Build
 import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.BackHandler
+import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
@@ -48,6 +50,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -594,25 +597,70 @@ internal fun MusicPlayerScreen(
     val panY = remember { Animatable(0f) }
     val density = LocalDensity.current
     val panThreshold = with(density) { 96.dp.toPx() }
-    val handleDrag = Modifier.pointerInput(onClose, queueMode, lyricsMode) {
+    // Pulling the handle down in the artwork view drives the page's own back transition (the same "one shot"
+    // shrink back into the card the system back gesture plays), instead of just sliding the screen.
+    val navDispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
+    val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val navRange = screenHeightPx * 0.4f
+    val navDrag = remember { floatArrayOf(0f) } // [0] = pulled distance in px
+    var navDragging by remember { mutableStateOf(false) }
+    val navEvent: (Float) -> NavigationEvent = { progress ->
+        NavigationEvent(touchX = 0f, touchY = 0f, progress = progress, swipeEdge = NavigationEvent.EDGE_NONE)
+    }
+    DisposableEffect(navDispatcher) {
+        onDispose {
+            if (navDragging) {
+                navDragging = false
+                navDispatcher?.dispatchOnCancelled()
+            }
+        }
+    }
+    val handleDrag = Modifier.pointerInput(onClose, queueMode, lyricsMode, navDispatcher) {
         detectVerticalDragGestures(
             onDragEnd = {
-                val offset = panY.value
-                when {
-                    offset > panThreshold -> onClose()
-                    offset < -panThreshold && !queueMode && !lyricsMode -> {
-                        scope.launch { panY.animateTo(0f) }
-                        onQueueClick()
+                if (navDragging) {
+                    val progress = (navDrag[0] / navRange).coerceIn(0f, 1f)
+                    navDragging = false
+                    navDrag[0] = 0f
+                    if (progress > 0.3f) navDispatcher?.dispatchOnCompleted() else navDispatcher?.dispatchOnCancelled()
+                } else {
+                    val offset = panY.value
+                    when {
+                        offset > panThreshold -> onClose()
+                        offset < -panThreshold && !queueMode && !lyricsMode -> {
+                            scope.launch { panY.animateTo(0f) }
+                            onQueueClick()
+                        }
+                        else -> scope.launch { panY.animateTo(0f) }
                     }
-                    else -> scope.launch { panY.animateTo(0f) }
                 }
             },
-            onDragCancel = { scope.launch { panY.animateTo(0f) } },
+            onDragCancel = {
+                if (navDragging) {
+                    navDragging = false
+                    navDrag[0] = 0f
+                    navDispatcher?.dispatchOnCancelled()
+                } else {
+                    scope.launch { panY.animateTo(0f) }
+                }
+            },
         ) { change: PointerInputChange, delta: Float ->
             change.consume()
-            // Pulling up is damped: the player is already full screen.
-            val next = panY.value + if (delta < 0f) delta * 0.35f else delta
-            scope.launch { panY.snapTo(next.coerceIn(-panThreshold * 1.5f, Float.MAX_VALUE)) }
+            val useNav = navDispatcher != null && !queueMode && !lyricsMode
+            if (useNav && (navDragging || (panY.value == 0f && delta > 0f))) {
+                navDrag[0] = (navDrag[0] + delta).coerceAtLeast(0f)
+                val event = navEvent((navDrag[0] / navRange).coerceIn(0f, 1f))
+                if (navDragging) {
+                    navDispatcher?.dispatchOnProgressed(event)
+                } else {
+                    navDragging = true
+                    navDispatcher?.dispatchOnStarted(event)
+                }
+            } else {
+                // Pulling up is damped: the player is already full screen.
+                val next = panY.value + if (delta < 0f) delta * 0.35f else delta
+                scope.launch { panY.snapTo(next.coerceIn(-panThreshold * 1.5f, Float.MAX_VALUE)) }
+            }
         }
     }
     var selecting by remember { mutableStateOf(false) }
@@ -1114,6 +1162,7 @@ internal fun MusicPlayerScreen(
                     horizontalFade = false,
                     onClose = onClose,
                     dragModifier = handleDrag,
+                    isPlaying = isPlaying,
                     modifier = Modifier.fillMaxWidth().height(coverHeight).alpha(1f - focusProgress),
                 )
             }
@@ -1148,6 +1197,7 @@ internal fun MusicPlayerScreen(
                     horizontalFade = true,
                     onClose = onClose,
                     dragModifier = handleDrag,
+                    isPlaying = isPlaying,
                     modifier = Modifier.fillMaxHeight().width(coverSide).alpha(1f - focusProgress),
                 )
             }
@@ -1198,6 +1248,7 @@ private fun MusicCover(
     horizontalFade: Boolean,
     onClose: () -> Unit,
     dragModifier: Modifier,
+    isPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.clipToBounds().then(dragModifier)) {
@@ -1266,11 +1317,18 @@ private fun MusicCover(
                         .background(Color.White.copy(alpha = 0.7f)),
                 )
             }
+            // Only shown while the song is actually playing; paused, it fades out and the handle stays alone.
+            val labelAlpha by animateFloatAsState(
+                targetValue = if (isPlaying) 1f else 0f,
+                animationSpec = tween(220),
+                label = "nowPlayingLabel",
+            )
             Text(
                 text = stringResource(R.string.music_now_playing),
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
+                modifier = Modifier.alpha(labelAlpha),
             )
         }
     }
