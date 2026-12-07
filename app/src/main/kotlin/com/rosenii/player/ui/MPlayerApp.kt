@@ -22,7 +22,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -216,6 +218,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
     var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
     var proSettings by remember { mutableStateOf(ProSettings.read(prefs)) }
+    // Pages set as the app's Home from their More menu; long-pressing Home in the bottom bar switches between them.
+    var homePages by remember { mutableStateOf(HomePages.read(prefs)) }
     val player by rememberMediaController()
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
     var embyPlayback by remember { mutableStateOf<EmbyPlaybackTarget?>(null) }
@@ -884,6 +888,77 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         if (index >= 0) backStack.removeAt(index)
     }
 
+    val toggleHomePage: (LibraryKind) -> Unit = { kind ->
+        val updated = if (kind in homePages.pages) homePages.unset(kind) else homePages.set(kind)
+        homePages = updated
+        updated.write(prefs)
+        Toast.makeText(
+            context,
+            if (kind in updated.pages) R.string.home_page_set_toast else R.string.home_page_unset_toast,
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    // The Videos / Music / Folders page. Pushed on the nav stack from Home / Media, and, when it was set as the app's
+    // Home from its More menu, embedded as the Home tab ([embedded]) above [bottomPadding] of bottom bar.
+    val libraryPage: @Composable (LibraryKind, String?, Boolean, Dp) -> Unit = { kind, folderPath, embedded, bottomPadding ->
+        // Videos, Music and Folders each keep their own sort / list-grid choice.
+        val viewPage = when (kind) {
+            LibraryKind.Videos -> ViewPage.Videos
+            LibraryKind.Music -> ViewPage.Music
+            LibraryKind.Folders -> ViewPage.Folders
+        }
+        val pageView = layoutSettings.view(viewPage)
+        val videosView = layoutSettings.videosView
+        val musicView = layoutSettings.musicView
+        val foldersView = layoutSettings.foldersView
+        val openedAt = remember(history.entries) { history.entries.associate { it.uri to it.updatedAt } }
+        val sortedLibrary = remember(publicLibrary, videosView, musicView, foldersView, openedAt) {
+            publicLibrary.sortedFor(videosView, musicView, foldersView, openedAt)
+        }
+        LibraryScreen(
+            kind = kind,
+            initialFolderPath = folderPath,
+            library = sortedLibrary,
+            fileLayout = layoutSettings.layoutFor(viewPage),
+            view = pageView,
+            onViewChange = { view ->
+                val updated = layoutSettings.withView(viewPage, view)
+                layoutSettings = updated
+                LayoutSettings.write(prefs, updated)
+            },
+            onPlayAll = playAll,
+            onPlayAllNext = playAllNext,
+            loading = mediaLibrary.loading,
+            hasMediaPermission = hasMediaPermission,
+            onRequestPermission = requestMediaPermission,
+            onRefreshLibrary = mediaLibrary::refresh,
+            onBack = popRoute,
+            onOpenFolder = { path -> openRoute(Route.Library(LibraryKind.Folders, path)) },
+            onPlay = { entry ->
+                startMedia(
+                    uri = entry.uri,
+                    title = entry.title,
+                    startPositionMs = history.positionFor(entry.uri),
+                    durationMs = entry.durationMs,
+                )
+            },
+            onRenameMedia = { entry, newName ->
+                requestMediaWrite(
+                    MediaWriteRequest.Rename(Uri.parse(entry.uri), newName),
+                )
+            },
+            onDeleteMedia = { entry ->
+                favoritesStore.remove(favoriteKey(FavoriteKind.LocalMedia, 0L, entry.uri))
+                requestMediaWrite(MediaWriteRequest.Delete(Uri.parse(entry.uri)))
+            },
+            favorites = favoritesStore.items,
+            onSetFavorite = favoritesStore::setFavorite,
+            privateKeys = privateKeys,
+            onSetPrivate = privateStore::setPrivate,
+        )
+    }
+
     MiuixTheme(controller = controller) {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         SystemBarsAppearance(isDark || playerOpen)
@@ -942,6 +1017,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         proUnlocked = proSettings.unlocked,
                         onOpenPro = { openRoute(Route.ProConfig) },
                         onOpenDebug = { openRoute(Route.Debug) },
+                        homePages = homePages,
+                        onSelectHomePage = { kind ->
+                            val updated = homePages.select(kind)
+                            homePages = updated
+                            updated.write(prefs)
+                        },
+                        homePageContent = { kind, bottomPadding -> libraryPage(kind, null, true, bottomPadding) },
                         library = publicLibrary,
                         recent = publicRecent,
                         libraryLoading = mediaLibrary.loading,
@@ -1095,61 +1177,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                 }
 
                 entry<Route.Library>(transition = NavTransitions.Expansion) { route ->
-                    // Videos, Music and Folders each keep their own sort / list-grid choice.
-                    val viewPage = when (route.kind) {
-                        LibraryKind.Videos -> ViewPage.Videos
-                        LibraryKind.Music -> ViewPage.Music
-                        LibraryKind.Folders -> ViewPage.Folders
-                    }
-                    val pageView = layoutSettings.view(viewPage)
-                    val videosView = layoutSettings.videosView
-                    val musicView = layoutSettings.musicView
-                    val foldersView = layoutSettings.foldersView
-                    val openedAt = remember(history.entries) { history.entries.associate { it.uri to it.updatedAt } }
-                    val sortedLibrary = remember(publicLibrary, videosView, musicView, foldersView, openedAt) {
-                        publicLibrary.sortedFor(videosView, musicView, foldersView, openedAt)
-                    }
-                    LibraryScreen(
-                        kind = route.kind,
-                        initialFolderPath = route.folderPath,
-                        library = sortedLibrary,
-                        fileLayout = layoutSettings.layoutFor(viewPage),
-                        view = pageView,
-                        onViewChange = { view ->
-                            val updated = layoutSettings.withView(viewPage, view)
-                            layoutSettings = updated
-                            LayoutSettings.write(prefs, updated)
-                        },
-                        onPlayAll = playAll,
-                        onPlayAllNext = playAllNext,
-                        loading = mediaLibrary.loading,
-                        hasMediaPermission = hasMediaPermission,
-                        onRequestPermission = requestMediaPermission,
-                        onRefreshLibrary = mediaLibrary::refresh,
-                        onBack = popRoute,
-                        onOpenFolder = { path -> openRoute(Route.Library(LibraryKind.Folders, path)) },
-                        onPlay = { entry ->
-                            startMedia(
-                                uri = entry.uri,
-                                title = entry.title,
-                                startPositionMs = history.positionFor(entry.uri),
-                                durationMs = entry.durationMs,
-                            )
-                        },
-                        onRenameMedia = { entry, newName ->
-                            requestMediaWrite(
-                                MediaWriteRequest.Rename(Uri.parse(entry.uri), newName),
-                            )
-                        },
-                        onDeleteMedia = { entry ->
-                            favoritesStore.remove(favoriteKey(FavoriteKind.LocalMedia, 0L, entry.uri))
-                            requestMediaWrite(MediaWriteRequest.Delete(Uri.parse(entry.uri)))
-                        },
-                        favorites = favoritesStore.items,
-                        onSetFavorite = favoritesStore::setFavorite,
-                        privateKeys = privateKeys,
-                        onSetPrivate = privateStore::setPrivate,
-                    )
+                    libraryPage(route.kind, route.folderPath, false, 0.dp)
                 }
 
                 entry<Route.Private>(transition = NavTransitions.Expansion) { route ->

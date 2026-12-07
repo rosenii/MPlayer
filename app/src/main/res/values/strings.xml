@@ -600,4 +600,12 @@
     <string name="debug_empty">No records</string>
     <string name="debug_hint">Tap a record to expand it, long-press to copy it.</string>
     <string name="debug_truncated">Only the newest %1$d records are shown. Copy logs includes all of them.</string>
+
+    <!-- App home page (More menu / long-press Home) -->
+    <string name="home_page_set">Set as app home</string>
+    <string name="home_page_unset">Remove as app home</string>
+    <string name="home_page_set_toast">Set as app home</string>
+    <string name="home_page_unset_toast">Removed as app home</string>
+    <string name="home_switch_title">Switch home</string>
+    <string name="home_default">Default home</string>
 </resources>

@@ -537,4 +537,12 @@
     <string name="debug_empty">Aucune entrée</string>
     <string name="debug_hint">Touchez une entrée pour la développer, appuyez longuement pour la copier.</string>
     <string name="debug_truncated">Seules les %1$d entrées les plus récentes sont affichées. « Copier le journal » les inclut toutes.</string>
+
+    <!-- App home page (More menu / long-press Home) -->
+    <string name="home_page_set">Définir comme accueil de l\'app</string>
+    <string name="home_page_unset">Ne plus utiliser comme accueil</string>
+    <string name="home_page_set_toast">Défini comme accueil de l\'app</string>
+    <string name="home_page_unset_toast">N\'est plus l\'accueil de l\'app</string>
+    <string name="home_switch_title">Changer d\'accueil</string>
+    <string name="home_default">Accueil par défaut</string>
 </resources>

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
@@ -111,6 +112,13 @@ fun LibraryScreen(
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     privateKeys: Set<String>,
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
+    /** Shown as the app's Home tab (under the bottom bar, no back button) instead of as a pushed page. */
+    embedded: Boolean = false,
+    /** Extra space under the list for the floating bottom bar when [embedded]. */
+    bottomPadding: Dp = 0.dp,
+    /** This page is one of the pages set as app home; null [onToggleHomePage] hides the menu item (inside a folder). */
+    isHomePage: Boolean = false,
+    onToggleHomePage: (() -> Unit)? = null,
 ) {
     val folderPath = initialFolderPath
     var editingEntry by remember { mutableStateOf<MediaEntry?>(null) }
@@ -177,13 +185,15 @@ fun LibraryScreen(
                     progressiveBlur = blurEnabled,
                     style = style,
                     navigationIcon = {
-                        GlassIconButton(onClick = closeOrGoUp) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                contentDescription = stringResource(R.string.player_back),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(28.dp),
-                            )
+                        if (!embedded) {
+                            GlassIconButton(onClick = closeOrGoUp) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                                    contentDescription = stringResource(R.string.player_back),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
                         }
                     },
                     actions = {
@@ -222,7 +232,12 @@ fun LibraryScreen(
                     },
                 )
             },
-        ) { innerPadding ->
+        ) { scaffoldPadding ->
+            // Embedded as the Home tab, the floating bottom bar covers the end of the list.
+            val innerPadding = PaddingValues(
+                top = scaffoldPadding.calculateTopPadding(),
+                bottom = scaffoldPadding.calculateBottomPadding() + bottomPadding,
+            )
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(listState, scrollBehavior, innerPadding) {
@@ -368,6 +383,8 @@ fun LibraryScreen(
             val selectLabel = stringResource(R.string.network_select)
             val refreshLabel = stringResource(R.string.network_refresh)
             val playNextSelectedLabel = stringResource(R.string.library_play_next_selected, selectedUris.size)
+            val setHomeLabel = stringResource(R.string.home_page_set)
+            val unsetHomeLabel = stringResource(R.string.home_page_unset)
             val moreEntries = buildList {
                 add(
                     DropdownEntry(
@@ -397,6 +414,21 @@ fun LibraryScreen(
                         },
                     ),
                 )
+                if (onToggleHomePage != null) {
+                    add(
+                        DropdownEntry(
+                            listOf(
+                                DropdownItem(
+                                    text = if (isHomePage) unsetHomeLabel else setHomeLabel,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onToggleHomePage()
+                                    },
+                                ),
+                            ),
+                        ),
+                    )
+                }
                 if (selectionMode && selectedUris.isNotEmpty()) {
                     add(
                         DropdownEntry(

@@ -537,4 +537,12 @@
     <string name="debug_empty">Sin registros</string>
     <string name="debug_hint">Toca un registro para expandirlo; mantén pulsado para copiarlo.</string>
     <string name="debug_truncated">Solo se muestran los %1$d registros más recientes. «Copiar registro» incluye todos.</string>
+
+    <!-- App home page (More menu / long-press Home) -->
+    <string name="home_page_set">Establecer como inicio de la app</string>
+    <string name="home_page_unset">Quitar como inicio de la app</string>
+    <string name="home_page_set_toast">Establecido como inicio de la app</string>
+    <string name="home_page_unset_toast">Ya no es el inicio de la app</string>
+    <string name="home_switch_title">Cambiar inicio</string>
+    <string name="home_default">Inicio predeterminado</string>
 </resources>

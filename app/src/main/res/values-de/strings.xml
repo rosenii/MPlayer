@@ -533,4 +533,12 @@
     <string name="debug_empty">Keine Einträge</string>
     <string name="debug_hint">Eintrag antippen zum Aufklappen, lange drücken zum Kopieren.</string>
     <string name="debug_truncated">Es werden nur die neuesten %1$d Einträge angezeigt. „Protokoll kopieren“ enthält alle.</string>
+
+    <!-- App home page (More menu / long-press Home) -->
+    <string name="home_page_set">Als App-Startseite festlegen</string>
+    <string name="home_page_unset">Nicht mehr als App-Startseite</string>
+    <string name="home_page_set_toast">Als App-Startseite festgelegt</string>
+    <string name="home_page_unset_toast">Nicht mehr App-Startseite</string>
+    <string name="home_switch_title">Startseite wechseln</string>
+    <string name="home_default">Standard-Startseite</string>
 </resources>

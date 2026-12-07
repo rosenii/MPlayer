@@ -541,4 +541,12 @@
     <string name="debug_empty">Записей нет</string>
     <string name="debug_hint">Нажмите на запись, чтобы развернуть, удерживайте, чтобы скопировать.</string>
     <string name="debug_truncated">Показаны только %1$d последних записей. «Копировать журнал» включает все.</string>
+
+    <!-- App home page (More menu / long-press Home) -->
+    <string name="home_page_set">Сделать главной страницей</string>
+    <string name="home_page_unset">Убрать из главной страницы</string>
+    <string name="home_page_set_toast">Назначена главной страницей</string>
+    <string name="home_page_unset_toast">Больше не главная страница</string>
+    <string name="home_switch_title">Сменить главную</string>
+    <string name="home_default">Главная по умолчанию</string>
 </resources>

@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.AppLanguage
 import com.rosenii.player.R
@@ -62,11 +63,15 @@ import com.rosenii.player.ui.pages.HomeSearchResults
 import com.rosenii.player.ui.pages.SearchResults
 import com.rosenii.player.ui.pages.SearchResultsTopGap
 import com.rosenii.player.ui.pages.SettingsPage
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
@@ -124,6 +129,11 @@ fun MainShell(
     proUnlocked: Boolean,
     onOpenPro: () -> Unit,
     onOpenDebug: () -> Unit,
+    /** Pages made the app's Home from their More menu; [HomePages.active] replaces the regular Home tab. */
+    homePages: HomePages,
+    onSelectHomePage: (LibraryKind?) -> Unit,
+    /** The Home tab's content for a page set as Home: the library page without back button, above [Dp] of bottom bar. */
+    homePageContent: @Composable (LibraryKind, Dp) -> Unit,
     library: MediaLibrary,
     recent: List<RecentPlay>,
     libraryLoading: Boolean,
@@ -200,6 +210,10 @@ fun MainShell(
     }
 
     val destination = Destination.entries[selected]
+    // A page (Music, ...) set as Home replaces the Home tab: it brings its own top bar, and has no search.
+    val homeKind = homePages.active
+    val homeTabIsPage = destination == Destination.Home && homeKind != null
+    var showHomeSwitcher by remember { mutableStateOf(false) }
     // Home / Network have a top-bar sort + view menu; Media and Settings have none.
     val viewPage: ViewPage? = when (destination) {
         Destination.Home -> ViewPage.Home
@@ -212,7 +226,7 @@ fun MainShell(
     var showSortMenu by remember { mutableStateOf(false) }
     LaunchedEffect(destination) { showSortMenu = false }
     // Search only exists on Home (its three sections) and Media (the device library).
-    val searchAvailable = destination == Destination.Home || destination == Destination.Browse
+    val searchAvailable = (destination == Destination.Home && homeKind == null) || destination == Destination.Browse
     // While audio plays (music, or a video played as audio only) the bottom search button turns into a
     // spinning cover that reopens the player, and search moves to the top bar.
     val coverMode = searchAvailable && nowPlaying != null
@@ -281,7 +295,7 @@ fun MainShell(
                 .graphicsLayer { alpha = searchBarAlpha.value }
                 .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
             topBar = {
-                GlassTopAppBar(
+                if (!homeTabIsPage) GlassTopAppBar(
                     title = stringResource(destination.label),
                     isContentScrolled = contentUnderTopBar.value,
                     contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
@@ -418,7 +432,13 @@ fun MainShell(
                         selectedIndex = selected,
                         onSelect = selectTab,
                         backdrop = backdrop,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().navFirstItemLongPress(
+                            // Only once a page was set as Home: without one there is nothing to switch between.
+                            enabled = homePages.pages.isNotEmpty(),
+                            itemCount = navItems.size,
+                            hasTrailingAction = nowPlaying != null || searchAvailable,
+                            onLongPress = { showHomeSwitcher = true },
+                        ),
                         style = style,
                         // The spinning cover is always available while audio plays, including Network / Settings.
                         trailingAction = if (nowPlaying != null) ({
@@ -477,7 +497,9 @@ fun MainShell(
                         key = { it },
                     ) { page ->
                         when (Destination.entries[page]) {
-                            Destination.Home -> HomePage(
+                            Destination.Home -> if (homeKind != null) {
+                                homePageContent(homeKind, innerPadding.calculateBottomPadding())
+                            } else HomePage(
                                 state = homeList,
                                 scrollBehavior = homeScroll,
                                 contentPadding = innerPadding,
@@ -573,6 +595,41 @@ fun MainShell(
                 view = pageView,
                 onViewChange = { onLayoutChange(layout.withView(viewPage, it)) },
             )
+        }
+
+        GlassBottomSheet(
+            show = showHomeSwitcher,
+            onDismissRequest = { showHomeSwitcher = false },
+            backdrop = backdrop,
+            title = stringResource(R.string.home_switch_title),
+        ) {
+            val choose: (LibraryKind?) -> Unit = { kind ->
+                showHomeSwitcher = false
+                onSelectHomePage(kind)
+                selectTab(Destination.Home.ordinal)
+            }
+            Column(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
+                Card {
+                    HomeChoiceRow(
+                        title = stringResource(R.string.home_default),
+                        selected = homeKind == null,
+                        onClick = { choose(null) },
+                    )
+                    homePages.pages.forEach { kind ->
+                        HomeChoiceRow(
+                            title = stringResource(
+                                when (kind) {
+                                    LibraryKind.Videos -> R.string.browse_videos
+                                    LibraryKind.Music -> R.string.browse_music
+                                    LibraryKind.Folders -> R.string.browse_folders
+                                },
+                            ),
+                            selected = homeKind == kind,
+                            onClick = { choose(kind) },
+                        )
+                    }
+                }
+            }
         }
 
         val manageFavorite = managingFavorite
@@ -698,5 +755,19 @@ private fun SpinningCover(
             .graphicsLayer { rotationZ = angle.value },
         cornerRadius = size / 2,
         iconSize = size * 0.45f,
+    )
+}
+
+/** One choice of the bottom bar's switch-Home sheet; a check mark shows the one the Home tab shows now. */
+@Composable
+private fun HomeChoiceRow(title: String, selected: Boolean, onClick: () -> Unit) {
+    BasicComponent(
+        title = title,
+        onClick = onClick,
+        endActions = {
+            if (selected) {
+                Text(text = "\u2713", color = MiuixTheme.colorScheme.primary, fontSize = MiuixTheme.textStyles.body1.fontSize)
+            }
+        },
     )
 }
