@@ -31,6 +31,15 @@ enum class FavoriteKind {
 
     /** A song found by searching a bound music site: [FavoriteItem.siteKey] is the site, [FavoriteItem.target] the title's id. */
     NetworkSong,
+
+    /**
+     * A title page (detail page) of an Emby network source: [FavoriteItem.sourceId] is the source, [FavoriteItem.target]
+     * the item id, [FavoriteItem.thumbnailUri] the poster. Listed with the videos, not the folders.
+     */
+    EmbyTitle,
+
+    /** A title page of a VOD site: [FavoriteItem.siteKey] is the site's display name, [FavoriteItem.target] the item id, [FavoriteItem.thumbnailUri] the poster. */
+    VodTitle,
 }
 
 /**
@@ -58,14 +67,14 @@ data class FavoriteItem(
     val artist: String? = null,
 ) {
     val key: String
-        get() = if (kind == FavoriteKind.NetworkSong) networkSongKey(siteKey, target) else favoriteKey(kind, sourceId, target)
+        get() = if (kind == FavoriteKind.NetworkSong) networkSongKey(siteKey, target) else favoriteKey(kind, sourceId, target, siteKey)
 
     val isFolder: Boolean
         get() = kind == FavoriteKind.LocalFolder || kind == FavoriteKind.RemoteFolder ||
             kind == FavoriteKind.VodSite || kind == FavoriteKind.VodLive
 }
 
-fun favoriteKey(kind: FavoriteKind, sourceId: Long, target: String): String = when (kind) {
+fun favoriteKey(kind: FavoriteKind, sourceId: Long, target: String, siteKey: String = ""): String = when (kind) {
     FavoriteKind.LocalFolder -> "lf:$target"
     FavoriteKind.LocalMedia -> "lm:$target"
     FavoriteKind.RemoteFolder -> "rf:$sourceId:$target"
@@ -73,6 +82,8 @@ fun favoriteKey(kind: FavoriteKind, sourceId: Long, target: String): String = wh
     FavoriteKind.VodSite -> "vs:$target"
     FavoriteKind.VodLive -> "vl:$target"
     FavoriteKind.NetworkSong -> "ns:$target"
+    FavoriteKind.EmbyTitle -> "et:$sourceId:$target"
+    FavoriteKind.VodTitle -> "vt:$siteKey:$target"
 }
 
 fun networkSongKey(siteKey: String, itemId: String): String = "ns:$siteKey:$itemId"
@@ -128,7 +139,8 @@ class FavoritesStore(context: Context) {
     /** Drops the favorites of a network source that was deleted. */
     fun removeSource(sourceId: Long) {
         val updated = items.filterNot {
-            (it.kind == FavoriteKind.RemoteFolder || it.kind == FavoriteKind.RemoteFile) && it.sourceId == sourceId
+            (it.kind == FavoriteKind.RemoteFolder || it.kind == FavoriteKind.RemoteFile || it.kind == FavoriteKind.EmbyTitle) &&
+                it.sourceId == sourceId
         }
         if (updated.size == items.size) return
         items = updated

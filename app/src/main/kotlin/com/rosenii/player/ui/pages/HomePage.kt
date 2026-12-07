@@ -418,6 +418,13 @@ internal fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): Resolve
         folderSummary = stringResource(R.string.network_subtab_iptv),
     )
 
+    FavoriteKind.EmbyTitle, FavoriteKind.VodTitle -> ResolvedFavorite(
+        item = item,
+        media = favoriteMediaEntry(item, "title:${item.key}").copy(title = item.name, fileName = item.name),
+        description = stringResource(R.string.media_type_video),
+        folderSummary = null,
+    )
+
     FavoriteKind.LocalMedia -> {
         val entry = library.items.firstOrNull { it.uri == item.target } ?: favoriteMediaEntry(item, item.target)
         ResolvedFavorite(item = item, media = entry, description = null, folderSummary = null)
@@ -438,9 +445,9 @@ internal fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): Resolve
     )
 }
 
-/** The cover of a favorited site song (loaded from its URL); null for every other favorite, which draws its own. */
+/** The cover of a favorited site song or title poster (loaded from its URL); null for every other favorite, which draws its own. */
 internal fun favoriteArtwork(item: FavoriteItem): (@Composable (Modifier, androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit)? =
-    if (item.kind == FavoriteKind.NetworkSong) {
+    if (item.kind == FavoriteKind.NetworkSong || item.kind == FavoriteKind.EmbyTitle || item.kind == FavoriteKind.VodTitle) {
         { modifier, cornerRadius, iconSize ->
             com.rosenii.player.ui.CoverUrlImage(
                 url = item.thumbnailUri,

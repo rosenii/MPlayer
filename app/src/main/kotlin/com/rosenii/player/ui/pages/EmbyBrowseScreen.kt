@@ -115,7 +115,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.ui.StarFillIcon
+import com.rosenii.player.ui.StarOutlineIcon
 import com.rosenii.player.network.AudioFeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -199,6 +202,10 @@ fun EmbyBrowseScreen(
     onAppendAudio: ((List<MediaEntry>) -> Unit)? = null,
     /** The route [onOpenFolder] pushes for an item; the cards expand into it. Defaults to the source's own page. */
     routeOf: ((itemId: String) -> Route)? = null,
+    /** The favorite a detail page stands for; null = the page has no favorite button. */
+    favoriteOf: ((EmbyItem) -> FavoriteItem)? = null,
+    isFavorite: (key: String) -> Boolean = { false },
+    onToggleFavorite: (FavoriteItem) -> Unit = {},
 ) {
     CompositionLocalProvider(LocalEmbyItemRoute provides (routeOf ?: { id -> Route.Remote(sourceId, id) })) {
         EmbyBrowseScreenContent(
@@ -213,6 +220,9 @@ fun EmbyBrowseScreen(
             initialPath = initialPath,
             certificateTrusted = certificateTrusted,
             onTrustCertificate = onTrustCertificate,
+            favoriteOf = favoriteOf,
+            isFavorite = isFavorite,
+            onToggleFavorite = onToggleFavorite,
         )
     }
 }
@@ -233,6 +243,9 @@ private fun EmbyBrowseScreenContent(
     onTrustCertificate: (String) -> Unit = {},
     onPlayAudioQueue: ((queue: List<MediaEntry>, start: MediaEntry) -> Unit)? = null,
     onAppendAudio: ((List<MediaEntry>) -> Unit)? = null,
+    favoriteOf: ((EmbyItem) -> FavoriteItem)? = null,
+    isFavorite: (key: String) -> Boolean = { false },
+    onToggleFavorite: (FavoriteItem) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -554,6 +567,15 @@ private fun EmbyBrowseScreenContent(
                     onOpenFolder = openFolder,
                     onPlay = playItem,
                     onPlayOrResolve = playOrResolve,
+                    favorited = favoriteOf?.invoke(current.detail.item)?.let { isFavorite(it.key) } ?: false,
+                    onToggleFavorite = favoriteOf?.let { make ->
+                        {
+                            val favorite = make(current.detail.item)
+                            val wasFavorite = isFavorite(favorite.key)
+                            onToggleFavorite(favorite)
+                            if (!wasFavorite) Toast.makeText(context, R.string.favorite_added, Toast.LENGTH_SHORT).show()
+                        }
+                    },
                 )
             }
         }
@@ -1289,6 +1311,8 @@ private fun EmbyDetailView(
     onOpenFolder: (EmbyItem) -> Unit,
     onPlay: (EmbyItem) -> Unit,
     onPlayOrResolve: (EmbyItem) -> Unit,
+    favorited: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
 ) {
     EmbyStatusBarIcons(darkBackground = false)
     val item = detail.item
@@ -1307,6 +1331,8 @@ private fun EmbyDetailView(
         background = tint,
         onBack = onBack,
         onRefresh = onRefresh,
+        favorited = favorited,
+        onToggleFavorite = onToggleFavorite,
     ) {
         LazyColumn(
             state = listState,
@@ -1939,6 +1965,8 @@ private fun EmbyHeroScaffold(
     onRefresh: () -> Unit,
     onSearch: (() -> Unit)? = null,
     searchExpanded: Boolean = false,
+    favorited: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -1981,6 +2009,17 @@ private fun EmbyHeroScaffold(
                         )
                     }
                     Spacer(Modifier.width(ActionButtonGap))
+                    if (onToggleFavorite != null) {
+                        GlassIconButton(onClick = onToggleFavorite) {
+                            Icon(
+                                imageVector = if (favorited) StarFillIcon else StarOutlineIcon,
+                                contentDescription = stringResource(R.string.manage_favorite),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(ActionButtonGap))
+                    }
                     GlassIconButton(onClick = onRefresh) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),

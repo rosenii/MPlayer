@@ -275,7 +275,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     LaunchedEffect(sourceRevision) {
         val ids = withContext(Dispatchers.IO) { NetworkSourceStore(context).load().map { it.id }.toSet() }
         favoritesStore.items
-            .filter { (it.kind == FavoriteKind.RemoteFolder || it.kind == FavoriteKind.RemoteFile) && it.sourceId !in ids }
+            .filter {
+                (it.kind == FavoriteKind.RemoteFolder || it.kind == FavoriteKind.RemoteFile || it.kind == FavoriteKind.EmbyTitle) &&
+                    it.sourceId !in ids
+            }
             .map { it.sourceId }
             .distinct()
             .forEach(favoritesStore::removeSource)
@@ -286,7 +289,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         val ids = withContext(Dispatchers.IO) { NetworkSourceStore(context).load().map { it.id }.toSet() }
         privateStore.items
             .filter {
-                (it.item.kind == FavoriteKind.RemoteFolder || it.item.kind == FavoriteKind.RemoteFile) &&
+                (it.item.kind == FavoriteKind.RemoteFolder || it.item.kind == FavoriteKind.RemoteFile || it.item.kind == FavoriteKind.EmbyTitle) &&
                     it.item.sourceId !in ids
             }
             .map { it.item.sourceId }
@@ -778,6 +781,30 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                 }
                 vodSites[entry.name] = entry
                 openRoute(Route.Vod(entry.name))
+            }
+
+            FavoriteKind.VodTitle -> if (!proSettings.unlocked) context.toastProLocked() else scope.launch {
+                val entry = withContext(Dispatchers.IO) {
+                    VodAggregate.sites(SubscriptionStore(context).load()).firstOrNull { it.name == item.siteKey }
+                }
+                if (entry == null) {
+                    Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                vodSites[entry.name] = entry
+                openRoute(Route.Vod(entry.name, item.target))
+            }
+
+            FavoriteKind.EmbyTitle -> scope.launch {
+                val source = withContext(Dispatchers.IO) {
+                    NetworkSourceStore(context).load().firstOrNull { it.id == item.sourceId }
+                }
+                if (source == null) {
+                    Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                remoteSources[source.id] = source
+                openRoute(Route.Remote(source.id, item.target))
             }
 
             FavoriteKind.VodLive -> if (!proSettings.unlocked) context.toastProLocked() else scope.launch {
@@ -1576,6 +1603,18 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                             initialPath = route.path,
                             // Cards expand into the Route.Vod page they push, not into a network source's page.
                             routeOf = { itemId -> Route.Vod(route.site, itemId) },
+                            favoriteOf = { item ->
+                                FavoriteItem(
+                                    kind = FavoriteKind.VodTitle,
+                                    name = item.displayTitle,
+                                    target = item.id,
+                                    siteKey = route.site,
+                                    isVideo = true,
+                                    thumbnailUri = provider.imageUrl(item, EmbyImageType.Primary),
+                                )
+                            },
+                            isFavorite = favoritesStore::isFavorite,
+                            onToggleFavorite = { favoritesStore.setFavorite(it, !favoritesStore.isFavorite(it.key)) },
                         )
                     }
                 }
@@ -1648,6 +1687,18 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                                     startMedia(url, name, startMs, playlist = playlist)
                                 },
                                 initialPath = route.path,
+                                favoriteOf = { item ->
+                                    FavoriteItem(
+                                        kind = FavoriteKind.EmbyTitle,
+                                        name = item.displayTitle,
+                                        target = item.id,
+                                        sourceId = source.id,
+                                        isVideo = true,
+                                        thumbnailUri = emby.imageUrl(item, EmbyImageType.Primary),
+                                    )
+                                },
+                                isFavorite = favoritesStore::isFavorite,
+                                onToggleFavorite = { favoritesStore.setFavorite(it, !favoritesStore.isFavorite(it.key)) },
                                 certificateTrusted = source.trustedCertSha256.isNotEmpty(),
                                 onTrustCertificate = { sha256 ->
                                     NetworkSourceStore(context).setTrustedCert(source.id, sha256)
