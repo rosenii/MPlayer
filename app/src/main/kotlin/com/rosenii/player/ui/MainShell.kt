@@ -538,6 +538,7 @@ fun MainShell(
                                 onOpenLibrary = onOpenLibrary,
                                 onOpenFile = onOpenFile,
                                 onPlayStream = onPlayStream,
+                                onPullDown = onPullDownHome,
                             )
 
                             Destination.Network -> NetworkPage(

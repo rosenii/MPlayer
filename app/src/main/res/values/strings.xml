@@ -582,6 +582,7 @@
     <string name="pro_feature_subscriptions_summary">Subscription sources: sites, IPTV and subscriptions.</string>
     <string name="pro_feature_home_title">Custom home</string>
     <string name="pro_feature_home_summary">Set Videos, Music or Folders as the app\'s home from their More menu. Long-press the Home tab to switch.</string>
+    <string name="pro_feature_private_summary">Pull down to open and manage the private space, with identity verification.</string>
     <string name="subscription_disabled">Off</string>
     <string name="iptv_ungrouped">Ungrouped</string>
     <string name="live_badge">Live</string>

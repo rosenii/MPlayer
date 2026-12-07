@@ -524,6 +524,7 @@
     <string name="pro_feature_subscriptions_summary">Subscription sources: sites, IPTV and subscriptions.</string>
     <string name="pro_feature_home_title">Eigene Startseite</string>
     <string name="pro_feature_home_summary">Videos, Musik oder Ordner über das Mehr-Menü als App-Startseite festlegen. Startseiten-Tab lange drücken zum Wechseln.</string>
+    <string name="pro_feature_private_summary">Nach unten ziehen, um den privaten Bereich zu öffnen und zu verwalten (mit Identitätsprüfung).</string>
     <string name="subscription_disabled">Off</string>
     <string name="music_info_size">Dateigröße</string>
     <string name="music_info_bit_depth">Bittiefe</string>

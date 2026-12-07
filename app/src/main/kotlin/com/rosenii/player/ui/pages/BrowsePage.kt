@@ -1,6 +1,13 @@
 package com.rosenii.player.ui.pages
 
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -59,11 +66,23 @@ fun BrowsePage(
     onOpenLibrary: (LibraryKind) -> Unit,
     onOpenFile: () -> Unit,
     onPlayStream: (String) -> Unit,
+    onPullDown: (() -> Unit)? = null,
 ) {
     var showNetworkDialog by remember { mutableStateOf(false) }
     var streamUrl by remember { mutableStateOf("") }
 
-    PageList(state, scrollBehavior, contentPadding) {
+    var pullProgress by remember { mutableFloatStateOf(0f) }
+    Box(modifier = Modifier.fillMaxSize()) {
+    PageList(
+        state = state,
+        scrollBehavior = scrollBehavior,
+        contentPadding = contentPadding,
+        onPullDown = onPullDown,
+        // Same deliberate long pull as Home: the hint shows first, verification starts on release.
+        pullDownThreshold = 150.dp,
+        pullDownResistance = 0.6f,
+        onPullProgress = { pullProgress = it },
+    ) {
         item(key = "media-title") { SmallTitle(text = stringResource(R.string.browse_media_library)) }
         item(key = "media") {
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
@@ -151,6 +170,21 @@ fun BrowsePage(
                 )
             }
         }
+    }
+    if (onPullDown != null && pullProgress > 0.3f) {
+        Text(
+            text = stringResource(
+                if (pullProgress >= 1f) R.string.home_pull_release else R.string.home_pull_keep,
+            ),
+            color = MiuixTheme.colorScheme.primary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = contentPadding.calculateTopPadding() + 12.dp)
+                .alpha(((pullProgress - 0.3f) / 0.5f).coerceIn(0f, 1f)),
+        )
+    }
     }
 
     val trimmedUrl = streamUrl.trim()

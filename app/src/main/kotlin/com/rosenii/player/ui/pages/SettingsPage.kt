@@ -503,7 +503,7 @@ private fun HomeContentSheet(
                     title = stringResource(R.string.home_pull_private),
                     items = switchLabels,
                     selectedIndex = if (layout.homePullPrivate) 0 else 1,
-                    onSelectedIndexChange = { onLayoutChange(layout.copy(homePullPrivate = it == 0)) },
+                    onSelectedIndexChange = { if (pro) onLayoutChange(layout.copy(homePullPrivate = it == 0)) else context.toastProLocked() },
                     backdrop = backdrop,
                 )
             }

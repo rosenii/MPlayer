@@ -284,6 +284,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             .forEach(favoritesStore::removeSource)
     }
     val privateStore = remember(context) { PrivateSpaceStore(context) }
+    // Private space is an M Pro feature: adding items and opening the space need the unlock; removing stays allowed.
+    val setPrivateGated: (FavoriteItem, Boolean) -> Unit = { item, private ->
+        if (private && !proSettings.unlocked) context.toastProLocked() else privateStore.setPrivate(item, private)
+    }
     // Network sources that were deleted take what was imported from them out of the private space too.
     LaunchedEffect(sourceRevision) {
         val ids = withContext(Dispatchers.IO) { NetworkSourceStore(context).load().map { it.id }.toSet() }
@@ -726,6 +730,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         if (result.resultCode == Activity.RESULT_OK) openRoute(Route.Private())
     }
     val requestPrivateSpace: () -> Unit = request@{
+        if (!proSettings.unlocked) {
+            context.toastProLocked()
+            return@request
+        }
         if (authenticating || backStack.any { it is Route.Private }) return@request
         authenticating = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -1286,7 +1294,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             favorites = favoritesStore.items,
             onSetFavorite = favoritesStore::setFavorite,
             privateKeys = privateKeys,
-            onSetPrivate = privateStore::setPrivate,
+            onSetPrivate = setPrivateGated,
             // The Music page's first row: the favorited songs, opening "My favorites" on its Music tab.
             favoriteMusicCount = publicFavorites.count { !it.isFolder && !it.isVideo },
             onOpenFavoriteMusic = { openRoute(Route.Favorites(0)) },
@@ -1419,8 +1427,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         onOpenAllFavorites = { openRoute(Route.Favorites()) },
                         onSetFavorite = favoritesStore::setFavorite,
                         privateKeys = privateKeys,
-                        onSetPrivate = privateStore::setPrivate,
-                        onPullDownHome = if (layoutSettings.homePullPrivate) requestPrivateSpace else null,
+                        onSetPrivate = setPrivateGated,
+                        onPullDownHome = if (layoutSettings.homePullPrivate && proSettings.unlocked) requestPrivateSpace else null,
                         nowPlaying = nowPlaying,
                         onOpenPlayer = { openRoute(Route.Player) },
                     )
@@ -1495,7 +1503,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         onBack = popRoute,
                         onOpenFavorite = openFavorite,
                         onSetFavorite = favoritesStore::setFavorite,
-                        onSetPrivate = privateStore::setPrivate,
+                        onSetPrivate = setPrivateGated,
                     )
                 }
 
@@ -1716,7 +1724,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                                 favorites = favoritesStore.items,
                                 onSetFavorite = favoritesStore::setFavorite,
                                 privateKeys = privateKeys,
-                                onSetPrivate = privateStore::setPrivate,
+                                onSetPrivate = setPrivateGated,
                                 provider = provider,
                                 fileLayout = layoutSettings.layoutFor(ViewPage.Network),
                                 onBack = popRoute,

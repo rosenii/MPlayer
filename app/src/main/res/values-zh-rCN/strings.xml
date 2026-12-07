@@ -578,6 +578,7 @@
     <string name="pro_feature_subscriptions_summary">订阅源：站点、IPTV 与订阅。</string>
     <string name="pro_feature_home_title">自定义首页</string>
     <string name="pro_feature_home_summary">在视频、音乐、文件夹页的更多菜单中设为应用首页，长按底栏首页可切换。</string>
+    <string name="pro_feature_private_summary">下拉进入并管理隐私空间，需要身份验证。</string>
     <string name="subscription_disabled">已停用</string>
     <string name="iptv_ungrouped">未分组</string>
     <string name="live_badge">直播</string>

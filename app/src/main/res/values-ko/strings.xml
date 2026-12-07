@@ -520,6 +520,7 @@
     <string name="pro_feature_subscriptions_summary">Subscription sources: sites, IPTV and subscriptions.</string>
     <string name="pro_feature_home_title">홈 사용자 지정</string>
     <string name="pro_feature_home_summary">동영상·음악·폴더의 더보기 메뉴에서 앱 홈으로 설정합니다. 홈 탭을 길게 눌러 전환합니다.</string>
+    <string name="pro_feature_private_summary">아래로 당겨 개인 공간을 열고 관리합니다(본인 확인 필요).</string>
     <string name="subscription_disabled">Off</string>
     <string name="music_info_size">파일 크기</string>
     <string name="music_info_bit_depth">비트 심도</string>
