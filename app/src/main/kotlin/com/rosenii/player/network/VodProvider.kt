@@ -525,7 +525,8 @@ class VodProvider(
 
     private suspend fun fetchPage(op: Op): VodPage {
         val (text, base) = if (site.type == 3) {
-            val answer = callSpider { spider ->
+            // Detail pages are where config rows (netdisk login) show their dialogs.
+            val answer = callSpider(refreshActivity = op is Op.Detail) { spider ->
                 when (op) {
                     Op.Classes -> spider.homeContent(true)
                     is Op.Videos -> when {
@@ -599,7 +600,7 @@ class VodProvider(
     }
 
     /** Runs [block] on the site's spider (loaded on first use); anything the jar throws becomes a failure. */
-    private suspend fun callSpider(block: (com.github.catvod.crawler.Spider) -> String?): String {
+    private suspend fun callSpider(refreshActivity: Boolean = false, block: (com.github.catvod.crawler.Spider) -> String?): String {
         val className = spiderClass ?: throw RemoteException(RemoteException.Reason.Unsupported, "type 3")
         val jar = spiderJarUrl() ?: throw RemoteException(RemoteException.Reason.Unsupported, "jar")
         // Jars may post their own notifications (progress, notices) while loading or running; keep those away.
@@ -607,10 +608,13 @@ class VodProvider(
         val spider = SpiderRuntime.obtain(context, jar, className, spiderExt())
         return withContext(Dispatchers.IO) {
             try {
+                // The jar finds the activity for its dialogs (login QR codes) through its lifecycle callbacks.
+                if (refreshActivity) (context.applicationContext as? com.rosenii.player.PlayerApplication)?.refreshSpiderActivity()
                 block(spider).orEmpty()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                com.rosenii.player.CrashLog.event("A spider call failed", e)
                 throw RemoteException(RemoteException.Reason.Server, e.javaClass.simpleName, e)
             } finally {
                 SpiderNotificationGuard.watch(context, 5_000L)

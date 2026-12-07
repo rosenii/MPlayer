@@ -209,7 +209,7 @@
     <string name="network_hint_ftp">Address in the form ftp://192.168.1.2. Use ftpes:// for FTP with explicit TLS or ftps:// for implicit TLS (port 990); the port can be added as :2121. The root directory can pick a folder on the server. Leave the username empty for anonymous access.</string>
     <string name="network_hint_emby">Emby server address, for example http://192.168.1.2:8096. Sign in with the server account; browsing starts at your libraries.</string>
     <string name="emby_continue_watching">Continue watching</string>
-    <string name="emby_my_media">My media</string>
+    <string name="emby_my_media">Groups</string>
     <string name="emby_view_all">View all</string>
     <string name="emby_episodes">Episodes</string>
     <string name="emby_seasons">Seasons</string>

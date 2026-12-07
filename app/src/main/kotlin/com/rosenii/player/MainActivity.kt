@@ -1,5 +1,8 @@
 package com.rosenii.player
 
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -31,6 +34,24 @@ class MainActivity : ComponentActivity() {
         // The same intent is redelivered after a recreation, so it is only honoured on a fresh start.
         if (savedInstanceState == null) handleIntent(intent)
         setContent { MPlayerApp(openPlayerRequest = openPlayerRequest) }
+        if (savedInstanceState == null) showLastCrash()
+    }
+
+    /** The previous run ended in a crash: its stack trace is offered for copying (to be sent along with a bug report). */
+    private fun showLastCrash() {
+        val text = CrashLog.takeLastCrash(this) ?: return
+        window.decorView.post {
+            if (isFinishing || isDestroyed) return@post
+            AlertDialog.Builder(this)
+                .setTitle("上次运行异常退出")
+                .setMessage(text.take(2_500))
+                .setPositiveButton("复制日志") { _, _ ->
+                    (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                        ?.setPrimaryClip(ClipData.newPlainText("crash", text))
+                }
+                .setNegativeButton("关闭", null)
+                .show()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

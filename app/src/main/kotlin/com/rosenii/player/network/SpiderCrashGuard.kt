@@ -18,6 +18,7 @@ object SpiderCrashGuard {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             if (thread !== Looper.getMainLooper().thread && fromSpider(error)) {
                 Log.w(TAG, "A spider thread failed: ${error.javaClass.simpleName}", error)
+                com.rosenii.player.CrashLog.event("A spider thread failed (swallowed)", error)
             } else {
                 previous?.uncaughtException(thread, error)
             }
@@ -31,6 +32,7 @@ object SpiderCrashGuard {
                 } catch (e: Throwable) {
                     if (!fromSpider(e)) throw e
                     Log.w(TAG, "A spider callback on the main thread failed: ${e.javaClass.simpleName}", e)
+                    com.rosenii.player.CrashLog.event("A spider callback on the main thread failed (swallowed)", e)
                 }
             }
         }

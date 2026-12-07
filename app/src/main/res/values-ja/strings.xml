@@ -201,7 +201,7 @@
     <string name="network_hint_ftp">アドレスは ftp://192.168.1.2 の形式で入力します。明示的 TLS には ftpes://、暗黙的 TLS（ポート 990）には ftps:// を使い、ポートは :2121 のように追加できます。ルートディレクトリでサーバー上のフォルダを指定できます。ユーザー名を空にすると匿名アクセスになります。</string>
     <string name="network_hint_emby">Emby サーバーのアドレス（例: http://192.168.1.2:8096）。サーバーのアカウントでログインすると、ライブラリから表示されます。</string>
     <string name="emby_continue_watching">続きを見る</string>
-    <string name="emby_my_media">マイメディア</string>
+    <string name="emby_my_media">グループ一覧</string>
     <string name="emby_view_all">すべて表示</string>
     <string name="emby_episodes">エピソード</string>
     <string name="emby_seasons">シーズン</string>

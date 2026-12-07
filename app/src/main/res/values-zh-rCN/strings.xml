@@ -205,7 +205,7 @@
     <string name="network_hint_ftp">地址格式为 ftp://192.168.1.2。显式 TLS 加密请用 ftpes://，隐式 TLS（990 端口）请用 ftps://，端口可写成 :2121。根目录可指定服务器上的文件夹。用户名留空为匿名访问。</string>
     <string name="network_hint_emby">填写 Emby 服务器地址，例如 http://192.168.1.2:8096。使用服务器账号登录，浏览从媒体库开始。</string>
     <string name="emby_continue_watching">继续观看</string>
-    <string name="emby_my_media">我的媒体</string>
+    <string name="emby_my_media">分组列表</string>
     <string name="emby_view_all">查看全部</string>
     <string name="emby_episodes">剧集</string>
     <string name="emby_seasons">季</string>

@@ -209,7 +209,7 @@
     <string name="network_hint_ftp">Dirección con el formato ftp://192.168.1.2. Usa ftpes:// para FTP con TLS explícito o ftps:// para TLS implícito (puerto 990); el puerto se puede añadir como :2121. Con el directorio raíz puedes elegir una carpeta del servidor. Deja el usuario vacío para el acceso anónimo.</string>
     <string name="network_hint_emby">Dirección del servidor Emby, por ejemplo http://192.168.1.2:8096. Inicia sesión con la cuenta del servidor; se muestran tus bibliotecas.</string>
     <string name="emby_continue_watching">Continuar viendo</string>
-    <string name="emby_my_media">Mis medios</string>
+    <string name="emby_my_media">Lista de grupos</string>
     <string name="emby_view_all">Ver todo</string>
     <string name="emby_episodes">Episodios</string>
     <string name="emby_seasons">Temporadas</string>

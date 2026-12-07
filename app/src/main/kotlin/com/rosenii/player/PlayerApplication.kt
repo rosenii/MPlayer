@@ -27,6 +27,7 @@ class PlayerApplication : Application() {
         super.onCreate()
         // `super`: the app's own tracker must not be replayed to itself.
         super.registerActivityLifecycleCallbacks(tracker)
+        CrashLog.install(this)
         SpiderCrashGuard.install()
     }
 
@@ -47,6 +48,16 @@ class PlayerApplication : Application() {
         replay(safe)
     }
 
+    /**
+     * Brings the jars' lifecycle callbacks up to date with the activity that is on screen. A spider that is about to
+     * show a dialog asks its own record for the activity; one that lost it (the activity was recreated, a callback
+     * failed) would answer that its host cannot show dialogs.
+     */
+    fun refreshSpiderActivity() {
+        val callbacks = synchronized(wrapped) { wrapped.values.toList() }
+        for (callback in callbacks) replay(callback, onlyResumed = true)
+    }
+
     override fun unregisterActivityLifecycleCallbacks(callback: ActivityLifecycleCallbacks) {
         val safe = synchronized(wrapped) { wrapped.remove(callback) }
         super.unregisterActivityLifecycleCallbacks(safe ?: callback)
@@ -58,6 +69,7 @@ class PlayerApplication : Application() {
                 block()
             } catch (e: Throwable) {
                 Log.w("SpiderCallbacks", "A spider lifecycle callback failed: ${e.javaClass.simpleName}", e)
+                CrashLog.event("A spider lifecycle callback failed", e)
             }
         }
 
@@ -74,10 +86,10 @@ class PlayerApplication : Application() {
         override fun onActivityDestroyed(activity: Activity) = guarded { inner.onActivityDestroyed(activity) }
     }
 
-    private fun replay(callback: ActivityLifecycleCallbacks) {
+    private fun replay(callback: ActivityLifecycleCallbacks, onlyResumed: Boolean = false) {
         val work = Runnable {
             val snapshot = synchronized(tracked) {
-                tracked.mapNotNull { t -> t.activity.get()?.let { Triple(it, t.started, t.resumed) } }
+                tracked.filter { !onlyResumed || it.resumed }.mapNotNull { t -> t.activity.get()?.let { Triple(it, t.started, t.resumed) } }
             }
             for ((activity, started, resumed) in snapshot) {
                 try {
