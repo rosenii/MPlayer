@@ -19,7 +19,10 @@ import com.rosenii.player.R
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.network.EmbyBackend
 import com.rosenii.player.network.EmbyImageType
+import com.rosenii.player.network.AudioSong
+import com.rosenii.player.network.AudioSource
 import com.rosenii.player.network.EmbyItem
+import com.rosenii.player.network.MusicPluginEngine
 import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.bindKey
 import kotlinx.coroutines.CancellationException
@@ -51,6 +54,13 @@ sealed interface SiteSearch {
     data object Failed : SiteSearch
 }
 
+/** The state of the picked music source (MusicFree plugin) while the music page is searched. */
+sealed interface AudioSearch {
+    data object Loading : AudioSearch
+    data class Done(val songs: List<AudioSong>) : AudioSearch
+    data class Failed(val message: String) : AudioSearch
+}
+
 /**
  * Music page ↔ bound music sites. Provided once at the app root ([LocalMusicNetworkSearch]); the bind sheet
  * reads / writes the bound keys, the music search lists the bound sites' results and plays them.
@@ -67,6 +77,8 @@ class MusicNetworkSearch(
     val play: (song: NetworkSong, siblings: List<NetworkSong>) -> Unit,
     /** Queues [song] right after the playing one. */
     val playNext: (NetworkSong) -> Unit,
+    /** Resolves the stream of a music source's [AudioSong] through its plugin and plays it. */
+    val playAudio: (song: AudioSong, siblings: List<AudioSong>) -> Unit = { _, _ -> },
 )
 
 val LocalMusicNetworkSearch = compositionLocalOf<MusicNetworkSearch?> { null }
@@ -221,5 +233,82 @@ fun LazyListScope.networkSearchSections(
             SmallTitle(text = if (state is SiteSearch.Done) "${site.name} · ${state.songs.size}" else site.name)
         }
         networkSiteResults(site, state, layout, network, onClick)
+    }
+}
+
+private const val AUDIO_TIMEOUT_MS = 40_000L
+
+/** Searches one music source (plugin); never throws (except cancellation): a failing plugin is [AudioSearch.Failed] with its reason. */
+internal suspend fun searchAudio(source: AudioSource, query: String): AudioSearch =
+    try {
+        val songs = withTimeoutOrNull(AUDIO_TIMEOUT_MS) { MusicPluginEngine.search(source, query) }
+        if (songs == null) AudioSearch.Failed("") else AudioSearch.Done(songs)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AudioSearch.Failed(e.message.orEmpty())
+    }
+
+/** Covers of music-source songs are not loaded yet: the same placeholder as a local song without artwork. */
+private fun audioArtwork(): @Composable (Modifier, Dp, Dp) -> Unit =
+    { modifier, cornerRadius, iconSize ->
+        MediaArtwork(uri = null, isVideo = false, modifier = modifier, cornerRadius = cornerRadius, iconSize = iconSize)
+    }
+
+/** The result rows of one music source, without a title: its songs, or a note while it is searching / found nothing / failed. */
+fun LazyListScope.audioSourceResults(
+    source: AudioSource,
+    state: AudioSearch,
+    layout: FileLayout,
+    onClick: (song: AudioSong, siblings: List<AudioSong>) -> Unit,
+) {
+    when (state) {
+        AudioSearch.Loading -> item(key = "audio-loading-${source.key}") {
+            NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
+        }
+
+        is AudioSearch.Failed -> item(key = "audio-failed-${source.key}") {
+            val reason = state.message.takeIf { it.isNotBlank() }
+            NetworkInfoCard(stringResource(R.string.music_search_failed) + (if (reason != null) "\n$reason" else ""))
+        }
+
+        is AudioSearch.Done -> if (state.songs.isEmpty()) {
+            item(key = "audio-empty-${source.key}") { NetworkInfoCard(stringResource(R.string.search_empty)) }
+        } else when (layout) {
+            FileLayout.List -> items(state.songs, key = { it.entry.uri }) { song ->
+                MediaRowCard(
+                    entry = song.entry,
+                    onClick = { onClick(song, state.songs) },
+                    artwork = audioArtwork(),
+                    showPlayNext = false,
+                    showQualityBadge = false,
+                )
+            }
+
+            FileLayout.Grid -> items(
+                items = state.songs.chunked(2),
+                key = { chunk -> chunk.joinToString("|") { it.entry.uri } },
+            ) { chunk ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PageHorizontalPadding)
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    chunk.forEach { song ->
+                        MediaGridCard(
+                            entry = song.entry,
+                            onClick = { onClick(song, state.songs) },
+                            artwork = audioArtwork(),
+                            showPlayNext = false,
+                            showQualityBadge = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (chunk.size < 2) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
     }
 }

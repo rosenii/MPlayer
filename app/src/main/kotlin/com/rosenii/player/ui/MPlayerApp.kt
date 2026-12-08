@@ -91,6 +91,9 @@ import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.player.QueueItem
 import com.rosenii.player.player.appendAll
 import com.rosenii.player.network.AudioFeed
+import com.rosenii.player.network.AudioSong
+import com.rosenii.player.network.MusicPluginEngine
+import com.rosenii.player.network.PlayHeaders
 import com.rosenii.player.network.EmbyImageType
 import com.rosenii.player.network.EmbyItem
 import com.rosenii.player.network.SearchSongInfo
@@ -1002,6 +1005,32 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         openRoute(Route.Player)
         resolveJob = scope.launch { resolveAndPlay(song, siblings) }
     }
+    // A song of a music source (MusicFree plugin): the player opens at once, then the plugin resolves its stream.
+    val musicAudioPlay: (AudioSong, List<AudioSong>) -> Unit = { song, _ ->
+        resolveJob?.cancel()
+        resolvingPlay = true
+        openRoute(Route.Player)
+        resolveJob = scope.launch {
+            try {
+                val media = MusicPluginEngine.resolve(song)
+                if (media == null) {
+                    Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                    abandonResolving()
+                    return@launch
+                }
+                PlayHeaders.register(media.url, media.headers)
+                val entry = song.entry.copy(uri = media.url)
+                AudioFeed.clear()
+                playRemoteQueue(listOf(entry), entry)
+                resolvingPlay = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, e.message?.takeIf { it.isNotBlank() } ?: remotePlayFailed, Toast.LENGTH_SHORT).show()
+                abandonResolving()
+            }
+        }
+    }
     // A favorited site song: the player opens at once (expanding from the tapped card), then the site is looked
     // up again and the song's stream resolved like a fresh search result.
     netSongOpener[0] = { item ->
@@ -1132,6 +1161,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         }
     }
     val latestMusicPlay by rememberUpdatedState(musicSearchPlay)
+    val latestMusicAudioPlay by rememberUpdatedState(musicAudioPlay)
     val latestMusicPlayNext by rememberUpdatedState(musicSearchPlayNext)
     val latestMusicProviderFor by rememberUpdatedState(musicProviderFor)
     // M Pro gates subscriptions, so a locked app searches locally only (the binding itself is kept).
@@ -1147,6 +1177,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             providerFor = { entry -> latestMusicProviderFor(entry) },
             play = { song, siblings -> latestMusicPlay(song, siblings) },
             playNext = { song -> latestMusicPlayNext(song) },
+            playAudio = { song, siblings -> latestMusicAudioPlay(song, siblings) },
         )
     }
 

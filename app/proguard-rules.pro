@@ -46,3 +46,9 @@
 # Media3 FFmpeg audio decoder: DefaultRenderersFactory loads FfmpegAudioRenderer by reflection and the library calls JNI.
 -keep class androidx.media3.decoder.ffmpeg.** { *; }
 -dontwarn androidx.media3.decoder.ffmpeg.**
+
+# QuickJS (MusicFree plugins): the native library calls back into these classes by name, and the host object
+# handed to the scripts is bound through reflection on its interface methods.
+-keep class app.cash.quickjs.** { *; }
+-keep interface com.rosenii.player.network.MusicHost { *; }
+-dontwarn app.cash.quickjs.**

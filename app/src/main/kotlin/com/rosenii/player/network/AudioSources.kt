@@ -7,6 +7,8 @@ data class AudioSource(
     val name: String,
     val subscriptionName: String,
     val plugin: MusicPlugin,
+    /** The subscription's address: for a plugin pasted as script text (no url of its own) that text is the script. */
+    val subscriptionAddress: String = "",
 )
 
 object AudioSources {
@@ -16,7 +18,7 @@ object AudioSources {
             if (!subscription.enabled) continue
             for (plugin in subscription.plugins) {
                 if (plugin.pluginKey in subscription.disabledPlugins) continue
-                add(AudioSource("${subscription.id}:${plugin.pluginKey}", plugin.name, subscription.name, plugin))
+                add(AudioSource("${subscription.id}:${plugin.pluginKey}", plugin.name, subscription.name, plugin, subscription.address))
             }
         }
     }

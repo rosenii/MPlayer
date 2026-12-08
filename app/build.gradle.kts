@@ -16,8 +16,8 @@ android {
         applicationId = "com.rosenii.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 179
-        versionName = "1.0.79"
+        versionCode = 1
+        versionName = "0.1.0"
     }
 
     // Miuix main (and androidx.compose 1.13) ship JVM 21 bytecode; inline functions such as miuix-nav's
@@ -103,4 +103,6 @@ dependencies {
     implementation(libs.androidsvg)
     // Host-provided library for VOD spider jars (they reference com.google.gson.Gson but do not bundle it).
     implementation(libs.gson)
+    // QuickJS runs the MusicFree plugin scripts (音源订阅) for the music search's 音源 tab.
+    implementation(libs.quickjs)
 }

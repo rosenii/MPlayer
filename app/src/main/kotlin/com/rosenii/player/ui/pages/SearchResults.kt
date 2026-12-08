@@ -37,11 +37,14 @@ import com.rosenii.player.network.AudioSources
 import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.bindKey
+import com.rosenii.player.ui.AudioSearch
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.MusicNetworkSearch
 import com.rosenii.player.ui.NetworkInfoCard
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.SiteSearch
+import com.rosenii.player.ui.audioSourceResults
+import com.rosenii.player.ui.searchAudio
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.networkSiteResults
 import com.rosenii.player.ui.searchSite
@@ -160,11 +163,24 @@ private fun MusicSearchResults(
         }
     }
 
+    // Only the picked music source is searched (a plugin script runs per search); finished searches are kept per
+    // query and source, so switching back shows them at once.
+    val audioStates = remember { mutableStateMapOf<String, AudioSearch>() }
     var tab by rememberSaveable { mutableIntStateOf(TAB_LOCAL) }
     var siteIndex by rememberSaveable { mutableIntStateOf(0) }
     var audioIndex by rememberSaveable { mutableIntStateOf(0) }
     val siteSelected = siteIndex.coerceIn(0, (sites.size - 1).coerceAtLeast(0))
     val audioSelected = audioIndex.coerceIn(0, (audio.size - 1).coerceAtLeast(0))
+
+    val pickedAudio = audio.getOrNull(audioSelected)
+    LaunchedEffect(query, tab, pickedAudio?.key) {
+        if (tab != TAB_AUDIO || pickedAudio == null) return@LaunchedEffect
+        val key = "$query\u0000${pickedAudio.key}"
+        if (audioStates[key] is AudioSearch.Done) return@LaunchedEffect
+        audioStates.remove(key)
+        delay(NETWORK_DEBOUNCE_MS)
+        audioStates[key] = searchAudio(pickedAudio, query)
+    }
 
     // Only touch the list state while the result list is attached; a new query or tab starts at the top.
     LaunchedEffect(query, tab, siteSelected, audioSelected) { state.scrollToItem(0) }
@@ -253,9 +269,13 @@ private fun MusicSearchResults(
                     NetworkInfoCard(stringResource(R.string.music_search_no_audio))
                 }
 
-                // The plugins are listed and picked, but running their scripts is not built yet.
-                else -> item(key = "audio-unsupported-${audio[audioSelected].key}") {
-                    NetworkInfoCard(stringResource(R.string.music_search_audio_unsupported, audio[audioSelected].name))
+                else -> {
+                    val source = audio[audioSelected]
+                    audioSourceResults(source, audioStates["$query\u0000${source.key}"] ?: AudioSearch.Loading, layout) { song, siblings ->
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        network.playAudio(song, siblings)
+                    }
                 }
             }
         }
