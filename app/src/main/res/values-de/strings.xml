@@ -481,11 +481,14 @@
     <string name="subscription_edit_title">Abonnement bearbeiten</string>
     <string name="subscription_address">Abo-URL oder -Inhalt</string>
     <string name="subscription_name_hint">Optional</string>
-    <string name="subscription_address_hint">URL / JSON / IPTV-Format</string>
+    <string name="subscription_address_hint">URL / JSON / IPTV-Format / MusicFree-Plugins</string>
     <string name="subscription_add_json">Abo-Datei hinzufügen</string>
     <string name="subscription_read_failed">Datei konnte nicht gelesen werden</string>
     <string name="subscription_json_name">JSON-Abonnement</string>
     <string name="subscription_iptv_name">IPTV-Abonnement</string>
+    <string name="subscription_audio_name">MusicFree-Abonnement</string>
+    <string name="subscription_summary_plugins">%1$d Musik-Plugins</string>
+    <string name="subscription_section_plugins">Musik-Plugins</string>
     <string name="vod_latest">Neueste</string>
     <string name="vod_director">Regie</string>
     <string name="vod_actor">Besetzung</string>
@@ -596,7 +599,7 @@
     <string name="music_cast_this_device">Dieses Telefon</string>
     <string name="music_cast_playing_on">Wiedergabe auf %s</string>
     <string name="music_cast_unsupported">Dieser Titel kann nicht an ein Gerät gesendet werden. Titel auf Netzwerkfreigaben werden nicht unterstützt.</string>
-    <string name="music_add_source">Musikquelle hinzufügen</string>
+    <string name="music_add_source">Musikquellen-Abo hinzufügen</string>
     <string name="subscription_group_vod">VOD-Abonnements</string>
     <string name="subscription_group_iptv">IPTV-Abonnements</string>
     <string name="subscription_group_audio">Musikquellen-Abonnements</string>

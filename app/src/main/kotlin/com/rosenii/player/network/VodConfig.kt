@@ -30,11 +30,20 @@ data class VodLive(
     val raw: String,
 )
 
+/** One MusicFree plugin of a music-source subscription: [url] is where its script lives (blank for pasted script text). */
+data class MusicPlugin(
+    val name: String,
+    val url: String,
+    val version: String = "",
+)
+
 /** What a subscription URL / file contained. */
 data class VodConfig(
     val spider: String?,
     val sites: List<VodSite>,
     val lives: List<VodLive>,
+    /** MusicFree plugins (music-source subscription); empty for VOD / IPTV configurations. */
+    val plugins: List<MusicPlugin> = emptyList(),
 )
 
 /**
@@ -85,7 +94,10 @@ class VodConfigException(val kind: Kind, cause: Throwable? = null) : Exception(c
  *    whose entries are downloaded and merged;
  *  - single sites: an array of `{"name": …, "api": …}` objects, or one such object;
  *  - an IPTV channel list: M3U / M3U8 (`#EXTM3U`, `#EXTINF`) or TXT (`分组,#genre#` followed by `名称,地址`
- *    lines), which becomes one entry of the IPTV tab.
+ *    lines), which becomes one entry of the IPTV tab;
+ *  - a MusicFree music-source subscription: `{"plugins": [{"name", "url", "version"}, …]}`, a plain array of such
+ *    entries whose urls are `.js` scripts, one plugin object, or a single plugin script (a `.js` link or pasted code
+ *    with `module.exports` / `platform`). Their plugins are listed under 订阅 → 音源订阅.
  * Real-world files are often not strict JSON (// and slash-star comments, trailing commas, a byte-order
  * mark), so those are tolerated.
  */
@@ -135,6 +147,68 @@ object VodConfigParser {
             if (TXT_CHANNEL_LINE.containsMatchIn(l) && !l.substringBefore(',').contains("://")) return true
         }
         return false
+    }
+
+    /** A plugin address: a `.js` script, ignoring any query / fragment. */
+    private fun isScriptUrl(url: String): Boolean =
+        url.trim().substringBefore('#').substringBefore('?').lowercase().endsWith(".js")
+
+    private val PLUGIN_PLATFORM = Regex("""\bplatform\s*:\s*(["'`])(.+?)\1""")
+    private val PLUGIN_VERSION = Regex("""\bversion\s*:\s*(["'`])(.+?)\1""")
+
+    /** True for the text of one MusicFree plugin script (CommonJS module exporting an object with a `platform`). */
+    fun looksLikePluginScript(text: String): Boolean {
+        val t = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+        if (t.startsWith("{") || t.startsWith("[") || t.startsWith("#EXTM3U")) return false
+        return t.contains("module.exports") && PLUGIN_PLATFORM.containsMatchIn(t)
+    }
+
+    /** One plugin read from a script; [source] is the URL it was downloaded from, null for pasted / file text. */
+    private fun pluginScriptConfig(text: String, source: String?): VodConfig {
+        val name = PLUGIN_PLATFORM.find(text)?.groupValues?.get(2)?.trim()?.ifBlank { null }
+            ?: source?.let(::hostOf) ?: "MusicFree"
+        val version = PLUGIN_VERSION.find(text)?.groupValues?.get(2)?.trim().orEmpty()
+        return VodConfig(null, emptyList(), emptyList(), listOf(MusicPlugin(name, source.orEmpty(), version)))
+    }
+
+    /** A MusicFree plugin entry: needs a `.js` [url]; a blank name falls back to the file name. */
+    private fun pluginFrom(o: JSONObject, base: String?): MusicPlugin? {
+        val url = o.text("url") ?: return null
+        if (!isScriptUrl(url)) return null
+        val absolute = absoluteUrl(base, url.trim()) ?: return null
+        val name = o.text("name")
+            ?: absolute.substringBefore('#').substringBefore('?').substringAfterLast('/').substringBeforeLast('.').ifBlank { null }
+            ?: hostOf(absolute) ?: return null
+        return MusicPlugin(name, absolute, o.text("version").orEmpty())
+    }
+
+    /** The plugins of a `plugins` array, an array of plugin objects, or a single plugin object. */
+    private fun pluginsFrom(array: JSONArray, base: String?): List<MusicPlugin> = buildList {
+        for (i in 0 until array.length()) array.optJSONObject(i)?.let { o -> pluginFrom(o, base)?.let(::add) }
+    }.distinctBy { it.url }
+
+    /** An array of objects that all point at `.js` scripts: a MusicFree plugin list (a warehouse points at configurations). */
+    private fun isPluginArray(array: JSONArray): Boolean {
+        val objects = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+        return objects.isNotEmpty() && objects.all { o -> o.text("url")?.let(::isScriptUrl) == true }
+    }
+
+    /** True when [text] is a music-source subscription (MusicFree JSON or a plugin script) rather than a VOD / IPTV one. */
+    fun looksLikeMusicPlugins(text: String): Boolean {
+        if (looksLikePluginScript(text)) return true
+        val unwrapped = unwrap(text)
+        if (!looksLikeJson(unwrapped)) return false
+        return try {
+            val value = JSONTokener(removeTrailingCommas(stripComments(unwrapped.trimStart('\uFEFF', ' ', '\n', '\r', '\t')))).nextValue()
+            when (value) {
+                is JSONObject -> value.optJSONArray("plugins")?.let { pluginsFrom(it, null).isNotEmpty() } == true ||
+                    (value.optJSONArray("sites") == null && value.optJSONArray("lives") == null && pluginFrom(value, null) != null)
+                is JSONArray -> isPluginArray(value)
+                else -> false
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** Parses configuration JSON / IPTV text; throws [VodConfigException] (Parse) for a warehouse or unusable text. */
@@ -221,6 +295,7 @@ object VodConfigParser {
 
     private fun parseAny(input: String, source: String?): Parsed {
         val text = unwrap(input)
+        if (looksLikePluginScript(text)) return Parsed.Config(pluginScriptConfig(text, source))
         if (looksLikeIptv(text)) return Parsed.Config(iptvConfig(text, source))
         val cleaned = removeTrailingCommas(stripComments(text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')))
         val value = try {
@@ -231,9 +306,15 @@ object VodConfigParser {
         val sites = ArrayList<VodSite>()
         val lives = ArrayList<VodLive>()
         val entries = ArrayList<WarehouseEntry>()
+        val plugins = ArrayList<MusicPlugin>()
         var spider: String? = null
         when (value) {
             is JSONObject -> {
+                // MusicFree: {"plugins": [{"name", "url", "version"}, …]}; one plugin object is a one-plugin subscription.
+                value.optJSONArray("plugins")?.let { plugins += pluginsFrom(it, source) }
+                if (plugins.isEmpty() && value.optJSONArray("sites") == null && value.optJSONArray("lives") == null) {
+                    pluginFrom(value, source)?.let(plugins::add)
+                }
                 spider = value.text("spider")?.let { absolutize(source, it, allowRoot = true) }
                 // The parse services (`parses`) belong to the whole configuration; every site carries a copy so a
                 // site can resolve web-page play links on its own (see VodProvider).
@@ -251,14 +332,19 @@ object VodConfigParser {
             }
 
             is JSONArray -> {
-                // Entries with an api are single sites; ones with only a url point at other configurations.
-                value.forEachObject { o -> if (o.text("api") != null) siteFrom(o, 1, source, null)?.let(sites::add) }
-                collectEntries(value, entries, "url", "name")
+                // An array whose entries are all `.js` plugin links is a MusicFree plugin list, not a warehouse.
+                if (isPluginArray(value)) {
+                    plugins += pluginsFrom(value, source)
+                } else {
+                    // Entries with an api are single sites; ones with only a url point at other configurations.
+                    value.forEachObject { o -> if (o.text("api") != null) siteFrom(o, 1, source, null)?.let(sites::add) }
+                    collectEntries(value, entries, "url", "name")
+                }
             }
 
             else -> throw VodConfigException(VodConfigException.Kind.Parse)
         }
-        if (sites.isNotEmpty() || lives.isNotEmpty()) return Parsed.Config(VodConfig(spider, sites, lives))
+        if (sites.isNotEmpty() || lives.isNotEmpty() || plugins.isNotEmpty()) return Parsed.Config(VodConfig(spider, sites, lives, plugins))
         if (entries.isNotEmpty()) return Parsed.Warehouse(entries)
         throw VodConfigException(VodConfigException.Kind.Parse)
     }
@@ -340,11 +426,11 @@ object VodConfigParser {
     suspend fun fetchAndParse(url: String): VodConfig = resolve(parseAny(download(url), url), url, 0)
 
     /** True for a subscription that is a URL (it can be downloaded again); pasted / file content cannot. */
-    fun isRemote(address: String): Boolean = !looksLikeJson(address) && !looksLikeIptv(address)
+    fun isRemote(address: String): Boolean = !looksLikeJson(address) && !looksLikeIptv(address) && !looksLikePluginScript(address)
 
     /** Parses a subscription's address: pasted / file JSON or IPTV text directly, a URL by downloading it. */
     suspend fun load(address: String): VodConfig =
-        if (looksLikeJson(address) || looksLikeIptv(address)) resolve(parseAny(address, null), null, 0) else fetchAndParse(address.trim())
+        if (!isRemote(address)) resolve(parseAny(address, null), null, 0) else fetchAndParse(address.trim())
 
     /** A configuration as is; a warehouse becomes the merge of every entry that could be downloaded. */
     private suspend fun resolve(parsed: Parsed, base: String?, depth: Int): VodConfig {
@@ -378,6 +464,7 @@ object VodConfigParser {
             spider = configs.firstNotNullOfOrNull { it.spider },
             sites = configs.flatMap { it.sites },
             lives = configs.flatMap { it.lives },
+            plugins = configs.flatMap { it.plugins }.distinctBy { it.url.ifBlank { it.name } },
         )
     }
 

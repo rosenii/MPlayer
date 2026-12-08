@@ -489,11 +489,14 @@
     <string name="subscription_edit_title">Изменить подписку</string>
     <string name="subscription_address">URL или содержимое подписки</string>
     <string name="subscription_name_hint">Необязательно</string>
-    <string name="subscription_address_hint">URL / JSON / формат IPTV</string>
+    <string name="subscription_address_hint">URL / JSON / формат IPTV / плагины MusicFree</string>
     <string name="subscription_add_json">Добавить файл подписки</string>
     <string name="subscription_read_failed">Не удалось прочитать файл</string>
     <string name="subscription_json_name">Подписка JSON</string>
     <string name="subscription_iptv_name">Подписка IPTV</string>
+    <string name="subscription_audio_name">Подписка MusicFree</string>
+    <string name="subscription_summary_plugins">Музыкальных плагинов: %1$d</string>
+    <string name="subscription_section_plugins">Музыкальные плагины</string>
     <string name="vod_latest">Новинки</string>
     <string name="vod_director">Режиссёр</string>
     <string name="vod_actor">В ролях</string>
@@ -604,7 +607,7 @@
     <string name="music_cast_this_device">Этот телефон</string>
     <string name="music_cast_playing_on">Воспроизведение на %s</string>
     <string name="music_cast_unsupported">Эту композицию нельзя отправить на устройство. Композиции из сетевых папок не поддерживаются.</string>
-    <string name="music_add_source">Добавить источник музыки</string>
+    <string name="music_add_source">Добавить подписку на источники музыки</string>
     <string name="subscription_group_vod">VOD-подписки</string>
     <string name="subscription_group_iptv">IPTV-подписки</string>
     <string name="subscription_group_audio">Подписки на источники музыки</string>

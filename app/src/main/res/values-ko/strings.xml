@@ -477,11 +477,14 @@
     <string name="subscription_edit_title">구독 편집</string>
     <string name="subscription_address">구독 URL 또는 내용</string>
     <string name="subscription_name_hint">선택 사항</string>
-    <string name="subscription_address_hint">URL / JSON / IPTV 형식</string>
+    <string name="subscription_address_hint">URL / JSON / IPTV 형식 / MusicFree 플러그인</string>
     <string name="subscription_add_json">구독 파일 추가</string>
     <string name="subscription_read_failed">파일을 읽을 수 없습니다</string>
     <string name="subscription_json_name">JSON 구독</string>
     <string name="subscription_iptv_name">IPTV 구독</string>
+    <string name="subscription_audio_name">MusicFree 구독</string>
+    <string name="subscription_summary_plugins">음원 플러그인 %1$d개</string>
+    <string name="subscription_section_plugins">음원 플러그인</string>
     <string name="vod_latest">최근 업데이트</string>
     <string name="vod_director">감독</string>
     <string name="vod_actor">출연</string>
@@ -592,7 +595,7 @@
     <string name="music_cast_this_device">이 휴대전화</string>
     <string name="music_cast_playing_on">%s에서 재생 중</string>
     <string name="music_cast_unsupported">이 곡은 기기로 보낼 수 없습니다. 네트워크 공유의 곡은 지원되지 않습니다.</string>
-    <string name="music_add_source">음원 추가</string>
+    <string name="music_add_source">음원 구독 추가</string>
     <string name="subscription_group_vod">VOD 구독</string>
     <string name="subscription_group_iptv">IPTV 구독</string>
     <string name="subscription_group_audio">음원 구독</string>

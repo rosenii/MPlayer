@@ -529,11 +529,14 @@
     <string name="subscription_edit_title">编辑订阅</string>
     <string name="subscription_address">订阅地址或内容</string>
     <string name="subscription_name_hint">可选项</string>
-    <string name="subscription_address_hint">URL链接/JSON格式/IPTV格式</string>
+    <string name="subscription_address_hint">URL链接/JSON格式/IPTV格式/MusicFree 插件</string>
     <string name="subscription_add_json">添加订阅文件</string>
     <string name="subscription_read_failed">无法读取该文件</string>
     <string name="subscription_json_name">JSON 订阅</string>
     <string name="subscription_iptv_name">IPTV 订阅</string>
+    <string name="subscription_audio_name">MusicFree 订阅</string>
+    <string name="subscription_summary_plugins">%1$d 个音源插件</string>
+    <string name="subscription_section_plugins">音源插件</string>
     <string name="vod_latest">最近更新</string>
     <string name="vod_director">导演</string>
     <string name="vod_actor">主演</string>
@@ -665,7 +668,7 @@
     <string name="music_cast_this_device">本机</string>
     <string name="music_cast_playing_on">正在%s播放中</string>
     <string name="music_cast_unsupported">该歌曲无法流转到其他设备（暂不支持网络共享里的歌曲）</string>
-    <string name="music_add_source">添加音源</string>
+    <string name="music_add_source">添加音源订阅</string>
     <string name="subscription_group_vod">VOD订阅</string>
     <string name="subscription_group_iptv">IPTV订阅</string>
     <string name="subscription_group_audio">音源订阅</string>

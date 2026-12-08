@@ -1,6 +1,9 @@
 package com.rosenii.player.network
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,7 +23,19 @@ data class Subscription(
     /** [toggleId]s of the sites / IPTV lists the user switched off inside this subscription. */
     val disabledSites: Set<String> = emptySet(),
     val disabledLives: Set<String> = emptySet(),
+    /** MusicFree plugins the last successful parse found: a subscription with some is a 音源订阅. */
+    val plugins: List<MusicPlugin> = emptyList(),
+    /** Added as a music-source subscription: listed under 音源订阅 even before its address has been parsed. */
+    val audio: Boolean = false,
+    /** [MusicPlugin.pluginKey]s of the plugins the user switched off inside this subscription. */
+    val disabledPlugins: Set<String> = emptySet(),
 )
+
+/** Identity of a plugin inside its subscription, for the per-item switches. */
+val MusicPlugin.pluginKey: String get() = url.ifBlank { name }
+
+/** True for a music-source subscription (MusicFree plugins), as opposed to a VOD / IPTV one. */
+val Subscription.isAudio: Boolean get() = audio || plugins.isNotEmpty()
 
 /** Identity of a site / IPTV list inside its subscription, for the per-item switches. */
 val VodSite.toggleId: String get() = key.ifBlank { name }
@@ -52,6 +67,11 @@ class SubscriptionStore(context: Context) {
                             enabled = o.optBoolean("enabled", true),
                             disabledSites = o.optJSONArray("disabledSites").strings().toSet(),
                             disabledLives = o.optJSONArray("disabledLives").strings().toSet(),
+                            plugins = o.optJSONArray("plugins").mapObjects { p ->
+                                MusicPlugin(p.optString("name"), p.optString("url"), p.optString("version"))
+                            },
+                            audio = o.optBoolean("audio", false),
+                            disabledPlugins = o.optJSONArray("disabledPlugins").strings().toSet(),
                         ),
                     )
                 }
@@ -69,6 +89,14 @@ class SubscriptionStore(context: Context) {
                     .put("enabled", s.enabled)
                     .put("disabledSites", JSONArray(s.disabledSites.toList()))
                     .put("disabledLives", JSONArray(s.disabledLives.toList()))
+                    .put("audio", s.audio)
+                    .put("disabledPlugins", JSONArray(s.disabledPlugins.toList()))
+                    .put(
+                        "plugins",
+                        JSONArray().also { a ->
+                            s.plugins.forEach { a.put(JSONObject().put("name", it.name).put("url", it.url).put("version", it.version)) }
+                        },
+                    )
                     .put(
                         "sites",
                         JSONArray().also { a ->
@@ -88,6 +116,7 @@ class SubscriptionStore(context: Context) {
             )
         }
         prefs.edit().putString(KEY, array.toString()).apply()
+        revision++
     }
 
     private fun JSONArray?.strings(): List<String> = buildList {
@@ -100,7 +129,14 @@ class SubscriptionStore(context: Context) {
         }
     }
 
-    private companion object {
-        const val KEY = "subscriptions"
+    companion object {
+        private const val KEY = "subscriptions"
+
+        /**
+         * Bumped on every [save]. The 网络 page and the music page each hold their own copy of the list, so a copy
+         * that sees the revision move reloads it (see [com.rosenii.player.ui.pages.NetworkPageState.syncSubscriptions]).
+         */
+        var revision by mutableIntStateOf(0)
+            private set
     }
 }

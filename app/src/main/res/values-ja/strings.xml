@@ -477,11 +477,14 @@
     <string name="subscription_edit_title">購読を編集</string>
     <string name="subscription_address">購読 URL またはコンテンツ</string>
     <string name="subscription_name_hint">任意</string>
-    <string name="subscription_address_hint">URL / JSON / IPTV 形式</string>
+    <string name="subscription_address_hint">URL / JSON / IPTV 形式 / MusicFree プラグイン</string>
     <string name="subscription_add_json">購読ファイルを追加</string>
     <string name="subscription_read_failed">ファイルを読み込めませんでした</string>
     <string name="subscription_json_name">JSON 購読</string>
     <string name="subscription_iptv_name">IPTV 購読</string>
+    <string name="subscription_audio_name">MusicFree 購読</string>
+    <string name="subscription_summary_plugins">音源プラグイン %1$d 件</string>
+    <string name="subscription_section_plugins">音源プラグイン</string>
     <string name="vod_latest">新着</string>
     <string name="vod_director">監督</string>
     <string name="vod_actor">出演</string>
@@ -592,7 +595,7 @@
     <string name="music_cast_this_device">このスマートフォン</string>
     <string name="music_cast_playing_on">%sで再生中</string>
     <string name="music_cast_unsupported">この曲はデバイスに送信できません。ネットワーク共有上の曲には対応していません。</string>
-    <string name="music_add_source">音源を追加</string>
+    <string name="music_add_source">音源購読を追加</string>
     <string name="subscription_group_vod">VOD購読</string>
     <string name="subscription_group_iptv">IPTV購読</string>
     <string name="subscription_group_audio">音源購読</string>

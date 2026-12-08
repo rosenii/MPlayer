@@ -164,8 +164,9 @@ fun LibraryScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     // Music only: the sheet that binds VOD music sites to this page's search.
     var showBindSheet by remember { mutableStateOf(false) }
-    var showAddSourceDialog by remember { mutableStateOf(false) }
     val musicSearch = LocalMusicNetworkSearch.current
+    // Music only: its 添加音源订阅 entry opens the Network page's 添加订阅 dialog on a state of its own (downloads outlive this page).
+    val musicSubscriptions = if (kind == LibraryKind.Music && musicSearch != null) rememberNetworkPageState(appScope = true) else null
     val proUnlocked = LocalProUnlocked.current
     val context = LocalContext.current
     // Pushed pages search in their own overlay; the embedded Home tab uses the shell's one (see [onOpenSearch]).
@@ -524,7 +525,8 @@ fun LibraryScreen(
                                     text = addSourceLabel,
                                     onClick = {
                                         showMoreMenu = false
-                                        showAddSourceDialog = true
+                                        // 订阅源 is Pro only, so adding a subscription is too.
+                                        if (proUnlocked) musicSubscriptions?.openSubscriptionAdd() else context.toastProLocked()
                                     },
                                 ),
                             ),
@@ -605,11 +607,7 @@ fun LibraryScreen(
         }
 
         if (kind == LibraryKind.Music && musicSearch != null) {
-            AddMusicSourceDialog(
-                show = showAddSourceDialog,
-                onDismiss = { showAddSourceDialog = false },
-                backdrop = backdrop,
-            )
+            musicSubscriptions?.let { SubscriptionDialog(state = it, backdrop = backdrop, audio = true) }
             MusicBindSheet(
                 show = showBindSheet,
                 onDismiss = { showBindSheet = false },

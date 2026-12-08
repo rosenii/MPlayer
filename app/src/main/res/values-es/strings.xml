@@ -485,11 +485,14 @@
     <string name="subscription_edit_title">Editar suscripción</string>
     <string name="subscription_address">URL o contenido de suscripción</string>
     <string name="subscription_name_hint">Opcional</string>
-    <string name="subscription_address_hint">URL / JSON / formato IPTV</string>
+    <string name="subscription_address_hint">URL / JSON / formato IPTV / complementos MusicFree</string>
     <string name="subscription_add_json">Añadir archivo de suscripción</string>
     <string name="subscription_read_failed">No se pudo leer el archivo</string>
     <string name="subscription_json_name">Suscripción JSON</string>
     <string name="subscription_iptv_name">Suscripción IPTV</string>
+    <string name="subscription_audio_name">Suscripción MusicFree</string>
+    <string name="subscription_summary_plugins">%1$d complementos de música</string>
+    <string name="subscription_section_plugins">Complementos de música</string>
     <string name="vod_latest">Recientes</string>
     <string name="vod_director">Director</string>
     <string name="vod_actor">Reparto</string>
@@ -600,7 +603,7 @@
     <string name="music_cast_this_device">Este teléfono</string>
     <string name="music_cast_playing_on">Reproduciendo en %s</string>
     <string name="music_cast_unsupported">No se puede enviar esta canción a un dispositivo. Las canciones de recursos de red no son compatibles.</string>
-    <string name="music_add_source">Añadir fuente de música</string>
+    <string name="music_add_source">Añadir suscripción de fuentes de música</string>
     <string name="subscription_group_vod">Suscripciones VOD</string>
     <string name="subscription_group_iptv">Suscripciones IPTV</string>
     <string name="subscription_group_audio">Suscripciones de fuentes de música</string>

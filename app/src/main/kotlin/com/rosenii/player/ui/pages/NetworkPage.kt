@@ -93,7 +93,10 @@ import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.VodLiveChecker
 import com.rosenii.player.network.VodLiveEntry
 import com.rosenii.player.network.VodSiteStatus
+import com.rosenii.player.network.MusicPlugin
 import com.rosenii.player.network.SubscriptionStore
+import com.rosenii.player.network.isAudio
+import com.rosenii.player.network.pluginKey
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.PageView
@@ -104,6 +107,8 @@ import com.rosenii.player.ui.PageList
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -306,6 +311,17 @@ class NetworkPageState(
     }
 
     /** Picks up sources changed elsewhere, for example a certificate trusted from the remote browser. */
+    private var seenSubscriptionRevision = SubscriptionStore.revision
+
+    /** Another page (the music page's 添加音源订阅) may have saved subscriptions: pick them up. */
+    fun syncSubscriptions() {
+        val revision = SubscriptionStore.revision
+        if (revision == seenSubscriptionRevision) return
+        seenSubscriptionRevision = revision
+        val stored = subscriptionStore.load()
+        if (stored != subscriptions) subscriptions = stored
+    }
+
     fun syncWithStore() {
         val revision = NetworkSourceStore.revision
         if (revision == seenRevision) return
@@ -360,21 +376,32 @@ class NetworkPageState(
         subscriptionAddress = ""
     }
 
-    /** Adds the subscription; a blank name falls back to the URL's host, or [jsonName] / [iptvName] for pasted content. */
-    fun saveSubscription(jsonName: String, iptvName: String) {
+    /**
+     * Adds the subscription; a blank name falls back to the URL's host, or [jsonName] / [iptvName] / [audioName] for
+     * pasted content. [audio]: the dialog was opened from the music page, so the entry is listed under 音源订阅 at
+     * once; [notify] shows a toast when its first load has finished (the music page has no list to watch).
+     */
+    fun saveSubscription(
+        jsonName: String,
+        iptvName: String,
+        audioName: String = jsonName,
+        audio: Boolean = false,
+        notify: Boolean = false,
+    ) {
         val address = subscriptionAddress.trim()
         if (address.isEmpty()) return
         // A pasted / file collection ({"urls": [{"name", "url"}, …]}) becomes one subscription per entry, named after it.
         if (editingSubscriptionId == null) {
             val entries = VodConfigParser.collectionEntries(address)
             if (entries != null) {
-                addCollection(entries)
+                addCollection(entries, audio)
                 closeSubscriptionDialog()
                 return
             }
         }
         val name = subscriptionName.trim().ifEmpty {
             when {
+                VodConfigParser.looksLikeMusicPlugins(address) -> audioName
                 VodConfigParser.looksLikeJson(address) -> jsonName
                 VodConfigParser.looksLikeIptv(address) -> iptvName
                 else -> address.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { address }
@@ -385,7 +412,7 @@ class NetworkPageState(
         // The sites and lives found earlier stay until the new address has been parsed successfully.
         val previous = subscriptions.firstOrNull { it.id == id }
         // Editing keeps the parsed sites / lists and every on / off switch.
-        val entry = previous?.copy(name = name, address = address) ?: Subscription(id, name, address)
+        val entry = previous?.copy(name = name, address = address) ?: Subscription(id, name, address, audio = audio)
         subscriptions = if (editing != null) subscriptions.map { if (it.id == id) entry else it } else subscriptions + entry
         subscriptionStore.save(subscriptions)
         if (editing == null && VodConfigParser.isRemote(address)) {
@@ -399,13 +426,13 @@ class NetworkPageState(
                 }
                 if (entries != null) {
                     subscriptions = subscriptions.filterNot { it.id == id }
-                    addCollection(entries)
+                    addCollection(entries, audio)
                 } else {
-                    loadSubscription(id)
+                    loadSubscription(id, toastResult = notify)
                 }
             }
         } else {
-            loadSubscription(id)
+            loadSubscription(id, toastResult = notify)
         }
         // Imported subscriptions are listed under 订阅, so show them there.
         subTab = SUBTAB_SUBSCRIPTIONS
@@ -413,7 +440,7 @@ class NetworkPageState(
     }
 
     /** Adds every entry of a collection as its own subscription; addresses that are already subscribed are skipped. */
-    private fun addCollection(entries: List<VodConfigParser.CollectionEntry>) {
+    private fun addCollection(entries: List<VodConfigParser.CollectionEntry>, audio: Boolean = false) {
         val known = subscriptions.map { it.address.trim() }.toMutableSet()
         var nextId = (subscriptions.maxOfOrNull { it.id } ?: 0L) + 1L
         val added = ArrayList<Subscription>()
@@ -422,7 +449,7 @@ class NetworkPageState(
             val name = entry.name.ifEmpty {
                 entry.url.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { entry.url }
             }
-            added += Subscription(nextId++, name, entry.url)
+            added += Subscription(nextId++, name, entry.url, audio = audio)
         }
         if (added.isNotEmpty()) {
             subscriptions = subscriptions + added
@@ -451,7 +478,10 @@ class NetworkPageState(
         scope.launch {
             try {
                 val config = VodConfigParser.load(subscription.address)
-                updateSubscription(id) { it.copy(spider = config.spider, sites = config.sites, lives = config.lives) }
+                updateSubscription(id) {
+                    // Plugins found: a music-source subscription; otherwise whatever hint the entry was added with is dropped.
+                    it.copy(spider = config.spider, sites = config.sites, lives = config.lives, plugins = config.plugins, audio = config.plugins.isNotEmpty())
+                }
                 // A new or changed subscription: check the sites / IPTV lists it brought in (others keep their result).
                 SourceHealth.checkMissing(appContext, subscriptions)
                 if (toastResult) {
@@ -498,6 +528,10 @@ class NetworkPageState(
     fun setLiveEnabled(id: Long, live: VodLive, on: Boolean) {
         updateSubscription(id) { it.copy(disabledLives = if (on) it.disabledLives - live.toggleId else it.disabledLives + live.toggleId) }
         SourceHealth.checkMissing(appContext, subscriptions)
+    }
+
+    fun setPluginEnabled(id: Long, plugin: MusicPlugin, on: Boolean) {
+        updateSubscription(id) { it.copy(disabledPlugins = if (on) it.disabledPlugins - plugin.pluginKey else it.disabledPlugins + plugin.pluginKey) }
     }
 
     private fun updateSubscription(id: Long, transform: (Subscription) -> Subscription) {
@@ -640,12 +674,17 @@ class NetworkPageState(
     }
 }
 
+/** Scope of subscription work started from a page that may be left right after (see [rememberNetworkPageState]). */
+private val AppSubscriptionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
 @Composable
-fun rememberNetworkPageState(): NetworkPageState {
+fun rememberNetworkPageState(appScope: Boolean = false): NetworkPageState {
     val context = LocalContext.current
     val addAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
-    val scope = rememberCoroutineScope()
+    val composeScope = rememberCoroutineScope()
+    // The music page adds subscriptions from a dialog that closes at once: their download must outlive that page.
+    val scope = if (appScope) AppSubscriptionScope else composeScope
     // The shell is taken out of the composition while pages are stacked two or more deep on top of it (a VOD
     // site's second-level page). Without saved tabs it came back on 网络源, so the 站点 card the VOD page
     // collapses into did not exist any more and the page just slid away.
@@ -668,6 +707,8 @@ fun rememberNetworkPageState(): NetworkPageState {
     }
     val revision = NetworkSourceStore.revision
     LaunchedEffect(revision) { state.syncWithStore() }
+    // Read inside the effect (not here) so a save does not recompose every caller.
+    LaunchedEffect(state) { snapshotFlow { SubscriptionStore.revision }.collect { state.syncSubscriptions() } }
     return state
 }
 
@@ -1126,15 +1167,18 @@ private fun <T> LazyListScope.subscriptionItems(
 
 private class SiteGroup(val id: Long, val name: String, val entries: List<VodSiteEntry>)
 
-/** The groups of the 订阅 tab. 音源订阅 has no subscriptions yet: adding music sources is still to come. */
+/** The groups of the 订阅 tab. 音源订阅 holds the MusicFree plugin subscriptions (see [Subscription.isAudio]). */
 private enum class SubscriptionKind(val label: Int) {
     Vod(R.string.subscription_group_vod),
     Iptv(R.string.subscription_group_iptv),
     Audio(R.string.subscription_group_audio),
 }
 
-private fun Subscription.kind(): SubscriptionKind =
-    if (VodConfigParser.looksLikeIptv(address) || (sites.isEmpty() && lives.isNotEmpty())) SubscriptionKind.Iptv else SubscriptionKind.Vod
+private fun Subscription.kind(): SubscriptionKind = when {
+    isAudio -> SubscriptionKind.Audio
+    VodConfigParser.looksLikeIptv(address) || (sites.isEmpty() && lives.isNotEmpty()) -> SubscriptionKind.Iptv
+    else -> SubscriptionKind.Vod
+}
 
 private val SiteGroupHeaderHeight: Dp = 56.dp
 
@@ -1235,7 +1279,9 @@ private fun SubscriptionEmptyCard() {
 /** "48 sites · 4 live lists", or that the subscription is loading / could not be read. */
 @Composable
 private fun subscriptionSummary(state: NetworkPageState, subscription: Subscription): String {
-    val found = if (subscription.sites.isNotEmpty() || subscription.lives.isNotEmpty()) {
+    val found = if (subscription.plugins.isNotEmpty()) {
+        stringResource(R.string.subscription_summary_plugins, subscription.plugins.size)
+    } else if (subscription.sites.isNotEmpty() || subscription.lives.isNotEmpty()) {
         stringResource(R.string.subscription_summary, subscription.sites.size, subscription.lives.size)
     } else {
         null
@@ -1359,12 +1405,13 @@ private fun SubscriptionCard(
         Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
             if (compact) {
                 // Grid cell: type icon top left, update button and switch top right, title and summary below.
-                val iptv = VodConfigParser.looksLikeIptv(subscription.address) ||
-                    (subscription.sites.isEmpty() && subscription.lives.isNotEmpty())
+                val audio = subscription.isAudio
+                val iptv = !audio && (VodConfigParser.looksLikeIptv(subscription.address) ||
+                    (subscription.sites.isEmpty() && subscription.lives.isNotEmpty()))
                 Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = (if (iptv) MiuixIcons.Symbol.Tv else MiuixIcons.Symbol.ShortVideo).toImageVector(),
+                            imageVector = (if (audio) MiuixIcons.Symbol.Music else if (iptv) MiuixIcons.Symbol.Tv else MiuixIcons.Symbol.ShortVideo).toImageVector(),
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 1f else 0.5f),
                             modifier = Modifier.padding(start = 4.dp).size(28.dp),
@@ -1448,7 +1495,7 @@ private fun SubscriptionCard(
             }
             }
             if (expanded) {
-                if (subscription.sites.isEmpty() && subscription.lives.isEmpty()) {
+                if (subscription.sites.isEmpty() && subscription.lives.isEmpty() && subscription.plugins.isEmpty()) {
                     Text(
                         text = stringResource(R.string.subscription_category_empty),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -1464,6 +1511,17 @@ private fun SubscriptionCard(
                             checked = site.toggleId !in subscription.disabledSites,
                             enabled = enabled,
                             onCheckedChange = { state.setSiteEnabled(subscription.id, site, it) },
+                        )
+                    }
+                }
+                if (subscription.plugins.isNotEmpty()) {
+                    SubscriptionSectionLabel(stringResource(R.string.subscription_section_plugins))
+                    subscription.plugins.forEach { plugin ->
+                        SubscriptionToggleRow(
+                            title = if (plugin.version.isBlank()) plugin.name else "${plugin.name} · ${plugin.version}",
+                            checked = plugin.pluginKey !in subscription.disabledPlugins,
+                            enabled = enabled,
+                            onCheckedChange = { state.setPluginEnabled(subscription.id, plugin, it) },
                         )
                     }
                 }
@@ -1916,97 +1974,7 @@ fun BoxScope.NetworkPageOverlays(
         }
     }
 
-    val context = LocalContext.current
-    val readFailed = stringResource(R.string.subscription_read_failed)
-    val pickJson = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            val text = readTextLimited(context, uri)
-            if (text.isNullOrBlank()) {
-                Toast.makeText(context, readFailed, Toast.LENGTH_SHORT).show()
-            } else {
-                state.subscriptionAddress = text.trim()
-            }
-        }
-    }
-    val jsonName = stringResource(R.string.subscription_json_name)
-    val iptvName = stringResource(R.string.subscription_iptv_name)
-    GlassDialog(
-        show = state.showSubscriptionDialog,
-        onDismissRequest = { state.closeSubscriptionDialog() },
-        backdrop = backdrop,
-        title = stringResource(
-            if (state.editingSubscriptionId != null) R.string.subscription_edit_title else R.string.subscription_add_title,
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            NetworkTextField(
-                label = stringResource(R.string.network_name),
-                value = state.subscriptionName,
-                onValueChange = { state.subscriptionName = it },
-                bottomPadding = 4.dp,
-            )
-            NetworkFieldHint(stringResource(R.string.subscription_name_hint))
-            NetworkTextField(
-                label = stringResource(R.string.subscription_address),
-                value = state.subscriptionAddress,
-                onValueChange = { state.subscriptionAddress = it },
-                keyboardType = KeyboardType.Uri,
-                singleLine = !state.subscriptionAddress.contains('\n'),
-                bottomPadding = 4.dp,
-            )
-            NetworkFieldHint(stringResource(R.string.subscription_address_hint))
-            GlassDialogButton(
-                onClick = { pickJson.launch(arrayOf("application/json", "text/plain", "audio/x-mpegurl", "application/vnd.apple.mpegurl", "*/*")) },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (state.editingSubscriptionId != null) R.string.subscription_update_file else R.string.subscription_add_json,
-                    ),
-                    style = MiuixTheme.textStyles.button,
-                    color = MiuixTheme.colorScheme.primary,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (state.editingSubscriptionId != null) {
-                    GlassDialogButton(
-                        onClick = { state.requestDeleteSubscription() },
-                        modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Destructive,
-                    ) {
-                        Text(text = stringResource(R.string.media_delete), style = MiuixTheme.textStyles.button)
-                    }
-                } else {
-                    GlassDialogButton(
-                        onClick = { state.closeSubscriptionDialog() },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
-                    }
-                }
-                GlassDialogButton(
-                    onClick = { state.saveSubscription(jsonName, iptvName) },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Primary,
-                    enabled = state.subscriptionAddress.isNotBlank(),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (state.editingSubscriptionId != null) R.string.network_save else R.string.network_add,
-                        ),
-                        style = MiuixTheme.textStyles.button,
-                    )
-                }
-            }
-        }
-    }
+    SubscriptionDialog(state = state, backdrop = backdrop)
 
     val deletingSubscription = state.deletingSubscription
     GlassDialog(
