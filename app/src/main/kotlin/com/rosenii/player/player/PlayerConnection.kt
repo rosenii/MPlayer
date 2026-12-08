@@ -108,10 +108,10 @@ private fun MediaItem.uriString(): String? =
  * What makes two queue entries "the same song". A music-source song is resolved to a different stream address on
  * every play, so it is identified by its source and id (see [SearchSongs]); anything else by its address.
  */
-private fun songIdentity(uri: String?): String? =
-    uri?.let { u -> SearchSongs.find(u)?.let { "${it.siteKey}\u0000${it.itemId}" } ?: u }
+private fun songIdentity(uri: String): String =
+    SearchSongs.find(uri)?.let { "${it.siteKey}\u0000${it.itemId}" } ?: uri
 
-private fun MediaItem.identity(): String? = songIdentity(uriString())
+private fun MediaItem.identity(): String? = uriString()?.let(::songIdentity)
 
 /**
  * Adds [item] to the queue that is playing and plays it: right after the current song, or, when the song is already
