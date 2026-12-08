@@ -435,18 +435,12 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
     /** Raw image bytes through the source's pinned HTTP client (which adds the Emby token). */
     override suspend fun imageBytes(url: String): ByteArray? {
         val request = Request.Builder().url(url).build()
-        val response = execute(request)
-        if (!response.isSuccessful) {
-            response.close()
-            return null
-        }
-        return response.use { reply ->
-            withContext(Dispatchers.IO) {
-                try {
-                    reply.body?.bytes()
-                } catch (e: IOException) {
-                    null
-                }
+        return execute(request) { reply ->
+            if (!reply.isSuccessful) return@execute null
+            try {
+                reply.body?.bytes()
+            } catch (e: IOException) {
+                null
             }
         }
     }
@@ -524,14 +518,10 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
                 .header(EMBY_TOKEN_HEADER, session.token)
                 .header(EMBY_AUTHORIZATION_HEADER, embyAuthorization())
                 .build()
-            val response = execute(request)
-            if (response.code == 401 && !retried) {
-                response.close()
-                invalidate()
-                retried = true
-                continue
-            }
-            return responseJson(response)
+            val json = execute(request) { if (it.code == 401 && !retried) null else responseJson(it) }
+            if (json != null) return json
+            invalidate()
+            retried = true
         }
     }
 
@@ -937,14 +927,10 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
         var retried = false
         while (true) {
             val session = tokenOrLogin()
-            val response = execute(build(session))
-            if (response.code == 401 && !retried) {
-                response.close()
-                invalidate()
-                retried = true
-                continue
-            }
-            return responseJson(response)
+            val json = execute(build(session)) { if (it.code == 401 && !retried) null else responseJson(it) }
+            if (json != null) return json
+            invalidate()
+            retried = true
         }
     }
 
@@ -975,12 +961,12 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
             .post(payload.toString().toRequestBody(JSON))
             .header(EMBY_AUTHORIZATION_HEADER, embyAuthorization())
             .build()
-        val response = execute(request)
-        if (response.code == 401 || response.code == 403) {
-            response.close()
-            throw RemoteException(RemoteException.Reason.Unauthorized)
+        val json = execute(request) { response ->
+            if (response.code == 401 || response.code == 403) {
+                throw RemoteException(RemoteException.Reason.Unauthorized)
+            }
+            responseJson(response)
         }
-        val json = responseJson(response)
         val token = json.optString("AccessToken")
         val userId = json.optJSONObject("User")?.optString("Id").orEmpty()
         if (token.isBlank() || userId.isBlank()) {
@@ -1002,9 +988,9 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
             .header(EMBY_AUTHORIZATION_HEADER, embyAuthorization())
             .build()
 
-    private suspend fun execute(request: Request): Response =
+    private suspend fun <T> execute(request: Request, read: (Response) -> T): T =
         try {
-            client.newCall(request).await()
+            client.newCall(request).fetch(read)
         } catch (e: IOException) {
             if (e.isCertificateProblem()) {
                 throw RemoteException(RemoteException.Reason.Certificate, e.message, e)
@@ -1012,17 +998,11 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
             throw RemoteException(RemoteException.Reason.Network, e.message, e)
         }
 
-    private suspend fun responseJson(response: Response): JSONObject = response.use { reply ->
+    private fun responseJson(reply: Response): JSONObject {
         if (!reply.isSuccessful) throw failure(reply.code)
-        val text = withContext(Dispatchers.IO) {
-            try {
-                reply.body?.string().orEmpty()
-            } catch (e: IOException) {
-                throw RemoteException(RemoteException.Reason.Network, e.message, e)
-            }
-        }
-        if (text.isBlank()) return@use JSONObject()
-        try {
+        val text = reply.body?.string().orEmpty()
+        if (text.isBlank()) return JSONObject()
+        return try {
             JSONObject(text)
         } catch (e: JSONException) {
             throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)

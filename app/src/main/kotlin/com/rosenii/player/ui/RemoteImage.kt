@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import com.rosenii.player.network.fetch
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -130,7 +131,7 @@ internal fun CoverUrlImage(
                 } else {
                     runCatching {
                         val request = okhttp3.Request.Builder().url(url).build()
-                        com.rosenii.player.network.HttpClients.forPin("").newCall(request).execute().use { response ->
+                        com.rosenii.player.network.HttpClients.forPin("").newCall(request).fetch { response ->
                             if (response.isSuccessful) response.body?.bytes() else null
                         }
                     }.getOrNull()?.let { bytes ->

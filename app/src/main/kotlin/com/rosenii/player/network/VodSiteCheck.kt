@@ -97,24 +97,19 @@ object VodLiveChecker {
         } catch (e: IllegalArgumentException) {
             return false
         }
-        val call = HttpClients.forPin("").newCall(request)
         return try {
             withTimeoutOrNull(TIMEOUT_MS) {
-                withContext(Dispatchers.IO) {
-                    call.execute().use { response ->
-                        if (!response.isSuccessful) return@use false
-                        val source = response.body?.source() ?: return@use false
-                        source.request(1L)
-                        source.buffer.size > 0L
-                    }
+                HttpClients.forPin("").newCall(request).fetch { response ->
+                    if (!response.isSuccessful) return@fetch false
+                    val source = response.body?.source() ?: return@fetch false
+                    source.request(1L)
+                    source.buffer.size > 0L
                 }
             } ?: false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             false
-        } finally {
-            call.cancel()
         }
     }
 }

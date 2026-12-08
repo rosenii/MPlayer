@@ -1,11 +1,16 @@
 package com.rosenii.player.network
 
+import java.util.concurrent.LinkedBlockingQueue
+import okhttp3.Response
+import okhttp3.Callback
+import okhttp3.Call
 import android.util.Base64
 import android.util.Log
 import com.whl.quickjs.android.QuickJSLoader
 import com.whl.quickjs.wrapper.JSCallFunction
 import com.whl.quickjs.wrapper.QuickJSContext
 import com.rosenii.player.library.MediaEntry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -48,8 +53,9 @@ class MusicPluginException(message: String) : Exception(message)
  * hex) and a minimal Buffer. Anything else (cheerio, dayjs, ...) loads as a stub that fails with a clear message
  * only when the plugin actually calls it.
  *
- * Every call runs in a fresh engine, on the caller's thread (the engine is bound to it): scripts only ever wait on
- * [Host] calls, which block. The engine runs the pending promise jobs after each evaluate, so async/await works.
+ * Every call runs in a fresh engine, bound to the thread that created it. HTTP requests are enqueued on OkHttp, so
+ * those of one plugin run side by side; their answers are queued and handed to the script on the engine's thread.
+ * The engine runs the pending promise jobs after each evaluate, so async/await works.
  */
 object MusicPluginEngine {
     private const val FAVORITE_PREFIX = "audio:"
@@ -174,7 +180,7 @@ object MusicPluginEngine {
     }
 
     /** The plugin's script: downloaded once per address (kept in memory), or the pasted text of its subscription. */
-    private fun scriptOf(source: AudioSource): String {
+    private suspend fun scriptOf(source: AudioSource): String {
         val url = source.plugin.url
         val key = url.ifBlank { source.key }
         scripts[key]?.let { return it }
@@ -184,10 +190,10 @@ object MusicPluginEngine {
         return text
     }
 
-    private fun download(url: String): String {
+    private suspend fun download(url: String): String {
         try {
             val client = HttpClients.forPin("").newBuilder().callTimeout(20, TimeUnit.SECONDS).build()
-            return client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { response ->
+            return client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).fetch { response ->
                 if (!response.isSuccessful) throw MusicPluginException("下载插件失败（HTTP ${response.code}）")
                 response.body?.string().orEmpty()
             }
@@ -205,7 +211,8 @@ object MusicPluginEngine {
      * JSON that `done` was given. Throws [MusicPluginException] when the script fails or does not answer in time.
      */
     private fun run(script: String, call: String, timeoutMs: Long, alive: () -> Boolean): String {
-        val host = Host()
+        val deadline = System.currentTimeMillis() + timeoutMs
+        val host = Host(deadline)
         nativeLibrary
         val engine = QuickJSContext.create()
         try {
@@ -232,28 +239,48 @@ object MusicPluginEngine {
             } catch (e: Exception) {
                 host.tolerate(e)
             }
-            // Promise jobs already ran inside evaluate; what is left are the plugin's timers, which __drain fires
-            // (followed again by the jobs they queued) until the plugin has answered.
-            val deadline = System.currentTimeMillis() + timeoutMs
+            // Promise jobs already ran inside evaluate. Until the plugin has answered, wait for finished requests
+            // and due timers, and run what they unblock.
             while (host.payload == null && host.error == null) {
-                if (!alive()) throw MusicPluginException("已取消")
+                if (!alive()) throw CancellationException()
                 if (System.currentTimeMillis() > deadline) throw MusicPluginException("插件没有响应（超时）")
+                val finished = host.finished.poll(10, TimeUnit.MILLISECONDS)
                 try {
+                    if (finished != null) engine.evaluate("__httpDone($finished);", "http.js")
                     engine.evaluate("__drain();", "drain.js")
                 } catch (e: Exception) {
                     host.tolerate(e)
                 }
-                if (host.payload == null && host.error == null) Thread.sleep(5)
             }
             host.error?.let { throw MusicPluginException(it.take(200)) }
             return host.payload ?: "null"
         } finally {
+            host.cancelRequests()
             engine.destroy()
         }
     }
 
     /** The app's side of the `host` object the scripts talk to. */
-    private class Host {
+    private class Host(private val deadline: Long) {
+        /** Ids of requests whose answer waits in [answers]; filled by OkHttp's threads. */
+        val finished = LinkedBlockingQueue<Int>()
+        private val answers = ConcurrentHashMap<Int, String>()
+        private val calls = ConcurrentHashMap<Int, Call>()
+        private var lastId = 0
+
+        fun cancelRequests() {
+            calls.values.forEach { it.cancel() }
+            calls.clear()
+        }
+
+        private fun answer(id: Int, json: String) {
+            calls.remove(id)
+            answers[id] = json
+            finished.offer(id)
+        }
+
+        private fun failureJson(e: Exception): String = JSONObject().put("error", e.message ?: e.toString()).toString()
+
         @Volatile var payload: String? = null
         @Volatile var error: String? = null
 
@@ -275,7 +302,8 @@ object MusicPluginEngine {
                 "log" -> { Log.d("MusicPlugin", a); "" }
                 "done" -> { payload = a; "" }
                 "fail" -> { error = a.ifBlank { "未知错误" }; "" }
-                "http" -> http(a)
+                "http" -> send(a)
+                "take" -> answers.remove(a.toInt()).orEmpty()
                 "hash" -> hex(MessageDigest.getInstance(a).digest(unhex(b)))
                 "hmac" -> {
                     val msg = b.substringBefore(':')
@@ -291,13 +319,25 @@ object MusicPluginEngine {
                 else -> ""
             }
         } catch (e: Exception) {
-            if (op == "http") JSONObject().put("error", e.message ?: e.toString()).toString() else ""
+            ""
         }
 
-        private fun http(requestJson: String): String {
+        /** Starts a request and returns its id; every outcome, also a bad request, arrives through [finished]. */
+        private fun send(requestJson: String): String {
+            val id = ++lastId
+            try {
+                start(id, requestJson)
+            } catch (e: Exception) {
+                answer(id, failureJson(e))
+            }
+            return id.toString()
+        }
+
+        private fun start(id: Int, requestJson: String) {
             val req = JSONObject(requestJson)
             val method = req.optString("method", "GET").uppercase()
-            val timeout = req.optLong("timeout", 15_000L).coerceIn(1_000L, 30_000L)
+            val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
+            val timeout = req.optLong("timeout", 15_000L).coerceIn(1_000L, 30_000L).coerceAtMost(remaining)
             val builder = Request.Builder().url(req.getString("url"))
             var contentType: String? = null
             var hasUserAgent = false
@@ -317,15 +357,32 @@ object MusicPluginEngine {
             }
             builder.method(method, requestBody)
             val client = HttpClients.forPin("").newBuilder().callTimeout(timeout, TimeUnit.MILLISECONDS).build()
-            client.newCall(builder.build()).execute().use { response ->
-                val headers = JSONObject()
-                for (name in response.headers.names()) headers.put(name.lowercase(), response.headers.values(name).joinToString(", "))
-                return JSONObject()
-                    .put("status", response.code)
-                    .put("headers", headers)
-                    .put("body", response.body?.string().orEmpty())
-                    .toString()
-            }
+            val call = client.newCall(builder.build())
+            calls[id] = call
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(call: Call, e: IOException) = answer(id, failureJson(e))
+
+                    override fun onResponse(call: Call, response: Response) {
+                        val json = try {
+                            response.use(::responseJson)
+                        } catch (e: Exception) {
+                            failureJson(e)
+                        }
+                        answer(id, json)
+                    }
+                },
+            )
+        }
+
+        private fun responseJson(response: Response): String {
+            val headers = JSONObject()
+            for (name in response.headers.names()) headers.put(name.lowercase(), response.headers.values(name).joinToString(", "))
+            return JSONObject()
+                .put("status", response.code)
+                .put("headers", headers)
+                .put("body", response.body?.string().orEmpty())
+                .toString()
         }
 
         private fun hex(bytes: ByteArray): String {
@@ -361,13 +418,32 @@ var console = {};
   console[k] = function(){ host.call('log', Array.prototype.map.call(arguments, String).join(' '), ''); };
 });
 var __timers = [];
-function setTimeout(fn, ms){ __timers.push(fn); return __timers.length; }
-function clearTimeout(){}
+var __timerId = 0;
+function setTimeout(fn, ms){
+  var args = Array.prototype.slice.call(arguments, 2);
+  __timers.push({ id: ++__timerId, at: Date.now() + (ms || 0), fn: function(){ fn.apply(null, args); } });
+  return __timerId;
+}
+function clearTimeout(id){ __timers = __timers.filter(function(t){ return t.id !== id; }); }
 function setInterval(){ return 0; }
 function clearInterval(){}
 function __drain(){
-  var guard = 0;
-  while (__timers.length && guard++ < 1000) { var fn = __timers.shift(); try { fn(); } catch (e) {} }
+  var now = Date.now();
+  var due = __timers.filter(function(t){ return t.at <= now; }).sort(function(a, b){ return a.at - b.at || a.id - b.id; });
+  due.forEach(function(t){
+    if (__timers.indexOf(t) < 0) return;
+    clearTimeout(t.id);
+    try { t.fn(); } catch (e) {}
+  });
+}
+var __pending = {};
+function __send(request){
+  return new Promise(function(resolve){ __pending[host.call('http', request, '')] = resolve; });
+}
+function __httpDone(id){
+  var resolve = __pending[id];
+  delete __pending[id];
+  if (resolve) resolve(host.call('take', String(id), ''));
 }
 
 function __utf8hex(s){ return host.call('utf8hex', String(s), ''); }
@@ -422,10 +498,12 @@ function __request(cfg){
     if (ct.indexOf('x-www-form-urlencoded') >= 0) { body = __qsStringify(body); }
     else { body = JSON.stringify(body); if (!ct) headers['Content-Type'] = 'application/json'; }
   }
-  var raw = host.call('http', JSON.stringify({
+  return __send(JSON.stringify({
     url: url, method: String(cfg.method || 'get').toUpperCase(), headers: headers,
     body: body === undefined ? null : body, timeout: cfg.timeout || 15000
-  }), '');
+  })).then(function(raw){ return __response(cfg, raw); });
+}
+function __response(cfg, raw){
   var res = JSON.parse(raw);
   if (res.error) { var ne = new Error(res.error); ne.isAxiosError = true; throw ne; }
   var data = res.body;

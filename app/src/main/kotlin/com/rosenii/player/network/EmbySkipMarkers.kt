@@ -36,11 +36,11 @@ object EmbySkipMarkers {
                 addQueryParameter("Fields", "Chapters")
             }.build()
             val client = HttpClients.forPin("")
-            client.newCall(Request.Builder().url(itemsUrl).get().build()).execute().use { reply ->
-                if (!reply.isSuccessful) return@withContext null
-                val item = JSONObject(reply.body?.string() ?: return@withContext null)
-                    .optJSONArray("Items")?.optJSONObject(0) ?: return@withContext null
-                val chapters = item.optJSONArray("Chapters") ?: return@withContext null
+            client.newCall(Request.Builder().url(itemsUrl).get().build()).fetch { reply ->
+                if (!reply.isSuccessful) return@fetch null
+                val item = JSONObject(reply.body?.string() ?: return@fetch null)
+                    .optJSONArray("Items")?.optJSONObject(0) ?: return@fetch null
+                val chapters = item.optJSONArray("Chapters") ?: return@fetch null
                 var introStart: Long? = null
                 var introEnd: Long? = null
                 var credits: Long? = null

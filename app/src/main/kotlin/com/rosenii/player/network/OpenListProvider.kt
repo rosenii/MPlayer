@@ -1,5 +1,6 @@
 package com.rosenii.player.network
 
+import okhttp3.Response
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
@@ -281,34 +282,29 @@ class OpenListProvider(private val endpoint: OpenListEndpoint) : RemoteProvider 
             .post(body.toString().toRequestBody(JSON))
             .apply { if (token != null) header("Authorization", token) }
             .build()
-        val response = try {
-            client.newCall(request).await()
+        return try {
+            client.newCall(request).fetch(::reply)
         } catch (e: IOException) {
             if (e.isCertificateProblem()) throw RemoteException(RemoteException.Reason.Certificate, e.message, e)
             throw RemoteException(RemoteException.Reason.Network, e.message, e)
         }
-        return response.use { r ->
-            // A proxy in front of the server may answer 401/403 itself, before OpenList sees the request.
-            when (r.code) {
-                401 -> return@use Reply(401, "", null)
-                403 -> return@use Reply(403, "", null)
-                404 -> return@use Reply(404, "", null)
-            }
-            if (!r.isSuccessful) throw RemoteException(RemoteException.Reason.Server, "HTTP ${r.code}")
-            val text = withContext(Dispatchers.IO) {
-                try {
-                    r.body?.string()
-                } catch (e: IOException) {
-                    throw RemoteException(RemoteException.Reason.Network, e.message, e)
-                }
-            } ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
-            try {
-                val json = JSONObject(text)
-                Reply(json.optInt("code", -1), json.optString("message"), json.optJSONObject("data"))
-            } catch (e: JSONException) {
-                // Not JSON at all: the address most likely points at something other than OpenList.
-                throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)
-            }
+    }
+
+    private fun reply(r: Response): Reply {
+        // A proxy in front of the server may answer 401/403 itself, before OpenList sees the request.
+        when (r.code) {
+            401 -> return Reply(401, "", null)
+            403 -> return Reply(403, "", null)
+            404 -> return Reply(404, "", null)
+        }
+        if (!r.isSuccessful) throw RemoteException(RemoteException.Reason.Server, "HTTP ${r.code}")
+        val text = r.body?.string() ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
+        try {
+            val json = JSONObject(text)
+            return Reply(json.optInt("code", -1), json.optString("message"), json.optJSONObject("data"))
+        } catch (e: JSONException) {
+            // Not JSON at all: the address most likely points at something other than OpenList.
+            throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)
         }
     }
 

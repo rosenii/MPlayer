@@ -176,7 +176,7 @@ class IptvProvider(
         fresh
     }
 
-    private fun read(): List<LiveChannel> {
+    private suspend fun read(): List<LiveChannel> {
         val raw = runCatching { JSONObject(live.raw) }.getOrNull()
         val inline = raw?.let { IptvParser.parseInline(it, ungroupedLabel) }.orEmpty()
         if (inline.isNotEmpty()) return inline.also(::registerStreams)
@@ -193,7 +193,7 @@ class IptvProvider(
         if (headers.isNotEmpty()) PlayHeaders.registerLive(list.flatMap { it.urls }, headers)
     }
 
-    private fun download(url: String): String {
+    private suspend fun download(url: String): String {
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             throw RemoteException(RemoteException.Reason.InvalidAddress)
         }
@@ -201,7 +201,7 @@ class IptvProvider(
             val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
                 .apply { headers.forEach { (name, value) -> header(name, value) } }
                 .build()
-            client.newCall(request).execute().use { response ->
+            return client.newCall(request).fetch { response ->
                 if (!response.isSuccessful) {
                     throw RemoteException(
                         when (response.code) {
@@ -216,7 +216,7 @@ class IptvProvider(
                 val source = response.body?.source() ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
                 source.request(MAX_BYTES + 1)
                 if (source.buffer.size > MAX_BYTES) throw RemoteException(RemoteException.Reason.InvalidResponse)
-                return source.readUtf8()
+                source.readUtf8()
             }
         } catch (e: RemoteException) {
             throw e
@@ -293,7 +293,7 @@ class IptvProvider(
     override suspend fun imageBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-            client.newCall(request).execute().use { response ->
+            client.newCall(request).fetch { response ->
                 if (response.isSuccessful) response.body?.bytes() else null
             }
         } catch (e: CancellationException) {

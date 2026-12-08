@@ -282,7 +282,7 @@ class VodProvider(
     override suspend fun imageBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-            client.newCall(request).execute().use { response ->
+            client.newCall(request).fetch { response ->
                 if (response.isSuccessful) response.body?.bytes() else null
             }
         } catch (e: CancellationException) {
@@ -399,8 +399,8 @@ class VodProvider(
         try {
             withTimeoutOrNull(PROBE_TIMEOUT_MS) {
                 val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Range", "bytes=0-1023").build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use Kind.Other
+                client.newCall(request).fetch { response ->
+                    if (!response.isSuccessful) return@fetch Kind.Other
                     val type = response.header("Content-Type").orEmpty().lowercase()
                     val head = ByteArray(1024)
                     val n = response.body?.byteStream()?.read(head) ?: -1
@@ -597,7 +597,7 @@ class VodProvider(
             val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
                 .apply { headers.forEach { (name, value) -> header(name, value) } }
                 .build()
-            apiClient.newCall(request).execute().use { response ->
+            apiClient.newCall(request).fetch { response ->
                 if (!response.isSuccessful) {
                     throw RemoteException(
                         when (response.code) {

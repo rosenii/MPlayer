@@ -87,17 +87,17 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
 
     /** PROPFIND on the root only (Depth: 0), without reading the listing. */
     override suspend fun checkConnection() {
-        propfind(endpoint.urlFor("", directory = true), depth = "0").use { r -> requireSuccess(r.code) }
+        propfind(endpoint.urlFor("", directory = true), depth = "0") { r -> requireSuccess(r.code) }
     }
 
-    private suspend fun propfind(url: HttpUrl, depth: String): Response {
+    private suspend fun <T> propfind(url: HttpUrl, depth: String, read: (Response) -> T): T {
         val request = Request.Builder()
             .url(url)
             .method("PROPFIND", PROPFIND_BODY.toRequestBody(XML))
             .header("Depth", depth)
             .build()
         return try {
-            client.newCall(request).await()
+            client.newCall(request).fetch(read)
         } catch (e: IOException) {
             if (e.isCertificateProblem()) throw RemoteException(RemoteException.Reason.Certificate, e.message, e)
             throw RemoteException(RemoteException.Reason.Network, e.message, e)
@@ -116,18 +116,14 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
 
     override suspend fun list(path: String): List<RemoteEntry> {
         val url = endpoint.urlFor(path, directory = true)
-        return propfind(url, depth = "1").use { r ->
+        return propfind(url, depth = "1") { r ->
             requireSuccess(r.code)
             val stream = r.body?.byteStream()
                 ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
-            withContext(Dispatchers.IO) {
-                try {
-                    parseMultiStatus(stream, url, path)
-                } catch (e: org.xmlpull.v1.XmlPullParserException) {
-                    throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)
-                } catch (e: IOException) {
-                    throw RemoteException(RemoteException.Reason.Network, e.message, e)
-                }
+            try {
+                parseMultiStatus(stream, url, path)
+            } catch (e: org.xmlpull.v1.XmlPullParserException) {
+                throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)
             }
         }
     }
@@ -212,20 +208,4 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
         )
     }
-}
-
-/** Cancellable OkHttp call: cancelling the coroutine cancels the request. Shared by the HTTP-based providers. */
-internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
-    cont.invokeOnCancellation { runCatching { cancel() } }
-    enqueue(
-        object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (cont.isActive) cont.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                if (cont.isCancelled) response.close() else cont.resume(response)
-            }
-        },
-    )
 }

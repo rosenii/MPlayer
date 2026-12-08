@@ -400,7 +400,7 @@ object VodConfigParser {
     private suspend fun download(url: String): String = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder().url(url).header("User-Agent", "okhttp/4.12.0").build()
-            HttpClients.forPin("").newCall(request).execute().use { response ->
+            HttpClients.forPin("").newCall(request).fetch { response ->
                 if (!response.isSuccessful) throw VodConfigException(VodConfigException.Kind.Fetch)
                 val input = response.body?.byteStream() ?: throw VodConfigException(VodConfigException.Kind.Fetch)
                 val out = java.io.ByteArrayOutputStream()
