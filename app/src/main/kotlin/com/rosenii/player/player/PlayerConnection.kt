@@ -121,6 +121,16 @@ fun Player.playNext(item: QueueItem): Boolean {
     return true
 }
 
+/** Swaps the playing song's stream for [item] (the same song at another quality), keeping the position and play state. */
+fun Player.replaceCurrent(item: QueueItem, positionMs: Long) {
+    if (mediaItemCount == 0) return
+    val index = currentMediaItemIndex
+    val resume = playWhenReady
+    replaceMediaItem(index, item.toMediaItem())
+    seekTo(index, positionMs.coerceAtLeast(0L))
+    playWhenReady = resume
+}
+
 /** [playNext] for several songs, keeping their order. Returns false when nothing is queued. */
 fun Player.playNextAll(items: List<QueueItem>): Boolean {
     if (mediaItemCount == 0 || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) return false

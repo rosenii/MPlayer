@@ -105,6 +105,7 @@ import com.rosenii.player.network.MusicBindingStore
 import com.rosenii.player.network.bindKey
 import com.rosenii.player.network.resolveBoundSites
 import com.rosenii.player.player.playNext
+import com.rosenii.player.player.replaceCurrent
 import com.rosenii.player.player.playNextAll
 import com.rosenii.player.player.playQueue
 import com.rosenii.player.player.playUri
@@ -1152,6 +1153,37 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     ),
                     favorite,
                 )
+            },
+            switchQuality = { info, level ->
+                // Only a music-source (plugin) song has levels; its plugin resolves the same song again at [level].
+                val p = player
+                if (p == null || !MusicPluginEngine.isAudioSiteKey(info.siteKey)) {
+                    false
+                } else {
+                    try {
+                        val source = withContext(Dispatchers.IO) {
+                            MusicPluginEngine.sourceOf(info.siteKey, AudioSources.list(SubscriptionStore(context).load()))
+                        }
+                        val media = source?.let {
+                            MusicPluginEngine.resolve(
+                                MusicPluginEngine.songFromFavorite(it, info.itemId, info.title, info.artist, info.coverUrl, info.extra),
+                                level,
+                            )
+                        }
+                        if (media == null) {
+                            false
+                        } else {
+                            PlayHeaders.register(media.url, media.headers)
+                            SearchSongs.register(media.url, info)
+                            p.replaceCurrent(QueueItem(Uri.parse(media.url), info.title, info.artist), p.currentPosition)
+                            true
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
             },
             download = { info, url ->
                 if (SongDownloader.statusOf(url) == SongDownloader.Status.Idle) {

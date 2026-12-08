@@ -125,6 +125,7 @@ import com.rosenii.player.R
 import com.rosenii.player.network.CastDevice
 import com.rosenii.player.network.DlnaCast
 import com.rosenii.player.network.SearchSongInfo
+import com.rosenii.player.network.MusicPluginEngine
 import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SongDownloader
 import com.rosenii.player.player.PREF_AUTO_PIP
@@ -281,6 +282,8 @@ class NetSongActions(
     val isFavorite: (SearchSongInfo) -> Boolean,
     val setFavorite: (SearchSongInfo, Boolean) -> Unit,
     val download: (SearchSongInfo, url: String) -> Unit,
+    /** Plays the same music-source song again at a quality level ("low" / "standard" / "high" / "super") from the current position; false when it failed. */
+    val switchQuality: (suspend (SearchSongInfo, level: String) -> Boolean)? = null,
 )
 
 /** What the transient gesture overlay is showing. */
@@ -878,10 +881,47 @@ private fun PlayerContent(
 
     val trackInfo = rememberTrackInfo(mediaUri.takeIf { musicMode })
     val lyricsState = rememberLyrics(mediaUri.takeIf { musicMode })
+    // Sound quality tier of the current song (HQ / SQ / Hi-Res); null = standard quality, no button.
+    val musicQualityContext = LocalContext.current
+    val musicQuality by produceState<AudioQuality?>(null, mediaUri, duration, hasAudioTrack, tracksStale, musicMode) {
+        val uri = mediaUri
+        value = if (!musicMode || uri == null || tracksStale) {
+            null
+        } else {
+            val group = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+            val index = group?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) } }
+            val facts = if (group != null && index != null) {
+                val f = group.getTrackFormat(index)
+                AudioFacts(
+                    mime = f.sampleMimeType.orEmpty(),
+                    sampleRate = f.sampleRate.coerceAtLeast(0),
+                    channels = f.channelCount.coerceAtLeast(0),
+                    bitrate = maxOf(f.averageBitrate, f.bitrate, 0),
+                    bitDepth = when (f.pcmEncoding) {
+                        C.ENCODING_PCM_8BIT -> 8
+                        C.ENCODING_PCM_16BIT -> 16
+                        C.ENCODING_PCM_24BIT -> 24
+                        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32
+                        else -> 0
+                    },
+                )
+            } else {
+                null
+            }
+            AudioQualityStore.details(musicQualityContext, uri, duration.coerceAtLeast(0L), facts).quality
+        }
+    }
     val musicTitle = title.ifBlank { mediaUri?.lastPathSegment.orEmpty() }
     val favoriteUri = mediaUri?.takeIf { it.scheme == "content" || it.scheme == "file" }?.toString()
     // A song streamed from a bound music site: it gets download + favorite buttons of its own.
     val searchSong = if (netSong != null) mediaUri?.toString()?.let(SearchSongs::find) else null
+    // Quality switching: only for a song of a music source (plugin), which can resolve other levels of the same song.
+    val qualitySwitch = netSong?.switchQuality
+    val pluginSong = searchSong != null && qualitySwitch != null && MusicPluginEngine.isAudioSiteKey(searchSong.siteKey)
+    var showQualityDialog by remember { mutableStateOf(false) }
+    var qualityBusy by remember { mutableStateOf(false) }
+    var chosenLevel by remember(searchSong?.siteKey, searchSong?.itemId) { mutableStateOf("standard") }
+    val qualityScope = rememberCoroutineScope()
     val isFavoriteNow = if (searchSong != null && netSong != null) {
         netSong.isFavorite(searchSong)
     } else {
@@ -1539,6 +1579,10 @@ private fun PlayerContent(
                     speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
                     speedContentModifier = Modifier.glassPopupAnchorContent(speedAnchor),
                     onMoreClick = { showMoreMenu = !showMoreMenu },
+                    quality = musicQuality,
+                    // A music-source song always gets the button (it opens the level switcher); others only when HQ / SQ / Hi-Res.
+                    qualityAlways = pluginSong,
+                    onQualityClick = { if (pluginSong) showQualityDialog = true else showInfoDialog = true },
                     moreButtonModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
                     moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
                     backdrop = backdrop,
@@ -1580,6 +1624,55 @@ private fun PlayerContent(
                     visuals = musicPopupVisuals,
                     collapseOnSelection = false,
                 )
+                if (pluginSong && searchSong != null && qualitySwitch != null) {
+                    val failedText = stringResource(R.string.music_quality_failed)
+                    val levels = listOf(
+                        "low" to R.string.music_quality_low,
+                        "standard" to R.string.music_quality_standard,
+                        "high" to R.string.music_quality_high,
+                        "super" to R.string.music_quality_super,
+                    )
+                    val toastContext = LocalContext.current
+                    GlassDialog(
+                        show = showQualityDialog,
+                        onDismissRequest = { if (!qualityBusy) showQualityDialog = false },
+                        backdrop = backdrop,
+                        title = stringResource(R.string.music_quality),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            levels.forEach { (level, label) ->
+                                val selected = level == chosenLevel
+                                GlassDialogButton(
+                                    onClick = {
+                                        if (qualityBusy || selected) return@GlassDialogButton
+                                        qualityBusy = true
+                                        qualityScope.launch {
+                                            val ok = qualitySwitch(searchSong, level)
+                                            qualityBusy = false
+                                            if (ok) {
+                                                chosenLevel = level
+                                                showQualityDialog = false
+                                            } else {
+                                                Toast.makeText(toastContext, failedText, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = (if (selected) "✓ " else "") + stringResource(label),
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.music_quality_hint),
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                }
                 MusicMoreDialogs(
                     player = player,
                     backdrop = backdrop,

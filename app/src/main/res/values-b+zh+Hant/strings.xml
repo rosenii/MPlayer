@@ -385,6 +385,13 @@
     <string name="music_lyrics">歌詞</string>
     <string name="music_lyrics_empty">暫無歌詞</string>
     <string name="music_lyrics_loading">歌詞載入中…</string>
+    <string name="music_quality">音樂品質</string>
+    <string name="music_quality_low">流暢</string>
+    <string name="music_quality_standard">標準</string>
+    <string name="music_quality_high">高品質</string>
+    <string name="music_quality_super">超高品質</string>
+    <string name="music_quality_failed">切換音質失敗</string>
+    <string name="music_quality_hint">切換後將從目前進度繼續播放；音源不支援的音質會切換失敗。</string>
     <string name="music_queue">播放佇列</string>
     <string name="music_queue_next_from">接下來來自：%1$s</string>
     <string name="music_queue_up_next">接下來播放</string>

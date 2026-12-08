@@ -565,6 +565,11 @@ internal fun MusicPlayerScreen(
     onSpeedClick: () -> Unit,
     speedButtonModifier: Modifier,
     speedContentModifier: Modifier,
+    /** Sound quality of the song; null (standard quality) hides the quality button. */
+    quality: AudioQuality? = null,
+    /** Show the button even for standard quality (labelled "Standard"): a music-source song can switch level there. */
+    qualityAlways: Boolean = false,
+    onQualityClick: () -> Unit = {},
     onMoreClick: () -> Unit,
     moreButtonModifier: Modifier,
     moreContentModifier: Modifier,
@@ -1103,6 +1108,30 @@ internal fun MusicPlayerScreen(
                     tint = onColor.copy(alpha = 0.85f),
                     modifier = Modifier.size(22.dp),
                 )
+            }
+            if (!queueMode && (quality != null || qualityAlways)) {
+                // Bottom-centre capsule: HQ / SQ / Hi-Res of the song (standard quality only for a switchable song).
+                GlassIconButton(
+                    onClick = onQualityClick,
+                    backdrop = backdrop,
+                    size = 40.dp,
+                    style = style,
+                    material = glassMaterial,
+                    shadow = GlassShadows.Float,
+                    modifier = Modifier.width(if (quality == null) 64.dp else 72.dp),
+                ) {
+                    Text(
+                        text = when (quality) {
+                            null -> stringResource(R.string.music_quality_standard)
+                            AudioQuality.HR -> "Hi-Res"
+                            else -> quality.label
+                        },
+                        color = quality?.color ?: onColor.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
             }
             if (queueMode) {
                 PlayModeButtons(

@@ -393,6 +393,13 @@
     <string name="music_lyrics">Lyrics</string>
     <string name="music_lyrics_empty">No lyrics</string>
     <string name="music_lyrics_loading">Loading lyrics…</string>
+    <string name="music_quality">Sound quality</string>
+    <string name="music_quality_low">Smooth</string>
+    <string name="music_quality_standard">Standard</string>
+    <string name="music_quality_high">High quality</string>
+    <string name="music_quality_super">Ultra quality</string>
+    <string name="music_quality_failed">Could not switch quality</string>
+    <string name="music_quality_hint">Switching restarts the song from the current position. Levels a source does not offer will fail.</string>
     <string name="music_queue">Queue</string>
     <string name="music_queue_next_from">Next from: %1$s</string>
     <string name="music_queue_up_next">Up next</string>
