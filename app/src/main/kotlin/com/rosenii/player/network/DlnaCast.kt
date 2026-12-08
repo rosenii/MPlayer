@@ -106,9 +106,15 @@ object DlnaCast {
     }
 
     /** Hands [url] to the device and starts it. Returns true when the device accepted both calls. */
-    suspend fun play(device: CastDevice, url: String, title: String, mime: String = "video/*"): Boolean = withContext(Dispatchers.IO) {
+    suspend fun play(
+        device: CastDevice,
+        url: String,
+        title: String,
+        mime: String = "video/*",
+        audio: Boolean = false,
+    ): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val metadata = didl(url, title, mime)
+            val metadata = didl(url, title, mime, audio)
             val set = soap(
                 device.controlUrl,
                 "SetAVTransportURI",
@@ -118,6 +124,53 @@ object DlnaCast {
             if (!set) return@runCatching false
             soap(device.controlUrl, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
         }.getOrDefault(false)
+    }
+
+    /** Pauses the device's current item. */
+    suspend fun pause(device: CastDevice): Boolean = withContext(Dispatchers.IO) {
+        runCatching { soap(device.controlUrl, "Pause", "<InstanceID>0</InstanceID>") }.getOrDefault(false)
+    }
+
+    /** Resumes the device's current item. */
+    suspend fun resume(device: CastDevice): Boolean = withContext(Dispatchers.IO) {
+        runCatching { soap(device.controlUrl, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>") }.getOrDefault(false)
+    }
+
+    /** Stops the device's playback (used when the stream is handed back to this phone). */
+    suspend fun stop(device: CastDevice): Boolean = withContext(Dispatchers.IO) {
+        runCatching { soap(device.controlUrl, "Stop", "<InstanceID>0</InstanceID>") }.getOrDefault(false)
+    }
+
+    /** Jumps the device to [positionMs] of the current item. */
+    suspend fun seek(device: CastDevice, positionMs: Long): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            soap(
+                device.controlUrl,
+                "Seek",
+                "<InstanceID>0</InstanceID><Unit>REL_TIME</Unit><Target>${formatTime(positionMs)}</Target>",
+            )
+        }.getOrDefault(false)
+    }
+
+    /** What the device is doing right now: its state and its position in the current item. Null when it did not answer. */
+    data class RemoteStatus(
+        /** AVTransport state, e.g. PLAYING, PAUSED_PLAYBACK, STOPPED, TRANSITIONING, NO_MEDIA_PRESENT. */
+        val state: String,
+        val positionMs: Long,
+        /** 0 when the device does not report it. */
+        val durationMs: Long,
+    )
+
+    suspend fun status(device: CastDevice): RemoteStatus? = withContext(Dispatchers.IO) {
+        runCatching {
+            val transport = soapResponse(device.controlUrl, "GetTransportInfo", "<InstanceID>0</InstanceID>") ?: return@runCatching null
+            val position = soapResponse(device.controlUrl, "GetPositionInfo", "<InstanceID>0</InstanceID>")
+            RemoteStatus(
+                state = tag(transport, "CurrentTransportState").orEmpty(),
+                positionMs = position?.let { tag(it, "RelTime") }?.let(::parseTime) ?: 0L,
+                durationMs = position?.let { tag(it, "TrackDuration") }?.let(::parseTime) ?: 0L,
+            )
+        }.getOrNull()
     }
 
     // ---- internals ------------------------------------------------------------------------
@@ -158,7 +211,11 @@ object DlnaCast {
     private fun tag(xml: String, name: String): String? =
         Regex("<$name>(.*?)</$name>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
 
-    private fun soap(controlUrl: String, action: String, arguments: String): Boolean {
+    private fun soap(controlUrl: String, action: String, arguments: String): Boolean =
+        soapResponse(controlUrl, action, arguments) != null
+
+    /** Posts one AVTransport action; returns the response body on a 2xx answer, null otherwise. */
+    private fun soapResponse(controlUrl: String, action: String, arguments: String): String? {
         val body = "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
             "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" " +
             "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body>" +
@@ -172,17 +229,33 @@ object DlnaCast {
             conn.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
             conn.setRequestProperty("SOAPAction", "\"$SERVICE_AVTRANSPORT#$action\"")
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            return conn.responseCode in 200..299
+            if (conn.responseCode !in 200..299) return null
+            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             conn.disconnect()
         }
     }
 
-    private fun didl(url: String, title: String, mime: String): String =
+    private fun formatTime(ms: Long): String {
+        val total = (ms / 1000).coerceAtLeast(0)
+        return "%d:%02d:%02d".format(total / 3600, total / 60 % 60, total % 60)
+    }
+
+    /** "H:MM:SS(.fff)" -> milliseconds; "NOT_IMPLEMENTED" and the like -> null. */
+    private fun parseTime(text: String): Long? {
+        val parts = text.trim().substringBefore('.').split(':')
+        if (parts.size != 3) return null
+        val h = parts[0].toLongOrNull() ?: return null
+        val m = parts[1].toLongOrNull() ?: return null
+        val sec = parts[2].toLongOrNull() ?: return null
+        return ((h * 60 + m) * 60 + sec) * 1000
+    }
+
+    private fun didl(url: String, title: String, mime: String, audio: Boolean = false): String =
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" " +
             "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
-            "<item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>${xmlEscape(title.ifBlank { "Video" })}</dc:title>" +
-            "<upnp:class>object.item.videoItem</upnp:class>" +
+            "<item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>${xmlEscape(title.ifBlank { if (audio) "Audio" else "Video" })}</dc:title>" +
+            "<upnp:class>${if (audio) "object.item.audioItem.musicTrack" else "object.item.videoItem"}</upnp:class>" +
             "<res protocolInfo=\"http-get:*:$mime:*\">${xmlEscape(url)}</res></item></DIDL-Lite>"
 
     private fun xmlEscape(text: String): String =

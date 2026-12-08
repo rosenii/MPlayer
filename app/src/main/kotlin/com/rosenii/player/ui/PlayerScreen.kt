@@ -20,6 +20,8 @@ import android.util.Rational
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -68,6 +70,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -119,6 +122,8 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.rosenii.player.R
+import com.rosenii.player.network.CastDevice
+import com.rosenii.player.network.DlnaCast
 import com.rosenii.player.network.SearchSongInfo
 import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SongDownloader
@@ -139,7 +144,10 @@ import com.rosenii.player.player.applySubtitleSelection
 import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.applyVideoColor
 import com.rosenii.player.player.applyVideoDecoder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
@@ -1143,14 +1151,13 @@ private fun PlayerContent(
                 )
             },
         )
-        // Order: aspect ratio, audio, subtitles, decoder, play mode | colour equalizer, cast, skip intro/outro, keep screen on.
+        // Order: aspect ratio, audio, subtitles, decoder, play mode | colour equalizer, skip intro/outro, keep screen on.
+        // Cast lives in the control row (left of listen-only) in both orientations, not in this menu.
         listOf(
             DropdownEntry(listOf(aspectItem, audioItem, subtitleItem, decoderItem, playModeItem)),
             DropdownEntry(
-                listOfNotNull(
+                listOf(
                     DropdownItem(text = colorLabel, onClick = { showColorDialog = true }),
-                    // In landscape the cast button sits in the control row, left of listen-only.
-                    if (isLandscape) null else DropdownItem(text = castLabel, onClick = { showCastSheet = true }),
                     DropdownItem(
                         text = skipLabel,
                         selected = skipIntroOutro,
@@ -1188,11 +1195,125 @@ private fun PlayerContent(
         null
     }
     val infoLabel = stringResource(R.string.music_info)
+
+    // ---- 音乐流转: hand the song to a DLNA renderer on the LAN --------------------------------
+    val castDevice = MusicCast.device
+    val castScope = rememberCoroutineScope()
+    val castUri by rememberUpdatedState(mediaUri)
+    val castTitle by rememberUpdatedState(musicTitle)
+    var castDevices by remember { mutableStateOf(emptyList<CastDevice>()) }
+    var castSearching by remember { mutableStateOf(false) }
+    var castRefresh by remember { mutableIntStateOf(0) }
+    // Android 17+: reaching devices on the local network needs the (nearby-devices group) runtime permission.
+    fun castNetGranted() = Build.VERSION.SDK_INT < 37 ||
+        ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED
+    var castLocalNet by remember { mutableStateOf(castNetGranted()) }
+    val castPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        castLocalNet = granted
+        if (granted) castRefresh++
+        else Toast.makeText(context, R.string.cast_permission_denied, Toast.LENGTH_LONG).show()
+    }
+    val castTitleLabel = stringResource(R.string.music_cast)
+    val castThisDeviceLabel = stringResource(R.string.music_cast_this_device)
+    val castSearchingLabel = stringResource(R.string.cast_searching_lan)
+    val castNoneLabel = stringResource(R.string.cast_none)
+    val castRefreshLabel = stringResource(R.string.cast_refresh)
+    val castPermissionLabel = stringResource(R.string.cast_permission_denied)
+
+    // The device search runs while the "more" menu is open, so the second-level list is ready when it is tapped.
+    LaunchedEffect(showMoreMenu, musicMode, castRefresh, castLocalNet) {
+        if (!showMoreMenu || !musicMode || !castLocalNet) return@LaunchedEffect
+        castSearching = true
+        try {
+            DlnaCast.discover(context) { found ->
+                withContext(Dispatchers.Main) {
+                    if (castDevices.none { it.id == found.id }) castDevices = castDevices + found
+                }
+            }
+        } finally {
+            castSearching = false
+        }
+    }
+
+    fun startMusicCast(target: CastDevice) {
+        val uri = castUri
+        if (uri == null || !DlnaCast.canCast(uri.toString())) {
+            Toast.makeText(context, R.string.music_cast_unsupported, Toast.LENGTH_LONG).show()
+            return
+        }
+        castScope.launch {
+            if (MusicCast.push(context, target, uri, castTitle)) {
+                player.pause()
+                Toast.makeText(context, context.getString(R.string.cast_started, target.name), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, R.string.cast_failed, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun stopMusicCast() {
+        castScope.launch {
+            val resumeAt = position
+            MusicCast.stop()
+            player.seekTo(resumeAt)
+            player.play()
+        }
+    }
+
+    // While casting: follow the renderer (state, position) and move on to the next song when it finishes.
+    LaunchedEffect(castDevice) {
+        val target = castDevice ?: return@LaunchedEffect
+        var wasPlaying = false
+        while (true) {
+            delay(1000)
+            val status = DlnaCast.status(target) ?: continue
+            when (status.state) {
+                "PLAYING" -> {
+                    wasPlaying = true
+                    MusicCast.playing = true
+                }
+                "PAUSED_PLAYBACK" -> MusicCast.playing = false
+                "STOPPED", "NO_MEDIA_PRESENT" -> if (wasPlaying && !MusicCast.justPushed) {
+                    wasPlaying = false
+                    MusicCast.playing = false
+                    val uri = castUri
+                    when {
+                        player.repeatMode == Player.REPEAT_MODE_ONE && uri != null ->
+                            MusicCast.push(context, target, uri, castTitle)
+                        player.hasNextMediaItem() -> player.seekToNext()
+                        else -> position = 0L
+                    }
+                }
+            }
+            if ((status.state == "PLAYING" || status.state == "PAUSED_PLAYBACK") && dragFraction == null) {
+                position = status.positionMs
+            }
+        }
+    }
+
+    // A different song while casting (next / previous / queue tap): send it to the renderer, keep this phone silent.
+    LaunchedEffect(mediaUri, castDevice) {
+        val target = castDevice ?: return@LaunchedEffect
+        val uri = mediaUri ?: return@LaunchedEffect
+        if (MusicCast.lastUri == uri.toString()) return@LaunchedEffect
+        player.pause()
+        if (!DlnaCast.canCast(uri.toString())) {
+            // E.g. a network-share song the renderer cannot reach: bring playback back to the phone.
+            Toast.makeText(context, R.string.music_cast_unsupported, Toast.LENGTH_LONG).show()
+            MusicCast.stop()
+            player.play()
+        } else if (!MusicCast.push(context, target, uri, castTitle)) {
+            Toast.makeText(context, R.string.cast_failed, Toast.LENGTH_LONG).show()
+        }
+    }
+
     val automixLabel = stringResource(R.string.music_automix)
     val offsetLabel = stringResource(R.string.music_lyrics_offset)
     val musicMoreEntries = remember(
         keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels,
         automixLabel, offsetLabel, keepOnLabel,
+        castDevice, castDevices, castSearching, castLocalNet, castTitleLabel, castThisDeviceLabel, castSearchingLabel,
+        castNoneLabel, castRefreshLabel, castPermissionLabel,
     ) {
         fun menuIcon(symbol: top.yukonga.miuix.kmp.symbol.VariableSymbol): @Composable (Modifier) -> Unit = { modifier ->
             Icon(
@@ -1214,10 +1335,39 @@ private fun PlayerContent(
             }
             if (sleepEndAt > 0L) add(DropdownItem(text = sleepOffLabel, onClick = { SleepTimer.cancel() }))
         }
+        val castChildren = buildList {
+            add(DropdownItem(text = castThisDeviceLabel, selected = castDevice == null, onClick = { stopMusicCast() }))
+            if (!castLocalNet) {
+                add(DropdownItem(text = castPermissionLabel, onClick = { castPermissionLauncher.launch(LOCAL_NETWORK_PERMISSION) }))
+            } else {
+                // The device that is playing stays listed even when the latest search has not found it (yet).
+                val shown = if (castDevice != null && castDevices.none { it.id == castDevice.id }) listOf(castDevice) + castDevices else castDevices
+                shown.forEach { found ->
+                    add(
+                        DropdownItem(
+                            text = found.name,
+                            summary = found.model.takeIf { it.isNotBlank() },
+                            selected = castDevice?.id == found.id,
+                            onClick = { if (castDevice?.id != found.id) startMusicCast(found) },
+                        ),
+                    )
+                }
+                if (shown.isEmpty()) {
+                    add(DropdownItem(text = if (castSearching) castSearchingLabel else castNoneLabel, onClick = {}))
+                }
+                if (!castSearching) add(DropdownItem(text = castRefreshLabel, onClick = { castRefresh++ }))
+            }
+        }
         listOf(
             DropdownEntry(
                 listOf(
                     DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }),
+                    DropdownItem(
+                        text = castTitleLabel,
+                        summary = castDevice?.name,
+                        icon = menuIcon(MiuixIcons.Symbol.ScreenCasting),
+                        children = castChildren,
+                    ),
                 ),
             ),
             DropdownEntry(
@@ -1267,19 +1417,43 @@ private fun PlayerContent(
                     lyrics = lyricsState,
                     lyricsOffsetMs = lyricsOffsetMs,
                     effects = musicEffects,
-                    isPlaying = isPlaying,
+                    isPlaying = if (castDevice != null) MusicCast.playing else isPlaying,
+                    castDeviceName = castDevice?.name,
                     positionMs = position,
                     durationMs = duration,
                     knownDuration = knownDuration,
                     dragFraction = dragFraction,
                     onSeekDrag = { onSeekDrag(it) },
-                    onSeekFinished = { onSeekFinished() },
+                    onSeekFinished = {
+                        val fraction = dragFraction
+                        onSeekFinished()
+                        val target = castDevice
+                        if (target != null && fraction != null && knownDuration) {
+                            val ms = (fraction * duration).toLong()
+                            position = ms
+                            castScope.launch { DlnaCast.seek(target, ms) }
+                        }
+                    },
                     onSeekTo = { targetMs ->
                         touch()
                         if (knownDuration) player.seekTo(targetMs.coerceIn(0L, duration))
-                        position = player.currentPosition
+                        val target = castDevice
+                        if (target != null && knownDuration) {
+                            val ms = targetMs.coerceIn(0L, duration)
+                            position = ms
+                            castScope.launch { DlnaCast.seek(target, ms) }
+                        } else {
+                            position = player.currentPosition
+                        }
                     },
-                    onTogglePlay = { togglePlayPause() },
+                    onTogglePlay = {
+                        if (castDevice != null) {
+                            touch()
+                            castScope.launch { MusicCast.toggle(context, castUri, castTitle) }
+                        } else {
+                            togglePlayPause()
+                        }
+                    },
                     hasNext = hasNext,
                     onPrevious = {
                         touch()
@@ -1769,19 +1943,17 @@ private fun PlayerContent(
                                     )
                                 }
                             }
-                            if (isLandscape) {
-                                ControlButton(
-                                    solid = solidButtons,
-                                    icon = MiuixIcons.Symbol.ScreenCasting,
-                                    description = castLabel,
-                                    backdrop = uiBackdrop,
-                                    onClick = {
-                                        touch()
-                                        showCastSheet = true
-                                    },
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
+                            ControlButton(
+                                solid = solidButtons,
+                                icon = MiuixIcons.Symbol.ScreenCasting,
+                                description = castLabel,
+                                backdrop = uiBackdrop,
+                                onClick = {
+                                    touch()
+                                    showCastSheet = true
+                                },
+                            )
+                            Spacer(Modifier.width(8.dp))
                             // "Listen only" only makes sense while a video track exists; audio files
                             // have nothing to disable.
                             if (hasVideoTrack) {

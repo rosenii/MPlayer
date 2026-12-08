@@ -267,7 +267,7 @@ private fun CastOption(
     }
 }
 
-private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+internal const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 
 /** The system "Cast" panel (screen mirroring); falls back to the main settings page on devices without one. */
 private fun openSystemCast(context: Context) {

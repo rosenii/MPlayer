@@ -51,7 +51,7 @@ object CastMediaServer {
             Log.w(TAG, "Cannot open a port", e)
             return null
         }
-        val name = displayName(ctx, uri).replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "video" }
+        val name = displayName(ctx, uri).replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "media" }
         return "http://${host.hostAddress}:${socket.localPort}/$token/$name"
     }
 
@@ -171,8 +171,16 @@ object CastMediaServer {
 
     private fun guessMime(ctx: Context, uri: Uri): String {
         val fromProvider = runCatching { ctx.contentResolver.getType(uri) }.getOrNull()
-        if (fromProvider != null && fromProvider.startsWith("video/")) return fromProvider
+        if (fromProvider != null && (fromProvider.startsWith("video/") || fromProvider.startsWith("audio/"))) return fromProvider
         return when (displayName(ctx, uri).substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+            "mp3" -> "audio/mpeg"
+            "flac" -> "audio/flac"
+            "m4a" -> "audio/mp4"
+            "aac" -> "audio/aac"
+            "wav" -> "audio/wav"
+            "ogg", "oga", "opus" -> "audio/ogg"
+            "wma" -> "audio/x-ms-wma"
+            "ape" -> "audio/x-ape"
             "mkv" -> "video/x-matroska"
             "webm" -> "video/webm"
             "avi" -> "video/x-msvideo"

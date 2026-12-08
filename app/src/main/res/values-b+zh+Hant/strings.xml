@@ -651,4 +651,8 @@
     <string name="cast_permission_denied">需要允許「區域網路」權限才能搜尋裝置，授權後點右上角重新整理</string>
     <string name="settings_auto_pip">自動子母畫面</string>
     <string name="settings_auto_pip_summary">進入背景後自動開啟子母畫面播放</string>
+    <string name="music_cast">音樂流轉</string>
+    <string name="music_cast_this_device">本機</string>
+    <string name="music_cast_playing_on">正在%s播放中</string>
+    <string name="music_cast_unsupported">此歌曲無法流轉到其他裝置（暫不支援網路共享中的歌曲）</string>
 </resources>

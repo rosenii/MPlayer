@@ -528,6 +528,8 @@ internal fun MusicPlayerScreen(
     lyricsOffsetMs: Long = 0L,
     effects: MusicEffects = MusicEffects(),
     isPlaying: Boolean,
+    /** Set while the song plays on a LAN device (音乐流转): the top label then names that device. */
+    castDeviceName: String? = null,
     positionMs: Long,
     durationMs: Long,
     knownDuration: Boolean,
@@ -1176,6 +1178,7 @@ internal fun MusicPlayerScreen(
                     onClose = onClose,
                     dragModifier = handleDrag,
                     isPlaying = isPlaying,
+                    castDeviceName = castDeviceName,
                     modifier = Modifier.fillMaxWidth().height(coverHeight).alpha(1f - focusProgress),
                 )
             }
@@ -1211,6 +1214,7 @@ internal fun MusicPlayerScreen(
                     onClose = onClose,
                     dragModifier = handleDrag,
                     isPlaying = isPlaying,
+                    castDeviceName = castDeviceName,
                     modifier = Modifier.fillMaxHeight().width(coverSide).alpha(1f - focusProgress),
                 )
             }
@@ -1262,6 +1266,7 @@ private fun MusicCover(
     onClose: () -> Unit,
     dragModifier: Modifier,
     isPlaying: Boolean,
+    castDeviceName: String? = null,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.clipToBounds().then(dragModifier)) {
@@ -1337,7 +1342,11 @@ private fun MusicCover(
                 label = "nowPlayingLabel",
             )
             Text(
-                text = stringResource(R.string.music_now_playing),
+                text = if (castDeviceName != null) {
+                    stringResource(R.string.music_cast_playing_on, castDeviceName)
+                } else {
+                    stringResource(R.string.music_now_playing)
+                },
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
