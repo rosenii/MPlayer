@@ -164,6 +164,7 @@ fun LibraryScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     // Music only: the sheet that binds VOD music sites to this page's search.
     var showBindSheet by remember { mutableStateOf(false) }
+    var showAddSourceDialog by remember { mutableStateOf(false) }
     val musicSearch = LocalMusicNetworkSearch.current
     val proUnlocked = LocalProUnlocked.current
     val context = LocalContext.current
@@ -464,6 +465,18 @@ fun LibraryScreen(
             val unsetHomeLabel = stringResource(R.string.home_page_unset)
             val bindMusicLabel = stringResource(R.string.music_bind_menu)
             val bindMusicCount = stringResource(R.string.music_bind_menu_count, musicSearch?.boundKeys?.size ?: 0)
+            val addSourceLabel = stringResource(R.string.music_add_source)
+            // Music page: select, refresh, set as home | bind music sites, add source. Other pages keep home in its own group.
+            val musicMenu = kind == LibraryKind.Music && musicSearch != null
+            val homeItem = onToggleHomePage?.let { toggle ->
+                DropdownItem(
+                    text = if (isHomePage) unsetHomeLabel else setHomeLabel,
+                    onClick = {
+                        showMoreMenu = false
+                        toggle()
+                    },
+                )
+            }
             val moreEntries = buildList {
                 add(
                     DropdownEntry(
@@ -490,10 +503,11 @@ fun LibraryScreen(
                                     },
                                 ),
                             )
+                            if (musicMenu && homeItem != null) add(homeItem)
                         },
                     ),
                 )
-                if (kind == LibraryKind.Music && musicSearch != null) {
+                if (musicMenu && musicSearch != null) {
                     val bound = musicSearch.boundKeys.size
                     add(
                         DropdownEntry(
@@ -506,25 +520,18 @@ fun LibraryScreen(
                                         if (proUnlocked) showBindSheet = true else context.toastProLocked()
                                     },
                                 ),
-                            ),
-                        ),
-                    )
-                }
-                if (onToggleHomePage != null) {
-                    add(
-                        DropdownEntry(
-                            listOf(
                                 DropdownItem(
-                                    text = if (isHomePage) unsetHomeLabel else setHomeLabel,
+                                    text = addSourceLabel,
                                     onClick = {
                                         showMoreMenu = false
-                                        onToggleHomePage()
+                                        showAddSourceDialog = true
                                     },
                                 ),
                             ),
                         ),
                     )
                 }
+                if (!musicMenu && homeItem != null) add(DropdownEntry(listOf(homeItem)))
                 if (selectionMode && selectedUris.isNotEmpty()) {
                     add(
                         DropdownEntry(
@@ -598,6 +605,11 @@ fun LibraryScreen(
         }
 
         if (kind == LibraryKind.Music && musicSearch != null) {
+            AddMusicSourceDialog(
+                show = showAddSourceDialog,
+                onDismiss = { showAddSourceDialog = false },
+                backdrop = backdrop,
+            )
             MusicBindSheet(
                 show = showBindSheet,
                 onDismiss = { showBindSheet = false },

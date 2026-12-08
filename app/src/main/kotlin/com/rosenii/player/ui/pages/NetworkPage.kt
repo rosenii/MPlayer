@@ -232,6 +232,15 @@ class NetworkPageState(
         collapsedSiteGroups = if (id in collapsedSiteGroups) collapsedSiteGroups - id else collapsedSiteGroups + id
     }
 
+    /** Ordinals of the [SubscriptionKind] groups folded in the 订阅 tab; every group starts expanded. */
+    var collapsedSubscriptionKinds by mutableStateOf<Set<Int>>(emptySet())
+        private set
+
+    fun toggleSubscriptionKind(ordinal: Int) {
+        collapsedSubscriptionKinds =
+            if (ordinal in collapsedSubscriptionKinds) collapsedSubscriptionKinds - ordinal else collapsedSubscriptionKinds + ordinal
+    }
+
     /** Moves subscription [id] to where [targetId] is in the saved order, which is the 站点 tab's group order. */
     fun moveSubscription(id: Long, targetId: Long) {
         val list = subscriptions.toMutableList()
@@ -883,47 +892,74 @@ fun NetworkPage(
                     }
                 }
             } else {
+                // Grouped by type (VOD / IPTV / 音源), folded the same way as the 站点 tab's groups.
                 // Same list / grid choice as everywhere else. In grid layout an expanded card takes a whole row
                 // (its site rows need the width); the collapsed ones keep pairing up around it.
                 val expandedIds = state.expandedSubscriptions
-                val rows = if (layout == FileLayout.Grid) {
-                    buildList<List<Subscription>> {
-                        var pending: Subscription? = null
-                        for (subscription in shownSubscriptions) {
-                            if (subscription.id in expandedIds) {
-                                pending?.let { add(listOf(it)) }
-                                pending = null
-                                add(listOf(subscription))
-                            } else if (pending == null) {
-                                pending = subscription
-                            } else {
-                                add(listOf(pending, subscription))
-                                pending = null
+                val grid = layout == FileLayout.Grid
+                fun rowsOf(list: List<Subscription>): List<List<Subscription>> =
+                    if (grid) {
+                        buildList {
+                            var pending: Subscription? = null
+                            for (subscription in list) {
+                                if (subscription.id in expandedIds) {
+                                    pending?.let { add(listOf(it)) }
+                                    pending = null
+                                    add(listOf(subscription))
+                                } else if (pending == null) {
+                                    pending = subscription
+                                } else {
+                                    add(listOf(pending, subscription))
+                                    pending = null
+                                }
+                            }
+                            pending?.let { add(listOf(it)) }
+                        }
+                    } else {
+                        list.map { listOf(it) }
+                    }
+                val byKind = shownSubscriptions.groupBy { it.kind() }
+                SubscriptionKind.entries.forEach { kind ->
+                    val list = byKind[kind].orEmpty()
+                    val folded = kind.ordinal in state.collapsedSubscriptionKinds
+                    item(key = "subscription-kind-${kind.name}") {
+                        SiteGroupHeader(
+                            name = stringResource(kind.label),
+                            count = list.size,
+                            dot = when (kind) {
+                                SubscriptionKind.Vod ->
+                                    siteGroupColor(VodAggregate.sites(list).map { state.siteStatus(it) })
+                                SubscriptionKind.Iptv ->
+                                    siteGroupColor(VodAggregate.lives(list).map { state.liveStatus(it) })
+                                SubscriptionKind.Audio -> siteGroupColor(emptyList())
+                            },
+                            folded = folded,
+                            onToggle = { state.toggleSubscriptionKind(kind.ordinal) },
+                            handle = Modifier,
+                            showHandle = false,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                    if (!folded) {
+                        items(rowsOf(list), key = { row -> "subscription-${row.joinToString("|") { it.id.toString() }}" }) { row ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = PageHorizontalPadding)
+                                    .padding(bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                row.forEach { subscription ->
+                                    SubscriptionCard(
+                                        state = state,
+                                        subscription = subscription,
+                                        compact = grid && subscription.id !in expandedIds,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (grid && row.size < 2 && row.first().id !in expandedIds) Spacer(modifier = Modifier.weight(1f))
                             }
                         }
-                        pending?.let { add(listOf(it)) }
-                    }
-                } else {
-                    shownSubscriptions.map { listOf(it) }
-                }
-                val grid = layout == FileLayout.Grid
-                items(rows, key = { row -> "subscription-${row.joinToString("|") { it.id.toString() }}" }) { row ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = PageHorizontalPadding)
-                            .padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        row.forEach { subscription ->
-                            SubscriptionCard(
-                                state = state,
-                                subscription = subscription,
-                                compact = grid && subscription.id !in expandedIds,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (grid && row.size < 2 && row.first().id !in expandedIds) Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -1090,6 +1126,16 @@ private fun <T> LazyListScope.subscriptionItems(
 
 private class SiteGroup(val id: Long, val name: String, val entries: List<VodSiteEntry>)
 
+/** The groups of the 订阅 tab. 音源订阅 has no subscriptions yet: adding music sources is still to come. */
+private enum class SubscriptionKind(val label: Int) {
+    Vod(R.string.subscription_group_vod),
+    Iptv(R.string.subscription_group_iptv),
+    Audio(R.string.subscription_group_audio),
+}
+
+private fun Subscription.kind(): SubscriptionKind =
+    if (VodConfigParser.looksLikeIptv(address) || (sites.isEmpty() && lives.isNotEmpty())) SubscriptionKind.Iptv else SubscriptionKind.Vod
+
 private val SiteGroupHeaderHeight: Dp = 56.dp
 
 /** Green: every runnable site works; red: none does; yellow: some work or are still being checked; grey: nothing runnable. */
@@ -1117,6 +1163,8 @@ private fun SiteGroupHeader(
     onToggle: () -> Unit,
     handle: Modifier,
     modifier: Modifier = Modifier,
+    /** The 订阅 tab's type groups have a fixed order, so they show no drag handle. */
+    showHandle: Boolean = true,
 ) {
     val dotColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val rotation by animateFloatAsState(if (folded) 0f else 90f, label = "siteGroupChevron")
@@ -1128,16 +1176,18 @@ private fun SiteGroupHeader(
             .padding(horizontal = PageHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Canvas(modifier = handle.size(40.dp)) {
-            val radius = 2.dp.toPx()
-            val gap = 7.dp.toPx()
-            val cx = size.width / 2
-            val cy = size.height / 2
-            for (dx in listOf(-gap / 2, gap / 2)) for (dy in listOf(-gap, 0f, gap)) {
-                drawCircle(dotColor, radius, Offset(cx + dx, cy + dy))
+        if (showHandle) {
+            Canvas(modifier = handle.size(40.dp)) {
+                val radius = 2.dp.toPx()
+                val gap = 7.dp.toPx()
+                val cx = size.width / 2
+                val cy = size.height / 2
+                for (dx in listOf(-gap / 2, gap / 2)) for (dy in listOf(-gap, 0f, gap)) {
+                    drawCircle(dotColor, radius, Offset(cx + dx, cy + dy))
+                }
             }
+            Spacer(modifier = Modifier.width(10.dp))
         }
-        Spacer(modifier = Modifier.width(10.dp))
         Box(modifier = Modifier.size(18.dp).clip(CircleShape).background(dot))
         Spacer(modifier = Modifier.width(10.dp))
         // Name and count take the free width, so the round button always sits at the far right.
@@ -2022,7 +2072,7 @@ fun BoxScope.NetworkPageOverlays(
 }
 
 @Composable
-private fun NetworkTextField(
+internal fun NetworkTextField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
@@ -2047,7 +2097,7 @@ private fun NetworkTextField(
 
 /** Small grey explanation under a dialog field. */
 @Composable
-private fun NetworkFieldHint(text: String) {
+internal fun NetworkFieldHint(text: String) {
     Text(
         text = text,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -2065,7 +2115,7 @@ const val SUBTAB_SUBSCRIPTIONS = 2
 private const val MAX_SUBSCRIPTION_BYTES = 2 * 1024 * 1024
 
 /** Text of a picked file, at most 2 MB; null when it cannot be read or is larger than that. */
-private fun readTextLimited(context: android.content.Context, uri: Uri): String? = runCatching {
+internal fun readTextLimited(context: android.content.Context, uri: Uri): String? = runCatching {
     context.contentResolver.openInputStream(uri)?.use { input ->
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(16 * 1024)

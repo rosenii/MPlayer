@@ -1221,8 +1221,8 @@ private fun PlayerContent(
     val castPermissionLabel = stringResource(R.string.cast_permission_denied)
 
     // The device search runs while the "more" menu is open, so the second-level list is ready when it is tapped.
-    LaunchedEffect(showMoreMenu, musicMode, castRefresh, castLocalNet) {
-        if (!showMoreMenu || !musicMode || !castLocalNet) return@LaunchedEffect
+    LaunchedEffect(showMoreMenu, musicMode, castRefresh, castLocalNet, proUnlocked) {
+        if (!showMoreMenu || !musicMode || !castLocalNet || !proUnlocked) return@LaunchedEffect
         castSearching = true
         try {
             DlnaCast.discover(context) { found ->
@@ -1313,7 +1313,7 @@ private fun PlayerContent(
         keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels,
         automixLabel, offsetLabel, keepOnLabel,
         castDevice, castDevices, castSearching, castLocalNet, castTitleLabel, castThisDeviceLabel, castSearchingLabel,
-        castNoneLabel, castRefreshLabel, castPermissionLabel,
+        castNoneLabel, castRefreshLabel, castPermissionLabel, proUnlocked,
     ) {
         fun menuIcon(symbol: top.yukonga.miuix.kmp.symbol.VariableSymbol): @Composable (Modifier) -> Unit = { modifier ->
             Icon(
@@ -1362,12 +1362,21 @@ private fun PlayerContent(
             DropdownEntry(
                 listOf(
                     DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }),
-                    DropdownItem(
-                        text = castTitleLabel,
-                        summary = castDevice?.name,
-                        icon = menuIcon(MiuixIcons.Symbol.ScreenCasting),
-                        children = castChildren,
-                    ),
+                    // 音乐流转 is M Pro: locked, the item is a plain row that answers with the Pro toast.
+                    if (proUnlocked) {
+                        DropdownItem(
+                            text = castTitleLabel,
+                            summary = castDevice?.name,
+                            icon = menuIcon(MiuixIcons.Symbol.ScreenCasting),
+                            children = castChildren,
+                        )
+                    } else {
+                        DropdownItem(
+                            text = castTitleLabel,
+                            icon = menuIcon(MiuixIcons.Symbol.ScreenCasting),
+                            onClick = { context.toastProLocked() },
+                        )
+                    },
                 ),
             ),
             DropdownEntry(
