@@ -570,6 +570,9 @@ internal fun MusicPlayerScreen(
     /** Show the button even for standard quality (labelled "Standard"): a music-source song can switch level there. */
     qualityAlways: Boolean = false,
     onQualityClick: () -> Unit = {},
+    /** Popup anchor of the quality button (the quality menu expands from its centre); applied to the button / its label. */
+    qualityButtonModifier: Modifier = Modifier,
+    qualityContentModifier: Modifier = Modifier,
     onMoreClick: () -> Unit,
     moreButtonModifier: Modifier,
     moreContentModifier: Modifier,
@@ -1111,6 +1114,7 @@ internal fun MusicPlayerScreen(
             }
             if (!queueMode && (quality != null || qualityAlways)) {
                 // Bottom-centre capsule: HQ / SQ / Hi-Res of the song (standard quality only for a switchable song).
+                // Tapping it opens the quality menu, which expands from the centre of this capsule.
                 GlassIconButton(
                     onClick = onQualityClick,
                     backdrop = backdrop,
@@ -1118,19 +1122,11 @@ internal fun MusicPlayerScreen(
                     style = style,
                     material = glassMaterial,
                     shadow = GlassShadows.Float,
-                    modifier = Modifier.width(if (quality == null) 64.dp else 72.dp),
+                    modifier = Modifier
+                        .width(if (quality == null) 64.dp else 72.dp)
+                        .then(qualityButtonModifier),
                 ) {
-                    Text(
-                        text = when (quality) {
-                            null -> stringResource(R.string.music_quality_standard)
-                            AudioQuality.HR -> "Hi-Res"
-                            else -> quality.label
-                        },
-                        color = quality?.color ?: onColor.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
+                    QualityButtonLabel(quality = quality, onColor = onColor, modifier = qualityContentModifier)
                 }
             }
             if (queueMode) {
@@ -1511,4 +1507,24 @@ private fun AccentToggleButton(
             )
         }
     }
+}
+
+/** Label of a sound-quality tier: "Hi-Res" for HR, the tier code for HQ / SQ, [standard] when there is no tier. */
+internal fun qualityText(quality: AudioQuality?, standard: String): String = when (quality) {
+    null -> standard
+    AudioQuality.HR -> "Hi-Res"
+    else -> quality.label
+}
+
+/** The text inside the bottom-centre quality button; also the anchor content the quality menu cross-fades from. */
+@Composable
+internal fun QualityButtonLabel(quality: AudioQuality?, onColor: Color, modifier: Modifier = Modifier) {
+    Text(
+        text = qualityText(quality, stringResource(R.string.music_quality_standard)),
+        color = quality?.color ?: onColor.copy(alpha = 0.85f),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        modifier = modifier,
+    )
 }

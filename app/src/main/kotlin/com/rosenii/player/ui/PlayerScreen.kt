@@ -918,10 +918,65 @@ private fun PlayerContent(
     // Quality switching: only for a song of a music source (plugin), which can resolve other levels of the same song.
     val qualitySwitch = netSong?.switchQuality
     val pluginSong = searchSong != null && qualitySwitch != null && MusicPluginEngine.isAudioSiteKey(searchSong.siteKey)
-    var showQualityDialog by remember { mutableStateOf(false) }
+    var showQualityMenu by remember { mutableStateOf(false) }
     var qualityBusy by remember { mutableStateOf(false) }
     var chosenLevel by remember(searchSong?.siteKey, searchSong?.itemId) { mutableStateOf("standard") }
     val qualityScope = rememberCoroutineScope()
+    val qualityAnchor = rememberGlassPopupAnchor()
+    // The quality menu: a music-source (MusicFree plugin) song lists every level its plugin can resolve; any other
+    // song (local file or site) has just the one quality it plays at, shown as a single, selected row.
+    val qualityFailedText = stringResource(R.string.music_quality_failed)
+    val qualityStandardLabel = stringResource(R.string.music_quality_standard)
+    val qualityLevelLabels = listOf(
+        "low" to stringResource(R.string.music_quality_low),
+        "standard" to qualityStandardLabel,
+        "high" to stringResource(R.string.music_quality_high),
+        "super" to stringResource(R.string.music_quality_super),
+    )
+    val qualityEntries = remember(pluginSong, searchSong, qualitySwitch, chosenLevel, qualityBusy, musicQuality, qualityLevelLabels) {
+        if (pluginSong && searchSong != null && qualitySwitch != null) {
+            listOf(
+                DropdownEntry(
+                    qualityLevelLabels.map { (level, label) ->
+                        DropdownItem(
+                            text = label,
+                            selected = level == chosenLevel,
+                            onClick = {
+                                if (level == chosenLevel) {
+                                    showQualityMenu = false
+                                } else if (!qualityBusy) {
+                                    qualityBusy = true
+                                    qualityScope.launch {
+                                        val ok = qualitySwitch(searchSong, level)
+                                        qualityBusy = false
+                                        if (ok) {
+                                            chosenLevel = level
+                                            showQualityMenu = false
+                                        } else {
+                                            Toast.makeText(musicQualityContext, qualityFailedText, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    },
+                ),
+            )
+        } else {
+            val tier = musicQuality
+            listOf(
+                DropdownEntry(
+                    listOf(
+                        DropdownItem(
+                            text = qualityText(tier, qualityStandardLabel),
+                            selected = true,
+                            onClick = { showQualityMenu = false },
+                        ),
+                    ),
+                ),
+            )
+        }
+    }
     val isFavoriteNow = if (searchSong != null && netSong != null) {
         netSong.isFavorite(searchSong)
     } else {
@@ -1582,7 +1637,9 @@ private fun PlayerContent(
                     quality = musicQuality,
                     // A music-source song always gets the button (it opens the level switcher); others only when HQ / SQ / Hi-Res.
                     qualityAlways = pluginSong,
-                    onQualityClick = { if (pluginSong) showQualityDialog = true else showInfoDialog = true },
+                    onQualityClick = { showQualityMenu = !showQualityMenu },
+                    qualityButtonModifier = Modifier.glassPopupAnchor(qualityAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                    qualityContentModifier = Modifier.glassPopupAnchorContent(qualityAnchor),
                     moreButtonModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
                     moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
                     backdrop = backdrop,
@@ -1624,55 +1681,19 @@ private fun PlayerContent(
                     visuals = musicPopupVisuals,
                     collapseOnSelection = false,
                 )
-                if (pluginSong && searchSong != null && qualitySwitch != null) {
-                    val failedText = stringResource(R.string.music_quality_failed)
-                    val levels = listOf(
-                        "low" to R.string.music_quality_low,
-                        "standard" to R.string.music_quality_standard,
-                        "high" to R.string.music_quality_high,
-                        "super" to R.string.music_quality_super,
-                    )
-                    val toastContext = LocalContext.current
-                    GlassDialog(
-                        show = showQualityDialog,
-                        onDismissRequest = { if (!qualityBusy) showQualityDialog = false },
-                        backdrop = backdrop,
-                        title = stringResource(R.string.music_quality),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            levels.forEach { (level, label) ->
-                                val selected = level == chosenLevel
-                                GlassDialogButton(
-                                    onClick = {
-                                        if (qualityBusy || selected) return@GlassDialogButton
-                                        qualityBusy = true
-                                        qualityScope.launch {
-                                            val ok = qualitySwitch(searchSong, level)
-                                            qualityBusy = false
-                                            if (ok) {
-                                                chosenLevel = level
-                                                showQualityDialog = false
-                                            } else {
-                                                Toast.makeText(toastContext, failedText, Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        text = (if (selected) "✓ " else "") + stringResource(label),
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                }
-                            }
-                            Text(
-                                text = stringResource(R.string.music_quality_hint),
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                fontSize = 12.sp,
-                            )
-                        }
-                    }
-                }
+                GlassIconDropdownMenu(
+                    show = showQualityMenu,
+                    onDismissRequest = { if (!qualityBusy) showQualityMenu = false },
+                    anchor = qualityAnchor,
+                    anchorContent = { QualityButtonLabel(quality = musicQuality, onColor = musicOn) },
+                    entries = qualityEntries,
+                    backdrop = backdrop,
+                    visuals = musicPopupVisuals,
+                    // Centred on the button, so the menu grows out of the middle of the capsule.
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    // Closing is handled by the rows: a level switch keeps the menu open until it has succeeded.
+                    collapseOnSelection = false,
+                )
                 MusicMoreDialogs(
                     player = player,
                     backdrop = backdrop,
