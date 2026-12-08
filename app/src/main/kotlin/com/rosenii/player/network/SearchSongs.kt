@@ -15,6 +15,8 @@ data class SearchSongInfo(
     val artist: String?,
     val coverUrl: String?,
     val durationMs: Long,
+    /** A music-source song's own item (JSON), handed back to its plugin to resolve the stream again; blank for site songs. */
+    val extra: String = "",
 )
 
 /**

@@ -55,6 +55,7 @@ class MusicPluginException(message: String) : Exception(message)
  * block, so a call is finished as soon as its promise chain has been drained.
  */
 object MusicPluginEngine {
+    private const val FAVORITE_PREFIX = "audio:"
     private const val SEARCH_TIMEOUT_MS = 30_000L
     private const val RESOLVE_TIMEOUT_MS = 30_000L
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
@@ -103,6 +104,26 @@ object MusicPluginEngine {
         }
     }
 
+    /** [SearchSongInfo.siteKey] / favorite site key of a song of [source]: tells it apart from the VOD sites' bind keys. */
+    fun siteKeyOf(source: AudioSource): String = FAVORITE_PREFIX + source.key
+
+    /** True for the site key of a music source's song (see [siteKeyOf]). */
+    fun isAudioSiteKey(siteKey: String): Boolean = siteKey.startsWith(FAVORITE_PREFIX)
+
+    /** The source a [siteKeyOf] key points at, among the enabled ones; null when it was removed or switched off. */
+    fun sourceOf(siteKey: String, sources: List<AudioSource>): AudioSource? =
+        sources.firstOrNull { siteKeyOf(it) == siteKey }
+
+    /** Rebuilds a favorited song: from the plugin's own item when it was kept, else from what a favorite shows. */
+    fun songFromFavorite(source: AudioSource, id: String, title: String, artist: String?, coverUrl: String?, extra: String): AudioSong {
+        val item = runCatching { JSONObject(extra) }.getOrNull()
+            ?: JSONObject().put("id", id).put("title", title).also { o ->
+                artist?.let { o.put("artist", it) }
+                coverUrl?.let { o.put("artwork", it) }
+            }
+        return songFrom(source, item) ?: songFrom(source, JSONObject().put("id", id).put("title", title))!!
+    }
+
     private fun parseSongs(source: AudioSource, payload: String): List<AudioSong> {
         if (payload == "null") return emptyList()
         val array = if (payload.trimStart().startsWith("[")) JSONArray(payload) else JSONObject(payload).optJSONArray("data")
@@ -110,42 +131,47 @@ object MusicPluginEngine {
         val out = ArrayList<AudioSong>()
         val seen = HashSet<String>()
         for (i in 0 until array.length()) {
-            val o = array.optJSONObject(i) ?: continue
-            val id = o.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: continue
-            if (!seen.add(id)) continue
-            val title = o.optString("title").ifBlank { o.optString("name") }.ifBlank { id }
-            val artist = o.optString("artist").takeIf { it.isNotBlank() && it != "null" }
-            val album = o.optString("album").takeIf { it.isNotBlank() && it != "null" }
-            val cover = o.optString("artwork").takeIf { it.startsWith("http") }
-            val durationMs = (o.optDouble("duration", 0.0) * 1000).toLong().coerceAtLeast(0L)
-            out += AudioSong(
-                source = source,
-                id = id,
-                title = title,
-                artist = artist,
-                album = album,
-                coverUrl = cover,
-                durationMs = durationMs,
-                raw = o.toString(),
-                entry = MediaEntry(
-                    id = "${source.key}:$id".hashCode().toLong(),
-                    uri = "audiosrc:${source.key}:$id",
-                    fileName = title,
-                    title = title,
-                    artist = artist,
-                    album = album,
-                    durationMs = durationMs,
-                    dateAddedMs = 0L,
-                    sizeBytes = 0L,
-                    mimeType = null,
-                    folderPath = source.name,
-                    folderName = source.name,
-                    isVideo = false,
-                ),
-            )
+            val song = array.optJSONObject(i)?.let { songFrom(source, it) } ?: continue
+            if (!seen.add(song.id)) continue
+            out += song
             if (out.size >= 60) break
         }
         return out
+    }
+
+    /** One plugin item as a song; null when it has no id. */
+    private fun songFrom(source: AudioSource, o: JSONObject): AudioSong? {
+        val id = o.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: return null
+        val title = o.optString("title").ifBlank { o.optString("name") }.ifBlank { id }
+        val artist = o.optString("artist").takeIf { it.isNotBlank() && it != "null" }
+        val album = o.optString("album").takeIf { it.isNotBlank() && it != "null" }
+        val cover = o.optString("artwork").takeIf { it.startsWith("http") }
+        val durationMs = (o.optDouble("duration", 0.0) * 1000).toLong().coerceAtLeast(0L)
+        return AudioSong(
+            source = source,
+            id = id,
+            title = title,
+            artist = artist,
+            album = album,
+            coverUrl = cover,
+            durationMs = durationMs,
+            raw = o.toString(),
+            entry = MediaEntry(
+                id = "${source.key}:$id".hashCode().toLong(),
+                uri = "audiosrc:${source.key}:$id",
+                fileName = title,
+                title = title,
+                artist = artist,
+                album = album,
+                durationMs = durationMs,
+                dateAddedMs = 0L,
+                sizeBytes = 0L,
+                mimeType = null,
+                folderPath = source.name,
+                folderName = source.name,
+                isVideo = false,
+            ),
+        )
     }
 
     /** The plugin's script: downloaded once per address (kept in memory), or the pasted text of its subscription. */

@@ -51,8 +51,9 @@ enum class FavoriteKind {
  * - [RemoteFolder] / [RemoteFile]: [sourceId] is the network source and [target] the path relative to
  *   its root; [thumbnailUri] is only used for the artwork of remote files.
  * - [VodSite]: [target] is the site's display name. [VodLive]: [target] is the list's address.
- * - [NetworkSong]: [siteKey] is the music site's bind key, [target] the search result's id, [thumbnailUri] its
- *   cover URL and [artist] the line under its title; the stream is resolved again when it is played.
+ * - [NetworkSong]: [siteKey] is the music site's bind key (or `audio:<source key>` for a music source / plugin),
+ *   [target] the search result's id, [thumbnailUri] its cover URL and [artist] the line under its title; the stream
+ *   is resolved again when it is played ([extra] is the plugin's own item for a music source).
  */
 @Immutable
 data class FavoriteItem(
@@ -65,6 +66,8 @@ data class FavoriteItem(
     val addedAt: Long = 0L,
     val siteKey: String = "",
     val artist: String? = null,
+    /** [NetworkSong] of a music source: the plugin's own item (JSON), needed to resolve the stream again. */
+    val extra: String = "",
 ) {
     val key: String
         get() = if (kind == FavoriteKind.NetworkSong) networkSongKey(siteKey, target) else favoriteKey(kind, sourceId, target, siteKey)
@@ -168,6 +171,7 @@ class FavoritesStore(context: Context) {
                             addedAt = json.optLong(KEY_ADDED, 0L),
                             siteKey = json.optString(KEY_SITE, ""),
                             artist = json.optString(KEY_ARTIST, "").takeIf { it.isNotEmpty() },
+                            extra = json.optString(KEY_EXTRA, ""),
                         ),
                     )
                 }
@@ -188,7 +192,8 @@ class FavoritesStore(context: Context) {
                     .put(KEY_THUMB, item.thumbnailUri.orEmpty())
                     .put(KEY_ADDED, item.addedAt)
                     .put(KEY_SITE, item.siteKey)
-                    .put(KEY_ARTIST, item.artist.orEmpty()),
+                    .put(KEY_ARTIST, item.artist.orEmpty())
+                    .put(KEY_EXTRA, item.extra),
             )
         }
         prefs.edit().putString(KEY_ITEMS, array.toString()).apply()
@@ -206,5 +211,6 @@ class FavoritesStore(context: Context) {
         const val KEY_ADDED = "added"
         const val KEY_SITE = "site"
         const val KEY_ARTIST = "artist"
+        const val KEY_EXTRA = "extra"
     }
 }

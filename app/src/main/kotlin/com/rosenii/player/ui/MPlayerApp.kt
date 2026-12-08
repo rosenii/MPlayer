@@ -92,6 +92,7 @@ import com.rosenii.player.player.QueueItem
 import com.rosenii.player.player.appendAll
 import com.rosenii.player.network.AudioFeed
 import com.rosenii.player.network.AudioSong
+import com.rosenii.player.network.AudioSources
 import com.rosenii.player.network.MusicPluginEngine
 import com.rosenii.player.network.PlayHeaders
 import com.rosenii.player.network.EmbyImageType
@@ -1006,30 +1007,47 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         resolveJob = scope.launch { resolveAndPlay(song, siblings) }
     }
     // A song of a music source (MusicFree plugin): the player opens at once, then the plugin resolves its stream.
+    // Resolves the song's stream through its plugin and plays it (the player page is already open and loading).
+    // The song is registered like a site search song, which is what gives its player page the favorite / download buttons.
+    val resolveAndPlayAudio: suspend (AudioSong) -> Unit = resolveAndPlayAudio@{ song ->
+        try {
+            val media = MusicPluginEngine.resolve(song)
+            if (media == null) {
+                Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                abandonResolving()
+                return@resolveAndPlayAudio
+            }
+            // Streams and downloads of this host send the headers the plugin asked for.
+            PlayHeaders.register(media.url, media.headers)
+            val entry = song.entry.copy(uri = media.url)
+            SearchSongs.register(
+                media.url,
+                SearchSongInfo(
+                    siteKey = MusicPluginEngine.siteKeyOf(song.source),
+                    siteName = song.source.name,
+                    itemId = song.id,
+                    title = song.title,
+                    artist = song.artist,
+                    coverUrl = song.coverUrl,
+                    durationMs = song.durationMs,
+                    extra = song.raw,
+                ),
+            )
+            AudioFeed.clear()
+            playRemoteQueue(listOf(entry), entry)
+            resolvingPlay = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Toast.makeText(context, e.message?.takeIf { it.isNotBlank() } ?: remotePlayFailed, Toast.LENGTH_SHORT).show()
+            abandonResolving()
+        }
+    }
     val musicAudioPlay: (AudioSong, List<AudioSong>) -> Unit = { song, _ ->
         resolveJob?.cancel()
         resolvingPlay = true
         openRoute(Route.Player)
-        resolveJob = scope.launch {
-            try {
-                val media = MusicPluginEngine.resolve(song)
-                if (media == null) {
-                    Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
-                    abandonResolving()
-                    return@launch
-                }
-                PlayHeaders.register(media.url, media.headers)
-                val entry = song.entry.copy(uri = media.url)
-                AudioFeed.clear()
-                playRemoteQueue(listOf(entry), entry)
-                resolvingPlay = false
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Toast.makeText(context, e.message?.takeIf { it.isNotBlank() } ?: remotePlayFailed, Toast.LENGTH_SHORT).show()
-                abandonResolving()
-            }
-        }
+        resolveJob = scope.launch { resolveAndPlayAudio(song) }
     }
     // A favorited site song: the player opens at once (expanding from the tapped card), then the site is looked
     // up again and the song's stream resolved like a fresh search result.
@@ -1039,6 +1057,21 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         openRoute(Route.Player)
         resolveJob = scope.launch {
             try {
+                if (MusicPluginEngine.isAudioSiteKey(item.siteKey)) {
+                    // A song of a music source (plugin): rebuilt from the favorite and resolved by its plugin again.
+                    val source = withContext(Dispatchers.IO) {
+                        MusicPluginEngine.sourceOf(item.siteKey, AudioSources.list(SubscriptionStore(context).load()))
+                    }
+                    if (source == null) {
+                        Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
+                        abandonResolving()
+                        return@launch
+                    }
+                    resolveAndPlayAudio(
+                        MusicPluginEngine.songFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra),
+                    )
+                    return@launch
+                }
                 val site = withContext(Dispatchers.IO) {
                     VodAggregate.sites(SubscriptionStore(context).load()).firstOrNull { it.bindKey == item.siteKey }
                 }
@@ -1115,6 +1148,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         thumbnailUri = info.coverUrl,
                         siteKey = info.siteKey,
                         artist = info.artist,
+                        extra = info.extra,
                     ),
                     favorite,
                 )
