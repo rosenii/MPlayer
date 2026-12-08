@@ -1132,12 +1132,13 @@ internal fun MusicPlayerScreen(
                 GlassIconButton(
                     onClick = onQualityClick,
                     backdrop = backdrop,
-                    size = 40.dp,
+                    size = QualityCapsuleHeight,
                     style = style,
                     material = glassMaterial,
                     shadow = GlassShadows.Float,
                     modifier = Modifier
-                        .width(if (quality == null) 64.dp else 72.dp)
+                        .width(if (quality == null) 58.dp else 50.dp)
+                        .height(QualityCapsuleHeight)
                         .then(qualityButtonModifier),
                 ) {
                     QualityButtonLabel(quality = quality, onColor = onColor, modifier = qualityContentModifier)
@@ -1523,6 +1524,9 @@ private fun AccentToggleButton(
     }
 }
 
+/** Height of the bottom-centre quality capsule: just a little taller than its 12 sp label. */
+internal val QualityCapsuleHeight = 22.dp
+
 /** Label of a sound-quality tier: "Hi-Res" for HR, the tier code for HQ / SQ, [standard] when there is no tier. */
 internal fun qualityText(quality: AudioQuality?, standard: String): String = when (quality) {
     null -> standard
@@ -1536,7 +1540,7 @@ internal fun QualityButtonLabel(quality: AudioQuality?, onColor: Color, modifier
     Text(
         text = qualityText(quality, stringResource(R.string.music_quality_standard)),
         color = quality?.color ?: onColor.copy(alpha = 0.85f),
-        fontSize = 13.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         maxLines = 1,
         modifier = modifier,

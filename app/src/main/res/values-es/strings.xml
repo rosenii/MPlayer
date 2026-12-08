@@ -400,6 +400,8 @@
     <string name="music_next">Siguiente</string>
     <string name="favorite_added">Añadido a favoritos</string>
     <string name="settings_music_playback">Reproducción de música</string>
+    <string name="settings_net_music_default_quality">Calidad predeterminada de música en red</string>
+    <string name="settings_net_music_default_quality_summary">Calidad con la que empieza una canción en línea. Si la fuente no la ofrece, se usa la más cercana disponible.</string>
     <string name="settings_net_music_cache">Caché de música en red</string>
     <string name="settings_net_music_cache_summary">Guarda en el dispositivo las canciones en línea reproducidas para no descargarlas de nuevo al repetirlas o adelantarlas.</string>
     <string name="settings_net_music_cache_off">Sin caché</string>

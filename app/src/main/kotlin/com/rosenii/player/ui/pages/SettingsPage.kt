@@ -110,6 +110,7 @@ fun SettingsPage(
     var skipSettings by remember { mutableStateOf(SkipSettings.read(prefs)) }
     var defaultChannel by remember { mutableStateOf(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2)) }
     var showSubtitleStyle by remember { mutableStateOf(false) }
+    var netMusicQuality by remember { mutableStateOf(com.rosenii.player.network.NetMusicQuality.index(context)) }
     var netMusicCacheMb by remember { mutableStateOf(com.rosenii.player.network.NetworkMusicCache.limitMb(context)) }
     // Songs in the network music cache (null until counted); only counted while the cache is on.
     var netMusicCacheSongs by remember { mutableStateOf<Int?>(null) }
@@ -130,6 +131,13 @@ fun SettingsPage(
         stringResource(R.string.settings_spider_popup_allow),
         stringResource(R.string.settings_spider_popup_smart),
         stringResource(R.string.settings_spider_popup_block),
+    )
+    val netMusicQualityItems = listOf(
+        stringResource(R.string.music_quality_low),
+        stringResource(R.string.music_quality_standard),
+        stringResource(R.string.music_quality_high),
+        stringResource(R.string.music_quality_super),
+        stringResource(R.string.music_quality_lossless),
     )
     val netMusicCacheItems = listOf(
         stringResource(R.string.settings_net_music_cache_off), "100 MB", "200 MB", "500 MB", "1 GB",
@@ -325,6 +333,17 @@ fun SettingsPage(
                     summary = stringResource(R.string.settings_music_mini_lyrics_summary),
                     checked = layout.musicMiniLyrics,
                     onCheckedChange = { onLayoutChange(layout.copy(musicMiniLyrics = it)) },
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_net_music_default_quality),
+                    summary = stringResource(R.string.settings_net_music_default_quality_summary),
+                    items = netMusicQualityItems,
+                    selectedIndex = netMusicQuality,
+                    onSelectedIndexChange = { index ->
+                        netMusicQuality = index
+                        com.rosenii.player.network.NetMusicQuality.setIndex(context, index)
+                    },
+                    backdrop = backdrop,
                 )
                 GlassDropdownPreference(
                     title = stringResource(R.string.settings_net_music_cache),

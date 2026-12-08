@@ -93,21 +93,24 @@ object MusicPluginEngine {
     }
 
     /** Quality levels a MusicFree plugin understands, lowest to highest. */
-    val QUALITY_LEVELS = listOf("low", "standard", "high", "super")
+    val QUALITY_LEVELS = listOf("low", "standard", "high", "super", "lossless")
 
-    /** The levels tried in order: just [quality] when the user picked one, else standard first and the rest as fallbacks. */
-    private fun qualityOrder(quality: String?): String {
-        val order = if (quality != null && quality in QUALITY_LEVELS) listOf(quality) else listOf("standard", "high", "low", "super")
+    /**
+     * The levels tried in order: just [quality] when the user switched one song to a level, else the default level
+     * ([preferred], from Settings) first and the nearest other levels as fallbacks.
+     */
+    private fun qualityOrder(quality: String?, preferred: String): String {
+        val order = if (quality != null && quality in QUALITY_LEVELS) listOf(quality) else NetMusicQuality.fallbackOrder(preferred)
         return order.joinToString(prefix = "[", postfix = "]") { JSONObject.quote(it) }
     }
 
     /** Resolves the stream of [song] (at [quality] when given); null when the plugin has none for it. */
-    suspend fun resolve(song: AudioSong, quality: String? = null): PluginMedia? {
+    suspend fun resolve(song: AudioSong, quality: String? = null, preferred: String = "standard"): PluginMedia? {
         val job = currentCoroutineContext()[Job]
         return withContext(Dispatchers.IO) {
             val script = scriptOf(song.source)
             val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                "var item = " + song.raw + "; var qs = " + qualityOrder(quality) + "; " +
+                "var item = " + song.raw + "; var qs = " + qualityOrder(quality, preferred) + "; " +
                 "var step = function(i){ " +
                 "if (typeof p.getMediaSource !== 'function') { return done(item.url ? { url: item.url } : null); } " +
                 "if (i >= qs.length) { return done(null); } " +

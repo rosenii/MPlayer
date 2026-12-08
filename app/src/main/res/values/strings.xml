@@ -398,6 +398,7 @@
     <string name="music_quality_standard">Standard</string>
     <string name="music_quality_high">High quality</string>
     <string name="music_quality_super">Ultra quality</string>
+    <string name="music_quality_lossless">Lossless quality</string>
     <string name="music_quality_failed">Could not switch quality</string>
     <string name="music_quality_hint">Switching restarts the song from the current position. Levels a source does not offer will fail.</string>
     <string name="music_queue">Queue</string>
@@ -445,6 +446,8 @@
     <string name="settings_music_lyrics_blur_summary">Blurs the lyric lines above and below the current line, strongest toward the edges.</string>
     <string name="settings_music_mini_lyrics">Mini lyrics on the player page</string>
     <string name="settings_music_mini_lyrics_summary">Shows the current lyric line above the seek bar; tap it to open the lyrics.</string>
+    <string name="settings_net_music_default_quality">Default network music quality</string>
+    <string name="settings_net_music_default_quality_summary">Quality an online song starts at. If the music source has no stream at that level, the nearest available one is used.</string>
     <string name="settings_net_music_cache">Network music cache</string>
     <string name="settings_net_music_cache_summary">Keeps recently played online songs on this device, so replaying or seeking does not download them again.</string>
     <string name="settings_net_music_cache_off">No cache</string>

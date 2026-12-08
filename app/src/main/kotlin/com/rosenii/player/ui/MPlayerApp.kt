@@ -1012,7 +1012,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     // The song is registered like a site search song, which is what gives its player page the favorite / download buttons.
     val resolveAndPlayAudio: suspend (AudioSong) -> Unit = resolveAndPlayAudio@{ song ->
         try {
-            val media = MusicPluginEngine.resolve(song)
+            val media = MusicPluginEngine.resolve(song, null, com.rosenii.player.network.NetMusicQuality.level(context))
             if (media == null) {
                 Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
                 abandonResolving()

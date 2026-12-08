@@ -922,7 +922,7 @@ private fun PlayerContent(
     val pluginSong = searchSong != null && qualitySwitch != null && MusicPluginEngine.isAudioSiteKey(searchSong.siteKey)
     var showQualityMenu by remember { mutableStateOf(false) }
     var qualityBusy by remember { mutableStateOf(false) }
-    var chosenLevel by remember(searchSong?.siteKey, searchSong?.itemId) { mutableStateOf("standard") }
+    var chosenLevel by remember(searchSong?.siteKey, searchSong?.itemId) { mutableStateOf(com.rosenii.player.network.NetMusicQuality.level(musicQualityContext)) }
     val qualityScope = rememberCoroutineScope()
     val qualityAnchor = rememberGlassPopupAnchor()
     // The quality menu: a music-source (MusicFree plugin) song lists every level its plugin can resolve; any other
@@ -934,6 +934,7 @@ private fun PlayerContent(
         "standard" to qualityStandardLabel,
         "high" to stringResource(R.string.music_quality_high),
         "super" to stringResource(R.string.music_quality_super),
+        "lossless" to stringResource(R.string.music_quality_lossless),
     )
     val qualityEntries = remember(pluginSong, searchSong, qualitySwitch, chosenLevel, qualityBusy, musicQuality, qualityLevelLabels) {
         if (pluginSong && searchSong != null && qualitySwitch != null) {
@@ -1640,7 +1641,7 @@ private fun PlayerContent(
                     // A music-source song always gets the button (it opens the level switcher); others only when HQ / SQ / Hi-Res.
                     qualityAlways = pluginSong,
                     onQualityClick = { showQualityMenu = !showQualityMenu },
-                    qualityButtonModifier = Modifier.glassPopupAnchor(qualityAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                    qualityButtonModifier = Modifier.glassPopupAnchor(qualityAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
                     qualityContentModifier = Modifier.glassPopupAnchorContent(qualityAnchor),
                     moreButtonModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
                     moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),

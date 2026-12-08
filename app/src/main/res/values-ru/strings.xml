@@ -404,6 +404,8 @@
     <string name="music_next">Следующий</string>
     <string name="favorite_added">Добавлено в избранное</string>
     <string name="settings_music_playback">Воспроизведение музыки</string>
+    <string name="settings_net_music_default_quality">Качество сетевой музыки по умолчанию</string>
+    <string name="settings_net_music_default_quality_summary">Качество, с которого начинается онлайн-трек. Если источник его не даёт, берётся ближайшее доступное.</string>
     <string name="settings_net_music_cache">Кэш сетевой музыки</string>
     <string name="settings_net_music_cache_summary">Сохраняет прослушанные онлайн-треки на устройстве, чтобы не загружать их повторно при повторе или перемотке.</string>
     <string name="settings_net_music_cache_off">Без кэша</string>

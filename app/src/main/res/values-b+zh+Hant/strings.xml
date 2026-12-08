@@ -390,6 +390,7 @@
     <string name="music_quality_standard">標準</string>
     <string name="music_quality_high">高品質</string>
     <string name="music_quality_super">超高品質</string>
+    <string name="music_quality_lossless">無損品質</string>
     <string name="music_quality_failed">切換音質失敗</string>
     <string name="music_quality_hint">切換後將從目前進度繼續播放；音源不支援的音質會切換失敗。</string>
     <string name="music_queue">播放佇列</string>
@@ -437,6 +438,8 @@
     <string name="settings_music_lyrics_blur_summary">控制歌詞的漸進模糊效果：當前行上下的歌詞越靠近邊緣越模糊。</string>
     <string name="settings_music_mini_lyrics">播放頁小歌詞</string>
     <string name="settings_music_mini_lyrics_summary">開啟後，在進度條左上方顯示當前歌詞行，點擊可開啟歌詞。</string>
+    <string name="settings_net_music_default_quality">網路音樂預設音質</string>
+    <string name="settings_net_music_default_quality_summary">線上歌曲開始播放時使用的音質；音源沒有該音質時，自動使用最接近的音質。</string>
     <string name="settings_net_music_cache">網路音樂快取</string>
     <string name="settings_net_music_cache_summary">將播放過的線上歌曲快取到本機，重複播放與拖動進度時無需重新下載。</string>
     <string name="settings_net_music_cache_off">不快取</string>

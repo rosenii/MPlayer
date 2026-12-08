@@ -400,6 +400,8 @@
     <string name="music_next">Suivant</string>
     <string name="favorite_added">Ajouté aux favoris</string>
     <string name="settings_music_playback">Lecture musicale</string>
+    <string name="settings_net_music_default_quality">Qualité par défaut de la musique réseau</string>
+    <string name="settings_net_music_default_quality_summary">Qualité à laquelle démarre un titre en ligne. Si la source n\'en propose pas, la plus proche disponible est utilisée.</string>
     <string name="settings_net_music_cache">Cache de la musique réseau</string>
     <string name="settings_net_music_cache_summary">Conserve sur l\'appareil les titres en ligne écoutés pour ne pas les retélécharger en cas de relecture ou de déplacement.</string>
     <string name="settings_net_music_cache_off">Pas de cache</string>
