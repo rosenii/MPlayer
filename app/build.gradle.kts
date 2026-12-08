@@ -16,8 +16,8 @@ android {
         applicationId = "com.rosenii.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 179
+        versionName = "1.0.79"
     }
 
     // Miuix main (and androidx.compose 1.13) ship JVM 21 bytecode; inline functions such as miuix-nav's
