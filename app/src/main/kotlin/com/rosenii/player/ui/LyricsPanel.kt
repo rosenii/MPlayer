@@ -57,7 +57,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.QuotationMarks
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * The scrolling lyrics under the shrunken artwork. Synced lyrics keep the current line around a third
@@ -167,21 +166,23 @@ private fun LyricsList(
         val viewHeight = maxHeight - bleedBottom
         val listState = rememberLazyListState()
         val density = LocalDensity.current
-        // Distance in pixels from the top of the viewport where the current line should sit.
-        val focusOffset = with(density) { (viewHeight * 0.34f).roundToPx() }
+        // Where the current line sits, measured from the top of the viewport. It is also the list's top padding:
+        // the list starts at the focus line instead of at the very top, so before the first line is reached (and
+        // for lyrics that do not scroll) the first lines are not inside the blurred band above the focus line.
+        val focusTop = viewHeight * 0.34f
         // Jump straight to the current line when the panel opens, animate between lines afterwards.
         var firstScroll by remember(lyrics) { mutableStateOf(true) }
         LaunchedEffect(currentIndex, lyrics) {
             if (lyrics.synced && currentIndex >= 0 && lyrics.lines.isNotEmpty()) {
                 if (firstScroll) {
-                    listState.scrollToItem(currentIndex, scrollOffset = -focusOffset)
+                    listState.scrollToItem(currentIndex)
                     firstScroll = false
                 } else {
-                    listState.animateScrollToItem(currentIndex, scrollOffset = -focusOffset)
+                    listState.animateScrollToItem(currentIndex)
                 }
             }
         }
-        // The current line sits at 34 % of the panel. Above it and (past the room a two-line lyric needs)
+        // The current line sits at 34 % of the panel (the list's top padding). Above it and (past the room a two-line lyric needs)
         // below it, the lines dissolve into a progressive blur that is strongest at the panel's edges.
         val blurSupported = progressiveBlur && background != null && isRuntimeShaderSupported()
         // The blur shader turns every semi-transparent pixel it samples fully opaque (it assumes an opaque
@@ -200,8 +201,8 @@ private fun LyricsList(
             null
         }
         val lyricsBackdrop = rememberLayerBackdrop(onDrawUnderlay = underlay)
-        val topBand = viewHeight * 0.34f
-        val bottomBandStart = (viewHeight * 0.34f + 112.dp).coerceAtMost(viewHeight)
+        val topBand = focusTop
+        val bottomBandStart = (focusTop + 112.dp).coerceAtMost(viewHeight)
         val bottomBand = maxHeight - bottomBandStart
         val topBandPx = with(density) { topBand.toPx() }
         val bottomStartPx = with(density) { bottomBandStart.toPx() }
@@ -227,7 +228,7 @@ private fun LyricsList(
         }
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(start = bleedStart, end = bleedEnd, top = 4.dp, bottom = viewHeight * 0.52f),
+            contentPadding = PaddingValues(start = bleedStart, end = bleedEnd, top = focusTop + 4.dp, bottom = viewHeight * 0.52f),
             modifier = listModifier,
         ) {
             itemsIndexed(
