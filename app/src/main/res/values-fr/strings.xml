@@ -605,4 +605,5 @@
     <string name="subscription_group_iptv">Abonnements IPTV</string>
     <string name="subscription_group_audio">Abonnements de sources musicales</string>
     <string name="music_cast_none">Aucun appareil de diffusion trouvé</string>
+    <string name="pro_feature_music_cast_summary">Envoyez le morceau en cours vers un appareil DLNA du réseau local depuis le menu « Plus » du lecteur de musique.</string>
 </resources>

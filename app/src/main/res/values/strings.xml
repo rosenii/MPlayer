@@ -674,4 +674,5 @@
     <string name="subscription_group_iptv">IPTV subscriptions</string>
     <string name="subscription_group_audio">Music source subscriptions</string>
     <string name="music_cast_none">No devices found to cast to</string>
+    <string name="pro_feature_music_cast_summary">Send the playing song to a DLNA device on your local network from the music player’s more menu.</string>
 </resources>

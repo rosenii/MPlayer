@@ -597,4 +597,5 @@
     <string name="subscription_group_iptv">IPTV 구독</string>
     <string name="subscription_group_audio">음원 구독</string>
     <string name="music_cast_none">캐스트할 기기를 찾을 수 없습니다</string>
+    <string name="pro_feature_music_cast_summary">음악 플레이어의 더보기 메뉴에서 재생 중인 곡을 로컬 네트워크의 DLNA 기기로 보냅니다.</string>
 </resources>

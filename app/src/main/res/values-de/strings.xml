@@ -601,4 +601,5 @@
     <string name="subscription_group_iptv">IPTV-Abonnements</string>
     <string name="subscription_group_audio">Musikquellen-Abonnements</string>
     <string name="music_cast_none">Keine Geräte zum Übertragen gefunden</string>
+    <string name="pro_feature_music_cast_summary">Spiele den laufenden Titel über das Menü „Mehr“ des Musikplayers auf einem DLNA-Gerät im lokalen Netzwerk ab.</string>
 </resources>

@@ -597,4 +597,5 @@
     <string name="subscription_group_iptv">IPTV購読</string>
     <string name="subscription_group_audio">音源購読</string>
     <string name="music_cast_none">キャストできるデバイスが見つかりません</string>
+    <string name="pro_feature_music_cast_summary">音楽プレーヤーのその他メニューから、再生中の曲をローカルネットワーク上のDLNAデバイスで再生します。</string>
 </resources>

@@ -609,4 +609,5 @@
     <string name="subscription_group_iptv">IPTV-подписки</string>
     <string name="subscription_group_audio">Подписки на источники музыки</string>
     <string name="music_cast_none">Устройства для трансляции не найдены</string>
+    <string name="pro_feature_music_cast_summary">Отправляйте играющую композицию на DLNA-устройство в локальной сети через меню «Ещё» музыкального плеера.</string>
 </resources>

@@ -670,4 +670,5 @@
     <string name="subscription_group_iptv">IPTV订阅</string>
     <string name="subscription_group_audio">音源订阅</string>
     <string name="music_cast_none">未发现可流转设备</string>
+    <string name="pro_feature_music_cast_summary">在音乐播放器的更多菜单中，把正在播放的歌曲流转到局域网内的 DLNA 设备播放。</string>
 </resources>
