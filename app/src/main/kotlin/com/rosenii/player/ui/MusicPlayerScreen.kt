@@ -98,6 +98,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -542,6 +543,8 @@ internal fun MusicPlayerScreen(
     lyricsOffsetMs: Long = 0L,
     effects: MusicEffects = MusicEffects(),
     isPlaying: Boolean,
+    /** The song is still being resolved / buffered: the play button shows a spinner instead of its glyph. */
+    loading: Boolean = false,
     /** Set while the song plays on a LAN device (音乐流转): the top label then names that device. */
     castDeviceName: String? = null,
     positionMs: Long,
@@ -1044,13 +1047,22 @@ internal fun MusicPlayerScreen(
                 material = glassMaterial,
                 shadow = GlassShadows.Float,
             ) {
-                Icon(
-                    imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play)
-                        .toImageVector(weight = symbolWeight),
-                    contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
-                    tint = onColor,
-                    modifier = Modifier.size(playIconSize),
-                )
+                if (loading) {
+                    InfiniteProgressIndicator(
+                        color = onColor,
+                        size = playIconSize,
+                        strokeWidth = 3.dp,
+                        orbitingDotSize = 4.dp,
+                    )
+                } else {
+                    Icon(
+                        imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play)
+                            .toImageVector(weight = symbolWeight),
+                        contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+                        tint = onColor,
+                        modifier = Modifier.size(playIconSize),
+                    )
+                }
             }
             GlassIconButton(
                 onClick = { if (hasNext) onNext() },

@@ -104,6 +104,7 @@ import com.rosenii.player.network.EmbyBackend
 import com.rosenii.player.network.MusicBindingStore
 import com.rosenii.player.network.bindKey
 import com.rosenii.player.network.resolveBoundSites
+import com.rosenii.player.player.playInQueue
 import com.rosenii.player.player.playNext
 import com.rosenii.player.player.replaceCurrent
 import com.rosenii.player.player.playNextAll
@@ -249,6 +250,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     // A site song was tapped and its stream is being resolved: the player page is already open (so it expands
     // from the tapped card and closes back into it) and shows its black loading surface until playback is handed over.
     var resolvingPlay by remember { mutableStateOf(false) }
+    // The network song that is being started: the player page shows it (cover, title, spinner) while its stream is resolved.
+    var pendingMusic by remember { mutableStateOf<PendingMusic?>(null) }
     var resolveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var embyPlayback by remember { mutableStateOf<EmbyPlaybackTarget?>(null) }
 
@@ -958,8 +961,31 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         val index = backStack.indexOf(Route.Player)
         if (index >= 0) backStack.removeAt(index)
     }
+    // Whether the player holds a queue of music that a song can join (a video or a live channel does not count).
+    val queueIsMusic: (Player) -> Boolean = { p ->
+        val item = p.currentMediaItem
+        val uri = item?.let { (it.localConfiguration?.uri ?: it.requestMetadata.mediaUri)?.toString() }
+        p.mediaItemCount > 0 && uri != null && (
+            item?.requestMetadata?.extras?.getBoolean(com.rosenii.player.network.NetworkMusicCache.EXTRA) == true ||
+                SearchSongs.find(uri) != null ||
+                isMusicUri(context, uri, publicLibrary)
+            )
+    }
+    // Plays a song of a search: with [join] it is added to the queue that is playing (and played), otherwise
+    // (or when no music queue is playing) it starts a new queue of its own.
+    val playSearchedSong: (MediaEntry, Boolean) -> Unit = { entry, join ->
+        val p = player
+        val joined = join && p != null && queueIsMusic(p) &&
+            p.playInQueue(QueueItem(Uri.parse(entry.uri), entry.title, entry.artist))
+        if (!joined) {
+            AudioFeed.clear()
+            playRemoteQueue(listOf(entry), entry)
+        }
+    }
     // Resolves the song's stream and plays it (the player page is already open and showing its loading surface).
-    val resolveAndPlay: suspend (NetworkSong, List<NetworkSong>) -> Unit = resolveAndPlay@{ song, siblings ->
+    // [join]: a song tapped in the search results joins the queue instead of replacing it, and the other results
+    // of its site are not queued behind it; a favorite opened on its own starts a queue as before.
+    val resolveAndPlay: suspend (NetworkSong, Boolean) -> Unit = resolveAndPlay@{ song, join ->
         run {
             try {
                 val resolved = resolveMusicSong(song)
@@ -972,20 +998,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                 if (provider.isAudioUrl(url)) {
                     val first = AudioFeed.entryFor(song.item, url, song.site.name)
                     SearchSongs.register(url, searchSongInfoOf(song, provider, first.title))
-                    playRemoteQueue(listOf(first), first)
+                    playSearchedSong(first, join)
                     resolvingPlay = false
-                    // The results of the same site after this one follow it in the queue, a batch at a time.
-                    val following = siblings
-                        .filter { it.site.bindKey == song.site.bindKey }
-                        .map { it.item }
-                        .dropWhile { it.id != song.item.id }
-                        .drop(1)
-                    if (following.isNotEmpty()) {
-                        AudioFeed.begin(provider, following, song.site.name, url, song.site.bindKey)
-                        AudioFeed.loadNext(appendToQueue)
-                    } else {
-                        AudioFeed.clear()
-                    }
                 } else {
                     // Not a music site after all: whatever it hands out plays like any other video.
                     resolvingPlay = false
@@ -1004,36 +1018,17 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         // Open the player right away, while the tapped card is still the active expansion source: resolving the
         // stream can take seconds, and a page pushed after that no longer collapses back into the card.
         resolvingPlay = true
+        val shownTitle = song.item.displayTitle
+        pendingMusic = PendingMusic(shownTitle, searchSongInfoOf(song, musicProviderFor(song.site), shownTitle))
         openRoute(Route.Player)
-        resolveJob = scope.launch { resolveAndPlay(song, siblings) }
+        resolveJob = scope.launch { resolveAndPlay(song, true) }
     }
-    // A song of a music source (MusicFree plugin): the player opens at once, then the plugin resolves its stream.
-    // Resolves the song's stream through its plugin and plays it (the player page is already open and loading).
-    // The song is registered like a site search song, which is what gives its player page the favorite / download buttons.
-    val resolveAndPlayAudio: suspend (AudioSong) -> Unit = resolveAndPlayAudio@{ song ->
-        try {
-            val level = com.rosenii.player.network.NetMusicQuality.level(context)
-            val siteKey = MusicPluginEngine.siteKeyOf(song.source)
-            val cacheKey = com.rosenii.player.network.NetworkMusicCache.songKey(siteKey, song.id, level)
-            // A song that is completely in the network music cache replays from it: its plugin is not asked again
-            // (no wait, and it works offline). Otherwise the plugin resolves it, and the address is kept for next time.
-            val media = withContext(Dispatchers.IO) {
-                com.rosenii.player.network.NetworkMusicCache.cachedStream(context, cacheKey)
-            } ?: MusicPluginEngine.resolve(song, null, level)?.also { resolved ->
-                withContext(Dispatchers.IO) {
-                    com.rosenii.player.network.NetworkMusicCache.rememberStream(context, cacheKey, resolved)
-                }
-            }
-            if (media == null) {
-                Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
-                abandonResolving()
-                return@resolveAndPlayAudio
-            }
-            // Streams and downloads of this host send the headers the plugin asked for.
-            PlayHeaders.register(media.url, media.headers)
-            val entry = song.entry.copy(uri = media.url)
-            val info = SearchSongInfo(
-                siteKey = siteKey,
+    // What the player page shows of a music-source song before its stream is known (see [PendingMusic]).
+    val pendingMusicOf: (AudioSong) -> PendingMusic = { song ->
+        PendingMusic(
+            song.title,
+            SearchSongInfo(
+                siteKey = MusicPluginEngine.siteKeyOf(song.source),
                 siteName = song.source.name,
                 itemId = song.id,
                 title = song.title,
@@ -1041,13 +1036,56 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                 coverUrl = song.coverUrl,
                 durationMs = song.durationMs,
                 extra = song.raw,
-                quality = level,
-            )
-            SearchSongs.register(media.url, info)
-            // Its lyrics and cover are stored with the audio right away, not only when the lyrics panel is opened.
-            com.rosenii.player.network.NetSongMeta.prefetch(context, info)
-            AudioFeed.clear()
-            playRemoteQueue(listOf(entry), entry)
+                quality = com.rosenii.player.network.NetMusicQuality.level(context),
+            ),
+        )
+    }
+    // A song of a music source (MusicFree plugin): the player opens at once, then the plugin resolves its stream.
+    // Resolves the stream (from the network music cache when the song is completely in it, else through its plugin),
+    // registers the song like a site search song (which is what gives its player page the favorite / download
+    // buttons) and starts storing its lyrics and cover. Null when the plugin has no stream for it.
+    val prepareAudio: suspend (AudioSong) -> MediaEntry? = prepareAudio@{ song ->
+        val level = com.rosenii.player.network.NetMusicQuality.level(context)
+        val siteKey = MusicPluginEngine.siteKeyOf(song.source)
+        val cacheKey = com.rosenii.player.network.NetworkMusicCache.songKey(siteKey, song.id, level)
+        // A song that is completely in the network music cache replays from it: its plugin is not asked again
+        // (no wait, and it works offline). Otherwise the plugin resolves it, and the address is kept for next time.
+        val media = withContext(Dispatchers.IO) {
+            com.rosenii.player.network.NetworkMusicCache.cachedStream(context, cacheKey)
+        } ?: MusicPluginEngine.resolve(song, null, level)?.also { resolved ->
+            withContext(Dispatchers.IO) {
+                com.rosenii.player.network.NetworkMusicCache.rememberStream(context, cacheKey, resolved)
+            }
+        }
+        if (media == null) return@prepareAudio null
+        // Streams and downloads of this host send the headers the plugin asked for.
+        PlayHeaders.register(media.url, media.headers)
+        val info = SearchSongInfo(
+            siteKey = siteKey,
+            siteName = song.source.name,
+            itemId = song.id,
+            title = song.title,
+            artist = song.artist,
+            coverUrl = song.coverUrl,
+            durationMs = song.durationMs,
+            extra = song.raw,
+            quality = level,
+        )
+        SearchSongs.register(media.url, info)
+        com.rosenii.player.network.NetSongMeta.prefetch(context, info)
+        song.entry.copy(uri = media.url)
+    }
+    // Plays the song (the player page is already open and loading). [join]: a song tapped in the search results
+    // joins the queue that is playing instead of replacing it; a favorite opened on its own starts a queue.
+    val resolveAndPlayAudio: suspend (AudioSong, Boolean) -> Unit = resolveAndPlayAudio@{ song, join ->
+        try {
+            val entry = prepareAudio(song)
+            if (entry == null) {
+                Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                abandonResolving()
+                return@resolveAndPlayAudio
+            }
+            playSearchedSong(entry, join)
             resolvingPlay = false
         } catch (e: CancellationException) {
             throw e
@@ -1059,14 +1097,33 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     val musicAudioPlay: (AudioSong, List<AudioSong>) -> Unit = { song, _ ->
         resolveJob?.cancel()
         resolvingPlay = true
+        pendingMusic = pendingMusicOf(song)
         openRoute(Route.Player)
-        resolveJob = scope.launch { resolveAndPlayAudio(song) }
+        resolveJob = scope.launch { resolveAndPlayAudio(song, true) }
     }
     // A favorited site song: the player opens at once (expanding from the tapped card), then the site is looked
     // up again and the song's stream resolved like a fresh search result.
     netSongOpener[0] = { item ->
         resolveJob?.cancel()
         resolvingPlay = true
+        pendingMusic = PendingMusic(
+            item.name,
+            SearchSongInfo(
+                siteKey = item.siteKey,
+                siteName = "",
+                itemId = item.target,
+                title = item.name,
+                artist = item.artist,
+                coverUrl = item.thumbnailUri,
+                durationMs = 0L,
+                extra = item.extra,
+                quality = if (MusicPluginEngine.isAudioSiteKey(item.siteKey)) {
+                    com.rosenii.player.network.NetMusicQuality.level(context)
+                } else {
+                    ""
+                },
+            ),
+        )
         openRoute(Route.Player)
         resolveJob = scope.launch {
             try {
@@ -1082,6 +1139,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     }
                     resolveAndPlayAudio(
                         MusicPluginEngine.songFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra),
+                        false,
                     )
                     return@launch
                 }
@@ -1135,7 +1193,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     ),
                     coverUrl = item.thumbnailUri,
                 )
-                resolveAndPlay(song, listOf(song))
+                resolveAndPlay(song, false)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1247,9 +1305,33 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             }
         }
     }
+    // The + button of a music source's result: queued right behind the playing song, or played when nothing is queued.
+    val musicAudioPlayNext: (AudioSong) -> Unit = { song ->
+        scope.launch {
+            try {
+                val entry = prepareAudio(song)
+                if (entry == null) {
+                    Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val p = player
+                if (p != null && queueIsMusic(p) && p.playNext(QueueItem(Uri.parse(entry.uri), entry.title, entry.artist))) {
+                    Toast.makeText(context, queuedNextText, Toast.LENGTH_SHORT).show()
+                } else {
+                    AudioFeed.clear()
+                    playRemoteQueue(listOf(entry), entry)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, e.message?.takeIf { it.isNotBlank() } ?: remotePlayFailed, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     val latestMusicPlay by rememberUpdatedState(musicSearchPlay)
     val latestMusicAudioPlay by rememberUpdatedState(musicAudioPlay)
     val latestMusicPlayNext by rememberUpdatedState(musicSearchPlayNext)
+    val latestMusicAudioPlayNext by rememberUpdatedState(musicAudioPlayNext)
     val latestMusicProviderFor by rememberUpdatedState(musicProviderFor)
     // M Pro gates subscriptions, so a locked app searches locally only (the binding itself is kept).
     val musicNetworkSearch = remember(musicBoundKeys, proSettings.unlocked) {
@@ -1265,6 +1347,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             play = { song, siblings -> latestMusicPlay(song, siblings) },
             playNext = { song -> latestMusicPlayNext(song) },
             playAudio = { song, siblings -> latestMusicAudioPlay(song, siblings) },
+            playNextAudio = { song -> latestMusicAudioPlayNext(song) },
         )
     }
 
@@ -1561,6 +1644,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                             pendingPlay = null
                             resolveJob?.cancel()
                             resolvingPlay = false
+                            pendingMusic = null
                             liveSession = null
                             videoPlaylist = null
                         }
@@ -1573,10 +1657,25 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                             }
                         }
                     }
+                    // The network song's page is done with its placeholder once playback has been handed over.
+                    LaunchedEffect(pendingPlay, resolvingPlay) {
+                        if (pendingPlay == null && !resolvingPlay) pendingMusic = null
+                    }
+                    val pendingSong = pendingMusic
                     if (pendingPlay != null || resolvingPlay) {
                         // The route expands from the clicked card while playback is still being handed to
-                        // the service; keep the destination a plain dark surface so no stale item flashes.
-                        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+                        // the service. A network song shows its music page right away (cover, title, spinner);
+                        // anything else keeps a plain dark surface so no stale item flashes.
+                        if (pendingSong != null) {
+                            MusicLoadingScreen(
+                                pending = pendingSong,
+                                appDark = isDark,
+                                effects = layoutSettings.musicEffects,
+                                onClose = closePlayer,
+                            )
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+                        }
                     } else if (p != null) {
                         PlayerScreen(
                             player = p,

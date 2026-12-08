@@ -79,6 +79,8 @@ class MusicNetworkSearch(
     val playNext: (NetworkSong) -> Unit,
     /** Resolves the stream of a music source's [AudioSong] through its plugin and plays it. */
     val playAudio: (song: AudioSong, siblings: List<AudioSong>) -> Unit = { _, _ -> },
+    /** Queues a music source's [AudioSong] right after the playing one (or starts it when nothing is queued). */
+    val playNextAudio: (AudioSong) -> Unit = {},
 )
 
 val LocalMusicNetworkSearch = compositionLocalOf<MusicNetworkSearch?> { null }
@@ -260,6 +262,7 @@ fun LazyListScope.audioSourceResults(
     source: AudioSource,
     state: AudioSearch,
     layout: FileLayout,
+    network: MusicNetworkSearch,
     onClick: (song: AudioSong, siblings: List<AudioSong>) -> Unit,
 ) {
     when (state) {
@@ -280,7 +283,7 @@ fun LazyListScope.audioSourceResults(
                     entry = song.entry,
                     onClick = { onClick(song, state.songs) },
                     artwork = audioArtwork(),
-                    showPlayNext = false,
+                    onPlayNext = { network.playNextAudio(song) },
                     showQualityBadge = false,
                 )
             }
@@ -301,7 +304,7 @@ fun LazyListScope.audioSourceResults(
                             entry = song.entry,
                             onClick = { onClick(song, state.songs) },
                             artwork = audioArtwork(),
-                            showPlayNext = false,
+                            onPlayNext = { network.playNextAudio(song) },
                             showQualityBadge = false,
                             modifier = Modifier.weight(1f),
                         )

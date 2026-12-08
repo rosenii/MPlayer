@@ -274,7 +274,7 @@ private fun MusicSearchResults(
 
                 else -> {
                     val source = audio[audioSelected]
-                    audioSourceResults(source, audioStates["$query\u0000${source.key}"] ?: AudioSearch.Loading, layout) { song, siblings ->
+                    audioSourceResults(source, audioStates["$query\u0000${source.key}"] ?: AudioSearch.Loading, layout, network) { song, siblings ->
                         focusManager.clearFocus()
                         keyboardController?.hide()
                         network.playAudio(song, siblings)

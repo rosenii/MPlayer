@@ -396,7 +396,13 @@ private fun PlayerContent(
     // confirmed mode stays (null = nothing confirmed yet: a plain black screen is shown).
     var tracksStale by remember { mutableStateOf(false) }
     var playbackEnded by remember { mutableStateOf(false) }
-    var confirmedMusic by remember { mutableStateOf<Boolean?>(null) }
+    // A song streamed from the network (music source / site) is known to be music before its tracks are: the music
+    // screen is shown at once and buffers in place, instead of a black screen until the stream has been probed.
+    val networkMusicHint = remember {
+        player.currentMediaItem?.requestMetadata?.extras
+            ?.getBoolean(com.rosenii.player.network.NetworkMusicCache.EXTRA) == true
+    }
+    var confirmedMusic by remember { mutableStateOf<Boolean?>(if (networkMusicHint) true else null) }
     var settleTimedOut by remember { mutableStateOf(false) }
     // The item failed to load or play; the loading screen then says so instead of spinning forever.
     var playbackFailed by remember { mutableStateOf(false) }
@@ -451,7 +457,8 @@ private fun PlayerContent(
             p.playbackState == Player.STATE_IDLE ||
                 ((p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_ENDED) && !tracks.isEmpty())
             )
-        if (settled) {
+        // A hinted song that has no tracks yet (idle / still loading) keeps its music screen; real tracks decide.
+        if (settled && !(networkMusicHint && confirmedMusic == true && tracks.isEmpty() && !playbackFailed)) {
             val music = tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.containsType(C.TRACK_TYPE_VIDEO)
             if (confirmedMusic != music) confirmedMusic = music
         }
@@ -1525,6 +1532,7 @@ private fun PlayerContent(
                     lyricsOffsetMs = lyricsOffsetMs,
                     effects = musicEffects,
                     isPlaying = if (castDevice != null) MusicCast.playing else isPlaying,
+                    loading = castDevice == null && isBuffering && !playbackFailed,
                     castDeviceName = castDevice?.name,
                     positionMs = position,
                     durationMs = duration,
