@@ -649,4 +649,6 @@
     <string name="cast_failed">裝置未接受該影片</string>
     <string name="cast_no_app">沒有可處理的應用程式</string>
     <string name="cast_permission_denied">需要允許「區域網路」權限才能搜尋裝置，授權後點右上角重新整理</string>
+    <string name="settings_auto_pip">自動子母畫面</string>
+    <string name="settings_auto_pip_summary">進入背景後自動開啟子母畫面播放</string>
 </resources>

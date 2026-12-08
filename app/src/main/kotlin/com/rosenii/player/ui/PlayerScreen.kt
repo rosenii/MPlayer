@@ -122,6 +122,7 @@ import com.rosenii.player.R
 import com.rosenii.player.network.SearchSongInfo
 import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SongDownloader
+import com.rosenii.player.player.PREF_AUTO_PIP
 import com.rosenii.player.player.PREF_CHANNEL_MODE
 import com.rosenii.player.player.SkipSettings
 import com.rosenii.player.player.SubtitleStyle
@@ -165,6 +166,7 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Earphones
+import top.yukonga.miuix.kmp.icon.symbol.ScreenCasting
 import top.yukonga.miuix.kmp.icon.symbol.FitToScreen
 import top.yukonga.miuix.kmp.icon.symbol.FullScreen
 import top.yukonga.miuix.kmp.icon.symbol.More
@@ -851,9 +853,18 @@ private fun PlayerContent(
             }
         }
     }
-    LaunchedEffect(activity, pipSupported, showSurface, isPlaying, ratio) {
+    // Settings → Video playback → Auto picture-in-picture (followed live, the setting may change while the player is open).
+    var autoPip by remember { mutableStateOf(settingsPrefs.getBoolean(PREF_AUTO_PIP, true)) }
+    DisposableEffect(settingsPrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+            if (key == PREF_AUTO_PIP) autoPip = p.getBoolean(PREF_AUTO_PIP, true)
+        }
+        settingsPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { settingsPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    LaunchedEffect(activity, pipSupported, showSurface, isPlaying, ratio, autoPip) {
         if (pipSupported && activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            activity.setPictureInPictureParams(pipParams(ratio, autoEnter = showSurface && isPlaying))
+            activity.setPictureInPictureParams(pipParams(ratio, autoEnter = autoPip && showSurface && isPlaying))
         }
     }
 
@@ -1037,7 +1048,7 @@ private fun PlayerContent(
     val subNoneLabel = stringResource(R.string.subtitle_none)
     val subFallback = stringResource(R.string.subtitle_track_n)
     val moreEntries = remember(
-        videoMode, modeLabels, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, playModeLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel, decoderLabel, decoderNames, castLabel, videoDecoder,
+        videoMode, modeLabels, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, playModeLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel, decoderLabel, decoderNames, castLabel, videoDecoder, isLandscape,
         audioTracks, channelMode, audioDelayMs, audioLabel, trackLabel, channelsLabel, delayLabel, channelNames, trackFallback,
         subtitleStyle.primaryOn, subtitleStyle.secondaryOn, textTrackKey, primaryTrack, secondaryTrack,
         subtitlesLabel, primarySubLabel, secondarySubLabel, subStyleLabel, primaryTrackLabel, secondaryTrackLabel, subNoneLabel, subFallback,
@@ -1136,9 +1147,10 @@ private fun PlayerContent(
         listOf(
             DropdownEntry(listOf(aspectItem, audioItem, subtitleItem, decoderItem, playModeItem)),
             DropdownEntry(
-                listOf(
+                listOfNotNull(
                     DropdownItem(text = colorLabel, onClick = { showColorDialog = true }),
-                    DropdownItem(text = castLabel, onClick = { showCastSheet = true }),
+                    // In landscape the cast button sits in the control row, left of listen-only.
+                    if (isLandscape) null else DropdownItem(text = castLabel, onClick = { showCastSheet = true }),
                     DropdownItem(
                         text = skipLabel,
                         selected = skipIntroOutro,
@@ -1756,6 +1768,19 @@ private fun PlayerContent(
                                         color = Color.White,
                                     )
                                 }
+                            }
+                            if (isLandscape) {
+                                ControlButton(
+                                    solid = solidButtons,
+                                    icon = MiuixIcons.Symbol.ScreenCasting,
+                                    description = castLabel,
+                                    backdrop = uiBackdrop,
+                                    onClick = {
+                                        touch()
+                                        showCastSheet = true
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
                             }
                             // "Listen only" only makes sense while a video track exists; audio files
                             // have nothing to disable.

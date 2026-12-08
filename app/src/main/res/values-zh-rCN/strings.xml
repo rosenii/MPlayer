@@ -90,6 +90,8 @@
     <string name="settings_resume">记忆播放位置</string>
     <string name="settings_resume_summary">下次从上次的位置继续播放</string>
     <string name="settings_background_play">后台播放</string>
+    <string name="settings_auto_pip">自动画中画</string>
+    <string name="settings_auto_pip_summary">进入后台后自动开启画中画播放</string>
     <string name="settings_background_play_summary">切到后台或锁屏后继续播放，关闭则自动暂停视频</string>
     <string name="settings_about">关于</string>
     <string name="settings_version">版本</string>

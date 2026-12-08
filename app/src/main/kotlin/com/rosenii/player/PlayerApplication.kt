@@ -31,6 +31,7 @@ class PlayerApplication : Application() {
         CrashLog.install(this)
         SpiderCrashGuard.install()
         SpiderPopupGuard.init(this)
+        com.rosenii.player.network.SpiderToastGuard.install()
     }
 
     // A jar's callback is registered through this wrapper, so one that throws (a dialog it cannot show, a class

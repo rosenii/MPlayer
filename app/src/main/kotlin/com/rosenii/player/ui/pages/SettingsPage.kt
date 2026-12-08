@@ -123,6 +123,7 @@ fun SettingsPage(
             null
         }
     }
+    var autoPip by remember { mutableStateOf(prefs.getBoolean(PREF_AUTO_PIP, true)) }
     var spiderPopupMode by remember { mutableStateOf(com.rosenii.player.network.SpiderPopupGuard.mode) }
     val spiderPopupItems = listOf(
         stringResource(R.string.settings_spider_popup_allow),
@@ -262,6 +263,15 @@ fun SettingsPage(
                     summary = stringResource(R.string.settings_background_play_summary),
                     checked = backgroundPlayback,
                     onCheckedChange = onBackgroundPlaybackChange,
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.settings_auto_pip),
+                    summary = stringResource(R.string.settings_auto_pip_summary),
+                    checked = autoPip,
+                    onCheckedChange = {
+                        autoPip = it
+                        prefs.edit().putBoolean(PREF_AUTO_PIP, it).apply()
+                    },
                 )
                 ArrowPreference(
                     title = stringResource(R.string.gesture_title),

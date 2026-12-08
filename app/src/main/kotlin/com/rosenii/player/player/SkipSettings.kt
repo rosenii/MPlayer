@@ -41,3 +41,6 @@ data class SkipSettings(
 
 /** Shared preference key of the channel mode ([ChannelMode]); the player and Settings > Playback both use it. */
 const val PREF_CHANNEL_MODE = "audio_channel_mode"
+
+/** Settings → Video playback → Auto picture-in-picture: the player enters PiP by itself when the app goes to the background. */
+const val PREF_AUTO_PIP = "auto_pip"
