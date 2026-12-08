@@ -2,7 +2,9 @@ package com.rosenii.player.network
 
 import android.util.Base64
 import android.util.Log
-import app.cash.quickjs.QuickJs
+import com.whl.quickjs.android.QuickJSLoader
+import com.whl.quickjs.wrapper.JSCallFunction
+import com.whl.quickjs.wrapper.QuickJSContext
 import com.rosenii.player.library.MediaEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,11 +39,6 @@ data class AudioSong(
 /** A resolved stream of a plugin song. */
 data class PluginMedia(val url: String, val headers: Map<String, String>)
 
-/** What the JS side of a plugin can ask of the app. Every value is a string: that is all the bridge has to carry. */
-interface MusicHost {
-    fun call(op: String, a: String, b: String): String
-}
-
 class MusicPluginException(message: String) : Exception(message)
 
 /**
@@ -51,8 +48,8 @@ class MusicPluginException(message: String) : Exception(message)
  * hex) and a minimal Buffer. Anything else (cheerio, dayjs, ...) loads as a stub that fails with a clear message
  * only when the plugin actually calls it.
  *
- * Every call runs in a fresh engine, on the caller's thread: scripts only ever wait on [MusicHost] calls, which
- * block, so a call is finished as soon as its promise chain has been drained.
+ * Every call runs in a fresh engine, on the caller's thread (the engine is bound to it): scripts only ever wait on
+ * [Host] calls, which block. The engine runs the pending promise jobs after each evaluate, so async/await works.
  */
 object MusicPluginEngine {
     private const val FAVORITE_PREFIX = "audio:"
@@ -62,6 +59,8 @@ object MusicPluginEngine {
         "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
     private val scripts = ConcurrentHashMap<String, String>()
+
+    private val nativeLibrary by lazy { QuickJSLoader.init() }
 
     /** Searches [source] for [query]; throws [MusicPluginException] with a readable reason when the plugin cannot. */
     suspend fun search(source: AudioSource, query: String): List<AudioSong> {
@@ -207,9 +206,13 @@ object MusicPluginEngine {
      */
     private fun run(script: String, call: String, timeoutMs: Long, alive: () -> Boolean): String {
         val host = Host()
-        val engine = QuickJs.create()
+        nativeLibrary
+        val engine = QuickJSContext.create()
         try {
-            engine.set("host", MusicHost::class.java, host)
+            engine.globalObject.setProperty(
+                "__hostCall",
+                JSCallFunction { args -> host.call(args[0].toString(), args[1].toString(), args[2].toString()) },
+            )
             engine.evaluate(PRELUDE, "prelude.js")
             try {
                 engine.evaluate(
@@ -218,15 +221,19 @@ object MusicPluginEngine {
                     "plugin.js",
                 )
             } catch (e: Exception) {
-                throw MusicPluginException("插件加载失败：" + (e.message ?: e.toString()).take(200))
+                val message = e.message ?: e.toString()
+                // A stray rejection while loading leaves the plugin itself loaded (see Host.tolerate).
+                if ("UnhandledPromiseRejectionException" !in message) {
+                    throw MusicPluginException("插件加载失败：" + message.take(200))
+                }
             }
             try {
                 engine.evaluate(call, "call.js")
             } catch (e: Exception) {
-                throw MusicPluginException("插件执行失败：" + (e.message ?: e.toString()).take(200))
+                host.tolerate(e)
             }
-            // Promise reactions run when the engine drains its job queue; evaluating a no-op drains it (and the
-            // timers the plugin set) until the plugin has answered.
+            // Promise jobs already ran inside evaluate; what is left are the plugin's timers, which __drain fires
+            // (followed again by the jobs they queued) until the plugin has answered.
             val deadline = System.currentTimeMillis() + timeoutMs
             while (host.payload == null && host.error == null) {
                 if (!alive()) throw MusicPluginException("已取消")
@@ -234,23 +241,36 @@ object MusicPluginEngine {
                 try {
                     engine.evaluate("__drain();", "drain.js")
                 } catch (e: Exception) {
-                    throw MusicPluginException("插件执行失败：" + (e.message ?: e.toString()).take(200))
+                    host.tolerate(e)
                 }
                 if (host.payload == null && host.error == null) Thread.sleep(5)
             }
             host.error?.let { throw MusicPluginException(it.take(200)) }
             return host.payload ?: "null"
         } finally {
-            engine.close()
+            engine.destroy()
         }
     }
 
     /** The app's side of the `host` object the scripts talk to. */
-    private class Host : MusicHost {
+    private class Host {
         @Volatile var payload: String? = null
         @Volatile var error: String? = null
 
-        override fun call(op: String, a: String, b: String): String = try {
+        /**
+         * The engine throws for any promise rejection nobody handled, also one the plugin merely fired and forgot.
+         * Such a stray one is ignored (the call goes on, or already has its answer); other errors fail the call.
+         */
+        fun tolerate(e: Exception) {
+            val message = e.message ?: e.toString()
+            if (payload != null || error != null || "UnhandledPromiseRejectionException" in message) {
+                Log.d("MusicPlugin", message)
+                return
+            }
+            throw MusicPluginException("插件执行失败：" + message.take(200))
+        }
+
+        fun call(op: String, a: String, b: String): String = try {
             when (op) {
                 "log" -> { Log.d("MusicPlugin", a); "" }
                 "done" -> { payload = a; "" }
@@ -332,6 +352,7 @@ object MusicPluginEngine {
     /** Globals and `require` for the plugin scripts (see the class comment). */
     private val PRELUDE = """
 var global = globalThis;
+var host = { call: function(op, a, b){ return __hostCall(op, a, b); } };
 var window = globalThis;
 var self = globalThis;
 var process = { env: {}, platform: 'android', version: 'v18.0.0' };
