@@ -673,4 +673,5 @@
     <string name="subscription_group_vod">VOD subscriptions</string>
     <string name="subscription_group_iptv">IPTV subscriptions</string>
     <string name="subscription_group_audio">Music source subscriptions</string>
+    <string name="music_cast_none">No devices found to cast to</string>
 </resources>

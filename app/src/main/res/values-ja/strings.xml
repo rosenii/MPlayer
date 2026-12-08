@@ -596,4 +596,5 @@
     <string name="subscription_group_vod">VOD購読</string>
     <string name="subscription_group_iptv">IPTV購読</string>
     <string name="subscription_group_audio">音源購読</string>
+    <string name="music_cast_none">キャストできるデバイスが見つかりません</string>
 </resources>

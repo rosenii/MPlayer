@@ -600,4 +600,5 @@
     <string name="subscription_group_vod">VOD-Abonnements</string>
     <string name="subscription_group_iptv">IPTV-Abonnements</string>
     <string name="subscription_group_audio">Musikquellen-Abonnements</string>
+    <string name="music_cast_none">Keine Geräte zum Übertragen gefunden</string>
 </resources>

@@ -1216,7 +1216,7 @@ private fun PlayerContent(
     val castTitleLabel = stringResource(R.string.music_cast)
     val castThisDeviceLabel = stringResource(R.string.music_cast_this_device)
     val castSearchingLabel = stringResource(R.string.cast_searching_lan)
-    val castNoneLabel = stringResource(R.string.cast_none)
+    val castNoneLabel = stringResource(R.string.music_cast_none)
     val castRefreshLabel = stringResource(R.string.cast_refresh)
     val castPermissionLabel = stringResource(R.string.cast_permission_denied)
 
@@ -1362,6 +1362,10 @@ private fun PlayerContent(
             DropdownEntry(
                 listOf(
                     DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }),
+                ),
+            ),
+            DropdownEntry(
+                listOf(
                     // 音乐流转 is M Pro: locked, the item is a plain row that answers with the Pro toast.
                     if (proUnlocked) {
                         DropdownItem(
@@ -1377,10 +1381,6 @@ private fun PlayerContent(
                             onClick = { context.toastProLocked() },
                         )
                     },
-                ),
-            ),
-            DropdownEntry(
-                listOf(
                     DropdownItem(
                         text = sleepTitle,
                         summary = sleepRunningLabel,

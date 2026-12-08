@@ -659,4 +659,5 @@
     <string name="subscription_group_vod">VOD訂閱</string>
     <string name="subscription_group_iptv">IPTV訂閱</string>
     <string name="subscription_group_audio">音源訂閱</string>
+    <string name="music_cast_none">未發現可流轉裝置</string>
 </resources>

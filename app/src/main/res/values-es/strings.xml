@@ -604,4 +604,5 @@
     <string name="subscription_group_vod">Suscripciones VOD</string>
     <string name="subscription_group_iptv">Suscripciones IPTV</string>
     <string name="subscription_group_audio">Suscripciones de fuentes de música</string>
+    <string name="music_cast_none">No se encontraron dispositivos para transmitir</string>
 </resources>

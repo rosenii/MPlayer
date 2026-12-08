@@ -608,4 +608,5 @@
     <string name="subscription_group_vod">VOD-подписки</string>
     <string name="subscription_group_iptv">IPTV-подписки</string>
     <string name="subscription_group_audio">Подписки на источники музыки</string>
+    <string name="music_cast_none">Устройства для трансляции не найдены</string>
 </resources>
