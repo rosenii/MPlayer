@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
@@ -23,7 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -71,8 +74,8 @@ private const val AUDIO_DEBOUNCE_MS = 300L
 
 /**
  * Result area shown inside the glass search overlay, backed by the local media library. With [network] (the music
- * page) the results are split over three tabs: 本地 (the default), 站点 (a second row with one tab per bound site)
- * and 音源 (a second row with one tab per music source of the 音源订阅); see [MusicSearchResults].
+ * page) the results are split over three tabs: 本地 (the default), 音源 (a second row with one tab per music
+ * source of the 音源订阅) and 站点 (a second row with one tab per bound site); see [MusicSearchResults].
  */
 @Composable
 fun SearchResults(
@@ -110,14 +113,15 @@ fun SearchResults(
     }
 }
 
-/** Tabs of the music search: 本地 / 站点 / 音源. */
+/** Tabs of the music search, in this order: 本地 / 音源 / 站点. */
 private const val TAB_LOCAL = 0
-private const val TAB_SITES = 1
-private const val TAB_AUDIO = 2
+private const val TAB_AUDIO = 1
+private const val TAB_SITES = 2
 
 /**
- * The music page's search. A [GlassTabRow] on top picks 本地 / 站点 / 音源. 站点 adds a scrollable row of the bound
- * sites, 音源 one of the music sources of the 音源订阅; the results of the picked one are listed below. Every bound
+ * The music page's search. A [GlassTabRow] on top picks 本地 / 音源 / 站点, kept in place under the search bar (like a
+ * TabRow in the TopAppBar) while the results scroll beneath it. 音源 adds a scrollable row of the music sources of
+ * the 音源订阅, 站点 one of the bound sites; the results of the picked one are listed below. Every bound
  * site is searched at once (debounced), so switching tabs shows what has arrived without waiting.
  */
 @Composable
@@ -189,97 +193,104 @@ private fun MusicSearchResults(
     LaunchedEffect(query, tab, siteSelected, audioSelected) { state.scrollToItem(0) }
     val tabLabels = listOf(
         stringResource(R.string.music_search_local),
-        stringResource(R.string.music_search_sites),
         stringResource(R.string.music_search_audio),
+        stringResource(R.string.music_search_sites),
     )
-    LazyColumn(
-        state = state,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = contentTop, bottom = 24.dp),
-    ) {
-        item(key = "music-search-tabs") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PageHorizontalPadding)
-                    .padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                GlassTabRow(
-                    tabs = tabLabels,
-                    selectedIndex = tab,
-                    onSelect = { tab = it },
-                    backdrop = backdrop,
-                    modifier = Modifier.fillMaxWidth(),
-                    height = GlassTabRowDefaults.NeutralHeight,
-                    colors = GlassTabRowDefaults.neutralColors(),
-                )
-                // Second row: one tab per bound site / per music source, in the scrollable style.
-                if (tab == TAB_SITES && sites.isNotEmpty()) {
-                    GlassScrollableTabRow(
-                        tabs = sites.map { it.name },
-                        selectedIndex = siteSelected,
-                        onSelect = { siteIndex = it },
-                        backdrop = backdrop,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+    // The tab rows stay fixed under the search bar; the list starts below them (their height is measured, as the
+    // second row comes and goes with the tab).
+    val density = LocalDensity.current
+    var tabsHeight by remember { mutableStateOf(GlassTabRowDefaults.NeutralHeight) }
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = contentTop + tabsHeight + 12.dp, bottom = 24.dp),
+        ) {
+            when (tab) {
+                TAB_LOCAL -> if (hasMediaPermission && results.isNotEmpty()) {
+                    mediaItems(entries = results, layout = layout, onClick = onPlay)
+                } else {
+                    item(key = "local-empty") {
+                        NetworkInfoCard(stringResource(if (hasMediaPermission) R.string.search_empty else R.string.search_permission))
+                    }
                 }
-                if (tab == TAB_AUDIO && audio.isNotEmpty()) {
-                    GlassScrollableTabRow(
-                        tabs = audio.map { it.name },
-                        selectedIndex = audioSelected,
-                        onSelect = { audioIndex = it },
-                        backdrop = backdrop,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+
+                TAB_SITES -> when {
+                    resolvedSites == null -> item(key = "sites-loading") {
+                        NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
+                    }
+
+                    sites.isEmpty() -> item(key = "sites-none") {
+                        NetworkInfoCard(stringResource(R.string.music_search_no_sites))
+                    }
+
+                    else -> {
+                        val site = sites[siteSelected]
+                        networkSiteResults(site, siteStates[site.bindKey] ?: SiteSearch.Loading, layout, network) { song, siblings ->
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            network.play(song, siblings)
+                        }
+                    }
+                }
+
+                TAB_AUDIO -> when {
+                    audioSources == null -> item(key = "audio-loading") {
+                        NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
+                    }
+
+                    audio.isEmpty() -> item(key = "audio-none") {
+                        NetworkInfoCard(stringResource(R.string.music_search_no_audio))
+                    }
+
+                    else -> {
+                        val source = audio[audioSelected]
+                        audioSourceResults(source, audioStates["$query\u0000${source.key}"] ?: AudioSearch.Loading, layout, network) { song, siblings ->
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            network.playAudio(song, siblings)
+                        }
+                    }
                 }
             }
         }
-        when (tab) {
-            TAB_LOCAL -> if (hasMediaPermission && results.isNotEmpty()) {
-                mediaItems(entries = results, layout = layout, onClick = onPlay)
-            } else {
-                item(key = "local-empty") {
-                    NetworkInfoCard(stringResource(if (hasMediaPermission) R.string.search_empty else R.string.search_permission))
-                }
+        // Fixed under the search bar, the way a TabRow sits in a TopAppBar: the results scroll beneath it.
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .padding(top = contentTop)
+                .padding(horizontal = PageHorizontalPadding)
+                .onSizeChanged { tabsHeight = with(density) { it.height.toDp() } },
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GlassTabRow(
+                tabs = tabLabels,
+                selectedIndex = tab,
+                onSelect = { tab = it },
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(),
+                height = GlassTabRowDefaults.NeutralHeight,
+                colors = GlassTabRowDefaults.neutralColors(),
+            )
+            // Second row: one tab per music source / per bound site, in the scrollable style.
+            if (tab == TAB_AUDIO && audio.isNotEmpty()) {
+                GlassScrollableTabRow(
+                    tabs = audio.map { it.name },
+                    selectedIndex = audioSelected,
+                    onSelect = { audioIndex = it },
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-
-            TAB_SITES -> when {
-                resolvedSites == null -> item(key = "sites-loading") {
-                    NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
-                }
-
-                sites.isEmpty() -> item(key = "sites-none") {
-                    NetworkInfoCard(stringResource(R.string.music_search_no_sites))
-                }
-
-                else -> {
-                    val site = sites[siteSelected]
-                    networkSiteResults(site, siteStates[site.bindKey] ?: SiteSearch.Loading, layout, network) { song, siblings ->
-                        focusManager.clearFocus()
-                        keyboardController?.hide()
-                        network.play(song, siblings)
-                    }
-                }
-            }
-
-            TAB_AUDIO -> when {
-                audioSources == null -> item(key = "audio-loading") {
-                    NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
-                }
-
-                audio.isEmpty() -> item(key = "audio-none") {
-                    NetworkInfoCard(stringResource(R.string.music_search_no_audio))
-                }
-
-                else -> {
-                    val source = audio[audioSelected]
-                    audioSourceResults(source, audioStates["$query\u0000${source.key}"] ?: AudioSearch.Loading, layout, network) { song, siblings ->
-                        focusManager.clearFocus()
-                        keyboardController?.hide()
-                        network.playAudio(song, siblings)
-                    }
-                }
+            if (tab == TAB_SITES && sites.isNotEmpty()) {
+                GlassScrollableTabRow(
+                    tabs = sites.map { it.name },
+                    selectedIndex = siteSelected,
+                    onSelect = { siteIndex = it },
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
