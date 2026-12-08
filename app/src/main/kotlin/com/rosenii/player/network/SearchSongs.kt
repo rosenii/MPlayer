@@ -17,6 +17,12 @@ data class SearchSongInfo(
     val durationMs: Long,
     /** A music-source song's own item (JSON), handed back to its plugin to resolve the stream again; blank for site songs. */
     val extra: String = "",
+    /**
+     * The quality level this stream was asked for (Settings default, or the one the player menu switched to): with the
+     * site and the song it is the song's identity in the network music cache, because a resolved address changes on every
+     * play but the same song at the same level is the same file. Blank for songs that are not from a music source.
+     */
+    val quality: String = "",
 )
 
 /**

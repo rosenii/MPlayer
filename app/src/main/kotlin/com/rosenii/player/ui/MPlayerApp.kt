@@ -1012,7 +1012,18 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     // The song is registered like a site search song, which is what gives its player page the favorite / download buttons.
     val resolveAndPlayAudio: suspend (AudioSong) -> Unit = resolveAndPlayAudio@{ song ->
         try {
-            val media = MusicPluginEngine.resolve(song, null, com.rosenii.player.network.NetMusicQuality.level(context))
+            val level = com.rosenii.player.network.NetMusicQuality.level(context)
+            val siteKey = MusicPluginEngine.siteKeyOf(song.source)
+            val cacheKey = com.rosenii.player.network.NetworkMusicCache.songKey(siteKey, song.id, level)
+            // A song that is completely in the network music cache replays from it: its plugin is not asked again
+            // (no wait, and it works offline). Otherwise the plugin resolves it, and the address is kept for next time.
+            val media = withContext(Dispatchers.IO) {
+                com.rosenii.player.network.NetworkMusicCache.cachedStream(context, cacheKey)
+            } ?: MusicPluginEngine.resolve(song, null, level)?.also { resolved ->
+                withContext(Dispatchers.IO) {
+                    com.rosenii.player.network.NetworkMusicCache.rememberStream(context, cacheKey, resolved)
+                }
+            }
             if (media == null) {
                 Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
                 abandonResolving()
@@ -1021,19 +1032,20 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             // Streams and downloads of this host send the headers the plugin asked for.
             PlayHeaders.register(media.url, media.headers)
             val entry = song.entry.copy(uri = media.url)
-            SearchSongs.register(
-                media.url,
-                SearchSongInfo(
-                    siteKey = MusicPluginEngine.siteKeyOf(song.source),
-                    siteName = song.source.name,
-                    itemId = song.id,
-                    title = song.title,
-                    artist = song.artist,
-                    coverUrl = song.coverUrl,
-                    durationMs = song.durationMs,
-                    extra = song.raw,
-                ),
+            val info = SearchSongInfo(
+                siteKey = siteKey,
+                siteName = song.source.name,
+                itemId = song.id,
+                title = song.title,
+                artist = song.artist,
+                coverUrl = song.coverUrl,
+                durationMs = song.durationMs,
+                extra = song.raw,
+                quality = level,
             )
+            SearchSongs.register(media.url, info)
+            // Its lyrics and cover are stored with the audio right away, not only when the lyrics panel is opened.
+            com.rosenii.player.network.NetSongMeta.prefetch(context, info)
             AudioFeed.clear()
             playRemoteQueue(listOf(entry), entry)
             resolvingPlay = false
@@ -1164,17 +1176,26 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         val source = withContext(Dispatchers.IO) {
                             MusicPluginEngine.sourceOf(info.siteKey, AudioSources.list(SubscriptionStore(context).load()))
                         }
-                        val media = source?.let {
+                        val cacheKey = com.rosenii.player.network.NetworkMusicCache.songKey(info.siteKey, info.itemId, level)
+                        val media = withContext(Dispatchers.IO) {
+                            com.rosenii.player.network.NetworkMusicCache.cachedStream(context, cacheKey)
+                        } ?: source?.let {
                             MusicPluginEngine.resolve(
                                 MusicPluginEngine.songFromFavorite(it, info.itemId, info.title, info.artist, info.coverUrl, info.extra),
                                 level,
-                            )
+                            )?.also { resolved ->
+                                withContext(Dispatchers.IO) {
+                                    com.rosenii.player.network.NetworkMusicCache.rememberStream(context, cacheKey, resolved)
+                                }
+                            }
                         }
                         if (media == null) {
                             false
                         } else {
                             PlayHeaders.register(media.url, media.headers)
-                            SearchSongs.register(media.url, info)
+                            val switched = info.copy(quality = level)
+                            SearchSongs.register(media.url, switched)
+                            com.rosenii.player.network.NetSongMeta.prefetch(context, switched)
                             p.replaceCurrent(QueueItem(Uri.parse(media.url), info.title, info.artist), p.currentPosition)
                             true
                         }

@@ -14,15 +14,24 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheEvictor
 import androidx.media3.datasource.cache.CacheSpan
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.SimpleCache
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.TreeSet
 
 /**
  * Disk cache for songs streamed from the network (Settings → Music playback → Network music cache). Only
  * http(s) songs the player marked as music are cached (see [EXTRA] and [keyFor]); videos and local files never are.
  * The size limit can be changed while the app runs: the least recently played songs are dropped first.
+ *
+ * A song of a music source (MusicFree plugin) is keyed by what it is (source, song id, quality level: [songKey]), never
+ * by its stream address: a plugin hands out a different host / path / signature on every resolve, so an address-based
+ * key never hit on a replay. Its lyrics, its cover and the address it last resolved to are kept next to the audio
+ * ([readLyrics], [readCover], [cachedStream]) and are dropped together with it, so a cached song replays complete
+ * (and without asking its plugin again) even offline.
  */
 object NetworkMusicCache {
     const val PREF_MB = "net_music_cache_mb"
@@ -32,6 +41,8 @@ object NetworkMusicCache {
 
     private const val KEY_PREFIX = "netmusic:"
     private const val DIR = "net_music"
+    private const val META_DIR = "net_music_meta"
+    private const val MAX_META_SONGS = 600
     private const val BYTES_PER_MB = 1024L * 1024L
 
     /** The choices of Settings, in MB; 0 = no cache. */
@@ -74,6 +85,7 @@ object NetworkMusicCache {
                     mb == 0 -> File(app.cacheDir, DIR).deleteRecursively()
                     c != null -> evictor.trim(c)
                 }
+                if (mb == 0) metaDir(app).deleteRecursively()
             } catch (_: Exception) {
             }
         }, "net-music-cache").start()
@@ -83,11 +95,15 @@ object NetworkMusicCache {
         for (key in c.keys.toList()) runCatching { c.removeResource(key) }
     }
 
+    private fun metaDir(context: Context) = File(context.applicationContext.cacheDir, META_DIR)
+
     @Synchronized
     private fun cacheFor(context: Context): SimpleCache {
         cache?.let { return it }
         val app = context.applicationContext
         evictor.maxBytes = limitBytes(app)
+        // The extras of a song (lyrics, cover, address) go when its last audio span does.
+        evictor.onKeyEmptied = { key -> deleteMeta(app, key) }
         return SimpleCache(File(app.cacheDir, DIR), evictor, StandaloneDatabaseProvider(app)).also { cache = it }
     }
 
@@ -125,6 +141,114 @@ object NetworkMusicCache {
         return if (query.isEmpty()) base else "$base?$query"
     }
 
+    /**
+     * The cache key of a song of a music source: the source, the song and the quality level it was asked for. Stable
+     * across plays, unlike the stream address the plugin resolves it to.
+     */
+    fun songKey(siteKey: String, itemId: String, quality: String): String =
+        "${KEY_PREFIX}song:$siteKey:$itemId:$quality"
+
+    /** [songKey] of [info]; null for a song that is not from a music source (or whose level is unknown): those are keyed by address. */
+    fun keyForSong(info: SearchSongInfo): String? =
+        if (MusicPluginEngine.isAudioSiteKey(info.siteKey) && info.quality.isNotEmpty()) {
+            songKey(info.siteKey, info.itemId, info.quality)
+        } else {
+            null
+        }
+
+    /** The key a stream address is cached under: its song's key when the address belongs to a registered music-source song, else [keyFor]. */
+    fun keyForStream(uri: Uri): String? =
+        SearchSongs.find(uri.toString())?.let(::keyForSong) ?: keyFor(uri)
+
+    // ---- Extras kept next to the audio: lyrics, cover, last stream address -------------------------
+
+    private fun hashOf(key: String): String =
+        MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun metaFile(context: Context, key: String, ext: String) = File(metaDir(context), hashOf(key) + "." + ext)
+
+    private fun readMeta(context: Context, key: String, ext: String): ByteArray? = runCatching {
+        val f = metaFile(context, key, ext)
+        if (!f.isFile || f.length() == 0L) {
+            null
+        } else {
+            f.setLastModified(System.currentTimeMillis())
+            f.readBytes()
+        }
+    }.getOrNull()
+
+    /** Writes only while the cache is on, through a temp file so a half-written one is never read. */
+    private fun writeMeta(context: Context, key: String, ext: String, bytes: ByteArray) {
+        if (limitMb(context) == 0 || bytes.isEmpty()) return
+        runCatching {
+            val dir = metaDir(context).also { it.mkdirs() }
+            val target = metaFile(context, key, ext)
+            val temp = File(dir, target.name + ".tmp")
+            temp.writeBytes(bytes)
+            if (!temp.renameTo(target)) {
+                target.delete()
+                temp.renameTo(target)
+            }
+            pruneMeta(dir)
+        }
+    }
+
+    private fun deleteMeta(context: Context, key: String) {
+        val stem = hashOf(key)
+        metaDir(context).listFiles()?.forEach { if (it.name.substringBefore('.') == stem) it.delete() }
+    }
+
+    /** Extras are written before (or without) their audio, so they get a count limit of their own: the least recently used songs go first. */
+    private fun pruneMeta(dir: File) {
+        val files = dir.listFiles() ?: return
+        val songs = files.groupBy { it.name.substringBefore('.') }
+        if (songs.size <= MAX_META_SONGS) return
+        songs.values
+            .sortedBy { group -> group.maxOf { it.lastModified() } }
+            .take(songs.size - MAX_META_SONGS)
+            .forEach { group -> group.forEach { it.delete() } }
+    }
+
+    fun readLyrics(context: Context, key: String): String? =
+        readMeta(context, key, "lrc")?.toString(Charsets.UTF_8)?.takeIf { it.isNotBlank() }
+
+    fun writeLyrics(context: Context, key: String, text: String) = writeMeta(context, key, "lrc", text.toByteArray())
+
+    fun readCover(context: Context, key: String): ByteArray? = readMeta(context, key, "cover")
+
+    fun writeCover(context: Context, key: String, bytes: ByteArray) = writeMeta(context, key, "cover", bytes)
+
+    /** Remembers the address (and request headers) a song was resolved to, to replay it without asking the plugin again. */
+    fun rememberStream(context: Context, key: String, media: PluginMedia) {
+        val json = JSONObject().put("url", media.url).put("headers", JSONObject(media.headers as Map<*, *>))
+        writeMeta(context, key, "stream", json.toString().toByteArray())
+    }
+
+    /** True when every byte of the song under [key] is in the cache. Blocking disk work: call it off the main thread. */
+    fun isFullyCached(context: Context, key: String): Boolean {
+        if (limitMb(context) == 0) return false
+        return runCatching {
+            val c = cacheFor(context)
+            val length = ContentMetadata.getContentLength(c.getContentMetadata(key))
+            length > 0L && c.isCached(key, 0L, length)
+        }.getOrDefault(false)
+    }
+
+    /**
+     * The stream of a song that is completely cached: its last resolved address, only handed out when no byte of the
+     * audio has to come from the network (so it may be an expired address, which is never opened). Null otherwise,
+     * and the song is resolved by its plugin as usual. Blocking disk work: call it off the main thread.
+     */
+    fun cachedStream(context: Context, key: String): PluginMedia? {
+        if (!isFullyCached(context, key)) return null
+        val json = readMeta(context, key, "stream")?.let { runCatching { JSONObject(it.toString(Charsets.UTF_8)) }.getOrNull() }
+            ?: return null
+        val url = json.optString("url").takeIf { it.isNotBlank() } ?: return null
+        val headers = LinkedHashMap<String, String>()
+        json.optJSONObject("headers")?.let { h -> h.keys().forEach { k -> headers[k] = h.optString(k) } }
+        return PluginMedia(url, headers)
+    }
+
     /** How many songs are in the cache right now. Blocking disk work: call it off the main thread. */
     fun songCount(context: Context): Int {
         if (limitMb(context) == 0) return 0
@@ -136,9 +260,10 @@ object NetworkMusicCache {
     fun clearAll(context: Context) {
         if (limitMb(context) == 0) {
             File(context.applicationContext.cacheDir, DIR).deleteRecursively()
-            return
+        } else {
+            clear(cacheFor(context))
         }
-        clear(cacheFor(context))
+        metaDir(context).deleteRecursively()
     }
 
     /** Wraps [upstream]: songs marked by [keyFor] go through the cache while it is on, everything else is untouched. */
@@ -198,6 +323,10 @@ object NetworkMusicCache {
 
 /** Least-recently-used eviction like ExoPlayer's own, but with a limit that can change while the cache is open. */
 private class ResizableLruEvictor(@Volatile var maxBytes: Long) : CacheEvictor {
+    /** Called when the last span of a key is gone (the song left the cache). */
+    @Volatile
+    var onKeyEmptied: ((String) -> Unit)? = null
+
     private val spans = TreeSet<CacheSpan>(
         Comparator { a, b ->
             val diff = a.lastTouchTimestamp - b.lastTouchTimestamp
@@ -221,13 +350,18 @@ private class ResizableLruEvictor(@Volatile var maxBytes: Long) : CacheEvictor {
     }
 
     override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
-        spans.remove(span)
-        currentSize -= span.length
+        forget(span)
+        if (cache.getCachedSpans(span.key).isEmpty()) onKeyEmptied?.invoke(span.key)
     }
 
     override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
-        onSpanRemoved(cache, oldSpan)
+        forget(oldSpan)
         onSpanAdded(cache, newSpan)
+    }
+
+    private fun forget(span: CacheSpan) {
+        spans.remove(span)
+        currentSize -= span.length
     }
 
     /** Applies a lowered limit to what is already cached. */
