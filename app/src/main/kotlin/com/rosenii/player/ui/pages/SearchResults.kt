@@ -67,6 +67,7 @@ val SearchResultsTopGap: Dp = GlassSearchOverlayDefaults.BarHeight +
 
 /** Typing pauses this long before the bound sites are asked (a spider call per keystroke would be wasteful). */
 private const val NETWORK_DEBOUNCE_MS = 450L
+private const val AUDIO_DEBOUNCE_MS = 300L
 
 /**
  * Result area shown inside the glass search overlay, backed by the local media library. With [network] (the music
@@ -173,12 +174,14 @@ private fun MusicSearchResults(
     val audioSelected = audioIndex.coerceIn(0, (audio.size - 1).coerceAtLeast(0))
 
     val pickedAudio = audio.getOrNull(audioSelected)
-    LaunchedEffect(query, tab, pickedAudio?.key) {
-        if (tab != TAB_AUDIO || pickedAudio == null) return@LaunchedEffect
+    // Not tied to the visible tab: the picked source is searched as soon as the query settles (like the bound sites),
+    // so its results are usually there when the 音源 tab is opened, and leaving the tab does not cancel the search.
+    LaunchedEffect(query, pickedAudio?.key) {
+        if (pickedAudio == null || query.isBlank()) return@LaunchedEffect
         val key = "$query\u0000${pickedAudio.key}"
         if (audioStates[key] is AudioSearch.Done) return@LaunchedEffect
         audioStates.remove(key)
-        delay(NETWORK_DEBOUNCE_MS)
+        delay(AUDIO_DEBOUNCE_MS)
         audioStates[key] = searchAudio(pickedAudio, query)
     }
 

@@ -32,6 +32,7 @@ class PlayerApplication : Application() {
         SpiderCrashGuard.install()
         SpiderPopupGuard.init(this)
         com.rosenii.player.network.SpiderToastGuard.install()
+        com.rosenii.player.network.MusicPluginEngine.cacheDir = java.io.File(cacheDir, "music-plugins").apply { mkdirs() }
     }
 
     // A jar's callback is registered through this wrapper, so one that throws (a dialog it cannot show, a class

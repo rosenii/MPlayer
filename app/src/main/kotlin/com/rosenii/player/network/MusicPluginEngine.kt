@@ -61,10 +61,18 @@ object MusicPluginEngine {
     private const val FAVORITE_PREFIX = "audio:"
     private const val SEARCH_TIMEOUT_MS = 30_000L
     private const val RESOLVE_TIMEOUT_MS = 30_000L
+    /** Largest HTTP answer a plugin gets (as text). */
+    private const val MAX_BODY_BYTES = 8L * 1024 * 1024
+    /** A downloaded plugin script is reused from disk for this long. */
+    private const val SCRIPT_CACHE_MS = 24L * 60 * 60 * 1000
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
         "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
     private val scripts = ConcurrentHashMap<String, String>()
+
+    /** Where downloaded plugin scripts are kept between runs (set by the application); null = memory only. */
+    @Volatile
+    var cacheDir: java.io.File? = null
 
     private val nativeLibrary by lazy { QuickJSLoader.init() }
 
@@ -76,7 +84,7 @@ object MusicPluginEngine {
             val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
                 "Promise.resolve(p.search(" + JSONObject.quote(query) + ", 1, 'music')).then(done, fail); } " +
                 "catch (e) { fail(e); } })();"
-            val payload = run(script, call, SEARCH_TIMEOUT_MS) { job?.isActive != false }
+            val payload = runGuarded(script, call, SEARCH_TIMEOUT_MS) { job?.isActive != false }
             parseSongs(source, payload)
         }
     }
@@ -95,7 +103,7 @@ object MusicPluginEngine {
                 "if (r && r.url) { done(r); } else { step(i + 1); } " +
                 "}, function(e){ if (i + 1 >= qs.length) { fail(e); } else { step(i + 1); } }); }; " +
                 "step(0); } catch (e) { fail(e); } })();"
-            val payload = run(script, call, RESOLVE_TIMEOUT_MS) { job?.isActive != false }
+            val payload = runGuarded(script, call, RESOLVE_TIMEOUT_MS) { job?.isActive != false }
             if (payload == "null") return@withContext null
             val o = JSONObject(payload)
             val url = o.optString("url").trim()
@@ -184,11 +192,37 @@ object MusicPluginEngine {
         val url = source.plugin.url
         val key = url.ifBlank { source.key }
         scripts[key]?.let { return it }
-        val text = if (url.isBlank()) source.subscriptionAddress else download(url)
+        if (url.isBlank()) {
+            val text = source.subscriptionAddress
+            if (text.isBlank()) throw MusicPluginException("插件脚本为空")
+            scripts[key] = text
+            return text
+        }
+        // A script downloaded earlier is read from disk: no network round trip before every first search.
+        val file = cacheDir?.let { java.io.File(it, "plugin-" + hashOf(url) + ".js") }
+        val cached = withContext(Dispatchers.IO) {
+            runCatching { file?.takeIf { it.isFile && it.length() > 0 }?.let { it to it.readText() } }.getOrNull()
+        }
+        if (cached != null && System.currentTimeMillis() - cached.first.lastModified() < SCRIPT_CACHE_MS) {
+            scripts[key] = cached.second
+            return cached.second
+        }
+        val text = try {
+            download(url)
+        } catch (e: MusicPluginException) {
+            // Offline or the host is down: an older copy still works.
+            if (cached != null) cached.second else throw e
+        }
         if (text.isBlank()) throw MusicPluginException("插件脚本为空")
+        if (text !== cached?.second) {
+            withContext(Dispatchers.IO) { runCatching { file?.writeText(text) } }
+        }
         scripts[key] = text
         return text
     }
+
+    private fun hashOf(text: String): String =
+        MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private suspend fun download(url: String): String {
         try {
@@ -205,6 +239,14 @@ object MusicPluginEngine {
             throw MusicPluginException("插件地址无效")
         }
     }
+
+    /** [run], with running out of memory (a plugin that builds or fetches something huge) turned into a plain failure. */
+    private fun runGuarded(script: String, call: String, timeoutMs: Long, alive: () -> Boolean): String =
+        try {
+            run(script, call, timeoutMs, alive)
+        } catch (e: OutOfMemoryError) {
+            throw MusicPluginException("插件占用内存过大")
+        }
 
     /**
      * Loads [script] as the plugin, runs [call] (which ends in `done(value)` / `fail(error)`) and returns the
@@ -368,6 +410,8 @@ object MusicPluginEngine {
                             response.use(::responseJson)
                         } catch (e: Exception) {
                             failureJson(e)
+                        } catch (e: OutOfMemoryError) {
+                            JSONObject().put("error", "响应数据过大").toString()
                         }
                         answer(id, json)
                     }
@@ -381,8 +425,22 @@ object MusicPluginEngine {
             return JSONObject()
                 .put("status", response.code)
                 .put("headers", headers)
-                .put("body", response.body?.string().orEmpty())
+                .put("body", readCapped(response))
                 .toString()
+        }
+
+        /**
+         * The body as text, at most [MAX_BODY_BYTES]: it is copied into a JSON string and again into the script, so a
+         * huge answer (a media file, a mislinked page) would use several times its size in memory and end in an
+         * OutOfMemoryError. Such an answer fails the request instead.
+         */
+        private fun readCapped(response: Response): String {
+            val body = response.body ?: return ""
+            if (body.contentLength() > MAX_BODY_BYTES) throw IOException("响应数据过大")
+            val source = body.source()
+            source.request(MAX_BODY_BYTES + 1)
+            if (source.buffer.size > MAX_BODY_BYTES) throw IOException("响应数据过大")
+            return body.string()
         }
 
         private fun hex(bytes: ByteArray): String {
