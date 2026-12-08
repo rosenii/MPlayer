@@ -12,6 +12,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.rosenii.player.network.NetSongMeta
+import com.rosenii.player.network.SearchSongInfo
+import com.rosenii.player.network.SearchSongs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -47,12 +50,14 @@ private val LyricsCache = LruCache<String, LyricsState.Ready>(12)
 
 /**
  * Loads the lyrics for [uri] off the main thread and remembers them for the session.
- * Returns [LyricsState.None] for streams and for files without usable lyrics.
+ * Returns [LyricsState.None] for streams and for files without usable lyrics. A song streamed from a music
+ * source ([remote], see [SearchSongs]) has no local file: its lyrics come from its plugin instead, and are
+ * keyed by the song (not the stream address, which changes with the sound quality).
  */
 @Composable
-internal fun rememberLyrics(uri: Uri?): LyricsState {
+internal fun rememberLyrics(uri: Uri?, remote: SearchSongInfo? = null): LyricsState {
     val context = LocalContext.current
-    val key = uri?.toString()
+    val key = remote?.let { "net:${it.siteKey}:${it.itemId}" } ?: uri?.toString()
     var state by remember(key) {
         mutableStateOf<LyricsState>(
             if (key == null) LyricsState.None else (LyricsCache.get(key) ?: LyricsState.Loading),
@@ -69,7 +74,11 @@ internal fun rememberLyrics(uri: Uri?): LyricsState {
             return@LaunchedEffect
         }
         state = LyricsState.Loading
-        val loaded = withContext(Dispatchers.IO) { loadLyrics(context, uri) }
+        val loaded = if (remote != null) {
+            NetSongMeta.lyricsText(context, remote)?.let { text -> withContext(Dispatchers.Default) { parseLyrics(text) } }
+        } else {
+            withContext(Dispatchers.IO) { loadLyrics(context, uri) }
+        }
         if (loaded != null) {
             LyricsCache.put(key, loaded)
             state = loaded

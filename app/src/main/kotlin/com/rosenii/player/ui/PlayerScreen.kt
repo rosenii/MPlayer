@@ -879,8 +879,10 @@ private fun PlayerContent(
         }
     }
 
-    val trackInfo = rememberTrackInfo(mediaUri.takeIf { musicMode })
-    val lyricsState = rememberLyrics(mediaUri.takeIf { musicMode })
+    // A song streamed from a music source / bound site has no tags or .lrc beside it: its cover and lyrics come from its search result / plugin.
+    val remoteSong = if (musicMode) mediaUri?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()?.let(SearchSongs::find) else null
+    val trackInfo = rememberTrackInfo(mediaUri.takeIf { musicMode }, remoteSong)
+    val lyricsState = rememberLyrics(mediaUri.takeIf { musicMode }, remoteSong)
     // Sound quality tier of the current song (HQ / SQ / Hi-Res); null = standard quality, no button.
     val musicQualityContext = LocalContext.current
     val musicQuality by produceState<AudioQuality?>(null, mediaUri, duration, hasAudioTrack, tracksStale, musicMode) {

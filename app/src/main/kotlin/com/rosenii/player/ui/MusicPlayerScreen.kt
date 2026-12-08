@@ -90,6 +90,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
+import com.rosenii.player.network.NetSongMeta
+import com.rosenii.player.network.SearchSongInfo
+import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SongDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -160,23 +163,29 @@ internal fun formatReleaseDate(raw: String?): String? {
 
 private val TrackInfoCache = LruCache<String, TrackInfo>(24)
 
-/** Loads [TrackInfo] for a local audio file off the main thread; null while loading or for streams. */
+/**
+ * Loads [TrackInfo] for a local audio file off the main thread; null while loading or for streams. A song streamed
+ * from the network ([remote], see [SearchSongs]) gets its artist and its cover from what the search found, the
+ * cover being downloaded (or asked of the song's plugin) here. Keyed by the song, not the stream address.
+ */
 @Composable
-internal fun rememberTrackInfo(uri: Uri?): TrackInfo? {
+internal fun rememberTrackInfo(uri: Uri?, remote: SearchSongInfo? = null): TrackInfo? {
     val context = LocalContext.current
-    val key = uri?.toString()
+    val key = remote?.let { "net:${it.siteKey}:${it.itemId}" } ?: uri?.toString()
     var info by remember(key) { mutableStateOf(key?.let { TrackInfoCache.get(it) }) }
     LaunchedEffect(key) {
         if (uri != null && key != null && info == null) {
-            val loaded = withContext(Dispatchers.IO) { loadTrackInfo(context, uri) }
-            TrackInfoCache.put(key, loaded)
+            val cover = if (remote != null) NetSongMeta.coverBytes(context, remote) else null
+            val loaded = withContext(Dispatchers.IO) { loadTrackInfo(context, uri, remote, cover) }
+            // A song whose cover could not be fetched (offline, a slow host) is not remembered: opening it again retries.
+            if (remote == null || loaded.artwork != null) TrackInfoCache.put(key, loaded)
             info = loaded
         }
     }
     return info
 }
 
-private fun loadTrackInfo(context: Context, uri: Uri): TrackInfo {
+private fun loadTrackInfo(context: Context, uri: Uri, remote: SearchSongInfo? = null, remoteCover: ByteArray? = null): TrackInfo {
     var artist: String? = null
     var album: String? = null
     var albumArtist: String? = null
@@ -185,7 +194,12 @@ private fun loadTrackInfo(context: Context, uri: Uri): TrackInfo {
     var date: String? = null
     var genre: String? = null
     var bitmap: Bitmap? = null
-    // Network streams have no cheap local tags; do not hit the network just to read them.
+    // Network streams have no cheap local tags; do not hit the network just to read them. A song of a music
+    // source brings what its search result knew: the artist, and the cover (downloaded by the caller).
+    if (remote != null) {
+        artist = remote.artist?.takeIf { it.isNotBlank() }
+        bitmap = remoteCover?.let { runCatching { decodeSampled(it) }.getOrNull() }
+    }
     if (uri.scheme == ContentResolver.SCHEME_CONTENT || uri.scheme == ContentResolver.SCHEME_FILE) {
         val retriever = MediaMetadataRetriever()
         try {

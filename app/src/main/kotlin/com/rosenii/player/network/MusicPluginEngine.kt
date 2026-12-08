@@ -61,6 +61,9 @@ object MusicPluginEngine {
     private const val FAVORITE_PREFIX = "audio:"
     private const val SEARCH_TIMEOUT_MS = 30_000L
     private const val RESOLVE_TIMEOUT_MS = 30_000L
+    private const val LYRIC_TIMEOUT_MS = 20_000L
+    /** Longest lyric text kept (the lyrics file reader allows 2 MB). */
+    private const val MAX_LYRIC_CHARS = 1_000_000
     /** Largest HTTP answer a plugin gets (as text). */
     private const val MAX_BODY_BYTES = 8L * 1024 * 1024
     /** A downloaded plugin script is reused from disk for this long. */
@@ -126,6 +129,78 @@ object MusicPluginEngine {
         }
     }
 
+    /**
+     * The lyrics a plugin has for the song whose own item is [raw] (the plugin's `getLyric`): LRC text, or null when
+     * the plugin has no lyrics for it. A plugin without `getLyric` may still hand lyrics along on the item itself
+     * (`rawLrc`, or `lrc` as text or as an address). A failing plugin is "no lyrics", never an error for the player.
+     */
+    suspend fun lyric(source: AudioSource, raw: String): String? {
+        val job = currentCoroutineContext()[Job]
+        return withContext(Dispatchers.IO) {
+            val item = runCatching { JSONObject(raw) }.getOrNull() ?: JSONObject()
+            var text = lyricText(item.optString("rawLrc"))
+            if (text == null) {
+                val payload = try {
+                    val script = scriptOf(source)
+                    val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
+                        "var item = " + (if (item.length() > 0) raw else "{}") + "; " +
+                        "if (typeof p.getLyric !== 'function') { return done(null); } " +
+                        "Promise.resolve(p.getLyric(item)).then(done, fail); } catch (e) { fail(e); } })();"
+                    runGuarded(script, call, LYRIC_TIMEOUT_MS) { job?.isActive != false }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    "null"
+                }
+                val answer = if (payload == "null") null else runCatching { JSONObject(payload) }.getOrNull()
+                text = answer?.let { lyricText(it.optString("rawLrc")) ?: lyricText(it.optString("lrc")) }
+            }
+            if (text == null) text = lyricText(item.optString("lrc"))
+            // Some plugins give the address of an .lrc file instead of its text.
+            if (text != null && text.startsWith("http", ignoreCase = true) && '\n' !in text) {
+                text = try {
+                    lyricText(download(text.trim()))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            text
+        }
+    }
+
+    /** A plugin's lyric text, trimmed; null when blank (or the literal "null" some plugins stringify). */
+    private fun lyricText(value: String?): String? =
+        value?.trim()?.takeIf { it.isNotEmpty() && it != "null" }?.take(MAX_LYRIC_CHARS)
+
+    /**
+     * The cover address a plugin knows for the song whose own item is [raw] (its `getMusicInfo`), for songs whose
+     * search result carried none; null when it has none.
+     */
+    suspend fun artwork(source: AudioSource, raw: String): String? {
+        val job = currentCoroutineContext()[Job]
+        return withContext(Dispatchers.IO) {
+            try {
+                val script = scriptOf(source)
+                val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
+                    "var item = " + raw + "; " +
+                    "if (typeof p.getMusicInfo !== 'function') { return done(null); } " +
+                    "Promise.resolve(p.getMusicInfo(item)).then(done, fail); } catch (e) { fail(e); } })();"
+                val payload = runGuarded(script, call, LYRIC_TIMEOUT_MS) { job?.isActive != false }
+                if (payload == "null") {
+                    null
+                } else {
+                    JSONObject(payload).optString("artwork").trim().takeIf { it.startsWith("http") || it.startsWith("//") }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
     /** [SearchSongInfo.siteKey] / favorite site key of a song of [source]: tells it apart from the VOD sites' bind keys. */
     fun siteKeyOf(source: AudioSource): String = FAVORITE_PREFIX + source.key
 
@@ -167,7 +242,8 @@ object MusicPluginEngine {
         val title = o.optString("title").ifBlank { o.optString("name") }.ifBlank { id }
         val artist = o.optString("artist").takeIf { it.isNotBlank() && it != "null" }
         val album = o.optString("album").takeIf { it.isNotBlank() && it != "null" }
-        val cover = o.optString("artwork").takeIf { it.startsWith("http") }
+        val cover = o.optString("artwork").trim().takeIf { it.startsWith("http") || it.startsWith("//") }
+            ?.let { if (it.startsWith("//")) "https:$it" else it }
         val durationMs = (o.optDouble("duration", 0.0) * 1000).toLong().coerceAtLeast(0L)
         return AudioSong(
             source = source,
