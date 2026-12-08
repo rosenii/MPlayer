@@ -172,12 +172,37 @@ private fun LazyListScope.networkSongItems(
 }
 
 @Composable
-private fun NetworkInfoCard(text: String, loading: Boolean = false) {
+internal fun NetworkInfoCard(text: String, loading: Boolean = false) {
     Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
         if (loading) {
             BasicComponent(title = text, endActions = { InfiniteProgressIndicator() })
         } else {
             BasicComponent(title = text)
+        }
+    }
+}
+
+/** The result rows of one site, without a title: its songs, or a note while it is searching / found nothing / failed. */
+fun LazyListScope.networkSiteResults(
+    site: VodSiteEntry,
+    state: SiteSearch,
+    layout: FileLayout,
+    network: MusicNetworkSearch,
+    onClick: (song: NetworkSong, siblings: List<NetworkSong>) -> Unit,
+) {
+    when (state) {
+        SiteSearch.Loading -> item(key = "net-loading-${site.bindKey}") {
+            NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
+        }
+
+        SiteSearch.Failed -> item(key = "net-failed-${site.bindKey}") {
+            NetworkInfoCard(stringResource(R.string.music_search_failed))
+        }
+
+        is SiteSearch.Done -> if (state.songs.isEmpty()) {
+            item(key = "net-empty-${site.bindKey}") { NetworkInfoCard(stringResource(R.string.search_empty)) }
+        } else {
+            networkSongItems(state.songs, layout, network) { song -> onClick(song, state.songs) }
         }
     }
 }
@@ -195,20 +220,6 @@ fun LazyListScope.networkSearchSections(
         item(key = "net-title-${site.bindKey}") {
             SmallTitle(text = if (state is SiteSearch.Done) "${site.name} · ${state.songs.size}" else site.name)
         }
-        when (state) {
-            SiteSearch.Loading -> item(key = "net-loading-${site.bindKey}") {
-                NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
-            }
-
-            SiteSearch.Failed -> item(key = "net-failed-${site.bindKey}") {
-                NetworkInfoCard(stringResource(R.string.music_search_failed))
-            }
-
-            is SiteSearch.Done -> if (state.songs.isEmpty()) {
-                item(key = "net-empty-${site.bindKey}") { NetworkInfoCard(stringResource(R.string.search_empty)) }
-            } else {
-                networkSongItems(state.songs, layout, network) { song -> onClick(song, state.songs) }
-            }
-        }
+        networkSiteResults(site, state, layout, network, onClick)
     }
 }

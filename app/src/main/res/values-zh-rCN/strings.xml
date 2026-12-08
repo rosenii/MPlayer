@@ -642,6 +642,11 @@
     <string name="music_bind_done">已绑定 %d 个站点</string>
     <string name="music_bind_cleared">已解除绑定</string>
     <string name="music_search_local">本地</string>
+    <string name="music_search_sites">站点</string>
+    <string name="music_search_audio">音源</string>
+    <string name="music_search_no_sites">还没有绑定站点，可在更多菜单的「绑定音乐站点」中添加</string>
+    <string name="music_search_no_audio">暂无音源，请先用「添加音源订阅」添加</string>
+    <string name="music_search_audio_unsupported">暂不支持使用「%1$s」搜索</string>
     <string name="music_search_searching">正在搜索…</string>
     <string name="music_search_failed">搜索失败</string>
     <!-- 播放器菜单：解码方式 + 投屏 -->

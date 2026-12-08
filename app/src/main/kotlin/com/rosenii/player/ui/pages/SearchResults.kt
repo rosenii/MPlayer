@@ -1,6 +1,9 @@
 package com.rosenii.player.ui.pages
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -12,11 +15,14 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -25,23 +31,29 @@ import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
+import com.rosenii.player.network.AudioSource
+import com.rosenii.player.network.AudioSources
+import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.bindKey
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.MusicNetworkSearch
-import com.rosenii.player.ui.NetworkSong
+import com.rosenii.player.ui.NetworkInfoCard
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.SiteSearch
 import com.rosenii.player.ui.mediaItems
-import com.rosenii.player.ui.networkSearchSections
+import com.rosenii.player.ui.networkSiteResults
 import com.rosenii.player.ui.searchSite
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
+import top.yukonga.miuix.kmp.glass.GlassTabRow
+import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -54,8 +66,8 @@ private const val NETWORK_DEBOUNCE_MS = 450L
 
 /**
  * Result area shown inside the glass search overlay, backed by the local media library. With [network] (the music
- * page, with sites bound to it) the bound sites' results follow the local ones, one section per site, in the same
- * layout and with the same cards.
+ * page) the results are split over three tabs: 本地 (the default), 站点 (a second row with one tab per bound site)
+ * and 音源 (a second row with one tab per music source of the 音源订阅); see [MusicSearchResults].
  */
 @Composable
 fun SearchResults(
@@ -65,9 +77,56 @@ fun SearchResults(
     library: MediaLibrary,
     hasMediaPermission: Boolean,
     network: MusicNetworkSearch? = null,
+    backdrop: Backdrop? = null,
     onPlay: (MediaEntry) -> Unit,
 ) {
     if (query.isBlank()) return
+    if (network != null) {
+        MusicSearchResults(query, state, layout, library, hasMediaPermission, network, backdrop, onPlay)
+        return
+    }
+    val results = remember(query, library) { library.search(query) }
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val contentTop = topInset + SearchResultsTopGap
+    when {
+        !hasMediaPermission -> SearchHint(stringResource(R.string.search_permission), contentTop)
+        results.isEmpty() -> SearchHint(stringResource(R.string.search_empty), contentTop)
+        else -> {
+            // Only touch the list state while the result list is attached.
+            LaunchedEffect(query) { state.scrollToItem(0) }
+            LazyColumn(
+                state = state,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = contentTop, bottom = 24.dp),
+            ) {
+                mediaItems(entries = results, layout = layout, onClick = onPlay)
+            }
+        }
+    }
+}
+
+/** Tabs of the music search: 本地 / 站点 / 音源. */
+private const val TAB_LOCAL = 0
+private const val TAB_SITES = 1
+private const val TAB_AUDIO = 2
+
+/**
+ * The music page's search. A [GlassTabRow] on top picks 本地 / 站点 / 音源. 站点 adds a scrollable row of the bound
+ * sites, 音源 one of the music sources of the 音源订阅; the results of the picked one are listed below. Every bound
+ * site is searched at once (debounced), so switching tabs shows what has arrived without waiting.
+ */
+@Composable
+private fun MusicSearchResults(
+    query: String,
+    state: LazyListState,
+    layout: FileLayout,
+    library: MediaLibrary,
+    hasMediaPermission: Boolean,
+    network: MusicNetworkSearch,
+    backdrop: Backdrop?,
+    onPlay: (MediaEntry) -> Unit,
+) {
+    val context = LocalContext.current
     val results = remember(query, library) { library.search(query) }
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val contentTop = topInset + SearchResultsTopGap
@@ -75,18 +134,22 @@ fun SearchResults(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     // The bound sites, looked up again whenever the search opens or the binding changes; null until known.
-    val boundKeys = network?.boundKeys.orEmpty()
+    val boundKeys = network.boundKeys
     val resolvedSites by produceState<List<VodSiteEntry>?>(null, network, boundKeys) {
-        value = if (network == null || boundKeys.isEmpty()) emptyList() else network.resolveSites()
+        value = if (boundKeys.isEmpty()) emptyList() else network.resolveSites()
     }
     val sites = resolvedSites.orEmpty()
-    val networkActive = network != null && boundKeys.isNotEmpty() && (resolvedSites == null || sites.isNotEmpty())
+    // The music sources of the 音源订阅 (enabled subscriptions, enabled plugins); null until read.
+    val audioSources by produceState<List<AudioSource>?>(null, network) {
+        value = withContext(Dispatchers.IO) { AudioSources.list(SubscriptionStore(context).load()) }
+    }
+    val audio = audioSources.orEmpty()
 
     val siteStates = remember { mutableStateMapOf<String, SiteSearch>() }
     LaunchedEffect(query, resolvedSites) {
         siteStates.clear()
         val active = resolvedSites.orEmpty()
-        if (network == null || active.isEmpty()) return@LaunchedEffect
+        if (active.isEmpty()) return@LaunchedEffect
         active.forEach { siteStates[it.bindKey] = SiteSearch.Loading }
         delay(NETWORK_DEBOUNCE_MS)
         coroutineScope {
@@ -96,49 +159,102 @@ fun SearchResults(
         }
     }
 
-    when {
-        !networkActive && !hasMediaPermission -> SearchHint(stringResource(R.string.search_permission), contentTop)
-        !networkActive && results.isEmpty() -> SearchHint(stringResource(R.string.search_empty), contentTop)
-        else -> {
-            // Only touch the list state while the result list is attached.
-            LaunchedEffect(query) { state.scrollToItem(0) }
-            LazyColumn(
-                state = state,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = contentTop, bottom = 24.dp),
+    var tab by rememberSaveable { mutableIntStateOf(TAB_LOCAL) }
+    var siteIndex by rememberSaveable { mutableIntStateOf(0) }
+    var audioIndex by rememberSaveable { mutableIntStateOf(0) }
+    val siteSelected = siteIndex.coerceIn(0, (sites.size - 1).coerceAtLeast(0))
+    val audioSelected = audioIndex.coerceIn(0, (audio.size - 1).coerceAtLeast(0))
+
+    // Only touch the list state while the result list is attached; a new query or tab starts at the top.
+    LaunchedEffect(query, tab, siteSelected, audioSelected) { state.scrollToItem(0) }
+    val tabLabels = listOf(
+        stringResource(R.string.music_search_local),
+        stringResource(R.string.music_search_sites),
+        stringResource(R.string.music_search_audio),
+    )
+    LazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = contentTop, bottom = 24.dp),
+    ) {
+        item(key = "music-search-tabs") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PageHorizontalPadding)
+                    .padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (networkActive && network != null) {
-                    item(key = "local-title") {
-                        SmallTitle(
-                            text = stringResource(R.string.music_search_local) +
-                                if (hasMediaPermission && results.isNotEmpty()) " · ${results.size}" else "",
-                        )
-                    }
+                GlassTabRow(
+                    tabs = tabLabels,
+                    selectedIndex = tab,
+                    onSelect = { tab = it },
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = GlassTabRowDefaults.NeutralHeight,
+                    colors = GlassTabRowDefaults.neutralColors(),
+                )
+                // Second row: one tab per bound site / per music source, in the scrollable style.
+                if (tab == TAB_SITES && sites.isNotEmpty()) {
+                    GlassScrollableTabRow(
+                        tabs = sites.map { it.name },
+                        selectedIndex = siteSelected,
+                        onSelect = { siteIndex = it },
+                        backdrop = backdrop,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                if (hasMediaPermission && results.isNotEmpty()) {
-                    mediaItems(entries = results, layout = layout, onClick = onPlay)
-                } else if (networkActive) {
-                    item(key = "local-empty") {
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
-                            BasicComponent(
-                                title = stringResource(
-                                    if (hasMediaPermission) R.string.search_empty else R.string.search_permission,
-                                ),
-                            )
-                        }
-                    }
+                if (tab == TAB_AUDIO && audio.isNotEmpty()) {
+                    GlassScrollableTabRow(
+                        tabs = audio.map { it.name },
+                        selectedIndex = audioSelected,
+                        onSelect = { audioIndex = it },
+                        backdrop = backdrop,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                if (networkActive && network != null) {
-                    networkSearchSections(
-                        sites = sites,
-                        states = siteStates,
-                        layout = layout,
-                        network = network,
-                    ) { song: NetworkSong, siblings: List<NetworkSong> ->
+            }
+        }
+        when (tab) {
+            TAB_LOCAL -> if (hasMediaPermission && results.isNotEmpty()) {
+                mediaItems(entries = results, layout = layout, onClick = onPlay)
+            } else {
+                item(key = "local-empty") {
+                    NetworkInfoCard(stringResource(if (hasMediaPermission) R.string.search_empty else R.string.search_permission))
+                }
+            }
+
+            TAB_SITES -> when {
+                resolvedSites == null -> item(key = "sites-loading") {
+                    NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
+                }
+
+                sites.isEmpty() -> item(key = "sites-none") {
+                    NetworkInfoCard(stringResource(R.string.music_search_no_sites))
+                }
+
+                else -> {
+                    val site = sites[siteSelected]
+                    networkSiteResults(site, siteStates[site.bindKey] ?: SiteSearch.Loading, layout, network) { song, siblings ->
                         focusManager.clearFocus()
                         keyboardController?.hide()
                         network.play(song, siblings)
                     }
+                }
+            }
+
+            TAB_AUDIO -> when {
+                audioSources == null -> item(key = "audio-loading") {
+                    NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
+                }
+
+                audio.isEmpty() -> item(key = "audio-none") {
+                    NetworkInfoCard(stringResource(R.string.music_search_no_audio))
+                }
+
+                // The plugins are listed and picked, but running their scripts is not built yet.
+                else -> item(key = "audio-unsupported-${audio[audioSelected].key}") {
+                    NetworkInfoCard(stringResource(R.string.music_search_audio_unsupported, audio[audioSelected].name))
                 }
             }
         }

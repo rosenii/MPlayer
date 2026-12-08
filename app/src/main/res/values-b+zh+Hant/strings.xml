@@ -630,6 +630,11 @@
     <string name="music_bind_done">已綁定 %d 個站點</string>
     <string name="music_bind_cleared">已解除綁定</string>
     <string name="music_search_local">本機</string>
+    <string name="music_search_sites">站點</string>
+    <string name="music_search_audio">音源</string>
+    <string name="music_search_no_sites">尚未綁定站點，可在更多選單的「綁定音樂站點」中新增</string>
+    <string name="music_search_no_audio">尚無音源，請先用「新增音源訂閱」新增</string>
+    <string name="music_search_audio_unsupported">暫不支援使用「%1$s」搜尋</string>
     <string name="music_search_searching">正在搜尋…</string>
     <string name="music_search_failed">搜尋失敗</string>
     <!-- 播放器選單：解碼方式 + 投放 -->

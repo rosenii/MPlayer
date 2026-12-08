@@ -585,6 +585,11 @@
     <string name="music_bind_done">Привязано сайтов: %d</string>
     <string name="music_bind_cleared">Привязка снята</string>
     <string name="music_search_local">Локально</string>
+    <string name="music_search_sites">Сайты</string>
+    <string name="music_search_audio">Источники</string>
+    <string name="music_search_no_sites">Нет привязанных сайтов. Используйте «Привязать сайты музыки» в меню «Ещё».</string>
+    <string name="music_search_no_audio">Источников музыки пока нет. Добавьте через «Добавить подписку на источники музыки».</string>
+    <string name="music_search_audio_unsupported">Поиск через «%1$s» пока не поддерживается</string>
     <string name="music_search_searching">Поиск…</string>
     <string name="music_search_failed">Ошибка поиска</string>
     <string name="player_cast">Трансляция</string>

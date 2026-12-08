@@ -599,6 +599,7 @@ fun LibraryScreen(
                     hasMediaPermission = hasMediaPermission,
                     // Bound music sites add their results under the local ones.
                     network = if (kind == LibraryKind.Music) musicSearch else null,
+                    backdrop = backdrop,
                 ) { entry ->
                     dismissSearchInput()
                     onPlay(entry)

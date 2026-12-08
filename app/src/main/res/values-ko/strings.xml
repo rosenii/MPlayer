@@ -573,6 +573,11 @@
     <string name="music_bind_done">사이트 %d개를 연결했습니다</string>
     <string name="music_bind_cleared">연결을 해제했습니다</string>
     <string name="music_search_local">로컬</string>
+    <string name="music_search_sites">사이트</string>
+    <string name="music_search_audio">음원</string>
+    <string name="music_search_no_sites">연결된 사이트가 없습니다. 더보기 메뉴의 “음악 사이트 연결”에서 추가하세요.</string>
+    <string name="music_search_no_audio">음원이 없습니다. “음원 구독 추가”로 추가하세요.</string>
+    <string name="music_search_audio_unsupported">“%1$s” 검색은 아직 지원되지 않습니다</string>
     <string name="music_search_searching">검색 중…</string>
     <string name="music_search_failed">검색 실패</string>
     <string name="player_cast">캐스트</string>

@@ -573,6 +573,11 @@
     <string name="music_bind_done">%d 件のサイトを連携しました</string>
     <string name="music_bind_cleared">連携を解除しました</string>
     <string name="music_search_local">ローカル</string>
+    <string name="music_search_sites">サイト</string>
+    <string name="music_search_audio">音源</string>
+    <string name="music_search_no_sites">連携サイトがありません。「その他」メニューの「音楽サイトを連携」から追加できます。</string>
+    <string name="music_search_no_audio">音源がありません。「音源購読を追加」から追加してください。</string>
+    <string name="music_search_audio_unsupported">「%1$s」での検索はまだ対応していません</string>
     <string name="music_search_searching">検索中…</string>
     <string name="music_search_failed">検索に失敗しました</string>
     <string name="player_cast">キャスト</string>

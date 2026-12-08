@@ -646,6 +646,11 @@
     <string name="music_bind_done">Bound %d sites</string>
     <string name="music_bind_cleared">Binding removed</string>
     <string name="music_search_local">Local</string>
+    <string name="music_search_sites">Sites</string>
+    <string name="music_search_audio">Sources</string>
+    <string name="music_search_no_sites">No sites are bound. Use “Bind music sites” in the More menu.</string>
+    <string name="music_search_no_audio">No music sources yet. Add one with “Add music source subscription”.</string>
+    <string name="music_search_audio_unsupported">Searching with “%1$s” is not supported yet</string>
     <string name="music_search_searching">Searching…</string>
     <string name="music_search_failed">Search failed</string>
     <!-- Player menu: decoding + cast -->

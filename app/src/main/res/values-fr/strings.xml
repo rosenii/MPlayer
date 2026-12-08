@@ -581,6 +581,11 @@
     <string name="music_bind_done">%d site(s) lié(s)</string>
     <string name="music_bind_cleared">Liaison supprimée</string>
     <string name="music_search_local">Local</string>
+    <string name="music_search_sites">Sites</string>
+    <string name="music_search_audio">Sources</string>
+    <string name="music_search_no_sites">Aucun site lié. Utilisez « Lier des sites musicaux » dans le menu Plus.</string>
+    <string name="music_search_no_audio">Aucune source musicale. Ajoutez-en une avec « Ajouter un abonnement de sources musicales ».</string>
+    <string name="music_search_audio_unsupported">La recherche avec « %1$s » n’est pas encore prise en charge</string>
     <string name="music_search_searching">Recherche…</string>
     <string name="music_search_failed">Échec de la recherche</string>
     <string name="player_cast">Diffuser</string>
