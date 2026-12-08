@@ -30,6 +30,7 @@ import com.rosenii.player.AppLanguage
 import com.rosenii.player.AppLog
 import com.rosenii.player.BuildConfig
 import com.rosenii.player.R
+import com.rosenii.player.player.PREF_AUTO_PIP
 import com.rosenii.player.player.PREF_CHANNEL_MODE
 import com.rosenii.player.player.SkipSettings
 import com.rosenii.player.player.SubtitleStyle

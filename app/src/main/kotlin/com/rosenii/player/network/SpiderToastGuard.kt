@@ -76,7 +76,7 @@ object SpiderToastGuard {
     private fun exemptHiddenApis() {
         val classClass = Class::class.java
         val forName = classClass.getDeclaredMethod("forName", String::class.java)
-        val getDeclaredMethod = classClass.getDeclaredMethod("getDeclaredMethod", String::class.java, Array<Class<*>>::class.java)
+        val getDeclaredMethod = classClass.getDeclaredMethod("getDeclaredMethod", String::class.java, arrayOfNulls<Class<*>>(0).javaClass)
         val vmRuntime = forName.invoke(null, "dalvik.system.VMRuntime") as Class<*>
         val getRuntime = getDeclaredMethod.invoke(vmRuntime, "getRuntime", arrayOfNulls<Class<*>>(0)) as Method
         val setExemptions = getDeclaredMethod.invoke(
