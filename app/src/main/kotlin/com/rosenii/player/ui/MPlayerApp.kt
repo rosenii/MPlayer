@@ -490,7 +490,16 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         p.applyMedia3Settings()
         // Whatever the previous item left on the player (video gesture speed, listen-only mode) must not
         // carry over to the next one: music and video share this player but not their settings.
-        if (p.playbackParameters.speed != 1f) p.setPlaybackSpeed(1f)
+        // Videos start at the default speed of the gesture settings; music and live streams always at normal speed.
+        val startSpeed = if (
+            isMusicUri(context, request.uri.toString(), publicLibrary) || request.networkAudio ||
+            SearchSongs.find(request.uri.toString()) != null || liveRef.value != null
+        ) {
+            1f
+        } else {
+            gestureSettings.defaultSpeed
+        }
+        if (p.playbackParameters.speed != startSpeed) p.setPlaybackSpeed(startSpeed)
         if (p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)) {
             p.trackSelectionParameters = p.trackSelectionParameters
                 .buildUpon()

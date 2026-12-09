@@ -252,6 +252,7 @@
     <string name="gesture_center_switch">Glisser au centre pour changer de média</string>
     <string name="gesture_vertical_sensitivity">Sensibilité du glissement vertical</string>
     <string name="gesture_speed_section">Vitesse de lecture</string>
+    <string name="gesture_speed_default">Vitesse de lecture par défaut</string>
     <string name="gesture_speed_left">Appui long / double appui, vitesse à gauche</string>
     <string name="gesture_speed_right">Appui long / double appui, vitesse à droite</string>
     <string name="gesture_speed_footer">S\'applique à la vitesse d\'appui long et à l\'action de double appui [Accélérer]</string>

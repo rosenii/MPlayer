@@ -254,6 +254,7 @@
     <string name="gesture_center_switch">Swipe center to switch media</string>
     <string name="gesture_vertical_sensitivity">Vertical swipe sensitivity</string>
     <string name="gesture_speed_section">Playback speed</string>
+    <string name="gesture_speed_default">Default playback speed</string>
     <string name="gesture_speed_left">Long-press / double-tap, left side speed</string>
     <string name="gesture_speed_right">Long-press / double-tap, right side speed</string>
     <string name="gesture_speed_footer">Applies to long-press speed and the [Speed up] double-tap action</string>

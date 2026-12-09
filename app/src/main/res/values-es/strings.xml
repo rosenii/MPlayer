@@ -252,6 +252,7 @@
     <string name="gesture_center_switch">Deslizar en el centro para cambiar de contenido</string>
     <string name="gesture_vertical_sensitivity">Sensibilidad del deslizamiento vertical</string>
     <string name="gesture_speed_section">Velocidad de reproducción</string>
+    <string name="gesture_speed_default">Velocidad de reproducción predeterminada</string>
     <string name="gesture_speed_left">Mantener / doble toque, velocidad a la izquierda</string>
     <string name="gesture_speed_right">Mantener / doble toque, velocidad a la derecha</string>
     <string name="gesture_speed_footer">Se aplica a la velocidad al mantener pulsado y a la acción de doble toque [Acelerar]</string>

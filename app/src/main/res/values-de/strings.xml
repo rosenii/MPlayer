@@ -248,6 +248,7 @@
     <string name="gesture_center_switch">Mitte vertikal wischen: Medium wechseln</string>
     <string name="gesture_vertical_sensitivity">Empfindlichkeit vertikales Wischen</string>
     <string name="gesture_speed_section">Wiedergabegeschwindigkeit</string>
+    <string name="gesture_speed_default">Standard-Wiedergabegeschwindigkeit</string>
     <string name="gesture_speed_left">Langes Drücken / Doppeltipp, Tempo links</string>
     <string name="gesture_speed_right">Langes Drücken / Doppeltipp, Tempo rechts</string>
     <string name="gesture_speed_footer">Gilt für das Tempo beim langen Drücken und die Doppeltipp-Aktion [Beschleunigen]</string>

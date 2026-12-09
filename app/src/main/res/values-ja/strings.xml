@@ -244,6 +244,7 @@
     <string name="gesture_center_switch">中央の縦スワイプでメディアを切り替え</string>
     <string name="gesture_vertical_sensitivity">縦スワイプの感度</string>
     <string name="gesture_speed_section">再生速度の設定</string>
+    <string name="gesture_speed_default">デフォルトの再生速度</string>
     <string name="gesture_speed_left">長押し／ダブルタップ 左側の速度</string>
     <string name="gesture_speed_right">長押し／ダブルタップ 右側の速度</string>
     <string name="gesture_speed_footer">長押しの速度と、ダブルタップの[倍速再生]に適用されます</string>

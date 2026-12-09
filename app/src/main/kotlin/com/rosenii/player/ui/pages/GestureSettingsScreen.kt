@@ -19,6 +19,7 @@ import com.rosenii.player.ui.CenterDoubleTapActions
 import com.rosenii.player.ui.CenterTapActions
 import com.rosenii.player.ui.GestureAction
 import com.rosenii.player.ui.GestureSettings
+import com.rosenii.player.ui.DefaultSpeeds
 import com.rosenii.player.ui.GestureSpeeds
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -68,6 +69,7 @@ fun GestureSettingsScreen(
         stringResource(R.string.gesture_sens_high),
     )
     val speedItems = GestureSpeeds.map { "%.2f X".format(it) }
+    val defaultSpeedItems = DefaultSpeeds.map { "%.2f X".format(it) }
     // stringResource is composable, so resolve every label up front; the lookup itself is plain.
     val actionLabels = mapOf(
         GestureAction.None to stringResource(R.string.gesture_action_none),
@@ -109,6 +111,13 @@ fun GestureSettingsScreen(
                         item(key = "speed-title") { SmallTitle(text = stringResource(R.string.gesture_speed_section)) }
                         item(key = "speed") {
                             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding)) {
+                                GlassDropdownPreference(
+                                    title = stringResource(R.string.gesture_speed_default),
+                                    items = defaultSpeedItems,
+                                    selectedIndex = DefaultSpeeds.indexOf(settings.defaultSpeed).coerceAtLeast(0),
+                                    onSelectedIndexChange = { onChange(settings.copy(defaultSpeed = DefaultSpeeds[it])) },
+                                    backdrop = backdrop,
+                                )
                                 GlassDropdownPreference(
                                     title = stringResource(R.string.gesture_speed_left),
                                     items = speedItems,

@@ -250,6 +250,7 @@
     <string name="gesture_center_switch">中间垂直滑动切换媒体</string>
     <string name="gesture_vertical_sensitivity">垂直滑动灵敏度</string>
     <string name="gesture_speed_section">倍速播放速度设置</string>
+    <string name="gesture_speed_default">默认播放倍速</string>
     <string name="gesture_speed_left">长按/双击 左边屏幕倍速</string>
     <string name="gesture_speed_right">长按/双击 右边屏幕倍速</string>
     <string name="gesture_speed_footer">对长按屏幕倍速和双击手势[倍速播放]生效</string>

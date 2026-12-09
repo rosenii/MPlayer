@@ -18,6 +18,9 @@ enum class Sensitivity { Low, Medium, High }
 /** Speeds offered for long-press / double-tap speed-up. The player supports up to 4x. */
 val GestureSpeeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 2.5f, 3f, 4f)
 
+/** Speeds offered as the default playback speed of videos: 0.5x to 4x. */
+val DefaultSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 3.5f, 4f)
+
 val CenterTapActions = listOf(GestureAction.None, GestureAction.ToggleControls, GestureAction.PlayPause)
 val SideTapActions = listOf(GestureAction.None, GestureAction.ToggleControls, GestureAction.PlayPause)
 val CenterDoubleTapActions = listOf(GestureAction.None, GestureAction.ToggleControls, GestureAction.PlayPause)
@@ -41,6 +44,8 @@ data class GestureSettings(
     val rightVolume: Boolean = true,
     val centerSwitchMedia: Boolean = false,
     val verticalSensitivity: Sensitivity = Sensitivity.Medium,
+    /** The speed every video starts at. */
+    val defaultSpeed: Float = 1f,
     val leftSpeed: Float = 0.5f,
     val rightSpeed: Float = 3f,
     val tapCenter: GestureAction = GestureAction.ToggleControls,
@@ -54,9 +59,9 @@ data class GestureSettings(
     companion object {
         private const val P = "gesture_"
 
-        private fun speed(prefs: SharedPreferences, key: String, default: Float): Float {
+        private fun speed(prefs: SharedPreferences, key: String, default: Float, allowed: List<Float> = GestureSpeeds): Float {
             val v = prefs.getFloat(key, default)
-            return GestureSpeeds.firstOrNull { it == v } ?: default
+            return allowed.firstOrNull { it == v } ?: default
         }
 
         private fun action(prefs: SharedPreferences, key: String, default: GestureAction, allowed: List<GestureAction>): GestureAction {
@@ -79,6 +84,7 @@ data class GestureSettings(
                 rightVolume = prefs.getBoolean(P + "right_volume", d.rightVolume),
                 centerSwitchMedia = prefs.getBoolean(P + "center_switch", d.centerSwitchMedia),
                 verticalSensitivity = sens(prefs, P + "v_sens"),
+                defaultSpeed = speed(prefs, P + "default_speed", d.defaultSpeed, DefaultSpeeds),
                 leftSpeed = speed(prefs, P + "left_speed", d.leftSpeed),
                 rightSpeed = speed(prefs, P + "right_speed", d.rightSpeed),
                 tapCenter = action(prefs, P + "tap_center", d.tapCenter, CenterTapActions),
@@ -102,6 +108,7 @@ data class GestureSettings(
                 .putBoolean(P + "right_volume", s.rightVolume)
                 .putBoolean(P + "center_switch", s.centerSwitchMedia)
                 .putInt(P + "v_sens", s.verticalSensitivity.ordinal)
+                .putFloat(P + "default_speed", s.defaultSpeed)
                 .putFloat(P + "left_speed", s.leftSpeed)
                 .putFloat(P + "right_speed", s.rightSpeed)
                 .putInt(P + "tap_center", s.tapCenter.ordinal)

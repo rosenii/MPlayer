@@ -256,6 +256,7 @@
     <string name="gesture_center_switch">Центр: вертикальный свайп — смена файла</string>
     <string name="gesture_vertical_sensitivity">Чувствительность вертикального свайпа</string>
     <string name="gesture_speed_section">Скорость воспроизведения</string>
+    <string name="gesture_speed_default">Скорость воспроизведения по умолчанию</string>
     <string name="gesture_speed_left">Долгое нажатие / двойное касание, скорость слева</string>
     <string name="gesture_speed_right">Долгое нажатие / двойное касание, скорость справа</string>
     <string name="gesture_speed_footer">Относится к скорости при долгом нажатии и действию двойного касания [Ускорение]</string>

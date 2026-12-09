@@ -244,6 +244,7 @@
     <string name="gesture_center_switch">가운데 세로 스와이프로 미디어 전환</string>
     <string name="gesture_vertical_sensitivity">세로 스와이프 민감도</string>
     <string name="gesture_speed_section">배속 재생 설정</string>
+    <string name="gesture_speed_default">기본 재생 배속</string>
     <string name="gesture_speed_left">길게 누르기/두 번 탭 왼쪽 화면 배속</string>
     <string name="gesture_speed_right">길게 누르기/두 번 탭 오른쪽 화면 배속</string>
     <string name="gesture_speed_footer">길게 누르기 배속과 두 번 탭의 [배속 재생] 동작에 적용됩니다</string>
