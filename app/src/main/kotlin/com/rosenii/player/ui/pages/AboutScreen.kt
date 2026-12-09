@@ -58,10 +58,12 @@ import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -152,7 +154,6 @@ fun AboutScreen(
             bitmap.asImageBitmap()
         }.getOrNull()
     }
-    val cardModifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
         BgEffectBackground(
@@ -170,15 +171,15 @@ fun AboutScreen(
                     .navigationBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(112.dp))
+                Spacer(Modifier.height(147.dp))
                 if (icon != null) {
                     Image(
                         bitmap = icon,
                         contentDescription = null,
-                        modifier = Modifier.size(104.dp).clip(RoundedCornerShape(26.dp)),
+                        modifier = Modifier.size(88.dp).clip(RoundedCornerShape(24.dp)),
                     )
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(12.dp))
                 if (shaderSupported) {
                     Text(
                         modifier = Modifier
@@ -202,14 +203,14 @@ fun AboutScreen(
                         style = MiuixTheme.textStyles.title1.copy(brush = titleBrush, fontSize = 34.sp, fontWeight = FontWeight.Medium),
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(5.dp))
                 Text(
                     text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                 )
-                Spacer(Modifier.height(72.dp))
-                Card(modifier = cardModifier.fillMaxWidth()) {
+                Spacer(Modifier.height(124.dp))
+                GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     ArrowPreference(
                         title = stringResource(R.string.about_view_source),
                         summary = PROJECT_ADDRESS,
@@ -222,7 +223,7 @@ fun AboutScreen(
                         onClick = { open("$PROJECT_URL/issues") },
                     )
                 }
-                Card(modifier = cardModifier.fillMaxWidth()) {
+                GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 12.dp)) {
                     ArrowPreference(
                         title = stringResource(R.string.about_license),
                         endActions = { AboutEndText("PolyForm NC 1.0.0") },
@@ -240,7 +241,7 @@ fun AboutScreen(
                 modifier = Modifier.statusBarsPadding().padding(start = 12.dp, top = 8.dp),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                    imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                     contentDescription = stringResource(R.string.player_back),
                     tint = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.size(28.dp),
