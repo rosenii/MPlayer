@@ -129,7 +129,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
@@ -834,7 +837,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
 
     val sourceMissing = stringResource(R.string.favorite_source_missing)
     // Filled in below, once the music-site playback machinery it needs has been declared.
-    val netSongOpener = remember { arrayOfNulls<(FavoriteItem) -> Unit>(1) }
+    val netSongOpener = remember { arrayOfNulls<(FavoriteItem, List<FavoriteItem>) -> Unit>(1) }
+    // Uri the last network-music queue started with: what the favorites queued behind it wait for.
+    val lastNetStart = remember { arrayOfNulls<String>(1) }
     val remotePlayFailed = stringResource(R.string.remote_play_failed)
     // Opens a favorite: local files play, local folders open the library at that folder, network
     // folders open the source at that directory and network files are resolved through their provider.
@@ -849,7 +854,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
 
             FavoriteKind.LocalFolder -> openRoute(Route.Library(LibraryKind.Folders, item.target))
 
-            FavoriteKind.NetworkSong -> if (!proSettings.unlocked) context.toastProLocked() else netSongOpener[0]?.invoke(item)
+            FavoriteKind.NetworkSong -> if (!proSettings.unlocked) context.toastProLocked() else netSongOpener[0]?.invoke(item, emptyList())
 
             FavoriteKind.VodSite -> if (!proSettings.unlocked) context.toastProLocked() else scope.launch {
                 val entry = withContext(Dispatchers.IO) {
@@ -969,6 +974,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     // Network audio: the tapped file plays with the folder's other audio files queued after it.
     val playRemoteQueue: (List<MediaEntry>, MediaEntry) -> Unit = { list, start ->
         embyPlayback = null
+        lastNetStart[0] = start.uri
         pendingPlay = PlayRequest(Uri.parse(start.uri), start.title, 0L, queue = list, continueIfPlaying = true, networkAudio = true)
         openRoute(Route.Player)
         requestNotificationPermission()
@@ -1165,10 +1171,129 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         openRoute(Route.Player)
         resolveJob = scope.launch { resolveAndPlayAudio(song, true) }
     }
+    // The site song a VodTitle-style music favorite stands for (resolved to a stream only when it is played).
+    val favoriteVodSong: (FavoriteItem, VodSiteEntry) -> NetworkSong = { item, site ->
+        val title = EmbyItem(
+            id = item.target,
+            name = item.name,
+            type = "Series",
+            isFolder = true,
+            mediaType = null,
+            overview = null,
+            genres = emptyList(),
+            productionYear = 0,
+            runtimeMs = 0L,
+            officialRating = item.artist,
+            communityRating = 0f,
+            imageTag = item.thumbnailUri,
+            backdropTag = null,
+            parentId = null,
+            seriesName = null,
+            seasonNumber = 0,
+            episodeNumber = 0,
+            played = false,
+            resumeMs = 0L,
+            playedPercentage = 0f,
+        )
+        NetworkSong(
+            site = site,
+            item = title,
+            entry = MediaEntry(
+                id = item.target.hashCode().toLong(),
+                uri = "netsearch:${site.bindKey}:${item.target}",
+                fileName = item.name,
+                title = item.name,
+                artist = item.artist,
+                album = null,
+                durationMs = 0L,
+                dateAddedMs = 0L,
+                sizeBytes = 0L,
+                mimeType = null,
+                folderPath = site.name,
+                folderName = site.name,
+                isVideo = false,
+            ),
+            coverUrl = item.thumbnailUri,
+        )
+    }
+    // Whether the player's queue holds the song that [uri] names.
+    val queueHas: (Player, String) -> Boolean = { p, uri ->
+        (0 until p.mediaItemCount).any { i ->
+            val m = p.getMediaItemAt(i)
+            sameMedia((m.localConfiguration?.uri ?: m.requestMetadata.mediaUri)?.toString(), uri)
+        }
+    }
+    // The other music favorites after the one that was tapped: local songs are queued as they are, site / music-source
+    // songs are resolved in the background (a few at a time, keeping the favorites' order) and appended behind the
+    // playing queue, which starts with [firstUri]. Stops when that queue is gone (something else was started).
+    val favoriteQueueJob = remember { arrayOfNulls<Job>(1) }
+    val queueFavoriteFollowers: (List<FavoriteItem>, String) -> Unit = { followers, firstUri ->
+        favoriteQueueJob[0]?.cancel()
+        val list = if (proSettings.unlocked) followers else followers.filter { it.kind == FavoriteKind.LocalMedia }
+        if (list.isNotEmpty()) {
+            favoriteQueueJob[0] = scope.launch {
+                val byUri = mediaLibrary.library.items.associateBy { it.uri }
+                val needsNet = list.any { it.kind == FavoriteKind.NetworkSong }
+                val subs = if (needsNet) withContext(Dispatchers.IO) { SubscriptionStore(context).load() } else null
+                val vodAll = if (subs != null) withContext(Dispatchers.IO) { VodAggregate.sites(subs) } else emptyList()
+                val audioAll = if (subs != null) withContext(Dispatchers.IO) { AudioSources.list(subs) } else emptyList()
+                suspend fun resolveOne(item: FavoriteItem): MediaEntry? = try {
+                    when {
+                        item.kind == FavoriteKind.LocalMedia -> byUri[item.target]
+                        item.kind != FavoriteKind.NetworkSong -> null
+                        MusicPluginEngine.isAudioSiteKey(item.siteKey) -> {
+                            val source = MusicPluginEngine.sourceOf(item.siteKey, audioAll)
+                            if (source == null) {
+                                null
+                            } else {
+                                prepareAudio(
+                                    MusicPluginEngine.songFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra),
+                                )
+                            }
+                        }
+
+                        else -> {
+                            val site = vodAll.firstOrNull { it.bindKey == item.siteKey }
+                            val song = site?.let { favoriteVodSong(item, it) }
+                            val resolved = song?.let { resolveMusicSong(it) }
+                            if (song == null || site == null || resolved == null || !resolved.first.isAudioUrl(resolved.second)) {
+                                null
+                            } else {
+                                val (provider, url) = resolved
+                                val entry = AudioFeed.entryFor(song.item, url, site.name)
+                                SearchSongs.register(url, searchSongInfoOf(song, provider, entry.title))
+                                entry
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                list.chunked(4).forEach { group ->
+                    val entries = coroutineScope { group.map { async { resolveOne(it) } }.awaitAll() }.filterNotNull()
+                    if (entries.isEmpty()) return@forEach
+                    val items = entries.map { QueueItem(Uri.parse(it.uri), it.title, it.artist) }
+                    var done = false
+                    repeat(20) {
+                        if (!done) {
+                            val p = player
+                            // Not before the pending request has replaced the old queue with the tapped song.
+                            if (p != null && pendingPlay == null && queueHas(p, firstUri)) done = p.appendAll(items)
+                            if (!done) delay(500)
+                        }
+                    }
+                    if (!done) return@launch
+                }
+            }
+        }
+    }
     // A favorited site song: the player opens at once (expanding from the tapped card), then the site is looked
     // up again and the song's stream resolved like a fresh search result.
-    netSongOpener[0] = { item ->
+    netSongOpener[0] = { item, followers ->
         resolveJob?.cancel()
+        lastNetStart[0] = null
         resolvingPlay = true
         pendingMusic = PendingMusic(
             item.name,
@@ -1205,6 +1330,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         MusicPluginEngine.songFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra),
                         false,
                     )
+                    lastNetStart[0]?.let { queueFavoriteFollowers(followers, it) }
                     return@launch
                 }
                 val site = withContext(Dispatchers.IO) {
@@ -1215,54 +1341,44 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     abandonResolving()
                     return@launch
                 }
-                val title = EmbyItem(
-                    id = item.target,
-                    name = item.name,
-                    type = "Series",
-                    isFolder = true,
-                    mediaType = null,
-                    overview = null,
-                    genres = emptyList(),
-                    productionYear = 0,
-                    runtimeMs = 0L,
-                    officialRating = item.artist,
-                    communityRating = 0f,
-                    imageTag = item.thumbnailUri,
-                    backdropTag = null,
-                    parentId = null,
-                    seriesName = null,
-                    seasonNumber = 0,
-                    episodeNumber = 0,
-                    played = false,
-                    resumeMs = 0L,
-                    playedPercentage = 0f,
-                )
-                val song = NetworkSong(
-                    site = site,
-                    item = title,
-                    entry = MediaEntry(
-                        id = item.target.hashCode().toLong(),
-                        uri = "netsearch:${site.bindKey}:${item.target}",
-                        fileName = item.name,
-                        title = item.name,
-                        artist = item.artist,
-                        album = null,
-                        durationMs = 0L,
-                        dateAddedMs = 0L,
-                        sizeBytes = 0L,
-                        mimeType = null,
-                        folderPath = site.name,
-                        folderName = site.name,
-                        isVideo = false,
-                    ),
-                    coverUrl = item.thumbnailUri,
-                )
+                val song = favoriteVodSong(item, site)
                 resolveAndPlay(song, false)
+                lastNetStart[0]?.let { queueFavoriteFollowers(followers, it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
                 abandonResolving()
+            }
+        }
+    }
+
+    // A song tapped in the Music tab of "My favorites": the favorites list (local, site and music-source songs alike)
+    // becomes the play queue, in list order starting at the tapped song and wrapping around.
+    val playFavoriteMusic: (List<FavoriteItem>, FavoriteItem) -> Unit = { items, start ->
+        val index = items.indexOfFirst { it.key == start.key }
+        if (index < 0 || items.size < 2) {
+            openFavorite(start)
+        } else {
+            val ordered = items.drop(index) + items.take(index)
+            if (start.kind == FavoriteKind.NetworkSong) {
+                if (!proSettings.unlocked) context.toastProLocked() else netSongOpener[0]?.invoke(start, ordered.drop(1))
+            } else {
+                val byUri = mediaLibrary.library.items.associateBy { it.uri }
+                val first = byUri[start.target]
+                if (first == null) {
+                    openFavorite(start)
+                } else {
+                    // The run of local songs at the front can be queued right away; the rest joins when resolved.
+                    val leading = ordered.takeWhile { it.kind == FavoriteKind.LocalMedia }
+                    val lead = leading.mapNotNull { byUri[it.target] }
+                    AudioFeed.clear()
+                    embyPlayback = null
+                    pendingPlay = PlayRequest(Uri.parse(first.uri), first.title, 0L, queue = lead)
+                    openRoute(Route.Player)
+                    requestNotificationPermission()
+                    queueFavoriteFollowers(ordered.drop(leading.size), first.uri)
+                }
             }
         }
     }
@@ -1786,18 +1902,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         privateKeys = privateKeys,
                         onBack = popRoute,
                         onOpenFavorite = openFavorite,
-                        onPlayMusicQueue = { items, start ->
-                            val byUri = mediaLibrary.library.items.associateBy { it.uri }
-                            val queue = items.mapNotNull { byUri[it.target] }
-                            val first = byUri[start.target]
-                            if (first == null || queue.size < 2) {
-                                openFavorite(start)
-                            } else {
-                                pendingPlay = PlayRequest(Uri.parse(first.uri), first.title, 0L, queue = queue)
-                                openRoute(Route.Player)
-                                requestNotificationPermission()
-                            }
-                        },
+                        onPlayMusicQueue = playFavoriteMusic,
                         onSetFavorite = favoritesStore::setFavorite,
                         onSetPrivate = setPrivateGated,
                     )

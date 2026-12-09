@@ -78,7 +78,7 @@ fun FavoritesScreen(
     privateKeys: Set<String>,
     onBack: () -> Unit,
     onOpenFavorite: (FavoriteItem) -> Unit,
-    /** Music tab: plays [start] with the given favorites (in list order) as the queue. */
+    /** Music tab: plays [start] with the given favorites (local and online songs, in list order) as the queue. */
     onPlayMusicQueue: (List<FavoriteItem>, FavoriteItem) -> Unit = { _, start -> onOpenFavorite(start) },
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
@@ -101,10 +101,11 @@ fun FavoritesScreen(
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
     }
     val unknownFolder = stringResource(R.string.media_unknown_folder)
-    // A local song tapped in the Music tab replaces the play queue with the favorited songs.
+    // A local / site / music-source song tapped in the Music tab replaces the play queue with the favorited songs.
+    val queueable = { k: FavoriteKind -> k == FavoriteKind.LocalMedia || k == FavoriteKind.NetworkSong }
     val openItem: (FavoriteItem) -> Unit = { item ->
-        if (tab == FavoriteTab.Music && item.kind == FavoriteKind.LocalMedia) {
-            onPlayMusicQueue(tabItems.filter { it.kind == FavoriteKind.LocalMedia }, item)
+        if (tab == FavoriteTab.Music && queueable(item.kind)) {
+            onPlayMusicQueue(tabItems.filter { queueable(it.kind) }, item)
         } else {
             onOpenFavorite(item)
         }
