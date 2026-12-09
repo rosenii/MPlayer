@@ -148,13 +148,25 @@ object NetworkMusicCache {
     fun songKey(siteKey: String, itemId: String, quality: String): String =
         "${KEY_PREFIX}song:$siteKey:$itemId:$quality"
 
-    /** [songKey] of [info]; null for a song that is not from a music source (or whose level is unknown): those are keyed by address. */
-    fun keyForSong(info: SearchSongInfo): String? =
-        if (MusicPluginEngine.isAudioSiteKey(info.siteKey) && info.quality.isNotEmpty()) {
-            songKey(info.siteKey, info.itemId, info.quality)
-        } else {
-            null
-        }
+    /** The "quality" part of the key of a song of a VOD music site (they have a single stream, no levels). */
+    const val SITE_QUALITY = "site"
+
+    /**
+     * The key a favorite / history song is cached under, from what it is alone (no stream address needed, so it can be
+     * looked up offline): a music-source song at [level], a VOD-site song at its only level.
+     */
+    fun keyForItem(siteKey: String, itemId: String, level: String): String =
+        songKey(siteKey, itemId, if (MusicPluginEngine.isAudioSiteKey(siteKey)) level else SITE_QUALITY)
+
+    /**
+     * [keyForItem] of [info]; null when the song cannot be identified (no site / id, or a music-source song whose level is
+     * unknown): those are keyed by address.
+     */
+    fun keyForSong(info: SearchSongInfo): String? = when {
+        info.siteKey.isBlank() || info.itemId.isBlank() -> null
+        MusicPluginEngine.isAudioSiteKey(info.siteKey) -> if (info.quality.isNotEmpty()) songKey(info.siteKey, info.itemId, info.quality) else null
+        else -> songKey(info.siteKey, info.itemId, SITE_QUALITY)
+    }
 
     /** The key a stream address is cached under: its song's key when the address belongs to a registered music-source song, else [keyFor]. */
     fun keyForStream(uri: Uri): String? =

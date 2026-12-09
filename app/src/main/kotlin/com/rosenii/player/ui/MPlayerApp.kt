@@ -510,7 +510,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     startPositionMs = request.startPositionMs,
                 )
             } else {
-                p.playUri(context, request.uri, request.title, request.startPositionMs, networkMusic = request.networkAudio)
+                // A song the app resolved before (see SearchSongs) is a network song even when it is replayed from the history.
+                p.playUri(
+                    context,
+                    request.uri,
+                    request.title,
+                    request.startPositionMs,
+                    networkMusic = request.networkAudio || SearchSongs.find(request.uri.toString()) != null,
+                )
             }
         }
         pendingPlay = null
@@ -1055,6 +1062,21 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     // Resolves the song's stream and plays it (the player page is already open and showing its loading surface).
     // [join]: a song tapped in the search results joins the queue instead of replacing it, and the other results
     // of its site are not queued behind it; a favorite opened on its own starts a queue as before.
+    // Remembers where a VOD-site song was resolved to (next to its cached audio, like a music source's), and fetches its
+    // cover for the cache: the song then replays from the cache without asking its site again, offline too.
+    val keepSiteStream: suspend (SearchSongInfo, String) -> Unit = { info, url ->
+        val key = com.rosenii.player.network.NetworkMusicCache.keyForSong(info)
+        if (key != null) {
+            withContext(Dispatchers.IO) {
+                com.rosenii.player.network.NetworkMusicCache.rememberStream(
+                    context,
+                    key,
+                    com.rosenii.player.network.PluginMedia(url, emptyMap()),
+                )
+            }
+            com.rosenii.player.network.NetSongMeta.prefetch(context, info)
+        }
+    }
     val resolveAndPlay: suspend (NetworkSong, Boolean) -> Unit = resolveAndPlay@{ song, join ->
         run {
             try {
@@ -1067,7 +1089,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                 val (provider, url) = resolved
                 if (provider.isAudioUrl(url)) {
                     val first = AudioFeed.entryFor(song.item, url, song.site.name)
-                    SearchSongs.register(url, searchSongInfoOf(song, provider, first.title))
+                    val info = searchSongInfoOf(song, provider, first.title)
+                    SearchSongs.register(url, info)
+                    keepSiteStream(info, url)
                     playSearchedSong(first, join)
                     resolvingPlay = false
                 } else {
@@ -1171,6 +1195,52 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         openRoute(Route.Player)
         resolveJob = scope.launch { resolveAndPlayAudio(song, true) }
     }
+    // A favorite whose audio is completely in the network music cache: its stream entry, without asking its site / music
+    // source (which is what makes it playable offline, and instant online). Null when it is not (fully) cached.
+    val cachedFavoriteEntry: suspend (FavoriteItem) -> MediaEntry? = { item ->
+        val plugin = MusicPluginEngine.isAudioSiteKey(item.siteKey)
+        val level = com.rosenii.player.network.NetMusicQuality.level(context)
+        val media = withContext(Dispatchers.IO) {
+            com.rosenii.player.network.NetworkMusicCache.cachedStream(
+                context,
+                com.rosenii.player.network.NetworkMusicCache.keyForItem(item.siteKey, item.target, level),
+            )
+        }
+        if (media == null) {
+            null
+        } else {
+            PlayHeaders.register(media.url, media.headers)
+            SearchSongs.register(
+                media.url,
+                SearchSongInfo(
+                    siteKey = item.siteKey,
+                    siteName = "",
+                    itemId = item.target,
+                    title = item.name,
+                    artist = item.artist,
+                    coverUrl = item.thumbnailUri,
+                    durationMs = 0L,
+                    extra = item.extra,
+                    quality = if (plugin) level else "",
+                ),
+            )
+            MediaEntry(
+                id = item.target.hashCode().toLong(),
+                uri = media.url,
+                fileName = item.name,
+                title = item.name,
+                artist = item.artist,
+                album = null,
+                durationMs = 0L,
+                dateAddedMs = 0L,
+                sizeBytes = 0L,
+                mimeType = null,
+                folderPath = "",
+                folderName = "",
+                isVideo = false,
+            )
+        }
+    }
     // The site song a VodTitle-style music favorite stands for (resolved to a stream only when it is played).
     val favoriteVodSong: (FavoriteItem, VodSiteEntry) -> NetworkSong = { item, site ->
         val title = EmbyItem(
@@ -1235,36 +1305,40 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                 val byUri = mediaLibrary.library.items.associateBy { it.uri }
                 val needsNet = list.any { it.kind == FavoriteKind.NetworkSong }
                 val subs = if (needsNet) withContext(Dispatchers.IO) { SubscriptionStore(context).load() } else null
-                val vodAll = if (subs != null) withContext(Dispatchers.IO) { VodAggregate.sites(subs) } else emptyList()
-                val audioAll = if (subs != null) withContext(Dispatchers.IO) { AudioSources.list(subs) } else emptyList()
+                // Offline these lists may not be available; cached songs do not need them.
+                val vodAll = if (subs != null) withContext(Dispatchers.IO) { runCatching { VodAggregate.sites(subs) }.getOrDefault(emptyList()) } else emptyList()
+                val audioAll = if (subs != null) withContext(Dispatchers.IO) { runCatching { AudioSources.list(subs) }.getOrDefault(emptyList()) } else emptyList()
+                // Not (completely) cached: asked of its music source / site.
+                suspend fun resolveOnline(item: FavoriteItem): MediaEntry? =
+                    if (MusicPluginEngine.isAudioSiteKey(item.siteKey)) {
+                        val source = MusicPluginEngine.sourceOf(item.siteKey, audioAll)
+                        if (source == null) {
+                            null
+                        } else {
+                            prepareAudio(
+                                MusicPluginEngine.songFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra),
+                            )
+                        }
+                    } else {
+                        val site = vodAll.firstOrNull { it.bindKey == item.siteKey }
+                        val song = site?.let { favoriteVodSong(item, it) }
+                        val resolved = song?.let { resolveMusicSong(it) }
+                        if (song == null || site == null || resolved == null || !resolved.first.isAudioUrl(resolved.second)) {
+                            null
+                        } else {
+                            val (provider, url) = resolved
+                            val entry = AudioFeed.entryFor(song.item, url, site.name)
+                            val info = searchSongInfoOf(song, provider, entry.title)
+                            SearchSongs.register(url, info)
+                            keepSiteStream(info, url)
+                            entry
+                        }
+                    }
                 suspend fun resolveOne(item: FavoriteItem): MediaEntry? = try {
                     when {
                         item.kind == FavoriteKind.LocalMedia -> byUri[item.target]
                         item.kind != FavoriteKind.NetworkSong -> null
-                        MusicPluginEngine.isAudioSiteKey(item.siteKey) -> {
-                            val source = MusicPluginEngine.sourceOf(item.siteKey, audioAll)
-                            if (source == null) {
-                                null
-                            } else {
-                                prepareAudio(
-                                    MusicPluginEngine.songFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra),
-                                )
-                            }
-                        }
-
-                        else -> {
-                            val site = vodAll.firstOrNull { it.bindKey == item.siteKey }
-                            val song = site?.let { favoriteVodSong(item, it) }
-                            val resolved = song?.let { resolveMusicSong(it) }
-                            if (song == null || site == null || resolved == null || !resolved.first.isAudioUrl(resolved.second)) {
-                                null
-                            } else {
-                                val (provider, url) = resolved
-                                val entry = AudioFeed.entryFor(song.item, url, site.name)
-                                SearchSongs.register(url, searchSongInfoOf(song, provider, entry.title))
-                                entry
-                            }
-                        }
+                        else -> cachedFavoriteEntry(item) ?: resolveOnline(item)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -1316,6 +1390,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         openRoute(Route.Player)
         resolveJob = scope.launch {
             try {
+                // Completely cached: played from the cache, no site / plugin needed (works offline).
+                val cachedEntry = cachedFavoriteEntry(item)
+                if (cachedEntry != null) {
+                    playSearchedSong(cachedEntry, false)
+                    resolvingPlay = false
+                    lastNetStart[0]?.let { queueFavoriteFollowers(followers, it) }
+                    return@launch
+                }
                 if (MusicPluginEngine.isAudioSiteKey(item.siteKey)) {
                     // A song of a music source (plugin): rebuilt from the favorite and resolved by its plugin again.
                     val source = withContext(Dispatchers.IO) {
