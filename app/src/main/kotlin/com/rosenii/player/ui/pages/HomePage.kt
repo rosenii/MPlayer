@@ -488,6 +488,8 @@ private fun FavoritesPageContent(
                             onLongClick = { onManage(item) },
                             description = favorite.description,
                             artwork = favoriteArtwork(item),
+                            sourceRoute = favoriteMediaRoute(item),
+                            sourceKey = favoriteMediaKey("favorite", item, media),
                             showQualityBadge = item.kind != FavoriteKind.NetworkSong,
                         )
                     }
@@ -522,6 +524,8 @@ private fun FavoritesPageContent(
                                 onLongClick = { onManage(item) },
                                 description = favorite.description,
                                 artwork = favoriteArtwork(item),
+                                sourceRoute = favoriteMediaRoute(item),
+                                sourceKey = favoriteMediaKey("favorite", item, media),
                                 showQualityBadge = item.kind != FavoriteKind.NetworkSong,
                                 modifier = Modifier.weight(1f),
                             )
@@ -841,6 +845,8 @@ fun HomeSearchResults(
                                     onClick = { onOpenFavorite(item) },
                                     description = favorite.description,
                                     artwork = favoriteArtwork(item),
+                                    sourceRoute = favoriteMediaRoute(item),
+                                    sourceKey = favoriteMediaKey("search", item, media),
                                     showQualityBadge = item.kind != FavoriteKind.NetworkSong,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -867,6 +873,8 @@ fun HomeSearchResults(
                             onClick = { onOpenFavorite(item) },
                             description = favorite.description,
                             artwork = favoriteArtwork(item),
+                            sourceRoute = favoriteMediaRoute(item),
+                            sourceKey = favoriteMediaKey("search", item, media),
                             showQualityBadge = item.kind != FavoriteKind.NetworkSong,
                         )
                     }
@@ -879,6 +887,20 @@ fun HomeSearchResults(
         }
     }
 }
+
+/**
+ * The page a favorite media card opens, which the card expands into. A title favorite (Emby / VOD) opens its detail
+ * page, not the player, so its card has to be bound to that page or the open animation has no source to grow from.
+ */
+internal fun favoriteMediaRoute(item: FavoriteItem): Route = when (item.kind) {
+    FavoriteKind.EmbyTitle -> Route.Remote(item.sourceId, item.target)
+    FavoriteKind.VodTitle -> Route.Vod(item.siteKey, item.target)
+    else -> Route.Player
+}
+
+/** Source key of a favorite media card: unique per place the favorite is listed, like the folder cards' keys. */
+internal fun favoriteMediaKey(prefix: String, item: FavoriteItem, entry: MediaEntry): String =
+    if (item.kind == FavoriteKind.EmbyTitle || item.kind == FavoriteKind.VodTitle) "$prefix-title-${item.key}" else entry.uri
 
 /** The page a favorite folder opens, used as the shared-element source for its expansion. */
 internal fun folderSourceRoute(item: FavoriteItem): Route? = when (item.kind) {

@@ -65,10 +65,10 @@ import com.rosenii.player.library.favoriteKey
 import com.rosenii.player.library.networkSongKey
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
-import com.rosenii.player.library.ListenStats
 import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.PrivateSpaceStore
 import com.rosenii.player.library.RecentPlay
+import com.rosenii.player.library.toListenRecord
 import com.rosenii.player.library.hasMediaPermission
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.rememberMediaLibrary
@@ -279,7 +279,6 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     var hasMediaPermission by remember { mutableStateOf(context.hasMediaPermission()) }
     val mediaLibrary = rememberMediaLibrary(hasMediaPermission, filterShortAudio)
     val history = remember(context) { PlaybackHistory(context) }
-    val listenStats = remember(context) { ListenStats(context) }
     val favoritesStore = remember(context) { FavoritesStore(context) }
     // A deleted network source takes its favorites with it.
     val sourceRevision = NetworkSourceStore.revision
@@ -350,10 +349,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     val publicRecent = remember(history.entries, hiddenUris) {
         history.entries.filter { it.uri !in hiddenUris }
     }
-    // The listening history never shows songs that were moved into the private space.
-    val publicListenRecords = remember(listenStats.records, hiddenUris) {
-        listenStats.records.filter { it.uri !in hiddenUris }
-    }
+    // The Play history page is another view of the same records as Home's "recently played" (so nothing is listed
+    // twice); it never shows songs that were moved into the private space either.
+    val publicListenRecords = remember(publicRecent) { publicRecent.map { it.toListenRecord() } }
     val scope = rememberCoroutineScope()
     var pendingMediaWrite by remember { mutableStateOf<MediaWriteRequest?>(null) }
     val mediaWriteLauncher = rememberLauncherForActivityResult(
@@ -595,9 +593,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     }
 
     // Play history: a song or video is added when it starts playing (videos are never counted); it earns one "listen" once it has really been
-    // heard (wall-clock playing time, so seeking ahead does not help) for more than ListenStats.VALID_FRACTION
+    // heard (wall-clock playing time, so seeking ahead does not help) for more than PlaybackHistory.VALID_FRACTION
     // of its length. Looping or replaying the same song starts a new round.
-    LaunchedEffect(player, listenStats) {
+    LaunchedEffect(player, history) {
         val p = player ?: return@LaunchedEffect
         var heardMs = 0L
         var opened = false
@@ -637,14 +635,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     ?: uri.substringAfterLast('/').substringBefore('?')
                 val artist = item.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() }
                 if (!opened) {
-                    listenStats.markOpened(uri, title, artist, isVideo)
+                    history.markOpened(uri, title, artist, isVideo)
                     opened = true
                 }
                 if (isVideo) continue
                 heardMs += elapsed
                 val duration = p.duration
-                if (!counted && duration > 0L && heardMs > duration * ListenStats.VALID_FRACTION) {
-                    listenStats.addValidListen(uri, title, artist)
+                if (!counted && duration > 0L && heardMs > duration * PlaybackHistory.VALID_FRACTION) {
+                    history.addValidListen(uri, title, artist)
                     counted = true
                 }
             }
@@ -1826,8 +1824,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                                 durationMs = entry.durationMs,
                             )
                         },
-                        onRemove = listenStats::remove,
-                        onClear = listenStats::clear,
+                        onRemove = history::remove,
+                        onClear = { video -> history.clear(video) },
                     )
                 }
 
@@ -2090,6 +2088,8 @@ private suspend fun reportEmbyQuietly(block: suspend () -> Unit) {
 
 private fun Player.saveToHistory(history: PlaybackHistory) {
     val item = currentMediaItem ?: return
+    // Until the tracks are known the item cannot be told apart as music or video, and there is no position to keep.
+    if (currentTracks.isEmpty) return
     val uri = item.localConfiguration?.uri ?: item.requestMetadata.mediaUri ?: return
     val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
         ?: uri.lastPathSegment

@@ -104,7 +104,8 @@ fun ListenHistoryScreen(
     onBack: () -> Unit,
     onPlay: (MediaEntry) -> Unit,
     onRemove: (String) -> Unit,
-    onClear: () -> Unit,
+    /** Clears the history of the tab that is showing (true = videos). */
+    onClear: (Boolean) -> Unit,
     initialTab: Int = 0,
 ) {
     var tabIndex by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
@@ -314,7 +315,7 @@ fun ListenHistoryScreen(
             onViewChange = onViewChange,
         )
 
-        val clearLabel = stringResource(R.string.play_history_clear)
+        val clearLabel = stringResource(if (videoTab) R.string.play_history_clear_video else R.string.play_history_clear_music)
         GlassIconDropdownMenu(
             show = showMoreMenu,
             onDismissRequest = { showMoreMenu = false },
@@ -334,7 +335,7 @@ fun ListenHistoryScreen(
                             text = clearLabel,
                             onClick = {
                                 showMoreMenu = false
-                                if (records.isNotEmpty()) confirmClear = true
+                                if (entries.isNotEmpty()) confirmClear = true
                             },
                         ),
                     ),
@@ -420,8 +421,10 @@ fun ListenHistoryScreen(
             show = confirmClear,
             onDismissRequest = { confirmClear = false },
             backdrop = backdrop,
-            title = stringResource(R.string.play_history_clear),
-            summary = stringResource(R.string.play_history_clear_summary),
+            title = clearLabel,
+            summary = stringResource(
+                if (videoTab) R.string.play_history_clear_video_summary else R.string.play_history_clear_music_summary,
+            ),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = { confirmClear = false }, modifier = Modifier.weight(1f)) {
@@ -429,13 +432,13 @@ fun ListenHistoryScreen(
                 }
                 GlassDialogButton(
                     onClick = {
-                        onClear()
+                        onClear(videoTab)
                         confirmClear = false
                     },
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Destructive,
                 ) {
-                    Text(text = stringResource(R.string.play_history_clear), style = MiuixTheme.textStyles.button)
+                    Text(text = clearLabel, style = MiuixTheme.textStyles.button)
                 }
             }
         }

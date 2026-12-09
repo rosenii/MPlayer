@@ -271,6 +271,24 @@
     <string name="manage_favorite">Ajouter aux favoris</string>
     <string name="home_favorites">Favoris</string>
     <string name="favorites_title">Mes favoris</string>
+    <string name="listen_history_title">Historique d’écoute</string>
+    <string name="listen_history_empty">Aucun historique d’écoute pour le moment</string>
+    <string name="sort_play_count">Nombre d’écoutes</string>
+    <string name="play_history_title">Historique de lecture</string>
+    <string name="play_history_search">Rechercher dans l’historique de lecture</string>
+    <string name="play_history_empty_videos">Aucun historique de vidéos pour le moment</string>
+    <string name="play_history_clear_music">Effacer l’historique musical</string>
+    <string name="play_history_clear_music_summary">Tous les titres et leurs compteurs d’écoute seront supprimés. Cette action est irréversible.</string>
+    <string name="play_history_clear_video">Effacer l’historique vidéo</string>
+    <string name="play_history_clear_video_summary">Toutes les vidéos seront retirées de l’historique de lecture. Cette action est irréversible.</string>
+    <string name="play_history_remove_title">Retirer de l’historique</string>
+    <string name="play_history_remove_summary">Retirer \"%1$s\" de l’historique de lecture ?</string>
+    <string name="play_history_remove">Retirer</string>
+    <plurals name="listen_count">
+        <item quantity="one">%1$d écoute</item>
+        <item quantity="many">%1$d d’écoutes</item>
+        <item quantity="other">%1$d écoutes</item>
+    </plurals>
     <string name="music_download">Télécharger</string>
     <string name="music_download_started">Téléchargement…</string>
     <string name="music_download_done">Ajouté à la musique locale</string>

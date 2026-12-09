@@ -22,6 +22,7 @@ import com.rosenii.player.library.MediaEntry
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -119,13 +120,16 @@ fun MediaGridCard(
     onPlayNext: ((MediaEntry) -> Unit)? = null,
     showQualityBadge: Boolean = true,
     trailing: (@Composable (Modifier) -> Unit)? = null,
+    /** The page tapping the card opens, which the card expands into; a title favorite opens its detail page, not the player. */
+    sourceRoute: NavKey = Route.Player,
+    sourceKey: String = entry.uri,
 ) {
     Card(
         modifier = modifier.navTransitionSource(
-            route = Route.Player,
+            route = sourceRoute,
             cornerRadius = CardDefaults.CornerRadius,
             containerColor = MiuixTheme.colorScheme.surfaceContainer,
-            sourceKey = entry.uri,
+            sourceKey = sourceKey,
         ),
         onClick = onClick,
         onLongPress = onLongClick,

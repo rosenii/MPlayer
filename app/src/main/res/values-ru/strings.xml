@@ -275,6 +275,25 @@
     <string name="manage_favorite">Добавить в избранное</string>
     <string name="home_favorites">Избранное</string>
     <string name="favorites_title">Моё избранное</string>
+    <string name="listen_history_title">История прослушивания</string>
+    <string name="listen_history_empty">История прослушивания пока пуста</string>
+    <string name="sort_play_count">Число прослушиваний</string>
+    <string name="play_history_title">История воспроизведения</string>
+    <string name="play_history_search">Поиск по истории воспроизведения</string>
+    <string name="play_history_empty_videos">История видео пока пуста</string>
+    <string name="play_history_clear_music">Очистить историю музыки</string>
+    <string name="play_history_clear_music_summary">Все треки и счётчики прослушиваний будут удалены. Это действие нельзя отменить.</string>
+    <string name="play_history_clear_video">Очистить историю видео</string>
+    <string name="play_history_clear_video_summary">Все видео будут удалены из истории воспроизведения. Это действие нельзя отменить.</string>
+    <string name="play_history_remove_title">Удалить из истории</string>
+    <string name="play_history_remove_summary">Удалить «%1$s» из истории воспроизведения?</string>
+    <string name="play_history_remove">Удалить</string>
+    <plurals name="listen_count">
+        <item quantity="one">%1$d прослушивание</item>
+        <item quantity="few">%1$d прослушивания</item>
+        <item quantity="many">%1$d прослушиваний</item>
+        <item quantity="other">%1$d прослушивания</item>
+    </plurals>
     <string name="music_download">Скачать</string>
     <string name="music_download_started">Загрузка…</string>
     <string name="music_download_done">Добавлено в локальную музыку</string>

@@ -212,6 +212,8 @@ fun FavoritesScreen(
                                                 onLongClick = { managing = item },
                                                 description = favorite.description,
                                                 artwork = favoriteArtwork(item),
+                                                sourceRoute = favoriteMediaRoute(item),
+                                                sourceKey = favoriteMediaKey("favorite", item, media),
                                                 showQualityBadge = item.kind != FavoriteKind.NetworkSong,
                                                 modifier = Modifier.weight(1f),
                                             )
@@ -242,6 +244,8 @@ fun FavoritesScreen(
                                         onLongClick = { managing = item },
                                         description = favorite.description,
                                         artwork = favoriteArtwork(item),
+                                        sourceRoute = favoriteMediaRoute(item),
+                                        sourceKey = favoriteMediaKey("favorite", item, media),
                                         showQualityBadge = item.kind != FavoriteKind.NetworkSong,
                                     )
                                 }

@@ -267,6 +267,23 @@
     <string name="manage_favorite">Zu Favoriten hinzufügen</string>
     <string name="home_favorites">Favoriten</string>
     <string name="favorites_title">Meine Favoriten</string>
+    <string name="listen_history_title">Hörverlauf</string>
+    <string name="listen_history_empty">Noch kein Hörverlauf</string>
+    <string name="sort_play_count">Anzahl der Wiedergaben</string>
+    <string name="play_history_title">Wiedergabeverlauf</string>
+    <string name="play_history_search">Wiedergabeverlauf durchsuchen</string>
+    <string name="play_history_empty_videos">Noch kein Videoverlauf</string>
+    <string name="play_history_clear_music">Musikverlauf löschen</string>
+    <string name="play_history_clear_music_summary">Alle Titel und ihre Wiedergabezähler werden entfernt. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="play_history_clear_video">Videoverlauf löschen</string>
+    <string name="play_history_clear_video_summary">Alle Videos werden aus dem Wiedergabeverlauf entfernt. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="play_history_remove_title">Aus dem Verlauf entfernen</string>
+    <string name="play_history_remove_summary">\"%1$s\" aus dem Wiedergabeverlauf entfernen?</string>
+    <string name="play_history_remove">Entfernen</string>
+    <plurals name="listen_count">
+        <item quantity="one">%1$d Wiedergabe</item>
+        <item quantity="other">%1$d Wiedergaben</item>
+    </plurals>
     <string name="music_download">Herunterladen</string>
     <string name="music_download_started">Wird heruntergeladen …</string>
     <string name="music_download_done">Zur lokalen Musik hinzugefügt</string>
