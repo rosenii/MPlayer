@@ -17,6 +17,8 @@ androidsvg = "1.4"
 gson = "2.13.1"
 # JS engine (QuickJS) that runs the MusicFree plugin scripts of the 音源订阅.
 quickjs = "3.2.3"
+# Lifts the hidden-API restriction on Toast.sService for the toast guard of 订阅源净化 (see SpiderToastGuard).
+hiddenapibypass = "6.1"
 
 [libraries]
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }
@@ -41,6 +43,7 @@ commons-net = { module = "commons-net:commons-net", version.ref = "commons-net" 
 androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 quickjs = { module = "wang.harlon.quickjs:wrapper-android", version.ref = "quickjs" }
+hiddenapibypass = { module = "org.lsposed.hiddenapibypass:hiddenapibypass", version.ref = "hiddenapibypass" }
 androidx-media3-datasource = { module = "androidx.media3:media3-datasource", version.ref = "media3" }
 androidx-media3-database = { module = "androidx.media3:media3-database", version.ref = "media3" }
 androidx-media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }

@@ -92,6 +92,7 @@ internal val AboutLibs = listOf(
     AboutLib("Gson", "gson", "Apache-2.0", "https://github.com/google/gson"),
     AboutLib("QuickJS (wrapper-android)", "quickjs", "QuickJS: MIT", "https://github.com/HarlonWang/quickjs-android"),
     AboutLib("AndroidSVG", "androidsvg", "Apache-2.0", "https://github.com/BigBadaboom/androidsvg"),
+    AboutLib("AndroidHiddenApiBypass", "hiddenapibypass", "Apache-2.0", "https://github.com/LSPosed/AndroidHiddenApiBypass"),
 )
 
 /** The versions the app was built with, read from [BuildConfig.DEPENDENCY_VERSIONS] (`key=version;key=version`). */

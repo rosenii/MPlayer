@@ -32,6 +32,7 @@ android {
             "androidsvg" to libs.versions.androidsvg.get(),
             "gson" to libs.versions.gson.get(),
             "quickjs" to libs.versions.quickjs.get(),
+            "hiddenapibypass" to libs.versions.hiddenapibypass.get(),
         )
         buildConfigField(
             "String",
@@ -127,4 +128,6 @@ dependencies {
     implementation(libs.gson)
     // QuickJS runs the MusicFree plugin scripts (音源订阅) for the music search's 音源 tab.
     implementation(libs.quickjs)
+    // The toast guard of 订阅源净化 has to replace Toast.sService, which apps targeting API 29+ may not touch by reflection.
+    implementation(libs.hiddenapibypass)
 }

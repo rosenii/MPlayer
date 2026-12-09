@@ -105,6 +105,12 @@ object SpiderPopupGuard {
         }
     }
 
+    /** True when [text] contains one of the ad words (used for the toasts of jars in "block ads" mode). */
+    fun isAdText(text: CharSequence): Boolean {
+        val value = text.toString()
+        return value.isNotEmpty() && AD_WORDS.any { value.contains(it, ignoreCase = true) }
+    }
+
     private fun isComposeHost(view: View) = view.javaClass.name.startsWith("androidx.compose.")
 
     /** A dialog / popup window of a jar: taken off the screen. Its owner may still dismiss it later (that is swallowed). */

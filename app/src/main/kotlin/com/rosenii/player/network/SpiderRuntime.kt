@@ -81,7 +81,9 @@ object SpiderRuntime {
 
     private fun create(context: Context, jarUrl: String, className: String, ext: String): Spider {
         try {
-            val loader = loaders.getOrPut(jarUrl) { loadJar(context, jarUrl) }
+            // The toast guard has to be in place before any jar code runs (a no-op once it is).
+            SpiderToastGuard.install()
+            val loader = loaders[jarUrl] ?: loadJar(context, jarUrl)
             SpiderPopupGuard.ensureRunning()
             val clazz = loader.loadClass("com.github.catvod.spider.$className")
             val spider = clazz.getDeclaredConstructor().newInstance() as Spider
@@ -113,6 +115,9 @@ object SpiderRuntime {
         file.setReadOnly()
         val optimized = File(context.codeCacheDir, "spiders").apply { mkdirs() }
         val loader = DexClassLoader(file.path, optimized.path, null, SpiderRuntime::class.java.classLoader)
+        // Registered before anything of the jar runs: the toasts / dialogs its Init puts up are told apart from the
+        // app's own by the loaders in this map (hasLoaded / isSpiderClass), so they must be known by then.
+        loaders[jarUrl] = loader
         // TVBox hands the application context to the jar's own Init before any spider is used.
         runCatching {
             loader.loadClass("com.github.catvod.spider.Init").getMethod("init", Context::class.java).invoke(null, context)
