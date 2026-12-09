@@ -815,8 +815,26 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         val request = externalOpen ?: return@LaunchedEffect
         if (request === handledExternal || player == null) return@LaunchedEffect
         handledExternal = request
-        val target = request.uri.toString()
-        startMedia(target, request.title, history.positionFor(target))
+        val first = request.items.firstOrNull() ?: return@LaunchedEffect
+        if (request.items.size == 1) {
+            val target = first.uri.toString()
+            startMedia(target, first.title, history.positionFor(target))
+        } else {
+            // Several shared files play one after another, starting with the first.
+            val queue = request.items.mapIndexed { index, item ->
+                val name = item.title ?: item.uri.lastPathSegment.orEmpty()
+                MediaEntry(
+                    id = -1L - index, uri = item.uri.toString(), fileName = name, title = name, artist = null, album = null,
+                    durationMs = 0L, dateAddedMs = 0L, sizeBytes = 0L, mimeType = item.mime, folderPath = "", folderName = "",
+                    isVideo = item.mime?.startsWith("video", ignoreCase = true) == true,
+                )
+            }
+            if (embyPlayback != null) embyPlayback = null
+            videoPlaylist = null
+            pendingPlay = PlayRequest(first.uri, first.title, 0L, queue = queue)
+            openRoute(Route.Player)
+            requestNotificationPermission()
+        }
     }
 
 

@@ -73,17 +73,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** What "Open with" (VIEW) or the share menu (SEND, the first of SEND_MULTIPLE) handed over; null when there is nothing playable. */
+    /** What "Open with" (VIEW) or the share menu (SEND, SEND_MULTIPLE) handed over; null when there is nothing playable. */
     private fun externalOf(intent: Intent): ExternalOpen? {
-        val uri: Uri? = when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND -> streamOf(intent)
-                ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.startsWith("http", true) }?.let(Uri::parse)
+        val uris: List<Uri> = when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND -> listOfNotNull(
+                streamOf(intent)
+                    ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.startsWith("http", true) }?.let(Uri::parse),
+            )
             else -> multipleOf(intent)
         }
-        if (uri == null) return null
-        return ExternalOpen(uri, titleOf(uri))
+        if (uris.isEmpty()) return null
+        val items = uris.distinct().map { ExternalItem(it, titleOf(it), mimeOf(it)) }
+        return ExternalOpen(items)
     }
+
+    private fun mimeOf(uri: Uri): String? =
+        runCatching { contentResolver.getType(uri) }.getOrNull()
 
     @Suppress("DEPRECATION")
     private fun streamOf(intent: Intent): Uri? =
@@ -94,11 +100,11 @@ class MainActivity : ComponentActivity() {
         }
 
     @Suppress("DEPRECATION")
-    private fun multipleOf(intent: Intent): Uri? =
+    private fun multipleOf(intent: Intent): List<Uri> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.firstOrNull()
+            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
         } else {
-            (intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)?.firstOrNull()) as? Uri
+            intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<Uri>()
         }
 
     /** The file name the sender gave a content address, else the last path segment; null when neither is known. */
@@ -119,5 +125,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** A media address another app opened with / shared to this one. A new instance is a new request. */
-class ExternalOpen(val uri: Uri, val title: String?)
+/** One file or address another app handed over; [mime] is what its provider says it is (null when unknown). */
+class ExternalItem(val uri: Uri, val title: String?, val mime: String?)
+
+/** What another app opened with / shared to this one: one item, or several (they play as a queue). A new instance is a new request. */
+class ExternalOpen(val items: List<ExternalItem>)
