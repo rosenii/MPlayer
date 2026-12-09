@@ -226,7 +226,7 @@ private sealed interface MediaWriteRequest {
  * on whatever is currently playing.
  */
 @Composable
-fun MPlayerApp(openPlayerRequest: Int = 0) {
+fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.ExternalOpen? = null) {
     val context = LocalContext.current
     var themeMode by rememberSaveable { mutableIntStateOf(ThemeMode.System) }
     // Re-read on every configuration change so a language picked in system Settings is reflected here too.
@@ -807,6 +807,16 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         // black loading surface until the pending playback has been handed to the player.
         openRoute(Route.Player)
         requestNotificationPermission()
+    }
+
+    // "Open with" / the share menu of another app: play what it handed over, once per request.
+    var handledExternal by remember { mutableStateOf<com.rosenii.player.ExternalOpen?>(null) }
+    LaunchedEffect(externalOpen, player) {
+        val request = externalOpen ?: return@LaunchedEffect
+        if (request === handledExternal || player == null) return@LaunchedEffect
+        handledExternal = request
+        val target = request.uri.toString()
+        startMedia(target, request.title, history.positionFor(target))
     }
 
 

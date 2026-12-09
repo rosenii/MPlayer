@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,12 +14,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.ui.MPlayerApp
 
 class MainActivity : ComponentActivity() {
     /** Bumped every time the media notification asks to open the player; the UI reacts to each change. */
     private var openPlayerRequest by mutableIntStateOf(0)
+
+    /** A file or address another app opened / shared with this one; each one is a new object, so each is acted on once. */
+    private var externalOpen by mutableStateOf<ExternalOpen?>(null)
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -33,7 +39,7 @@ class MainActivity : ComponentActivity() {
         // A cold start from the notification (the activity was gone, the service kept playing).
         // The same intent is redelivered after a recreation, so it is only honoured on a fresh start.
         if (savedInstanceState == null) handleIntent(intent)
-        setContent { MPlayerApp(openPlayerRequest = openPlayerRequest) }
+        setContent { MPlayerApp(openPlayerRequest = openPlayerRequest, externalOpen = externalOpen) }
         if (savedInstanceState == null) showLastCrash()
     }
 
@@ -61,7 +67,50 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action == ACTION_OPEN_PLAYER) openPlayerRequest++
+        when (intent?.action) {
+            ACTION_OPEN_PLAYER -> openPlayerRequest++
+            Intent.ACTION_VIEW, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> externalOpen = externalOf(intent)
+        }
+    }
+
+    /** What "Open with" (VIEW) or the share menu (SEND, the first of SEND_MULTIPLE) handed over; null when there is nothing playable. */
+    private fun externalOf(intent: Intent): ExternalOpen? {
+        val uri: Uri? = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> streamOf(intent)
+                ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.startsWith("http", true) }?.let(Uri::parse)
+            else -> multipleOf(intent)
+        }
+        if (uri == null) return null
+        return ExternalOpen(uri, titleOf(uri))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun streamOf(intent: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+        }
+
+    @Suppress("DEPRECATION")
+    private fun multipleOf(intent: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.firstOrNull()
+        } else {
+            (intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)?.firstOrNull()) as? Uri
+        }
+
+    /** The file name the sender gave a content address, else the last path segment; null when neither is known. */
+    private fun titleOf(uri: Uri): String? {
+        if (uri.scheme == "content") {
+            runCatching {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { return it.substringBeforeLast('.') }
+                }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
     }
 
     companion object {
@@ -69,3 +118,6 @@ class MainActivity : ComponentActivity() {
         const val ACTION_OPEN_PLAYER = "com.rosenii.player.action.OPEN_PLAYER"
     }
 }
+
+/** A media address another app opened with / shared to this one. A new instance is a new request. */
+class ExternalOpen(val uri: Uri, val title: String?)
