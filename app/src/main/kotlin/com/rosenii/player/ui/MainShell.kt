@@ -751,6 +751,8 @@ fun ShellHost(
 /** What the bottom bar needs to know about the audio that is currently playing. */
 data class NowPlaying(
     val uri: String?,
+    /** Cover address of a streamed song (its stream has no tags to read); null for local files. */
+    val artwork: String? = null,
     /** True for a video played as audio only: its cover is a video frame instead of embedded artwork. */
     val isVideo: Boolean,
     /** False while paused: the cover keeps its angle but stops turning. */
@@ -775,7 +777,7 @@ private fun SpinningCover(
         }
     }
     MediaArtwork(
-        uri = nowPlaying.uri,
+        uri = nowPlaying.artwork ?: nowPlaying.uri,
         isVideo = nowPlaying.isVideo,
         modifier = Modifier
             .size(size)

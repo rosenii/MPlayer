@@ -753,6 +753,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                 val item = p.currentMediaItem
                 NowPlaying(
                     uri = (item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri)?.toString(),
+                    // A streamed song's cover, put into its metadata by the playback service once it was found.
+                    artwork = item?.mediaMetadata?.artworkUri?.toString(),
                     isVideo = hasVideo,
                     spinning = p.isPlaying,
                 )
