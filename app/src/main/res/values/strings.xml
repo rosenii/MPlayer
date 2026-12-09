@@ -692,6 +692,9 @@
     <string name="music_search_searching">Searching…</string>
     <string name="music_search_failed">Search failed</string>
     <string name="music_search_more_failed">Couldn’t load more, tap to retry</string>
+    <string name="subscription_search_label">Search sites</string>
+    <string name="subscription_search_all">All</string>
+    <string name="subscription_search_no_sites">No searchable sites. Add a subscription and wait until a site shows a green dot.</string>
     <!-- Player menu: decoding + cast -->
     <string name="player_decoder">Decoder</string>
     <string name="player_decoder_hardware">Hardware</string>

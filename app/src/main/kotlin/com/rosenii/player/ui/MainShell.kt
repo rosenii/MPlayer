@@ -61,7 +61,10 @@ import com.rosenii.player.ui.pages.NetworkPageOverlays
 import com.rosenii.player.ui.pages.rememberNetworkPageState
 import com.rosenii.player.ui.pages.HomeSearchResults
 import com.rosenii.player.ui.pages.SearchResults
+import com.rosenii.player.ui.pages.SUBTAB_SITES
 import com.rosenii.player.ui.pages.SearchResultsTopGap
+import com.rosenii.player.ui.pages.SubscriptionSearchResults
+import com.rosenii.player.ui.pages.subscriptionSearchGroups
 import com.rosenii.player.ui.pages.SettingsPage
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -149,6 +152,8 @@ fun MainShell(
     onPlayStream: (String) -> Unit,
     onOpenNetworkSource: (NetworkSource) -> Unit,
     onOpenVodSite: (VodSiteEntry) -> Unit = {},
+    /** A result of the 订阅源 search: opens the site's page of that title. */
+    onOpenVodResult: (site: VodSiteEntry, itemId: String) -> Unit = { _, _ -> },
     onOpenLive: (VodLiveEntry) -> Unit = {},
     favorites: List<FavoriteItem>,
     onOpenFavorite: (FavoriteItem) -> Unit,
@@ -232,7 +237,10 @@ fun MainShell(
     var showSortMenu by remember { mutableStateOf(false) }
     LaunchedEffect(destination) { showSortMenu = false }
     // Search exists on Home (its three sections, or the scope of the page set as Home) and Media (the device library).
-    val searchAvailable = destination == Destination.Home || destination == Destination.Browse
+    // The Network tab has it on 订阅源 → 站点 (Pro): it searches the subscriptions' sites.
+    val networkSearch = destination == Destination.Network && networkState.tab == 1 &&
+        networkState.subTab == SUBTAB_SITES && proUnlocked
+    val searchAvailable = destination == Destination.Home || destination == Destination.Browse || networkSearch
     // While audio plays (music, or a video played as audio only) the bottom search button turns into a
     // spinning cover that reopens the player, and search moves to the top bar.
     val coverMode = searchAvailable && nowPlaying != null
@@ -310,6 +318,19 @@ fun MainShell(
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = true,
                     style = style,
+                    // On the Network page the search button that audio playback displaced sits at the top left.
+                    navigationIcon = {
+                        if (coverMode && destination == Destination.Network) {
+                            GlassIconButton(onClick = openSearch) {
+                                Icon(
+                                    imageVector = searchIcon,
+                                    contentDescription = searchDescription,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    },
                     actions = {
                         val showSort = viewPage != null
                         if (showSort) {
@@ -332,7 +353,7 @@ fun MainShell(
                             }
                             if (destination == Destination.Network) Spacer(Modifier.width(4.dp))
                         }
-                        if (coverMode) {
+                        if (coverMode && destination != Destination.Network) {
                             if (showSort) Spacer(Modifier.width(4.dp))
                             GlassIconButton(onClick = openSearch) {
                                 Icon(
@@ -667,11 +688,15 @@ fun MainShell(
         } else {
             null
         }
+        // The 订阅源 search has the same tabbed header.
+        val subscriptionSearch = searchTarget == Destination.Network.ordinal
+        val tabbedSearch = homeMusicSearch != null || subscriptionSearch
         GlassSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
             label = stringResource(
                 when {
+                    subscriptionSearch -> R.string.subscription_search_label
                     searchTarget != Destination.Home.ordinal -> R.string.search_label
                     searchKindName == LibraryKind.Videos.name -> R.string.search_label_videos
                     searchKindName == LibraryKind.Music.name -> R.string.search_label_music
@@ -679,9 +704,9 @@ fun MainShell(
                     else -> R.string.search_label_home
                 },
             ),
-            scrollMaterialThreshold = if (homeMusicSearch != null) Dp.Unspecified else SearchResultsTopGap,
+            scrollMaterialThreshold = if (tabbedSearch) Dp.Unspecified else SearchResultsTopGap,
             scrollOffset = {
-                if (homeMusicSearch != null) {
+                if (tabbedSearch) {
                     0f
                 } else if (searchList.firstVisibleItemIndex > 0) {
                     Float.MAX_VALUE
@@ -695,7 +720,17 @@ fun MainShell(
             closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
         ) { query ->
             val searchKind = LibraryKind.entries.firstOrNull { it.name == searchKindName }
-            if (searchTarget == Destination.Home.ordinal && searchKind == null) {
+            if (subscriptionSearch) {
+                SubscriptionSearchResults(
+                    query = query,
+                    state = searchList,
+                    groups = subscriptionSearchGroups(networkState, privateKeys),
+                    onOpen = { site, item ->
+                        dismissSearchInput()
+                        onOpenVodResult(site, item.id)
+                    },
+                )
+            } else if (searchTarget == Destination.Home.ordinal && searchKind == null) {
                 HomeSearchResults(
                     query = query,
                     state = searchList,

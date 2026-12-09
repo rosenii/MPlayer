@@ -1978,6 +1978,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                             vodSites[entry.name] = entry
                             openRoute(Route.Vod(entry.name))
                         },
+                        onOpenVodResult = { entry, itemId ->
+                            if (!proSettings.unlocked) {
+                                context.toastProLocked()
+                                return@MainShell
+                            }
+                            vodSites[entry.name] = entry
+                            openRoute(Route.Vod(entry.name, itemId))
+                        },
                         onOpenLive = { entry ->
                             if (!proSettings.unlocked) {
                                 context.toastProLocked()

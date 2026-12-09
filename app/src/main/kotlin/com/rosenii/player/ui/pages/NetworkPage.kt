@@ -1348,6 +1348,18 @@ private fun StatusDot(status: SourceStatus, modifier: Modifier = Modifier) {
 private fun siteFavorite(entry: VodSiteEntry): FavoriteItem =
     FavoriteItem(kind = FavoriteKind.VodSite, name = entry.name, target = entry.name)
 
+/**
+ * The groups of the 订阅源 search: the enabled subscriptions in their saved order, each with its valid sites (a green
+ * dot; private sites are left out). A subscription without a valid site is not a group.
+ */
+fun subscriptionSearchGroups(state: NetworkPageState, privateKeys: Set<String>): List<SearchSiteGroup> {
+    val valid = VodAggregate.sites(state.subscriptions)
+        .filter { siteFavorite(it).key !in privateKeys && state.siteStatus(it) == VodSiteStatus.Available }
+        .sortedBy { it.order }
+        .groupBy { it.subscriptionId }
+    return state.subscriptions.mapNotNull { sub -> valid[sub.id]?.let { SearchSiteGroup(sub.id, sub.name, it) } }
+}
+
 private fun liveFavorite(entry: VodLiveEntry): FavoriteItem =
     FavoriteItem(kind = FavoriteKind.VodLive, name = entry.name, target = entry.live.url)
 
