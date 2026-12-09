@@ -13,7 +13,7 @@ MPlayer 自身以 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布。下�
 | Media3 FFmpeg 解码扩展（`media3-decoder-ffmpeg`，自行编译） | 1.12.0-rc01 | Apache-2.0（扩展本身）；其中链接的 FFmpeg 见第 2 节 | AC3 / E-AC3 / DTS / MLP / TrueHD 音频软解 |
 | AndroidX Activity Compose / NavigationEvent Compose | 1.13.0 / 1.2.0 | Apache-2.0 | 边到边窗口、预测式返回 |
 | Jetpack Compose 与 Kotlin 标准库 | 随 AGP / Kotlin 2.5.0 | Apache-2.0 | UI 与语言运行时 |
-| OkHttp | 5.5.1 | Apache-2.0 | 网络请求。<https://github.com/square/okhttp> |
+| OkHttp（含 okhttp-dnsoverhttps） | 5.5.1 | Apache-2.0 | 网络请求。<https://github.com/square/okhttp> |
 | SMBJ | 0.14.0 | Apache-2.0 | SMB2/3 客户端。<https://github.com/hierynomus/smbj> |
 | Apache Commons Net | 3.9.0 | Apache-2.0 | FTP / FTPS 客户端。<https://commons.apache.org/proper/commons-net/> |
 | Gson | 2.13.1 | Apache-2.0 | 仅供 TVBox 蜘蛛 jar 解析 JSON。<https://github.com/google/gson> |

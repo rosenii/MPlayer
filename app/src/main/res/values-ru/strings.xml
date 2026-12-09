@@ -651,4 +651,12 @@
     <string name="subscription_group_audio">Подписки на источники музыки</string>
     <string name="music_cast_none">Устройства для трансляции не найдены</string>
     <string name="pro_feature_music_cast_summary">Отправляйте играющую композицию на DLNA-устройство в локальной сети через меню «Ещё» музыкального плеера.</string>
+    <string name="settings_custom_dns">Свой DNS</string>
+    <string name="settings_custom_dns_summary">DNS-сервер по умолчанию для всех сетевых запросов приложения. Список DoH из подписки имеет приоритет.</string>
+    <string name="settings_custom_dns_system">Системный по умолчанию</string>
+    <string name="settings_custom_dns_alidns">Alibaba DNS</string>
+    <string name="settings_custom_dns_dnspod">Tencent DNSPod</string>
+    <string name="settings_custom_dns_custom">Свой</string>
+    <string name="settings_custom_dns_address">Адрес DNS</string>
+    <string name="settings_custom_dns_hint">Адрес DNS-over-HTTPS, например https://dns.example.com/dns-query. Если указан только домен или IP, используется путь /dns-query.</string>
 </resources>

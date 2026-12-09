@@ -101,18 +101,7 @@ class VodProvider(
 
     init {
         PlayHeaders.register(site.api, siteHeaders)
-        WebRules.set(siteJson.optJSONArray(VodConfigParser.RULES_KEY))
-        // The configuration's top-level `headers`: [{"host": "…", "header": {"User-Agent": "…"}}].
-        siteJson.optJSONArray(VodConfigParser.HEADERS_KEY)?.let { array ->
-            for (i in 0 until array.length()) {
-                val o = array.optJSONObject(i) ?: continue
-                val headers = readHeaders(o.opt("header"))
-                if (headers.isEmpty()) continue
-                val hosts = o.optJSONArray("hosts")?.let { h -> (0 until h.length()).map { h.optString(it) } }
-                    ?: listOf(o.optString("host"))
-                hosts.forEach { PlayHeaders.registerHost(it, headers) }
-            }
-        }
+        // The configuration's `rules`, `headers`, `ads` and `doh` are applied app-wide by ConfigNetwork, not per site.
     }
 
     /** A line is not a page of its own: the detail page switches line in place. */

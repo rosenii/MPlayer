@@ -29,6 +29,8 @@ data class Subscription(
     val audio: Boolean = false,
     /** [MusicPlugin.pluginKey]s of the plugins the user switched off inside this subscription. */
     val disabledPlugins: Set<String> = emptySet(),
+    /** The configuration's network-wide settings (`doh`, `ads`, `rules`, `headers`) as a JSON object, see [ConfigNetwork]. */
+    val settings: String? = null,
 )
 
 /** Identity of a plugin inside its subscription, for the per-item switches. */
@@ -72,6 +74,7 @@ class SubscriptionStore(context: Context) {
                             },
                             audio = o.optBoolean("audio", false),
                             disabledPlugins = o.optJSONArray("disabledPlugins").strings().toSet(),
+                            settings = if (o.isNull("settings")) null else o.optString("settings").takeIf { it.isNotBlank() },
                         ),
                     )
                 }
@@ -91,6 +94,7 @@ class SubscriptionStore(context: Context) {
                     .put("disabledLives", JSONArray(s.disabledLives.toList()))
                     .put("audio", s.audio)
                     .put("disabledPlugins", JSONArray(s.disabledPlugins.toList()))
+                    .put("settings", s.settings ?: JSONObject.NULL)
                     .put(
                         "plugins",
                         JSONArray().also { a ->
@@ -116,6 +120,8 @@ class SubscriptionStore(context: Context) {
             )
         }
         prefs.edit().putString(KEY, array.toString()).apply()
+        // Network-wide settings follow the enabled subscriptions, whatever changed (added, refreshed, switched off, deleted).
+        ConfigNetwork.apply(list)
         revision++
     }
 

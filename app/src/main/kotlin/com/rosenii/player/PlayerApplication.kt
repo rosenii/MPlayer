@@ -34,6 +34,11 @@ class PlayerApplication : Application() {
         com.rosenii.player.network.SpiderToastGuard.install()
         com.rosenii.player.network.SearchSongs.attach(this)
         com.rosenii.player.network.MusicPluginEngine.cacheDir = java.io.File(cacheDir, "music-plugins").apply { mkdirs() }
+        com.rosenii.player.network.CustomDns.init(this)
+        // The subscriptions' doh / ads / rules / headers are in force from the start (read off the main thread).
+        Thread({
+            runCatching { com.rosenii.player.network.ConfigNetwork.apply(com.rosenii.player.network.SubscriptionStore(this).load()) }
+        }, "config-network").start()
     }
 
     // A jar's callback is registered through this wrapper, so one that throws (a dialog it cannot show, a class

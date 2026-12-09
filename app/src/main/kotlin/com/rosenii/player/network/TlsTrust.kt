@@ -58,8 +58,12 @@ object HttpClients {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            // The subscription's `doh` list (system DNS when it has none or none answers).
+            .dns(ConfigDns)
             // Headers a VOD site asked for (Referer, User-Agent, …); shared by browsing and playback.
             .addInterceptor(PlayHeaders.interceptor)
+            // The subscription's `ads` / `rules`: ad segments are cut out of HLS playlists.
+            .addInterceptor(M3u8AdFilter.interceptor)
             // Basic/Digest authentication for configured sources; shared by derived (pinned) clients.
             .addInterceptor(SourceAuth.interceptor)
             .addInterceptor(NetworkAuthRegistry.embyTokenInterceptor)

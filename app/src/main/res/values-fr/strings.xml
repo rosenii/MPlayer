@@ -646,4 +646,12 @@
     <string name="subscription_group_audio">Abonnements de sources musicales</string>
     <string name="music_cast_none">Aucun appareil de diffusion trouvé</string>
     <string name="pro_feature_music_cast_summary">Envoyez le morceau en cours vers un appareil DLNA du réseau local depuis le menu « Plus » du lecteur de musique.</string>
+    <string name="settings_custom_dns">DNS personnalisé</string>
+    <string name="settings_custom_dns_summary">Serveur DNS par défaut pour toutes les requêtes réseau de l’app. La liste DoH d’un abonnement est prioritaire.</string>
+    <string name="settings_custom_dns_system">Par défaut du système</string>
+    <string name="settings_custom_dns_alidns">Alibaba DNS</string>
+    <string name="settings_custom_dns_dnspod">Tencent DNSPod</string>
+    <string name="settings_custom_dns_custom">Personnalisé</string>
+    <string name="settings_custom_dns_address">Adresse DNS</string>
+    <string name="settings_custom_dns_hint">Une adresse DNS over HTTPS comme https://dns.example.com/dns-query. Un simple domaine ou une IP utilise le chemin /dns-query.</string>
 </resources>

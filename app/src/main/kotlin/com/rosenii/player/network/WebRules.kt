@@ -7,7 +7,9 @@ import org.json.JSONArray
  *  - `regex`: a request URL on that host that matches one of them is the video stream (web sniffing);
  *  - `script`: JavaScript run in the sniffing page of that host (clicks a play button / confirm dialog);
  *  - `proxy` rule (`hosts` entries): `a=b` sends requests for host a to host b (a mirror). Entries without `=`
- *    name hosts that need a real proxy server, which this app does not have, so they are ignored.
+ *    name hosts that need a real proxy server, which this app does not have, so they are ignored;
+ *  - `regex` is also what cuts ads out of an HLS playlist served by a matching host: a segment whose `#EXTINF` line
+ *    matches is dropped (see [M3u8AdFilter]; TVBox rules such as `10.0099` are segment durations).
  * A host pattern matches when the host contains it or it is a regular expression that finds a match in the host.
  */
 object WebRules {
@@ -19,13 +21,12 @@ object WebRules {
     @Volatile
     private var mirrors: Map<String, String> = emptyMap()
 
-    /** Replaces the active rules; an empty / missing array keeps the ones already set. */
+    /** Replaces the active rules with those of the enabled subscriptions; an empty / missing array clears them. */
     fun set(array: JSONArray?) {
-        if (array == null || array.length() == 0) return
         val list = ArrayList<Rule>()
         val map = LinkedHashMap<String, String>()
-        for (i in 0 until array.length()) {
-            val o = array.optJSONObject(i) ?: continue
+        for (i in 0 until (array?.length() ?: 0)) {
+            val o = array!!.optJSONObject(i) ?: continue
             val hosts = strings(o.optJSONArray("hosts"))
             if (o.optString("name").equals("proxy", ignoreCase = true)) {
                 for (h in hosts) {
@@ -52,6 +53,13 @@ object WebRules {
 
     /** The mirror host that requests for [host] are sent to, or null. */
     fun mirrorOf(host: String): String? = mirrors[host.lowercase()]
+
+    /** The `regex` entries of every rule whose host pattern matches [host]: matched against the `#EXTINF` lines of its HLS playlists. */
+    fun playlistRegexFor(host: String): List<Regex> {
+        val current = rules
+        if (current.isEmpty()) return emptyList()
+        return current.filter { r -> r.regex.isNotEmpty() && r.hosts.any { hostMatches(it, host) } }.flatMap { it.regex }
+    }
 
     /** True when a sniffing rule for the host of [url] says [url] is the stream. */
     fun isStream(url: String): Boolean {

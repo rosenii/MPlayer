@@ -94,6 +94,10 @@ object WebSniffer {
 
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                         val url = request.url.toString()
+                        // The configuration's `ads` hosts: neither loaded nor taken for the stream (an ad is often an m3u8 / mp4 too).
+                        if (AdHosts.blocks(request.url.host.orEmpty())) {
+                            return WebResourceResponse("text/plain", "utf-8", 404, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                        }
                         if (isStream(url) || WebRules.isStream(url)) {
                             val sent = LinkedHashMap<String, String>()
                             request.requestHeaders?.forEach { (k, v) ->

@@ -44,6 +44,11 @@ data class VodConfig(
     val lives: List<VodLive>,
     /** MusicFree plugins (music-source subscription); empty for VOD / IPTV configurations. */
     val plugins: List<MusicPlugin> = emptyList(),
+    /**
+     * The configuration's network-wide settings as a JSON object with the arrays `doh`, `ads`, `rules` and `headers`
+     * (only those it has); null when it has none. Applied app-wide by [ConfigNetwork].
+     */
+    val settings: String? = null,
 )
 
 /**
@@ -105,11 +110,28 @@ object VodConfigParser {
     /** Key under which a site's raw JSON carries the configuration's `parses` array. */
     internal const val PARSES_KEY = "__parses"
 
-    /** Key under which a site's raw JSON carries the configuration's top-level `headers` array (per-host request headers). */
+    /** Older versions kept the configuration's top-level `headers` in every site's raw JSON; [ConfigNetwork] still reads them. */
     internal const val HEADERS_KEY = "__headers"
 
-    /** Key under which a site's raw JSON carries the configuration's top-level `rules` array (see [WebRules]). */
+    /** Older versions kept the configuration's top-level `rules` in every site's raw JSON; [ConfigNetwork] still reads them. */
     internal const val RULES_KEY = "__rules"
+
+    /** The top-level arrays that apply to the whole app rather than to one site (see [VodConfig.settings]). */
+    internal val SETTINGS_KEYS = listOf("doh", "ads", "rules", "headers")
+
+    /** Concatenates the arrays of several settings objects (a warehouse merges its configurations); null when there are none. */
+    internal fun mergeSettings(all: List<String?>): String? {
+        val out = JSONObject()
+        for (text in all) {
+            val o = text?.let { runCatching { JSONObject(it) }.getOrNull() } ?: continue
+            for (key in SETTINGS_KEYS) {
+                val source = o.optJSONArray(key) ?: continue
+                val target = out.optJSONArray(key) ?: JSONArray().also { out.put(key, it) }
+                for (i in 0 until source.length()) target.put(source.get(i))
+            }
+        }
+        return if (out.length() > 0) out.toString() else null
+    }
 
     private const val MAX_BYTES = 8 * 1024 * 1024
     private const val MAX_DEPTH = 2
@@ -308,6 +330,7 @@ object VodConfigParser {
         val entries = ArrayList<WarehouseEntry>()
         val plugins = ArrayList<MusicPlugin>()
         var spider: String? = null
+        var settings: String? = null
         when (value) {
             is JSONObject -> {
                 // MusicFree: {"plugins": [{"name", "url", "version"}, …]}; one plugin object is a one-plugin subscription.
@@ -320,9 +343,11 @@ object VodConfigParser {
                 // site can resolve web-page play links on its own (see VodProvider).
                 val shared = JSONObject().also { extras ->
                     value.optJSONArray("parses")?.let { extras.put(PARSES_KEY, it) }
-                    value.optJSONArray("headers")?.let { extras.put(HEADERS_KEY, it) }
-                    value.optJSONArray("rules")?.let { extras.put(RULES_KEY, it) }
                 }
+                // `doh`, `ads`, `rules` and `headers` are not per site: they are kept once, with the subscription.
+                settings = JSONObject().also { s ->
+                    for (key in SETTINGS_KEYS) value.optJSONArray(key)?.let { s.put(key, it) }
+                }.takeIf { it.length() > 0 }?.toString()
                 value.optJSONArray("sites")?.forEachObject { siteFrom(it, 0, source, shared)?.let(sites::add) }
                 value.optJSONArray("lives")?.forEachObject { liveFrom(it)?.let(lives::add) }
                 // A bare site object ({"name": …, "api": …}) is a one-site subscription.
@@ -344,7 +369,7 @@ object VodConfigParser {
 
             else -> throw VodConfigException(VodConfigException.Kind.Parse)
         }
-        if (sites.isNotEmpty() || lives.isNotEmpty() || plugins.isNotEmpty()) return Parsed.Config(VodConfig(spider, sites, lives, plugins))
+        if (sites.isNotEmpty() || lives.isNotEmpty() || plugins.isNotEmpty()) return Parsed.Config(VodConfig(spider, sites, lives, plugins, settings))
         if (entries.isNotEmpty()) return Parsed.Warehouse(entries)
         throw VodConfigException(VodConfigException.Kind.Parse)
     }
@@ -465,6 +490,7 @@ object VodConfigParser {
             sites = configs.flatMap { it.sites },
             lives = configs.flatMap { it.lives },
             plugins = configs.flatMap { it.plugins }.distinctBy { it.url.ifBlank { it.name } },
+            settings = mergeSettings(configs.map { it.settings }),
         )
     }
 

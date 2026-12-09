@@ -636,4 +636,12 @@
     <string name="subscription_group_audio">音源購読</string>
     <string name="music_cast_none">キャストできるデバイスが見つかりません</string>
     <string name="pro_feature_music_cast_summary">音楽プレーヤーのその他メニューから、再生中の曲をローカルネットワーク上のDLNAデバイスで再生します。</string>
+    <string name="settings_custom_dns">カスタム DNS</string>
+    <string name="settings_custom_dns_summary">アプリのすべてのネットワーク要求で既定で使う DNS サーバー。購読に含まれる DoH リストが優先されます。</string>
+    <string name="settings_custom_dns_system">システム既定</string>
+    <string name="settings_custom_dns_alidns">Alibaba DNS</string>
+    <string name="settings_custom_dns_dnspod">Tencent DNSPod</string>
+    <string name="settings_custom_dns_custom">カスタム</string>
+    <string name="settings_custom_dns_address">DNS アドレス</string>
+    <string name="settings_custom_dns_hint">https://dns.example.com/dns-query のような DNS-over-HTTPS アドレス。ドメインまたは IP のみの場合は /dns-query パスを使います。</string>
 </resources>

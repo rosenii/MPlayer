@@ -707,4 +707,12 @@
     <string name="subscription_group_audio">音源訂閱</string>
     <string name="music_cast_none">未發現可流轉裝置</string>
     <string name="pro_feature_music_cast_summary">在音樂播放器的更多選單中，把正在播放的歌曲流轉到區域網路內的 DLNA 裝置播放。</string>
+    <string name="settings_custom_dns">自訂 DNS</string>
+    <string name="settings_custom_dns_summary">應用程式所有網路請求預設使用的 DNS 伺服器；訂閱自帶的 DoH 優先。</string>
+    <string name="settings_custom_dns_system">系統預設</string>
+    <string name="settings_custom_dns_alidns">阿里 DNS</string>
+    <string name="settings_custom_dns_dnspod">騰訊 DNSPod</string>
+    <string name="settings_custom_dns_custom">自訂</string>
+    <string name="settings_custom_dns_address">DNS 位址</string>
+    <string name="settings_custom_dns_hint">填寫 DNS-over-HTTPS 位址，如 https://dns.example.com/dns-query；只填網域或 IP 時使用 /dns-query 路徑。</string>
 </resources>

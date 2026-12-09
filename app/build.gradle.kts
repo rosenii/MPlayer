@@ -16,8 +16,8 @@ android {
         applicationId = "com.rosenii.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1202
-        versionName = "1.2.2"
+        versionCode = 1203
+        versionName = "1.2.3"
         // The versions of the components, for About → Third-party licenses: read from the version catalog so the page
         // can never disagree with what was built (key=version pairs, parsed in AboutScreen.kt).
         val componentVersions = listOf(
@@ -115,6 +115,8 @@ dependencies {
     implementation(libs.androidx.media3.datasource)
     implementation(libs.androidx.media3.database)
     implementation(libs.okhttp)
+    // DNS-over-HTTPS for the `doh` list of a TVBox subscription.
+    implementation(libs.okhttp.dnsoverhttps)
     // SMB2/3 client for SMB network sources (pulls in BouncyCastle for NTLM, asn-one, mbassador, slf4j).
     implementation(libs.smbj)
     // FTP/FTPS client for FTP network sources.

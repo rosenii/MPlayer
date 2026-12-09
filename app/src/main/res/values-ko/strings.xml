@@ -636,4 +636,12 @@
     <string name="subscription_group_audio">음원 구독</string>
     <string name="music_cast_none">캐스트할 기기를 찾을 수 없습니다</string>
     <string name="pro_feature_music_cast_summary">음악 플레이어의 더보기 메뉴에서 재생 중인 곡을 로컬 네트워크의 DLNA 기기로 보냅니다.</string>
+    <string name="settings_custom_dns">사용자 지정 DNS</string>
+    <string name="settings_custom_dns_summary">앱의 모든 네트워크 요청에 기본으로 사용하는 DNS 서버입니다. 구독에 포함된 DoH 목록이 우선합니다.</string>
+    <string name="settings_custom_dns_system">시스템 기본값</string>
+    <string name="settings_custom_dns_alidns">Alibaba DNS</string>
+    <string name="settings_custom_dns_dnspod">Tencent DNSPod</string>
+    <string name="settings_custom_dns_custom">사용자 지정</string>
+    <string name="settings_custom_dns_address">DNS 주소</string>
+    <string name="settings_custom_dns_hint">https://dns.example.com/dns-query 같은 DNS-over-HTTPS 주소입니다. 도메인이나 IP만 입력하면 /dns-query 경로를 사용합니다.</string>
 </resources>

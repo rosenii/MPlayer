@@ -1,6 +1,7 @@
 package com.github.catvod.crawler
 
 import android.content.Context
+import okhttp3.Dns
 
 /**
  * The TVBox spider API. Site jars (`csp_*` sites of type 3) contain classes that extend this one; the host
@@ -38,4 +39,14 @@ abstract class Spider {
     open fun isVideoFormat(url: String?): Boolean = false
 
     open fun destroy() {}
+
+    companion object {
+        /**
+         * Site jars build their OkHttp clients with `Spider.safeDns()` (a static call, resolved against this class at load
+         * time: without it a jar that uses it fails with "No static method safeDns()"). The host has no DNS override of
+         * its own, so it hands out the system resolver.
+         */
+        @JvmStatic
+        fun safeDns(): Dns = Dns.SYSTEM
+    }
 }

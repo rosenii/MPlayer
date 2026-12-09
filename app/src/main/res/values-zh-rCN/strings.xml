@@ -717,4 +717,12 @@
     <string name="subscription_group_audio">音源订阅</string>
     <string name="music_cast_none">未发现可流转设备</string>
     <string name="pro_feature_music_cast_summary">在音乐播放器的更多菜单中，把正在播放的歌曲流转到局域网内的 DLNA 设备播放。</string>
+    <string name="settings_custom_dns">自定义 DNS</string>
+    <string name="settings_custom_dns_summary">应用所有网络请求默认使用的 DNS 服务器；订阅自带的 DoH 优先。</string>
+    <string name="settings_custom_dns_system">系统默认</string>
+    <string name="settings_custom_dns_alidns">阿里 DNS</string>
+    <string name="settings_custom_dns_dnspod">腾讯 DNSPod</string>
+    <string name="settings_custom_dns_custom">自定义</string>
+    <string name="settings_custom_dns_address">DNS 地址</string>
+    <string name="settings_custom_dns_hint">填写 DNS-over-HTTPS 地址，如 https://dns.example.com/dns-query；只填域名或 IP 时使用 /dns-query 路径。</string>
 </resources>

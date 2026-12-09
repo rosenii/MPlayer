@@ -481,7 +481,7 @@ class NetworkPageState(
                 val config = VodConfigParser.load(subscription.address)
                 updateSubscription(id) {
                     // Plugins found: a music-source subscription; otherwise whatever hint the entry was added with is dropped.
-                    it.copy(spider = config.spider, sites = config.sites, lives = config.lives, plugins = config.plugins, audio = config.plugins.isNotEmpty())
+                    it.copy(spider = config.spider, sites = config.sites, lives = config.lives, plugins = config.plugins, audio = config.plugins.isNotEmpty(), settings = config.settings)
                 }
                 // A new or changed subscription: check the sites / IPTV lists it brought in (others keep their result).
                 SourceHealth.checkMissing(appContext, subscriptions)

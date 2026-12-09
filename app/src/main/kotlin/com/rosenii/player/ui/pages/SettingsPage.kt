@@ -133,6 +133,19 @@ fun SettingsPage(
         stringResource(R.string.settings_spider_popup_smart),
         stringResource(R.string.settings_spider_popup_block),
     )
+    var customDnsChoice by remember { mutableStateOf(com.rosenii.player.network.CustomDns.choice(context)) }
+    var customDnsUrl by remember { mutableStateOf(com.rosenii.player.network.CustomDns.customUrl(context)) }
+    var showCustomDns by remember { mutableStateOf(false) }
+    var customDnsInput by remember { mutableStateOf("") }
+    val customDnsItems = listOf(
+        stringResource(R.string.settings_custom_dns_system),
+        "Google",
+        "Cloudflare",
+        stringResource(R.string.settings_custom_dns_alidns),
+        stringResource(R.string.settings_custom_dns_dnspod),
+        "Quad9",
+        stringResource(R.string.settings_custom_dns_custom),
+    )
     var searchQueueMode by remember { mutableStateOf(com.rosenii.player.network.SearchQueueMode.mode(context)) }
     val searchQueueModeItems = listOf(
         stringResource(R.string.settings_search_queue_current),
@@ -399,6 +412,28 @@ fun SettingsPage(
                     },
                     backdrop = backdrop,
                 )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_custom_dns),
+                    summary = if (customDnsChoice == com.rosenii.player.network.CustomDns.Choice.Custom && customDnsUrl.isNotBlank()) {
+                        customDnsUrl
+                    } else {
+                        stringResource(R.string.settings_custom_dns_summary)
+                    },
+                    items = customDnsItems,
+                    selectedIndex = customDnsChoice.ordinal,
+                    onSelectedIndexChange = { index ->
+                        val picked = com.rosenii.player.network.CustomDns.Choice.entries[index]
+                        if (picked == com.rosenii.player.network.CustomDns.Choice.Custom) {
+                            // Only committed with 保存: cancelling keeps the previous choice.
+                            customDnsInput = customDnsUrl
+                            showCustomDns = true
+                        } else {
+                            customDnsChoice = picked
+                            com.rosenii.player.network.CustomDns.set(context, picked)
+                        }
+                    },
+                    backdrop = backdrop,
+                )
                 ArrowPreference(
                     title = stringResource(R.string.media3_title),
                     summary = stringResource(if (media3Enabled) R.string.media3_entry_summary_on else R.string.media3_entry_summary_off),
@@ -423,6 +458,43 @@ fun SettingsPage(
         }
     }
 
+    val customDnsNormalized = com.rosenii.player.network.CustomDns.normalize(customDnsInput)
+    GlassDialog(
+        show = showCustomDns,
+        onDismissRequest = { showCustomDns = false },
+        backdrop = backdrop,
+        title = stringResource(R.string.settings_custom_dns),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            NetworkTextField(
+                label = stringResource(R.string.settings_custom_dns_address),
+                value = customDnsInput,
+                onValueChange = { customDnsInput = it },
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                bottomPadding = 4.dp,
+            )
+            NetworkFieldHint(stringResource(R.string.settings_custom_dns_hint))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassDialogButton(onClick = { showCustomDns = false }, modifier = Modifier.weight(1f)) {
+                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
+                    onClick = {
+                        val url = customDnsNormalized ?: return@GlassDialogButton
+                        customDnsUrl = url
+                        customDnsChoice = com.rosenii.player.network.CustomDns.Choice.Custom
+                        com.rosenii.player.network.CustomDns.set(context, com.rosenii.player.network.CustomDns.Choice.Custom, url)
+                        showCustomDns = false
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                    enabled = customDnsNormalized != null,
+                ) {
+                    Text(text = stringResource(R.string.network_save), style = MiuixTheme.textStyles.button)
+                }
+            }
+        }
+    }
     GlassDialog(
         show = showClearNetMusicCache,
         onDismissRequest = { showClearNetMusicCache = false },
