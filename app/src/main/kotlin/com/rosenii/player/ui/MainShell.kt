@@ -656,6 +656,13 @@ fun MainShell(
             },
         )
 
+        // The Music page as the Home tab: its tabbed search brings its own header blur (down to its tabs), so the
+        // overlay's shorter band is kept off (a zero scroll offset, and glass pills at all times).
+        val homeMusicSearch = if (searchTarget == Destination.Home.ordinal && searchKindName == LibraryKind.Music.name) {
+            LocalMusicNetworkSearch.current
+        } else {
+            null
+        }
         GlassSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
@@ -668,9 +675,11 @@ fun MainShell(
                     else -> R.string.search_label_home
                 },
             ),
-            scrollMaterialThreshold = SearchResultsTopGap,
+            scrollMaterialThreshold = if (homeMusicSearch != null) Dp.Unspecified else SearchResultsTopGap,
             scrollOffset = {
-                if (searchList.firstVisibleItemIndex > 0) {
+                if (homeMusicSearch != null) {
+                    0f
+                } else if (searchList.firstVisibleItemIndex > 0) {
                     Float.MAX_VALUE
                 } else {
                     searchList.firstVisibleItemScrollOffset.toFloat()
@@ -715,8 +724,7 @@ fun MainShell(
                     library = if (searchTarget == Destination.Home.ordinal && searchKind != null) library.scopedTo(searchKind) else library,
                     hasMediaPermission = hasMediaPermission,
                     // The Music page as the Home tab searches its bound sites too.
-                    network = if (searchTarget == Destination.Home.ordinal && searchKind == LibraryKind.Music) LocalMusicNetworkSearch.current else null,
-                    backdrop = backdrop,
+                    network = homeMusicSearch,
                 ) { entry ->
                     dismissSearchInput()
                     onPlayMedia(entry)

@@ -590,6 +590,7 @@
     <string name="music_search_audio_unsupported">La recherche avec « %1$s » n’est pas encore prise en charge</string>
     <string name="music_search_searching">Recherche…</string>
     <string name="music_search_failed">Échec de la recherche</string>
+    <string name="music_search_more_failed">Échec du chargement, touchez pour réessayer</string>
     <string name="player_cast">Diffuser</string>
     <string name="cast_title">Diffuser vers</string>
     <string name="cast_searching">Recherche…</string>

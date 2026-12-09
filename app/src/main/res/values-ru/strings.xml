@@ -594,6 +594,7 @@
     <string name="music_search_audio_unsupported">Поиск через «%1$s» пока не поддерживается</string>
     <string name="music_search_searching">Поиск…</string>
     <string name="music_search_failed">Ошибка поиска</string>
+    <string name="music_search_more_failed">Не удалось загрузить ещё, нажмите для повтора</string>
     <string name="player_cast">Трансляция</string>
     <string name="cast_title">Транслировать на</string>
     <string name="cast_searching">Поиск…</string>

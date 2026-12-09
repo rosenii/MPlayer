@@ -28,6 +28,13 @@ interface EmbyBackend {
     /** Searches the source with its own API; an empty list means nothing matched. */
     suspend fun search(query: String): List<EmbyItem>
 
+    /**
+     * One 1-based page of the search results; an empty list means there is nothing more. A source that cannot page
+     * its search answers everything as page 1.
+     */
+    suspend fun searchPage(query: String, page: Int): List<EmbyItem> =
+        if (page == 1) search(query) else emptyList()
+
     /** True when a library's items arrive page by page ([childrenPage]) instead of all at once by [children]. */
     val pagedChildren: Boolean get() = false
 

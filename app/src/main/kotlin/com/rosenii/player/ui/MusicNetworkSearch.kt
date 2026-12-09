@@ -1,6 +1,7 @@
 package com.rosenii.player.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -47,17 +49,27 @@ data class NetworkSong(
     val coverUrl: String?,
 )
 
+/** What comes after the results shown: Idle = the next page can be asked for. */
+enum class MoreResults { Idle, Loading, Failed, End }
+
 /** The state of one bound site while the music page is searched. */
 sealed interface SiteSearch {
     data object Loading : SiteSearch
-    data class Done(val songs: List<NetworkSong>) : SiteSearch
+    data class Done(
+        val songs: List<NetworkSong>,
+        /** The query these results answer: later pages must ask for the same one. */
+        val query: String,
+        val more: MoreResults,
+        /** The last page that arrived. */
+        val page: Int = 1,
+    ) : SiteSearch
     data object Failed : SiteSearch
 }
 
 /** The state of the picked music source (MusicFree plugin) while the music page is searched. */
 sealed interface AudioSearch {
     data object Loading : AudioSearch
-    data class Done(val songs: List<AudioSong>) : AudioSearch
+    data class Done(val songs: List<AudioSong>, val more: MoreResults, val page: Int = 1) : AudioSearch
     data class Failed(val message: String) : AudioSearch
 }
 
@@ -85,25 +97,51 @@ class MusicNetworkSearch(
 
 val LocalMusicNetworkSearch = compositionLocalOf<MusicNetworkSearch?> { null }
 
-private const val MAX_RESULTS_PER_SITE = 50
 private const val SITE_TIMEOUT_MS = 25_000L
+
+/** One page of a site's search; null when it is too slow. */
+private suspend fun sitePage(network: MusicNetworkSearch, site: VodSiteEntry, query: String, page: Int): List<NetworkSong>? {
+    val provider = network.providerFor(site)
+    val items = withTimeoutOrNull(SITE_TIMEOUT_MS) {
+        withContext(Dispatchers.IO) { provider.searchPage(query, page) }
+    } ?: return null
+    return items.map { songOf(site, provider, it) }.distinctBy { it.entry.uri }
+}
 
 /** Searches one site; never throws (except cancellation): a site that fails or is too slow is [SiteSearch.Failed]. */
 internal suspend fun searchSite(network: MusicNetworkSearch, site: VodSiteEntry, query: String): SiteSearch =
     try {
-        val provider = network.providerFor(site)
-        val items = withTimeoutOrNull(SITE_TIMEOUT_MS) {
-            withContext(Dispatchers.IO) { provider.search(query) }
-        }
-        if (items == null) {
+        val songs = sitePage(network, site, query, 1)
+        if (songs == null) {
             SiteSearch.Failed
         } else {
-            SiteSearch.Done(items.take(MAX_RESULTS_PER_SITE).map { songOf(site, provider, it) })
+            SiteSearch.Done(songs, query, if (songs.isEmpty()) MoreResults.End else MoreResults.Idle)
         }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
         SiteSearch.Failed
+    }
+
+/** The results with the next page appended. A page with nothing new ends the list (some sites ignore the page number). */
+internal suspend fun searchSiteMore(network: MusicNetworkSearch, site: VodSiteEntry, shown: SiteSearch.Done): SiteSearch.Done =
+    try {
+        val next = sitePage(network, site, shown.query, shown.page + 1)
+        if (next == null) {
+            shown.copy(more = MoreResults.Failed)
+        } else {
+            val known = shown.songs.mapTo(HashSet()) { it.entry.uri }
+            val fresh = next.filter { it.entry.uri !in known }
+            if (fresh.isEmpty()) {
+                shown.copy(more = MoreResults.End)
+            } else {
+                shown.copy(songs = shown.songs + fresh, page = shown.page + 1, more = MoreResults.Idle)
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        shown.copy(more = MoreResults.Failed)
     }
 
 private fun songOf(site: VodSiteEntry, provider: EmbyBackend, item: EmbyItem): NetworkSong {
@@ -202,6 +240,7 @@ fun LazyListScope.networkSiteResults(
     state: SiteSearch,
     layout: FileLayout,
     network: MusicNetworkSearch,
+    onRetryMore: () -> Unit = {},
     onClick: (song: NetworkSong, siblings: List<NetworkSong>) -> Unit,
 ) {
     when (state) {
@@ -217,6 +256,7 @@ fun LazyListScope.networkSiteResults(
             item(key = "net-empty-${site.bindKey}") { NetworkInfoCard(stringResource(R.string.search_empty)) }
         } else {
             networkSongItems(state.songs, layout, network) { song -> onClick(song, state.songs) }
+            moreResultsFooter(site.bindKey, state.more, onRetryMore)
         }
     }
 }
@@ -234,7 +274,7 @@ fun LazyListScope.networkSearchSections(
         item(key = "net-title-${site.bindKey}") {
             SmallTitle(text = if (state is SiteSearch.Done) "${site.name} · ${state.songs.size}" else site.name)
         }
-        networkSiteResults(site, state, layout, network, onClick)
+        networkSiteResults(site, state, layout, network, onClick = onClick)
     }
 }
 
@@ -243,13 +283,59 @@ private const val AUDIO_TIMEOUT_MS = 40_000L
 /** Searches one music source (plugin); never throws (except cancellation): a failing plugin is [AudioSearch.Failed] with its reason. */
 internal suspend fun searchAudio(source: AudioSource, query: String): AudioSearch =
     try {
-        val songs = withTimeoutOrNull(AUDIO_TIMEOUT_MS) { MusicPluginEngine.search(source, query) }
-        if (songs == null) AudioSearch.Failed("") else AudioSearch.Done(songs)
+        val result = withTimeoutOrNull(AUDIO_TIMEOUT_MS) { MusicPluginEngine.search(source, query) }
+        if (result == null) {
+            AudioSearch.Failed("")
+        } else {
+            val more = if (result.isEnd || result.songs.isEmpty()) MoreResults.End else MoreResults.Idle
+            AudioSearch.Done(result.songs, more)
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         AudioSearch.Failed(e.message.orEmpty())
     }
+
+/** The results with the plugin's next page appended; ends on `isEnd` or a page with nothing new. */
+internal suspend fun searchAudioMore(source: AudioSource, query: String, shown: AudioSearch.Done): AudioSearch.Done =
+    try {
+        val result = withTimeoutOrNull(AUDIO_TIMEOUT_MS) { MusicPluginEngine.search(source, query, shown.page + 1) }
+        if (result == null) {
+            shown.copy(more = MoreResults.Failed)
+        } else {
+            val known = shown.songs.mapTo(HashSet()) { it.entry.uri }
+            val fresh = result.songs.filter { it.entry.uri !in known }
+            if (fresh.isEmpty()) {
+                shown.copy(more = MoreResults.End)
+            } else {
+                val more = if (result.isEnd) MoreResults.End else MoreResults.Idle
+                shown.copy(songs = shown.songs + fresh, page = shown.page + 1, more = more)
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        shown.copy(more = MoreResults.Failed)
+    }
+
+/** Below the results: a spinner while the next page is wanted, or a tap-to-retry note when it failed. */
+private fun LazyListScope.moreResultsFooter(key: String, more: MoreResults, onRetry: () -> Unit) {
+    if (more == MoreResults.End) return
+    item(key = "more-$key") {
+        if (more == MoreResults.Failed) {
+            Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                BasicComponent(title = stringResource(R.string.music_search_more_failed), onClick = onRetry)
+            }
+        } else {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                InfiniteProgressIndicator()
+            }
+        }
+    }
+}
 
 /** Covers of music-source songs are not loaded yet: the same placeholder as a local song without artwork. */
 private fun audioArtwork(): @Composable (Modifier, Dp, Dp) -> Unit =
@@ -263,6 +349,7 @@ fun LazyListScope.audioSourceResults(
     state: AudioSearch,
     layout: FileLayout,
     network: MusicNetworkSearch,
+    onRetryMore: () -> Unit = {},
     onClick: (song: AudioSong, siblings: List<AudioSong>) -> Unit,
 ) {
     when (state) {
@@ -313,5 +400,8 @@ fun LazyListScope.audioSourceResults(
                 }
             }
         }
+    }
+    if (state is AudioSearch.Done && state.songs.isNotEmpty()) {
+        moreResultsFooter(source.key, state.more, onRetryMore)
     }
 }

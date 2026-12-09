@@ -79,16 +79,20 @@ object MusicPluginEngine {
 
     private val nativeLibrary by lazy { QuickJSLoader.init() }
 
-    /** Searches [source] for [query]; throws [MusicPluginException] with a readable reason when the plugin cannot. */
-    suspend fun search(source: AudioSource, query: String): List<AudioSong> {
+    /** One page of a plugin's search; [isEnd] is the plugin saying there is no further page. */
+    data class SearchPage(val songs: List<AudioSong>, val isEnd: Boolean)
+
+    /** Searches page [page] (1-based) of [source] for [query]; throws [MusicPluginException] with a readable reason when the plugin cannot. */
+    suspend fun search(source: AudioSource, query: String, page: Int = 1): SearchPage {
         val job = currentCoroutineContext()[Job]
         return withContext(Dispatchers.IO) {
             val script = scriptOf(source)
             val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                "Promise.resolve(p.search(" + JSONObject.quote(query) + ", 1, 'music')).then(done, fail); } " +
+                "Promise.resolve(p.search(" + JSONObject.quote(query) + ", " + page + ", 'music')).then(done, fail); } " +
                 "catch (e) { fail(e); } })();"
             val payload = runGuarded(script, call, SEARCH_TIMEOUT_MS) { job?.isActive != false }
-            parseSongs(source, payload)
+            val isEnd = payload.trimStart().startsWith("{") && JSONObject(payload).optBoolean("isEnd", false)
+            SearchPage(parseSongs(source, payload), isEnd)
         }
     }
 
@@ -234,7 +238,6 @@ object MusicPluginEngine {
             val song = array.optJSONObject(i)?.let { songFrom(source, it) } ?: continue
             if (!seen.add(song.id)) continue
             out += song
-            if (out.size >= 60) break
         }
         return out
     }

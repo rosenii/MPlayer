@@ -586,6 +586,7 @@
     <string name="music_search_audio_unsupported">Die Suche über „%1$s“ wird noch nicht unterstützt</string>
     <string name="music_search_searching">Suche läuft…</string>
     <string name="music_search_failed">Suche fehlgeschlagen</string>
+    <string name="music_search_more_failed">Laden fehlgeschlagen, zum Wiederholen tippen</string>
     <string name="player_cast">Übertragen</string>
     <string name="cast_title">Übertragen auf</string>
     <string name="cast_searching">Suche läuft…</string>

@@ -571,6 +571,9 @@ fun LibraryScreen(
         }
 
         if (!embedded) {
+            // The tabbed music search brings its own header blur (down to its tabs); the overlay's shorter band
+            // would blur over them, so it is kept off (a zero scroll offset, and glass pills at all times).
+            val ownHeader = kind == LibraryKind.Music && musicSearch != null
             GlassSearchOverlay(
                 expanded = searchExpanded,
                 onDismissRequest = { searchExpanded = false },
@@ -581,9 +584,9 @@ fun LibraryScreen(
                         LibraryKind.Folders -> R.string.search_label
                     },
                 ),
-                scrollMaterialThreshold = SearchResultsTopGap,
+                scrollMaterialThreshold = if (ownHeader) Dp.Unspecified else SearchResultsTopGap,
                 scrollOffset = {
-                    if (searchList.firstVisibleItemIndex > 0) Float.MAX_VALUE else searchList.firstVisibleItemScrollOffset.toFloat()
+                    if (ownHeader) 0f else if (searchList.firstVisibleItemIndex > 0) Float.MAX_VALUE else searchList.firstVisibleItemScrollOffset.toFloat()
                 },
                 blurEnabled = blurEnabled,
                 style = style,
@@ -599,7 +602,6 @@ fun LibraryScreen(
                     hasMediaPermission = hasMediaPermission,
                     // Bound music sites add their results under the local ones.
                     network = if (kind == LibraryKind.Music) musicSearch else null,
-                    backdrop = backdrop,
                 ) { entry ->
                     dismissSearchInput()
                     onPlay(entry)

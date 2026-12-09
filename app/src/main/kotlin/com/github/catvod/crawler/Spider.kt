@@ -23,6 +23,9 @@ abstract class Spider {
 
     open fun searchContent(key: String?, quick: Boolean): String? = ""
 
+    /** Paged search; a spider that does not override it has no pages after the first. */
+    open fun searchContent(key: String?, quick: Boolean, pg: String?): String? = ""
+
     open fun playerContent(flag: String?, id: String?, vipFlags: List<String>?): String? = ""
 
     /** The answer to a request of the local proxy (`/proxy?...`): `{status, mime, stream[, headers]}`, or null. */

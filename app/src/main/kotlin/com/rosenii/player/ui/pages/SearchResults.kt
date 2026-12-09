@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +23,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -42,26 +47,34 @@ import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.bindKey
 import com.rosenii.player.ui.AudioSearch
 import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.ui.MoreResults
 import com.rosenii.player.ui.MusicNetworkSearch
 import com.rosenii.player.ui.NetworkInfoCard
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.SiteSearch
 import com.rosenii.player.ui.audioSourceResults
 import com.rosenii.player.ui.searchAudio
+import com.rosenii.player.ui.searchAudioMore
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.networkSiteResults
 import com.rosenii.player.ui.searchSite
+import com.rosenii.player.ui.searchSiteMore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Gap between the search input capsule and the first result row. */
@@ -85,12 +98,11 @@ fun SearchResults(
     library: MediaLibrary,
     hasMediaPermission: Boolean,
     network: MusicNetworkSearch? = null,
-    backdrop: Backdrop? = null,
     onPlay: (MediaEntry) -> Unit,
 ) {
     if (query.isBlank()) return
     if (network != null) {
-        MusicSearchResults(query, state, layout, library, hasMediaPermission, network, backdrop, onPlay)
+        MusicSearchResults(query, state, layout, library, hasMediaPermission, network, onPlay)
         return
     }
     val results = remember(query, library) { library.search(query) }
@@ -132,13 +144,10 @@ private fun MusicSearchResults(
     library: MediaLibrary,
     hasMediaPermission: Boolean,
     network: MusicNetworkSearch,
-    backdrop: Backdrop?,
     onPlay: (MediaEntry) -> Unit,
 ) {
     val context = LocalContext.current
     val results = remember(query, library) { library.search(query) }
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val contentTop = topInset + SearchResultsTopGap
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -189,6 +198,69 @@ private fun MusicSearchResults(
         audioStates[key] = searchAudio(pickedAudio, query)
     }
 
+    // The picked site / source gets its next page when the end of its list comes close. The request is not tied to
+    // the visible tab; one for an outdated query is cancelled.
+    val moreScope = rememberCoroutineScope()
+    val moreJobs = remember { mutableListOf<Job>() }
+    LaunchedEffect(query, resolvedSites) {
+        moreJobs.forEach { it.cancel() }
+        moreJobs.clear()
+    }
+    val pickedSite = sites.getOrNull(siteSelected)
+    val siteShown = pickedSite?.let { siteStates[it.bindKey] } as? SiteSearch.Done
+    val audioKey = pickedAudio?.let { "$query\u0000${it.key}" }
+    val audioShown = audioKey?.let { audioStates[it] } as? AudioSearch.Done
+
+    fun loadMoreSite() {
+        val site = pickedSite ?: return
+        val shown = siteStates[site.bindKey] as? SiteSearch.Done ?: return
+        if (shown.query != query || shown.more == MoreResults.Loading || shown.more == MoreResults.End) return
+        val loading = shown.copy(more = MoreResults.Loading)
+        siteStates[site.bindKey] = loading
+        moreJobs += moreScope.launch {
+            val result = searchSiteMore(network, site, shown)
+            // Dropped when the list was replaced meanwhile.
+            if (siteStates[site.bindKey] === loading) siteStates[site.bindKey] = result
+        }
+    }
+
+    fun loadMoreAudio() {
+        val source = pickedAudio ?: return
+        val key = audioKey ?: return
+        val shown = audioStates[key] as? AudioSearch.Done ?: return
+        if (shown.more == MoreResults.Loading || shown.more == MoreResults.End) return
+        val loading = shown.copy(more = MoreResults.Loading)
+        audioStates[key] = loading
+        val asked = query
+        moreJobs += moreScope.launch {
+            var result = shown
+            try {
+                result = searchAudioMore(source, asked, shown)
+            } finally {
+                // Also on cancel: these results are kept per query, so they must not stay "loading".
+                if (audioStates[key] === loading) audioStates[key] = result
+            }
+        }
+    }
+
+    val wanted: Any? = when (tab) {
+        TAB_SITES -> siteShown?.takeIf { it.query == query && it.more == MoreResults.Idle }
+        TAB_AUDIO -> audioShown?.takeIf { it.more == MoreResults.Idle }
+        else -> null
+    }
+    LaunchedEffect(state, tab, siteSelected, audioSelected, wanted) {
+        if (wanted == null) return@LaunchedEffect
+        // Let the list lay out what it was just given, or the old layout would still read as "at the end".
+        withFrameNanos { }
+        withFrameNanos { }
+        snapshotFlow {
+            val info = state.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 4
+        }.first { it }
+        if (tab == TAB_SITES) loadMoreSite() else loadMoreAudio()
+    }
+
     // Only touch the list state while the result list is attached; a new query or tab starts at the top.
     LaunchedEffect(query, tab, siteSelected, audioSelected) { state.scrollToItem(0) }
     val tabLabels = listOf(
@@ -196,15 +268,23 @@ private fun MusicSearchResults(
         stringResource(R.string.music_search_audio),
         stringResource(R.string.music_search_sites),
     )
-    // The tab rows stay fixed under the search bar; the list starts below them (their height is measured, as the
-    // second row comes and goes with the tab).
+    // The tab rows are the bottom content of a title-less top bar, so its progressive blur starts at them. The list
+    // starts below the bar (whose height is measured, as the second row comes and goes with the tab).
     val density = LocalDensity.current
-    var tabsHeight by remember { mutableStateOf(GlassTabRowDefaults.NeutralHeight) }
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var barHeight by remember { mutableStateOf(topInset + SearchResultsTopGap + GlassTabRowDefaults.NeutralHeight) }
+    // Records the results only: the bar and its tabs sample it, so they must not be part of it.
+    val listBackdrop = rememberLayerBackdrop()
+    val contentScrolled by remember(state) { derivedStateOf { state.canScrollBackward } }
+    val tabSurface = if (contentScrolled) 1f else 0f
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = contentTop + tabsHeight + 12.dp, bottom = 24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(listBackdrop)
+                .background(MiuixTheme.colorScheme.surface),
+            contentPadding = PaddingValues(top = barHeight, bottom = 24.dp),
         ) {
             when (tab) {
                 TAB_LOCAL -> if (hasMediaPermission && results.isNotEmpty()) {
@@ -226,7 +306,10 @@ private fun MusicSearchResults(
 
                     else -> {
                         val site = sites[siteSelected]
-                        networkSiteResults(site, siteStates[site.bindKey] ?: SiteSearch.Loading, layout, network) { song, siblings ->
+                        networkSiteResults(
+                            site, siteStates[site.bindKey] ?: SiteSearch.Loading, layout, network,
+                            onRetryMore = { loadMoreSite() },
+                        ) { song, siblings ->
                             focusManager.clearFocus()
                             keyboardController?.hide()
                             network.play(song, siblings)
@@ -245,7 +328,10 @@ private fun MusicSearchResults(
 
                     else -> {
                         val source = audio[audioSelected]
-                        audioSourceResults(source, audioStates["$query\u0000${source.key}"] ?: AudioSearch.Loading, layout, network) { song, siblings ->
+                        audioSourceResults(
+                            source, audioStates["$query\u0000${source.key}"] ?: AudioSearch.Loading, layout, network,
+                            onRetryMore = { loadMoreAudio() },
+                        ) { song, siblings ->
                             focusManager.clearFocus()
                             keyboardController?.hide()
                             network.playAudio(song, siblings)
@@ -254,45 +340,58 @@ private fun MusicSearchResults(
                 }
             }
         }
-        // Fixed under the search bar, the way a TabRow sits in a TopAppBar: the results scroll beneath it.
-        Column(
+        // The bar's title row is left empty: the search overlay draws its input there (same 52dp height).
+        GlassTopAppBar(
+            title = "",
+            isContentScrolled = contentScrolled,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .padding(top = contentTop)
-                .padding(horizontal = PageHorizontalPadding)
-                .onSizeChanged { tabsHeight = with(density) { it.height.toDp() } },
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            GlassTabRow(
-                tabs = tabLabels,
-                selectedIndex = tab,
-                onSelect = { tab = it },
-                backdrop = backdrop,
-                modifier = Modifier.fillMaxWidth(),
-                height = GlassTabRowDefaults.NeutralHeight,
-                colors = GlassTabRowDefaults.neutralColors(),
-            )
-            // Second row: one tab per music source / per bound site, in the scrollable style.
-            if (tab == TAB_AUDIO && audio.isNotEmpty()) {
-                GlassScrollableTabRow(
-                    tabs = audio.map { it.name },
-                    selectedIndex = audioSelected,
-                    onSelect = { audioIndex = it },
-                    backdrop = backdrop,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (tab == TAB_SITES && sites.isNotEmpty()) {
-                GlassScrollableTabRow(
-                    tabs = sites.map { it.name },
-                    selectedIndex = siteSelected,
-                    onSelect = { siteIndex = it },
-                    backdrop = backdrop,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+                .onSizeChanged { barHeight = with(density) { it.height.toDp() } },
+            expandable = false,
+            progressiveBlur = isRuntimeShaderSupported(),
+            backdrop = listBackdrop,
+            bottomContent = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PageHorizontalPadding)
+                        .padding(top = 6.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GlassTabRow(
+                        tabs = tabLabels,
+                        selectedIndex = tab,
+                        onSelect = { tab = it },
+                        backdrop = listBackdrop,
+                        modifier = Modifier.fillMaxWidth(),
+                        surfaceAlpha = tabSurface,
+                        height = GlassTabRowDefaults.NeutralHeight,
+                        colors = GlassTabRowDefaults.neutralColors(),
+                    )
+                    // Second row: one tab per music source / per bound site, in the scrollable style.
+                    if (tab == TAB_AUDIO && audio.isNotEmpty()) {
+                        GlassScrollableTabRow(
+                            tabs = audio.map { it.name },
+                            selectedIndex = audioSelected,
+                            onSelect = { audioIndex = it },
+                            backdrop = listBackdrop,
+                            modifier = Modifier.fillMaxWidth(),
+                            surfaceAlpha = tabSurface,
+                        )
+                    }
+                    if (tab == TAB_SITES && sites.isNotEmpty()) {
+                        GlassScrollableTabRow(
+                            tabs = sites.map { it.name },
+                            selectedIndex = siteSelected,
+                            onSelect = { siteIndex = it },
+                            backdrop = listBackdrop,
+                            modifier = Modifier.fillMaxWidth(),
+                            surfaceAlpha = tabSurface,
+                        )
+                    }
+                }
+            },
+        )
     }
 }
 

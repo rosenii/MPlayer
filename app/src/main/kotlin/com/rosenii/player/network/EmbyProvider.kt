@@ -338,7 +338,9 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
     override suspend fun children(parentId: String): List<EmbyItem> = fetchChildren(parentId, INCLUDE_TYPES)
 
     /** Server-side search over the whole library (`SearchTerm`), titles of movies, series, albums and the like. */
-    override suspend fun search(query: String): List<EmbyItem> {
+    override suspend fun search(query: String): List<EmbyItem> = searchPage(query, 1)
+
+    override suspend fun searchPage(query: String, page: Int): List<EmbyItem> {
         val term = query.trim()
         if (term.isEmpty()) return emptyList()
         val json = authedJson { session ->
@@ -347,6 +349,7 @@ class EmbyProvider(private val endpoint: EmbyEndpoint) : RemoteProvider, EmbyBac
                 .addQueryParameter("SearchTerm", term)
                 .addQueryParameter("Recursive", "true")
                 .addQueryParameter("IncludeItemTypes", SEARCH_TYPES)
+                .addQueryParameter("StartIndex", ((page - 1) * 60).toString())
                 .addQueryParameter("Limit", "60")
                 .addQueryParameter("Fields", FIELDS)
                 .addQueryParameter("ImageTypeLimit", "1")

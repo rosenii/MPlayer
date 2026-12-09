@@ -647,6 +647,7 @@
     <string name="music_search_audio_unsupported">暫不支援使用「%1$s」搜尋</string>
     <string name="music_search_searching">正在搜尋…</string>
     <string name="music_search_failed">搜尋失敗</string>
+    <string name="music_search_more_failed">載入更多失敗，點按重試</string>
     <!-- 播放器選單：解碼方式 + 投放 -->
     <string name="player_decoder">解碼方式</string>
     <string name="player_decoder_hardware">硬解</string>

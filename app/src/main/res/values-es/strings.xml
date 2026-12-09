@@ -590,6 +590,7 @@
     <string name="music_search_audio_unsupported">La búsqueda con «%1$s» aún no es compatible</string>
     <string name="music_search_searching">Buscando…</string>
     <string name="music_search_failed">Error en la búsqueda</string>
+    <string name="music_search_more_failed">No se pudo cargar más, toca para reintentar</string>
     <string name="player_cast">Transmitir</string>
     <string name="cast_title">Transmitir a</string>
     <string name="cast_searching">Buscando…</string>

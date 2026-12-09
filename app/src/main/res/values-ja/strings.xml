@@ -582,6 +582,7 @@
     <string name="music_search_audio_unsupported">「%1$s」での検索はまだ対応していません</string>
     <string name="music_search_searching">検索中…</string>
     <string name="music_search_failed">検索に失敗しました</string>
+    <string name="music_search_more_failed">続きを読み込めません。タップで再試行</string>
     <string name="player_cast">キャスト</string>
     <string name="cast_title">キャスト先</string>
     <string name="cast_searching">検索中…</string>
