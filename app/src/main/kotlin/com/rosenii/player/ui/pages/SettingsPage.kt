@@ -86,6 +86,7 @@ fun SettingsPage(
     proUnlocked: Boolean,
     onOpenPro: () -> Unit,
     onOpenDebug: () -> Unit,
+    onOpenAbout: () -> Unit,
 ) {
     val themeItems = listOf(
         stringResource(R.string.settings_theme_system),
@@ -413,9 +414,10 @@ fun SettingsPage(
         item(key = "about-title") { SmallTitle(text = stringResource(R.string.settings_about)) }
         item(key = "about") {
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
-                BasicComponent(
+                ArrowPreference(
                     title = stringResource(R.string.settings_version),
                     summary = BuildConfig.VERSION_NAME,
+                    onClick = onOpenAbout,
                 )
             }
         }

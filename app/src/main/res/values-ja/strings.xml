@@ -92,6 +92,12 @@
     <string name="settings_background_play">バックグラウンド再生</string>
     <string name="settings_background_play_summary">アプリを閉じても動画の音声を再生し続けます</string>
     <string name="settings_about">このアプリについて</string>
+    <string name="about_view_source">ソースコードを見る</string>
+    <string name="about_feedback">問題を報告</string>
+    <string name="about_license">ライセンス</string>
+    <string name="about_third_party">サードパーティライセンス</string>
+    <string name="about_components">使用コンポーネントとバージョン</string>
+    <string name="about_full_texts">ライセンス全文</string>
     <string name="settings_version">バージョン</string>
     <string name="player_audio_only">音声のみ</string>
     <string name="player_listening">聴いています…</string>

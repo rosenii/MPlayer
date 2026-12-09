@@ -16,8 +16,28 @@ android {
         applicationId = "com.rosenii.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 1201
+        versionName = "1.2.1"
+        // The versions of the components, for About → Third-party licenses: read from the version catalog so the page
+        // can never disagree with what was built (key=version pairs, parsed in AboutScreen.kt).
+        val componentVersions = listOf(
+            "kotlin" to libs.versions.kotlin.get(),
+            "miuix" to libs.versions.miuix.get(),
+            "androidx-activity" to libs.versions.androidx.activity.get(),
+            "androidx-navigationevent" to libs.versions.androidx.navigationevent.get(),
+            "media3" to libs.versions.media3.get(),
+            "okhttp" to libs.versions.okhttp.get(),
+            "smbj" to libs.versions.smbj.get(),
+            "commons-net" to libs.versions.commons.net.get(),
+            "androidsvg" to libs.versions.androidsvg.get(),
+            "gson" to libs.versions.gson.get(),
+            "quickjs" to libs.versions.quickjs.get(),
+        )
+        buildConfigField(
+            "String",
+            "DEPENDENCY_VERSIONS",
+            "\"" + componentVersions.joinToString(";") { "${it.first}=${it.second}" } + "\"",
+        )
     }
 
     // Miuix main (and androidx.compose 1.13) ship JVM 21 bytecode; inline functions such as miuix-nav's

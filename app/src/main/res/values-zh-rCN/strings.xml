@@ -94,6 +94,12 @@
     <string name="settings_auto_pip_summary">进入后台后自动开启画中画播放</string>
     <string name="settings_background_play_summary">切到后台或锁屏后继续播放，关闭则自动暂停视频</string>
     <string name="settings_about">关于</string>
+    <string name="about_view_source">查看源码</string>
+    <string name="about_feedback">反馈问题</string>
+    <string name="about_license">许可证</string>
+    <string name="about_third_party">第三方许可证</string>
+    <string name="about_components">使用的组件与版本</string>
+    <string name="about_full_texts">许可证全文</string>
     <string name="settings_version">版本</string>
     <string name="player_audio_only">听视频</string>
     <string name="player_listening">正在聆听中...</string>

@@ -113,7 +113,9 @@ import com.rosenii.player.player.playNextAll
 import com.rosenii.player.player.playQueue
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
+import com.rosenii.player.ui.pages.AboutScreen
 import com.rosenii.player.ui.pages.DebugScreen
+import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.FavoritesScreen
 import com.rosenii.player.ui.pages.ListenHistoryScreen
 import com.rosenii.player.ui.pages.GestureSettingsScreen
@@ -1928,6 +1930,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         proUnlocked = proSettings.unlocked,
                         onOpenPro = { openRoute(Route.ProConfig) },
                         onOpenDebug = { openRoute(Route.Debug) },
+                        onOpenAbout = { openRoute(Route.About) },
                         homePages = homePages,
                         onSelectHomePage = { kind ->
                             val updated = homePages.select(kind)
@@ -2137,6 +2140,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
 
                 entry<Route.Debug> {
                     DebugScreen(onBack = popRoute)
+                }
+
+                entry<Route.About> {
+                    AboutScreen(onBack = popRoute, onOpenThirdParty = { openRoute(Route.ThirdPartyLicenses) })
+                }
+
+                entry<Route.ThirdPartyLicenses> {
+                    ThirdPartyLicensesScreen(onBack = popRoute)
                 }
 
                 entry<Route.ProConfig> {

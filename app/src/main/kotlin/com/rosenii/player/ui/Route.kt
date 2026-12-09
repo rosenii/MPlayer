@@ -54,6 +54,12 @@ sealed interface Route : NavKey {
     /** Media3 engine configuration, opened from Settings → Advanced. */
     data object Media3Config : Route
 
+    /** About page (version, project address, license), opened from Settings → About. */
+    data object About : Route
+
+    /** Third-party components, their versions and licenses, opened from the About page. */
+    data object ThirdPartyLicenses : Route
+
     /** Debug log (recording switch, crash / playback failure / other records), opened from Settings → Advanced. */
     data object Debug : Route
 

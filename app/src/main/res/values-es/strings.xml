@@ -100,6 +100,12 @@
     <string name="settings_background_play">Reproducción en segundo plano</string>
     <string name="settings_background_play_summary">Seguir reproduciendo el audio del vídeo con la app en segundo plano</string>
     <string name="settings_about">Acerca de</string>
+    <string name="about_view_source">Ver código fuente</string>
+    <string name="about_feedback">Informar de un problema</string>
+    <string name="about_license">Licencia</string>
+    <string name="about_third_party">Licencias de terceros</string>
+    <string name="about_components">Componentes y versiones</string>
+    <string name="about_full_texts">Textos completos de licencia</string>
     <string name="settings_version">Versión</string>
     <string name="player_audio_only">Solo audio</string>
     <string name="player_listening">Escuchando…</string>

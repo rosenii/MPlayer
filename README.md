@@ -152,7 +152,7 @@ MPlayer 是一款面向 Android 的本地 / 网络媒体播放器。它想解决
 | 首页 | 最近播放、收藏、最近添加、媒体库入口；下拉进入隐私空间；长按页签切换自定义首页 |
 | 媒体 | 视频 / 音乐 / 文件夹、重新扫描、打开文件、网络串流（HTTP / HLS / DASH） |
 | 网络 | 「网络源」添加 OpenList / WebDAV / SMB / FTP / Emby；「订阅源」管理站点、IPTV 与音源 |
-| 设置 | M Pro、外观、布局、视频播放、音乐播放、高级（订阅源净化、Media3、调试）、关于 |
+| 设置 | M Pro、外观、布局、视频播放、音乐播放、高级（订阅源净化、Media3、调试）、关于（版本、项目地址 [github.com/rosenii/mplayer](https://github.com/rosenii/mplayer)、许可证、第三方组件与版本） |
 | 全屏播放器 | 从被点击的卡片展开；视频与音乐按内容切换布局；返回时收回到卡片 |
 | 搜索 | 顶栏搜索覆盖层，按页面范围搜索 |
 
@@ -387,7 +387,9 @@ MPlayer 依赖的 Miuix、Media3、OkHttp、SMBJ、Apache Commons Net、Gson、Q
 - 多数组件为 **Apache-2.0**。
 - **FFmpeg**（AC3 / E-AC3 / DTS / MLP / TrueHD 音频软解）为 **LGPL-2.1-or-later**，由 `scripts/publish-media3-ffmpeg.sh` 从上游源码构建。分发含该解码器的 APK 时需保留声明并说明源码获取方式，详见该文件第 2 节。
 - 订阅源、站点蜘蛛 jar、MusicFree 插件由用户自行添加，不随本项目分发。
-- 新增或升级依赖时，请同步更新该文件。
+- 「关于」页的动态渐变背景与标题前景模糊取自 Miuix 示例应用（`ui/effect/`，Apache-2.0，保留原版权头）；Android 13 以下不支持运行时着色器，自动退回静态渐变。
+- 应用内 **设置 → 关于 → 第三方许可证** 会列出各组件及版本，版本号在构建时从 `gradle/libs.versions.toml` 读取，不会和实际构建不一致。
+- 新增或升级依赖时，请同步更新该文件，并在 `AboutScreen.kt` 的 `AboutLibs` 与 `app/build.gradle.kts` 的版本清单里加上它。
 
 ## 免责声明
 

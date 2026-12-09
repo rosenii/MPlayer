@@ -46,6 +46,7 @@ MPlayer 自身以 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布。下�
 
 ## 4. 构建与运行时涉及的外部内容
 
+- **Miuix 示例应用的动态背景代码**：`app/src/main/kotlin/com/rosenii/player/ui/effect/` 下的 `BgEffectBackground`、`BgEffectConfig`、`BgEffectPainter`、`BgEffectModifier`、`DeviceType`、`OS2BgFrag`、`OS3BgFrag` 取自 <https://github.com/compose-miuix-ui/miuix>（`example/shared`），Apache-2.0，Copyright 2026 compose-miuix-ui contributors。已保留原文件的版权与 SPDX 头，只改了包名和 `BgEffectBackground` 里的深色模式 / 平板判断。用于「关于」页的背景。
 - **MusicFree 插件、TVBox 站点 / 蜘蛛 jar、IPTV 列表**：由用户自行添加，不随本项目分发，其许可与内容责任归提供方。
 - **TVBox / catvod 接口**：`com/github/catvod/crawler/Spider*.kt` 是为兼容蜘蛛 jar 而按其公开接口形态编写的宿主端类；蜘蛛 jar 本身不属于本项目。
 - **WeChat 赞赏码**（`drawable-nodpi/wechat_reward_qr.png`）：作者个人收款码，不在 PolyForm 授权范围内，请勿在你的衍生版本中沿用。

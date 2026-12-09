@@ -96,6 +96,12 @@
     <string name="settings_background_play">Hintergrundwiedergabe</string>
     <string name="settings_background_play_summary">Ton von Videos weiterspielen, wenn die App im Hintergrund ist</string>
     <string name="settings_about">Info</string>
+    <string name="about_view_source">Quellcode ansehen</string>
+    <string name="about_feedback">Problem melden</string>
+    <string name="about_license">Lizenz</string>
+    <string name="about_third_party">Drittanbieter-Lizenzen</string>
+    <string name="about_components">Verwendete Komponenten und Versionen</string>
+    <string name="about_full_texts">Vollständige Lizenztexte</string>
     <string name="settings_version">Version</string>
     <string name="player_audio_only">Nur Audio</string>
     <string name="player_listening">Hört zu …</string>

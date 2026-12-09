@@ -98,6 +98,12 @@
     <string name="settings_auto_pip_summary">Start picture-in-picture automatically when the app goes to the background</string>
     <string name="settings_background_play_summary">Keep playing video audio when the app is in the background</string>
     <string name="settings_about">About</string>
+    <string name="about_view_source">View source</string>
+    <string name="about_feedback">Report an issue</string>
+    <string name="about_license">License</string>
+    <string name="about_third_party">Third-party licenses</string>
+    <string name="about_components">Components and versions</string>
+    <string name="about_full_texts">Full license texts</string>
     <string name="settings_version">Version</string>
     <string name="player_audio_only">Listen only</string>
     <string name="player_listening">Listening…</string>

@@ -100,6 +100,12 @@
     <string name="settings_background_play">Lecture en arrière-plan</string>
     <string name="settings_background_play_summary">Continuer le son de la vidéo lorsque l\'application est en arrière-plan</string>
     <string name="settings_about">À propos</string>
+    <string name="about_view_source">Voir le code source</string>
+    <string name="about_feedback">Signaler un problème</string>
+    <string name="about_license">Licence</string>
+    <string name="about_third_party">Licences tierces</string>
+    <string name="about_components">Composants et versions</string>
+    <string name="about_full_texts">Textes complets des licences</string>
     <string name="settings_version">Version</string>
     <string name="player_audio_only">Audio uniquement</string>
     <string name="player_listening">Écoute en cours…</string>

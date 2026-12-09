@@ -104,6 +104,12 @@
     <string name="settings_background_play">Фоновое воспроизведение</string>
     <string name="settings_background_play_summary">Продолжать звук видео, когда приложение в фоне</string>
     <string name="settings_about">О приложении</string>
+    <string name="about_view_source">Исходный код</string>
+    <string name="about_feedback">Сообщить о проблеме</string>
+    <string name="about_license">Лицензия</string>
+    <string name="about_third_party">Лицензии сторонних компонентов</string>
+    <string name="about_components">Компоненты и версии</string>
+    <string name="about_full_texts">Полные тексты лицензий</string>
     <string name="settings_version">Версия</string>
     <string name="player_audio_only">Только звук</string>
     <string name="player_listening">Идёт прослушивание…</string>

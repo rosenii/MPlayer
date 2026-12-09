@@ -129,6 +129,7 @@ fun MainShell(
     proUnlocked: Boolean,
     onOpenPro: () -> Unit,
     onOpenDebug: () -> Unit,
+    onOpenAbout: () -> Unit,
     /** Pages made the app's Home from their More menu; [HomePages.active] replaces the regular Home tab. */
     homePages: HomePages,
     onSelectHomePage: (LibraryKind?) -> Unit,
@@ -582,6 +583,7 @@ fun MainShell(
                                 proUnlocked = proUnlocked,
                                 onOpenPro = onOpenPro,
                                 onOpenDebug = onOpenDebug,
+                                onOpenAbout = onOpenAbout,
                             )
                         }
                     }

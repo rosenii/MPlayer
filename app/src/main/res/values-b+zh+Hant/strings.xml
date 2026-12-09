@@ -92,6 +92,12 @@
     <string name="settings_background_play">背景播放</string>
     <string name="settings_background_play_summary">切到背景或鎖定螢幕後繼續播放，關閉則自動暫停影片</string>
     <string name="settings_about">關於</string>
+    <string name="about_view_source">檢視原始碼</string>
+    <string name="about_feedback">回報問題</string>
+    <string name="about_license">授權條款</string>
+    <string name="about_third_party">第三方授權條款</string>
+    <string name="about_components">使用的元件與版本</string>
+    <string name="about_full_texts">授權條款全文</string>
     <string name="settings_version">版本</string>
     <string name="player_audio_only">僅聽音訊</string>
     <string name="player_listening">正在聆聽中...</string>
