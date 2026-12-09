@@ -420,6 +420,11 @@
     <string name="settings_music_playback">Lecture musicale</string>
     <string name="settings_net_music_default_quality">Qualité par défaut de la musique réseau</string>
     <string name="settings_net_music_default_quality_summary">Qualité à laquelle démarre un titre en ligne. Si la source n\'en propose pas, la plus proche disponible est utilisée.</string>
+    <string name="settings_search_queue_mode">Ajouter les résultats de recherche à la liste</string>
+    <string name="settings_search_queue_mode_summary">Comment un titre touché dans les résultats de recherche rejoint la liste de lecture.</string>
+    <string name="settings_search_queue_current">Seulement le titre en cours</string>
+    <string name="settings_search_queue_loaded">Résultats de recherche chargés</string>
+    <string name="settings_search_queue_new">Nouvelle liste et ajout</string>
     <string name="settings_net_music_cache">Cache de la musique réseau</string>
     <string name="settings_net_music_cache_summary">Conserve sur l\'appareil les titres en ligne écoutés pour ne pas les retélécharger en cas de relecture ou de déplacement.</string>
     <string name="settings_net_music_cache_off">Pas de cache</string>

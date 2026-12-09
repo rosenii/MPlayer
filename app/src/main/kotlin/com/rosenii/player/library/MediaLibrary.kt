@@ -47,6 +47,8 @@ data class MediaEntry(
     val folderPath: String,
     val folderName: String,
     val isVideo: Boolean,
+    /** Cover address for an item that has no file to read one from (a streamed song in the history); null otherwise. */
+    val artwork: String? = null,
 )
 
 /** A folder of the media library as reported by MediaStore. */

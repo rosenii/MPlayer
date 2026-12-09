@@ -27,6 +27,8 @@ data class RecentPlay(
     val artist: String? = null,
     /** Valid listens: a play counts once it has been heard for more than [PlaybackHistory.VALID_FRACTION] of the song. Videos stay 0. */
     val listenCount: Int = 0,
+    /** Cover address of a streamed song (a small cached file), remembered so the history can show it; null for none. */
+    val artwork: String? = null,
 )
 
 /** One row of the Play history page: a [RecentPlay] seen as "how often, and when last". */
@@ -39,6 +41,7 @@ data class ListenRecord(
     val lastOpenedAt: Long,
     /** Videos are listed too but never counted: [count] stays 0. */
     val isVideo: Boolean = false,
+    val artwork: String? = null,
 )
 
 fun RecentPlay.toListenRecord() = ListenRecord(
@@ -48,6 +51,7 @@ fun RecentPlay.toListenRecord() = ListenRecord(
     count = listenCount,
     lastOpenedAt = updatedAt,
     isVideo = isVideo,
+    artwork = artwork,
 )
 
 /**
@@ -81,9 +85,21 @@ class PlaybackHistory(context: Context) {
         val merged = if (existing == null) {
             entry
         } else {
-            entry.copy(artist = entry.artist ?: existing.artist, listenCount = existing.listenCount)
+            entry.copy(
+                artist = entry.artist ?: existing.artist,
+                listenCount = existing.listenCount,
+                artwork = entry.artwork ?: existing.artwork,
+            )
         }
         entries = (listOf(merged) + entries.filterNot { it.uri == entry.uri }).take(MAX_ENTRIES)
+        persist()
+    }
+
+    /** Remembers the cover of an item already in the history; the order and the other fields stay as they are. */
+    fun setArtwork(uri: String, artwork: String) {
+        val existing = entries.firstOrNull { it.uri == uri } ?: return
+        if (existing.artwork == artwork) return
+        entries = entries.map { if (it.uri == uri) it.copy(artwork = artwork) else it }
         persist()
     }
 
@@ -201,6 +217,7 @@ class PlaybackHistory(context: Context) {
                             updatedAt = json.optLong(KEY_UPDATED, 0L),
                             artist = json.optString(KEY_ARTIST, "").takeIf { it.isNotEmpty() },
                             listenCount = json.optInt(KEY_COUNT, 0),
+                            artwork = json.optString(KEY_ARTWORK, "").takeIf { it.isNotEmpty() },
                         ),
                     )
                 }
@@ -243,7 +260,8 @@ class PlaybackHistory(context: Context) {
                     .put(KEY_POSITION, entry.positionMs)
                     .put(KEY_UPDATED, entry.updatedAt)
                     .put(KEY_ARTIST, entry.artist ?: "")
-                    .put(KEY_COUNT, entry.listenCount),
+                    .put(KEY_COUNT, entry.listenCount)
+                    .put(KEY_ARTWORK, entry.artwork ?: ""),
             )
         }
         return array
@@ -267,6 +285,7 @@ class PlaybackHistory(context: Context) {
         private const val KEY_UPDATED = "updated"
         private const val KEY_ARTIST = "artist"
         private const val KEY_COUNT = "count"
+        private const val KEY_ARTWORK = "artwork"
 
         // The retired ListenStats store.
         private const val LEGACY_PREFS_NAME = "listen_stats"

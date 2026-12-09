@@ -56,7 +56,7 @@ MPlayer 是一款面向 Android 的本地 / 网络媒体播放器。它想解决
 - **本地优先**：没有账号体系、没有统计 SDK、没有云端同步；收藏、历史、设置都只留在本机。
 - **能调**：从解码器、HDR、缓冲策略，到每一个手势、字幕样式、歌词模糊，都做成了可切换的选项。
 
-> 本 README 对应 1.2.0 源码快照。文中路径均相对于仓库根目录。
+> 本 README 对应 0.1.0 源码快照。文中路径均相对于仓库根目录。
 > 本项目是**源码可见（source-available）**项目：源码公开供阅读、学习与非商业使用，但不是 OSI 定义的开源软件，详见[许可证](#许可证)。
 
 ## 功能特性
@@ -184,6 +184,112 @@ MPlayer 是一款面向 Android 的本地 / 网络媒体播放器。它想解决
 
 > Android 17 起，投屏与局域网来源会额外请求「本地网络」权限；拒绝后仍可播放本地文件，但发现不了设备。
 
+## 构建
+
+### 环境要求
+
+| 依赖 | 版本 / 说明 |
+| --- | --- |
+| JDK | 21（Miuix main 与 Compose 1.13 使用 JVM 21 字节码） |
+| Android SDK | Platform 37（minor 2，即 `compileSdk 37.2`），首次构建前接受许可 |
+| Android NDK | `27.2.12479018`，仅本地编译 FFmpeg 音频解码器时需要 |
+| Gradle | 9.9.3（仓库自带 wrapper，无需另装） |
+| 网络 | 首次构建需要克隆 Miuix 与 Media3 / FFmpeg 源码 |
+
+### 第一步：发布两个本地依赖
+
+`settings.gradle.kts` 把下面两个依赖**只**指向 `mavenLocal()`——它们没有发布到公共 Maven，必须先在本地构建并发布：
+
+```bash
+# 1) 从上游 main 构建 Miuix，发布为 0.9.5-alpha-main
+./scripts/publish-miuix-main.sh
+
+# 2) 从 Media3 源码构建 FFmpeg 音频解码器，发布为 1.12.0-rc01
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+./scripts/publish-media3-ffmpeg.sh
+
+# 3) 编译
+./gradlew :app:assembleDebug
+```
+
+两个脚本的要点：
+
+- `scripts/publish-miuix-main.sh [目录]`：克隆 `compose-miuix-ui/miuix` 的 `main`，用 `-Palpha=-main` 发布依赖到的模块到 `~/.m2`。可用 `MIUIX_REF` 固定某个分支 / tag / commit。
+- `scripts/publish-media3-ffmpeg.sh [工作目录]`：取 `gradle/libs.versions.toml` 里的 Media3 版本，编译 `decoder_ffmpeg`（只含 AC3 / E-AC3 / DTS / MLP / TrueHD 五个解码器，避免 APK 膨胀）并发布到 `~/.m2`。可用 `MEDIA3_REF`、`FFMPEG_REF` 覆盖版本。
+
+> 缓存好 `~/.m2` 后，日常构建不再需要重复这两步。
+
+### 编译与安装
+
+```bash
+./gradlew :app:assembleDebug      # 调试包（包名带 .debug 后缀，可与正式包共存）
+./gradlew :app:assembleRelease    # 正式包（R8 压缩 + 资源收缩）
+```
+
+产物在 `app/build/outputs/apk/<buildType>/` 下，按 ABI 拆分，并额外生成 universal 包；用 `adb install -r` 安装其中任意一个即可。
+
+### 签名
+
+正式包从环境变量读取签名配置，未提供时回退到 debug key：
+
+| 变量 | 含义 |
+| --- | --- |
+| `KEYSTORE_PATH` | keystore 文件路径 |
+| `KEYSTORE_PASSWORD` | keystore 密码 |
+| `KEY_ALIAS` | 密钥别名 |
+| `KEY_PASSWORD` | 密钥密码 |
+
+keystore 已被 `.gitignore` 排除（`*.jks`、`*.keystore`），不要提交到仓库。
+
+### ABI 与体积
+
+- 拆分的 ABI：`armeabi-v7a`、`arm64-v8a`、`x86_64`，另出 universal 包。
+- Release 开启 R8 与资源收缩；`android.enableResourceOptimizations=false` 是为规避 AGP 9.5 在 ABI 拆分下产出空资源包的已知问题（见 `gradle.properties`）。
+
+## 持续集成与发布
+
+`.github/workflows/release.yml`：
+
+- 触发：推送到 `main`、推送 `v*` 标签，或手动 `workflow_dispatch`（可填 tag 与 prerelease）。
+- 流程：JDK 21 → 接受 SDK 许可 → 解析 Miuix main 的 commit 并缓存 / 构建 → 缓存 / 构建 FFmpeg 解码器 → 从 secret 解码 keystore → `assembleRelease` → 收集产物。
+- 需要的 Secrets：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。
+- 每次推送都会上传签名 APK 作为 workflow artifact；**只有 tag 才会创建 GitHub Release**。
+- 产物命名：`MPlayer-v{版本}-{universal|arm64-v8a|armeabi-v7a|x86_64}.apk`，以及 R8 的 `mapping-v{版本}.txt`。
+
+## 项目结构
+
+```
+.
+├── app/
+│   ├── build.gradle.kts              # 应用模块：SDK、ABI 拆分、签名、依赖
+│   ├── proguard-rules.pro            # R8 保留规则（SMBJ、蜘蛛 jar、QuickJS 等）
+│   └── src/main/
+│       ├── AndroidManifest.xml       # 权限、单 Activity、MediaSessionService
+│       ├── kotlin/com/rosenii/player/
+│       │   ├── MainActivity.kt       # 唯一 Activity，承载 Compose 与崩溃提示
+│       │   ├── PlayerApplication.kt  # 崩溃日志、为蜘蛛 jar 补发 Activity 生命周期
+│       │   ├── PlaybackService.kt    # MediaSessionService，持有并重建 ExoPlayer
+│       │   ├── AppLog.kt / CrashLog.kt / AppLanguage.kt
+│       │   ├── library/              # 媒体库、收藏、播放历史、隐私空间（本地状态）
+│       │   ├── network/              # 网络来源、订阅、Emby / VOD / IPTV、插件引擎、缓存、投屏
+│       │   ├── player/               # 播放设置、字幕样式、音频处理、色彩、睡眠定时
+│       │   └── ui/                   # Compose：外壳、页面、播放器、各类组件
+│       └── res/                      # 图标与 9 种语言的字符串
+├── assets/launcher-icon.png          # 启动图标源图（脚本据此生成各密度图标）
+├── gradle/libs.versions.toml         # 版本目录（依赖与插件版本）
+├── LICENSE                           # PolyForm Noncommercial License 1.0.0
+├── THIRD-PARTY-LICENSES.md           # 第三方组件及其许可证（含 Apache-2.0、LGPL-2.1 全文）
+├── scripts/
+│   ├── publish-miuix-main.sh         # 从上游 main 发布 Miuix 到 mavenLocal
+│   ├── publish-media3-ffmpeg.sh      # 构建并发布 FFmpeg 音频解码器
+│   └── generate-launcher-icons.py    # 由源图生成启动图标
+├── .github/workflows/release.yml     # 构建签名 APK 与 GitHub Release
+├── settings.gradle.kts               # mavenLocal 专属仓库、模块声明
+├── build.gradle.kts / gradle.properties / gradlew
+└── README.md
+```
+
+规模参考：128 个 Kotlin 文件、约 3.9 万行代码。
 
 ## 技术栈
 
@@ -232,6 +338,12 @@ MPlayer 是一款面向 Android 的本地 / 网络媒体播放器。它想解决
 - 构建强依赖本地发布的 Miuix 与 FFmpeg 解码器；不运行两个脚本无法直接编译。
 
 ## 常见问题
+
+**编译报找不到 `top.yukonga.miuix.kmp:*` 或 `media3-decoder-ffmpeg`？**
+没有先执行 `scripts/publish-miuix-main.sh` 与 `scripts/publish-media3-ffmpeg.sh`。`settings.gradle.kts` 对这两组依赖只查 `mavenLocal`。
+
+**找不到 `compileSdk 37.2` / 构建提示 SDK 版本不匹配？**
+更新 Android Studio 与 SDK Manager，安装 Platform 37 的 minor 版本；本项目需要 AGP 9.5 对 minor API level 的支持。
 
 **4K 视频有画面没声音？**
 大概率是 AC3 / E-AC3 / DTS / TrueHD 音轨。正式包内置了自编译的 FFmpeg 解码器；本地调试请确认已发布 `media3-decoder-ffmpeg`。

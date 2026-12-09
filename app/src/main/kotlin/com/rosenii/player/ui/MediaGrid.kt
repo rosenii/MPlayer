@@ -144,7 +144,7 @@ fun MediaGridCard(
                     artwork(Modifier.fillMaxSize(), 10.dp, 32.dp)
                 } else {
                     MediaArtwork(
-                        uri = entry.uri,
+                        uri = entry.artwork ?: entry.uri,
                         isVideo = entry.isVideo,
                         modifier = Modifier.fillMaxSize(),
                         cornerRadius = 10.dp,

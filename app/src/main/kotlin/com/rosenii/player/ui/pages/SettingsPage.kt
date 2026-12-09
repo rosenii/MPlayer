@@ -132,6 +132,12 @@ fun SettingsPage(
         stringResource(R.string.settings_spider_popup_smart),
         stringResource(R.string.settings_spider_popup_block),
     )
+    var searchQueueMode by remember { mutableStateOf(com.rosenii.player.network.SearchQueueMode.mode(context)) }
+    val searchQueueModeItems = listOf(
+        stringResource(R.string.settings_search_queue_current),
+        stringResource(R.string.settings_search_queue_loaded),
+        stringResource(R.string.settings_search_queue_new),
+    )
     val netMusicQualityItems = listOf(
         stringResource(R.string.music_quality_low),
         stringResource(R.string.music_quality_standard),
@@ -333,6 +339,17 @@ fun SettingsPage(
                     summary = stringResource(R.string.settings_music_mini_lyrics_summary),
                     checked = layout.musicMiniLyrics,
                     onCheckedChange = { onLayoutChange(layout.copy(musicMiniLyrics = it)) },
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_search_queue_mode),
+                    summary = stringResource(R.string.settings_search_queue_mode_summary),
+                    items = searchQueueModeItems,
+                    selectedIndex = searchQueueMode,
+                    onSelectedIndexChange = { index ->
+                        searchQueueMode = index
+                        com.rosenii.player.network.SearchQueueMode.setMode(context, index)
+                    },
+                    backdrop = backdrop,
                 )
                 GlassDropdownPreference(
                     title = stringResource(R.string.settings_net_music_default_quality),

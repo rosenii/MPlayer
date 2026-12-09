@@ -410,6 +410,11 @@
     <string name="settings_music_playback">음악 재생</string>
     <string name="settings_net_music_default_quality">네트워크 음악 기본 음질</string>
     <string name="settings_net_music_default_quality_summary">온라인 곡이 시작될 때의 음질입니다. 음원에 해당 음질이 없으면 가장 가까운 음질을 사용합니다.</string>
+    <string name="settings_search_queue_mode">검색 결과를 재생 목록에 추가</string>
+    <string name="settings_search_queue_mode_summary">음악 검색 결과에서 곡을 눌렀을 때 재생 목록에 추가하는 방식입니다.</string>
+    <string name="settings_search_queue_current">재생하는 곡만 추가</string>
+    <string name="settings_search_queue_loaded">불러온 검색 결과</string>
+    <string name="settings_search_queue_new">새 목록을 만들어 추가</string>
     <string name="settings_net_music_cache">네트워크 음악 캐시</string>
     <string name="settings_net_music_cache_summary">재생한 온라인 곡을 기기에 저장해 다시 재생하거나 탐색할 때 다시 받지 않습니다.</string>
     <string name="settings_net_music_cache_off">캐시 안 함</string>

@@ -415,6 +415,11 @@
     <string name="settings_music_playback">Musikwiedergabe</string>
     <string name="settings_net_music_default_quality">Standardqualität für Netzwerkmusik</string>
     <string name="settings_net_music_default_quality_summary">Qualität, mit der ein Online-Titel startet. Bietet die Musikquelle sie nicht an, wird die nächstliegende Stufe verwendet.</string>
+    <string name="settings_search_queue_mode">Suchergebnisse zur Wiedergabeliste hinzufügen</string>
+    <string name="settings_search_queue_mode_summary">Wie ein in den Suchergebnissen angetippter Titel in die Wiedergabeliste kommt.</string>
+    <string name="settings_search_queue_current">Nur den abgespielten Titel</string>
+    <string name="settings_search_queue_loaded">Geladene Suchergebnisse</string>
+    <string name="settings_search_queue_new">Neue Liste erstellen und hinzufügen</string>
     <string name="settings_net_music_cache">Netzwerk-Musikcache</string>
     <string name="settings_net_music_cache_summary">Speichert zuletzt gespielte Online-Titel auf dem Gerät, damit sie beim erneuten Abspielen oder Spulen nicht neu geladen werden.</string>
     <string name="settings_net_music_cache_off">Kein Cache</string>

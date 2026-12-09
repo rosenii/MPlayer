@@ -68,6 +68,7 @@ import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.PrivateSpaceStore
 import com.rosenii.player.library.RecentPlay
+import com.rosenii.player.library.toFavorite
 import com.rosenii.player.library.toListenRecord
 import com.rosenii.player.library.hasMediaPermission
 import com.rosenii.player.library.MediaLibrary
@@ -741,6 +742,12 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             return@DisposableEffect onDispose { }
         }
         fun refresh() {
+            // A streamed song's cover arrives after it started: keep it with its history entry too.
+            p.currentMediaItem?.let { current ->
+                val currentUri = (current.localConfiguration?.uri ?: current.requestMetadata.mediaUri)?.toString()
+                val currentArt = current.mediaMetadata.artworkUri?.toString()
+                if (currentUri != null && currentArt != null) history.setArtwork(currentUri, currentArt)
+            }
             val active = p.mediaItemCount > 0 &&
                 p.playbackState != Player.STATE_IDLE &&
                 p.playbackState != Player.STATE_ENDED
@@ -849,6 +856,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     val netSongOpener = remember { arrayOfNulls<(FavoriteItem, List<FavoriteItem>) -> Unit>(1) }
     // Uri the last network-music queue started with: what the favorites queued behind it wait for.
     val lastNetStart = remember { arrayOfNulls<String>(1) }
+    // The song a search result tap started or joined (null until it is resolved), and the favorites' follower queue
+    // (defined further down) that the rest of the loaded results are handed to.
+    val lastSearchStart = remember { arrayOfNulls<String>(1) }
+    val queueFollowersRef = remember { arrayOfNulls<(List<FavoriteItem>, String) -> Unit>(1) }
     val remotePlayFailed = stringResource(R.string.remote_play_failed)
     // Opens a favorite: local files play, local folders open the library at that folder, network
     // folders open the source at that directory and network files are resolved through their provider.
@@ -1053,6 +1064,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     // Plays a song of a search: with [join] it is added to the queue that is playing (and played), otherwise
     // (or when no music queue is playing) it starts a new queue of its own.
     val playSearchedSong: (MediaEntry, Boolean) -> Unit = { entry, join ->
+        lastSearchStart[0] = entry.uri
         val p = player
         val joined = join && p != null && queueIsMusic(p) &&
             p.playInQueue(QueueItem(Uri.parse(entry.uri), entry.title, entry.artist))
@@ -1109,15 +1121,40 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             }
         }
     }
+    // Settings → "Add search results to playlist": what a tapped result does to the play queue (see SearchQueueMode).
+    // Only the tapped song joins the queue that is playing; or the loaded results are queued behind it; or a new queue
+    // of the tapped song and the loaded results replaces the old one. The results after the tapped one come first, then
+    // the ones before it, like the favorites' queue; they are resolved in the background and appended as they are.
     val musicSearchPlay: (NetworkSong, List<NetworkSong>) -> Unit = { song, siblings ->
         resolveJob?.cancel()
+        val queueMode = com.rosenii.player.network.SearchQueueMode.mode(context)
+        val followers = if (queueMode == com.rosenii.player.network.SearchQueueMode.CURRENT_ONLY) {
+            emptyList()
+        } else {
+            val at = siblings.indexOfFirst { it.item.id == song.item.id && it.site.bindKey == song.site.bindKey }
+                .coerceAtLeast(0)
+            (siblings.drop(at + 1) + siblings.take(at)).map { other ->
+                FavoriteItem(
+                    kind = FavoriteKind.NetworkSong,
+                    name = other.item.displayTitle,
+                    target = other.item.id,
+                    thumbnailUri = musicProviderFor(other.site).imageUrl(other.item, EmbyImageType.Primary),
+                    siteKey = other.site.bindKey,
+                    artist = SearchSongs.artistOf(other.item),
+                )
+            }
+        }
+        lastSearchStart[0] = null
         // Open the player right away, while the tapped card is still the active expansion source: resolving the
         // stream can take seconds, and a page pushed after that no longer collapses back into the card.
         resolvingPlay = true
         val shownTitle = song.item.displayTitle
         pendingMusic = PendingMusic(shownTitle, searchSongInfoOf(song, musicProviderFor(song.site), shownTitle))
         openRoute(Route.Player)
-        resolveJob = scope.launch { resolveAndPlay(song, true) }
+        resolveJob = scope.launch {
+            resolveAndPlay(song, queueMode != com.rosenii.player.network.SearchQueueMode.NEW_LIST)
+            if (followers.isNotEmpty()) lastSearchStart[0]?.let { queueFollowersRef[0]?.invoke(followers, it) }
+        }
     }
     // What the player page shows of a music-source song before its stream is known (see [PendingMusic]).
     val pendingMusicOf: (AudioSong) -> PendingMusic = { song ->
@@ -1190,12 +1227,33 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             abandonResolving()
         }
     }
-    val musicAudioPlay: (AudioSong, List<AudioSong>) -> Unit = { song, _ ->
+    val musicAudioPlay: (AudioSong, List<AudioSong>) -> Unit = { song, siblings ->
         resolveJob?.cancel()
+        val queueMode = com.rosenii.player.network.SearchQueueMode.mode(context)
+        val followers = if (queueMode == com.rosenii.player.network.SearchQueueMode.CURRENT_ONLY) {
+            emptyList()
+        } else {
+            val at = siblings.indexOfFirst { it.id == song.id && it.source.key == song.source.key }.coerceAtLeast(0)
+            (siblings.drop(at + 1) + siblings.take(at)).map { other ->
+                FavoriteItem(
+                    kind = FavoriteKind.NetworkSong,
+                    name = other.title,
+                    target = other.id,
+                    thumbnailUri = other.coverUrl,
+                    siteKey = MusicPluginEngine.siteKeyOf(other.source),
+                    artist = other.artist,
+                    extra = other.raw,
+                )
+            }
+        }
+        lastSearchStart[0] = null
         resolvingPlay = true
         pendingMusic = pendingMusicOf(song)
         openRoute(Route.Player)
-        resolveJob = scope.launch { resolveAndPlayAudio(song, true) }
+        resolveJob = scope.launch {
+            resolveAndPlayAudio(song, queueMode != com.rosenii.player.network.SearchQueueMode.NEW_LIST)
+            if (followers.isNotEmpty()) lastSearchStart[0]?.let { queueFollowersRef[0]?.invoke(followers, it) }
+        }
     }
     // A favorite whose audio is completely in the network music cache: its stream entry, without asking its site / music
     // source (which is what makes it playable offline, and instant online). Null when it is not (fully) cached.
@@ -1365,6 +1423,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             }
         }
     }
+    queueFollowersRef[0] = queueFavoriteFollowers
     // A favorited site song: the player opens at once (expanding from the tapped card), then the site is looked
     // up again and the song's stream resolved like a fresh search result.
     netSongOpener[0] = { item, followers ->
@@ -1464,6 +1523,41 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     queueFavoriteFollowers(ordered.drop(leading.size), first.uri)
                 }
             }
+        }
+    }
+
+    // A song tapped in the Music tab of the Play history: like the favorites, the history list (local songs and
+    // streamed ones alike) becomes the play queue. A streamed song is recognized by the registry of resolved songs
+    // (see SearchSongs) and played the favorites' way, so it is resolved again instead of replaying a stale address.
+    // Entries that are neither in the library nor known as streamed songs (deleted files) are left out of the queue.
+    val playHistoryMusic: (List<MediaEntry>, MediaEntry) -> Unit = { entries, tapped ->
+        val byUri = mediaLibrary.library.items.associateBy { it.uri }
+        fun asFavorite(entry: MediaEntry): FavoriteItem? {
+            val info = SearchSongs.find(entry.uri)
+            return when {
+                info != null -> FavoriteItem(
+                    kind = FavoriteKind.NetworkSong,
+                    name = info.title.ifBlank { entry.title },
+                    target = info.itemId,
+                    thumbnailUri = info.coverUrl,
+                    siteKey = info.siteKey,
+                    artist = info.artist ?: entry.artist,
+                    extra = info.extra,
+                )
+                byUri[entry.uri] != null -> byUri.getValue(entry.uri).toFavorite()
+                else -> null
+            }
+        }
+        val start = asFavorite(tapped)
+        if (start == null) {
+            startMedia(
+                uri = tapped.uri,
+                title = tapped.title,
+                startPositionMs = history.positionFor(tapped.uri),
+                durationMs = tapped.durationMs,
+            )
+        } else {
+            playFavoriteMusic(entries.mapNotNull(::asFavorite).distinctBy { it.key }, start)
         }
     }
 
@@ -2013,6 +2107,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                                 durationMs = entry.durationMs,
                             )
                         },
+                        onPlayMusicQueue = playHistoryMusic,
                         onRemove = history::remove,
                         onClear = { video -> history.clear(video) },
                     )

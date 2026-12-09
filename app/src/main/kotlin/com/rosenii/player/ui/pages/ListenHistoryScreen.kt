@@ -103,6 +103,11 @@ fun ListenHistoryScreen(
     onViewChange: (PageView) -> Unit,
     onBack: () -> Unit,
     onPlay: (MediaEntry) -> Unit,
+    /**
+     * A song tapped in the Music tab: the list that was showing (local and streamed songs alike) and the tapped
+     * song, so the whole list can become the play queue like the one of "My favorites".
+     */
+    onPlayMusicQueue: (List<MediaEntry>, MediaEntry) -> Unit = { _, entry -> onPlay(entry) },
     onRemove: (String) -> Unit,
     /** Clears the history of the tab that is showing (true = videos). */
     onClear: (Boolean) -> Unit,
@@ -293,7 +298,7 @@ fun ListenHistoryScreen(
                             mediaItems(
                                 entries = entries,
                                 layout = fileLayout,
-                                onClick = onPlay,
+                                onClick = if (videoTab) onPlay else { entry -> onPlayMusicQueue(entries, entry) },
                                 onLongClick = { removing = it },
                                 descriptionOf = descriptionOf,
                                 trailingOf = if (videoTab) null else countTrailing,
@@ -383,7 +388,7 @@ fun ListenHistoryScreen(
                         layout = fileLayout,
                         onClick = { entry ->
                             dismissSearchInput()
-                            onPlay(entry)
+                            if (videoTab) onPlay(entry) else onPlayMusicQueue(results, entry)
                         },
                         descriptionOf = descriptionOf,
                         trailingOf = if (videoTab) null else countTrailing,
@@ -472,4 +477,5 @@ private fun ListenRecord.toPlaceholderEntry() = MediaEntry(
     folderPath = "",
     folderName = "",
     isVideo = isVideo,
+    artwork = artwork,
 )

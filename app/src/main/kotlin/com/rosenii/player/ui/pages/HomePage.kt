@@ -591,7 +591,7 @@ private fun RecentGridCard(
         Column(modifier = Modifier.padding(8.dp)) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 MediaArtwork(
-                    uri = entry.uri,
+                    uri = entry.artwork ?: entry.uri,
                     isVideo = entry.isVideo,
                     modifier = Modifier.fillMaxWidth().height(96.dp),
                     cornerRadius = 10.dp,
@@ -670,7 +670,7 @@ private fun RecentRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MediaThumbnail(
-                uri = entry.uri,
+                uri = entry.artwork ?: entry.uri,
                 isVideo = entry.isVideo,
                 size = 44.dp,
             )

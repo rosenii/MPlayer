@@ -456,6 +456,11 @@
     <string name="settings_music_mini_lyrics_summary">開啟後，在進度條左上方顯示當前歌詞行，點擊可開啟歌詞。</string>
     <string name="settings_net_music_default_quality">網路音樂預設音質</string>
     <string name="settings_net_music_default_quality_summary">線上歌曲開始播放時使用的音質；音源沒有該音質時，自動使用最接近的音質。</string>
+    <string name="settings_search_queue_mode">搜尋結果加入播放清單</string>
+    <string name="settings_search_queue_mode_summary">在音樂頁搜尋結果中點播歌曲時，如何加入播放清單。</string>
+    <string name="settings_search_queue_current">僅加入目前播放內容</string>
+    <string name="settings_search_queue_loaded">已載入的搜尋結果</string>
+    <string name="settings_search_queue_new">新建清單並加入</string>
     <string name="settings_net_music_cache">網路音樂快取</string>
     <string name="settings_net_music_cache_summary">將播放過的線上歌曲快取到本機，重複播放與拖動進度時無需重新下載。</string>
     <string name="settings_net_music_cache_off">不快取</string>

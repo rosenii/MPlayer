@@ -174,7 +174,7 @@ fun MediaRowCard(
                     artwork(Modifier.fillMaxSize(), 12.dp, 28.dp)
                 } else {
                     MediaArtwork(
-                        uri = entry.uri,
+                        uri = entry.artwork ?: entry.uri,
                         isVideo = entry.isVideo,
                         modifier = Modifier.fillMaxSize(),
                         cornerRadius = 12.dp,
