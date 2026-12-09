@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,6 +46,8 @@ import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.PageView
 import com.rosenii.player.ui.PageViewMenu
 import com.rosenii.player.ui.ShellHost
+import com.rosenii.player.ui.SortKey
+import com.rosenii.player.ui.formatDuration
 import com.rosenii.player.ui.ViewPage
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.sortedFor
@@ -65,6 +68,8 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
+import top.yukonga.miuix.kmp.glass.GlassTabRow
+import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
@@ -84,10 +89,10 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * "听歌历史": every song that was played, with how many valid listens (heard past 60%) it has. Built like the
- * Music page: a glass top bar with Search / Sort / More, the same list-grid and card styles, but each card ends
- * with its listen count instead of the play-next "+". Tapping plays the song; long-pressing offers removing it
- * from the history.
+ * "播放历史": everything that was played, split into a Music and a Videos tab by a neutral glass tab row under the
+ * top bar (like the favorites page). Top bar: Search / Sort / More. Music cards end with their listen count (heard
+ * past 60%) instead of the play-next "+"; videos are listed but not counted, so their sort menu has no listen
+ * count. Tapping plays; long-pressing offers removing the item from the history.
  */
 @Composable
 fun ListenHistoryScreen(
@@ -100,7 +105,10 @@ fun ListenHistoryScreen(
     onPlay: (MediaEntry) -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
+    initialTab: Int = 0,
 ) {
+    var tabIndex by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
+    val videoTab = tabIndex == 1
     var showSortMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<MediaEntry?>(null) }
@@ -113,20 +121,37 @@ fun ListenHistoryScreen(
     val sortAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
 
-    // Songs that are still in the library use their real entry (artwork, artist); others (network songs, deleted
+    // Items that are still in the library use their real entry (artwork, artist); others (network items, deleted
     // files) are shown from what the history remembers.
-    val localByUri = remember(library) { library.music.associateBy { it.uri } }
+    val localMusic = remember(library) { library.music.associateBy { it.uri } }
+    val localVideos = remember(library) { library.videos.associateBy { it.uri } }
     val counts = remember(records) { records.associate { it.uri to it.count } }
-    val entries = remember(records, localByUri, view) {
+    // A listen count sort chosen on the Music tab falls back to Default on the Videos tab.
+    val tabView = if (videoTab && view.sort == SortKey.PlayCount) view.copy(sort = SortKey.Default, ascending = false) else view
+    val videoLabel = stringResource(R.string.media_type_video)
+    val entries = remember(records, localMusic, localVideos, tabView, videoTab) {
         records
+            .filter { it.isVideo == videoTab }
             .sortedByDescending { it.lastOpenedAt }
             .sortedFor(
-                view,
+                tabView,
                 opened = { it.lastOpenedAt },
                 name = { it.title },
                 count = { it.count },
             )
-            .map { record -> localByUri[record.uri] ?: record.toPlaceholderEntry() }
+            .map { record -> (if (videoTab) localVideos else localMusic)[record.uri] ?: record.toPlaceholderEntry() }
+    }
+    // A video that is no longer in the library has no folder to describe it with.
+    val descriptionOf: ((MediaEntry) -> String)? = if (videoTab) {
+        { entry ->
+            when {
+                entry.folderName.isBlank() -> videoLabel
+                entry.durationMs > 0L -> "${entry.folderName} · ${formatDuration(entry.durationMs)}"
+                else -> entry.folderName
+            }
+        }
+    } else {
+        null
     }
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -154,7 +179,7 @@ fun ListenHistoryScreen(
                 .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
             topBar = {
                 GlassTopAppBar(
-                    title = stringResource(R.string.listen_history_title),
+                    title = stringResource(R.string.play_history_title),
                     isContentScrolled = contentUnderTopBar.value,
                     contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
                     backdrop = backdrop,
@@ -168,6 +193,26 @@ fun ListenHistoryScreen(
                                 contentDescription = stringResource(R.string.player_back),
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    },
+                    bottomContent = {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = PageHorizontalPadding)
+                                .padding(top = 6.dp, bottom = 12.dp),
+                        ) {
+                            GlassTabRow(
+                                tabs = listOf(
+                                    stringResource(R.string.browse_music),
+                                    stringResource(R.string.browse_videos),
+                                ),
+                                selectedIndex = tabIndex,
+                                onSelect = { tabIndex = it },
+                                backdrop = backdrop,
+                                surfaceAlpha = if (contentUnderTopBar.value) 1f else 0f,
+                                height = GlassTabRowDefaults.NeutralHeight,
+                                colors = GlassTabRowDefaults.neutralColors(),
                             )
                         }
                     },
@@ -224,15 +269,23 @@ fun ListenHistoryScreen(
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(listState, scrollBehavior, innerPadding) {
-                        item(key = "history-title") {
+                        item(key = "history-title-$tabIndex") {
                             SmallTitle(
-                                text = pluralStringResource(R.plurals.media_count_music, entries.size, entries.size),
+                                text = pluralStringResource(
+                                    if (videoTab) R.plurals.media_count_videos else R.plurals.media_count_music,
+                                    entries.size,
+                                    entries.size,
+                                ),
                             )
                         }
                         if (entries.isEmpty()) {
-                            item(key = "history-empty") {
+                            item(key = "history-empty-$tabIndex") {
                                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
-                                    BasicComponent(title = stringResource(R.string.listen_history_empty))
+                                    BasicComponent(
+                                        title = stringResource(
+                                            if (videoTab) R.string.play_history_empty_videos else R.string.listen_history_empty,
+                                        ),
+                                    )
                                 }
                             }
                         } else {
@@ -241,7 +294,8 @@ fun ListenHistoryScreen(
                                 layout = fileLayout,
                                 onClick = onPlay,
                                 onLongClick = { removing = it },
-                                trailingOf = countTrailing,
+                                descriptionOf = descriptionOf,
+                                trailingOf = if (videoTab) null else countTrailing,
                             )
                         }
                     }
@@ -254,13 +308,13 @@ fun ListenHistoryScreen(
             onDismissRequest = { showSortMenu = false },
             anchor = sortAnchor,
             backdrop = backdrop,
-            page = ViewPage.ListenHistory,
+            page = if (videoTab) ViewPage.VideoHistory else ViewPage.ListenHistory,
             effectiveLayout = fileLayout,
-            view = view,
+            view = tabView,
             onViewChange = onViewChange,
         )
 
-        val clearLabel = stringResource(R.string.listen_history_clear)
+        val clearLabel = stringResource(R.string.play_history_clear)
         GlassIconDropdownMenu(
             show = showMoreMenu,
             onDismissRequest = { showMoreMenu = false },
@@ -293,7 +347,7 @@ fun ListenHistoryScreen(
         GlassSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
-            label = stringResource(R.string.listen_history_search),
+            label = stringResource(R.string.play_history_search),
             scrollMaterialThreshold = SearchResultsTopGap,
             scrollOffset = {
                 if (searchList.firstVisibleItemIndex > 0) Float.MAX_VALUE else searchList.firstVisibleItemScrollOffset.toFloat()
@@ -330,7 +384,8 @@ fun ListenHistoryScreen(
                             dismissSearchInput()
                             onPlay(entry)
                         },
-                        trailingOf = countTrailing,
+                        descriptionOf = descriptionOf,
+                        trailingOf = if (videoTab) null else countTrailing,
                     )
                 }
             }
@@ -341,8 +396,8 @@ fun ListenHistoryScreen(
             show = removeEntry != null,
             onDismissRequest = { removing = null },
             backdrop = backdrop,
-            title = stringResource(R.string.listen_history_remove_title),
-            summary = stringResource(R.string.listen_history_remove_summary, removeEntry?.title.orEmpty()),
+            title = stringResource(R.string.play_history_remove_title),
+            summary = stringResource(R.string.play_history_remove_summary, removeEntry?.title.orEmpty()),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = { removing = null }, modifier = Modifier.weight(1f)) {
@@ -356,7 +411,7 @@ fun ListenHistoryScreen(
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Destructive,
                 ) {
-                    Text(text = stringResource(R.string.listen_history_remove), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(R.string.play_history_remove), style = MiuixTheme.textStyles.button)
                 }
             }
         }
@@ -365,8 +420,8 @@ fun ListenHistoryScreen(
             show = confirmClear,
             onDismissRequest = { confirmClear = false },
             backdrop = backdrop,
-            title = stringResource(R.string.listen_history_clear),
-            summary = stringResource(R.string.listen_history_clear_summary),
+            title = stringResource(R.string.play_history_clear),
+            summary = stringResource(R.string.play_history_clear_summary),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = { confirmClear = false }, modifier = Modifier.weight(1f)) {
@@ -380,7 +435,7 @@ fun ListenHistoryScreen(
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Destructive,
                 ) {
-                    Text(text = stringResource(R.string.listen_history_clear), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(R.string.play_history_clear), style = MiuixTheme.textStyles.button)
                 }
             }
         }
@@ -413,5 +468,5 @@ private fun ListenRecord.toPlaceholderEntry() = MediaEntry(
     mimeType = null,
     folderPath = "",
     folderName = "",
-    isVideo = false,
+    isVideo = isVideo,
 )

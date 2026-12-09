@@ -104,6 +104,7 @@ fun HomePage(
     onOpenFavorite: (FavoriteItem) -> Unit,
     onManageFavorite: (FavoriteItem) -> Unit,
     onOpenAllFavorites: () -> Unit = {},
+    onOpenPlayHistory: () -> Unit = {},
     onPullDown: (() -> Unit)? = null,
 ) {
     val allHidden = layout.homeRecentLimit == 0 &&
@@ -124,7 +125,10 @@ fun HomePage(
         onPullProgress = { pullProgress = it },
     ) {
         if (layout.homeRecentLimit > 0) {
-            item(key = "recent-title") { SmallTitle(text = stringResource(R.string.home_recent)) }
+            item(key = "recent-title") {
+                // "View all >" opens the play history page.
+                SectionTitleWithViewAll(text = stringResource(R.string.home_recent), onViewAll = onOpenPlayHistory)
+            }
             if (recent.isEmpty()) {
                 item(key = "recent-empty") {
                     Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
@@ -170,31 +174,7 @@ fun HomePage(
         if (layout.homeFavoritesLimit > 0) {
         item(key = "favorites-title") {
             // Same title as the other sections, with "View all >" on the right opening the favorites page.
-            Box(modifier = Modifier.fillMaxWidth()) {
-                SmallTitle(text = stringResource(R.string.home_favorites))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = PageHorizontalPadding - 2.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onOpenAllFavorites)
-                        .padding(vertical = 6.dp, horizontal = 2.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.emby_view_all),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                    )
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(start = 2.dp).size(16.dp),
-                    )
-                }
-            }
+            SectionTitleWithViewAll(text = stringResource(R.string.home_favorites), onViewAll = onOpenAllFavorites)
         }
         if (favorites.isEmpty()) {
             item(key = "favorites-empty") {
@@ -906,4 +886,35 @@ internal fun folderSourceRoute(item: FavoriteItem): Route? = when (item.kind) {
     FavoriteKind.RemoteFolder -> Route.Remote(item.sourceId, item.target)
     FavoriteKind.VodSite -> Route.Vod(item.target)
     else -> null
+}
+
+
+/** A Home section title with the "View all >" link on its right. */
+@Composable
+private fun SectionTitleWithViewAll(text: String, onViewAll: () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        SmallTitle(text = text)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = PageHorizontalPadding - 2.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onViewAll)
+                .padding(vertical = 6.dp, horizontal = 2.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.emby_view_all),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = 14.sp,
+                maxLines = 1,
+            )
+            Icon(
+                imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(start = 2.dp).size(16.dp),
+            )
+        }
+    }
 }

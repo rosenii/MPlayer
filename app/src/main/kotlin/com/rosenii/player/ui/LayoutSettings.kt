@@ -48,7 +48,7 @@ data class LayoutSettings(
         ViewPage.Folders -> foldersView
         ViewPage.Network -> networkView
         ViewPage.Private -> privateView
-        ViewPage.ListenHistory -> listenHistoryView
+        ViewPage.ListenHistory, ViewPage.VideoHistory -> listenHistoryView
     }
 
     fun withView(page: ViewPage, view: PageView): LayoutSettings = when (page) {
@@ -58,7 +58,7 @@ data class LayoutSettings(
         ViewPage.Folders -> copy(foldersView = view)
         ViewPage.Network -> copy(networkView = view)
         ViewPage.Private -> copy(privateView = view)
-        ViewPage.ListenHistory -> copy(listenHistoryView = view)
+        ViewPage.ListenHistory, ViewPage.VideoHistory -> copy(listenHistoryView = view)
     }
 
     /** The list / grid style a page shows: its own choice from the top-bar menu, else the Settings one. */

@@ -816,7 +816,7 @@ private fun MusicEntryRow(
                 title = stringResource(R.string.listen_history_title),
                 summary = historySummary,
                 icon = HistoryIcon,
-                route = Route.ListenHistory,
+                route = Route.ListenHistory(0),
                 sourceKey = "music-listen-history-entry",
                 onClick = onOpenHistory,
                 modifier = Modifier.weight(1f),

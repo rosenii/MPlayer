@@ -152,6 +152,7 @@ fun MainShell(
     favorites: List<FavoriteItem>,
     onOpenFavorite: (FavoriteItem) -> Unit,
     onOpenAllFavorites: () -> Unit,
+    onOpenPlayHistory: () -> Unit,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     privateKeys: Set<String>,
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
@@ -523,6 +524,7 @@ fun MainShell(
                                 onOpenFavorite = onOpenFavorite,
                                 onManageFavorite = { managingFavorite = it },
                                 onOpenAllFavorites = onOpenAllFavorites,
+                                onOpenPlayHistory = onOpenPlayHistory,
                                 onPullDown = onPullDownHome,
                             )
 

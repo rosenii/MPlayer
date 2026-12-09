@@ -594,7 +594,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
         }
     }
 
-    // Listening history: a song is added when it starts playing; it earns one "listen" once it has really been
+    // Play history: a song or video is added when it starts playing (videos are never counted); it earns one "listen" once it has really been
     // heard (wall-clock playing time, so seeking ahead does not help) for more than ListenStats.VALID_FRACTION
     // of its length. Looping or replaying the same song starts a new round.
     LaunchedEffect(player, listenStats) {
@@ -624,8 +624,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                 val elapsed = (now - last).coerceIn(0L, 2 * LISTEN_TICK_MS)
                 last = now
                 if (!p.isPlaying || liveRef.value != null) continue
-                // Only music counts; the tracks of an item are unknown until it is ready.
-                if (p.currentTracks.isEmpty || p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)) continue
+                // The tracks of an item are unknown until it is ready. Videos are listed but never counted.
+                if (p.currentTracks.isEmpty) continue
+                val isVideo = p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)
                 val item = p.currentMediaItem ?: continue
                 val uri = (item.localConfiguration?.uri ?: item.requestMetadata.mediaUri)?.toString() ?: continue
                 if (uri != trackedUri) {
@@ -636,9 +637,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     ?: uri.substringAfterLast('/').substringBefore('?')
                 val artist = item.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() }
                 if (!opened) {
-                    listenStats.markOpened(uri, title, artist)
+                    listenStats.markOpened(uri, title, artist, isVideo)
                     opened = true
                 }
+                if (isVideo) continue
                 heardMs += elapsed
                 val duration = p.duration
                 if (!counted && duration > 0L && heardMs > duration * ListenStats.VALID_FRACTION) {
@@ -1563,8 +1565,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             // The Music page's first row: the favorited songs, opening "My favorites" on its Music tab.
             favoriteMusicCount = publicFavorites.count { !it.isFolder && !it.isVideo },
             onOpenFavoriteMusic = { openRoute(Route.Favorites(0)) },
-            listenHistoryCount = publicListenRecords.size,
-            onOpenListenHistory = { openRoute(Route.ListenHistory) },
+            listenHistoryCount = publicListenRecords.count { !it.isVideo },
+            onOpenListenHistory = { openRoute(Route.ListenHistory(0)) },
             embedded = embedded,
             bottomPadding = bottomPadding,
             isHomePage = kind == homePages.active,
@@ -1692,6 +1694,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         favorites = publicFavorites,
                         onOpenFavorite = openFavorite,
                         onOpenAllFavorites = { openRoute(Route.Favorites()) },
+                        onOpenPlayHistory = { openRoute(Route.ListenHistory(0)) },
                         onSetFavorite = favoritesStore::setFavorite,
                         privateKeys = privateKeys,
                         onSetPrivate = setPrivateGated,
@@ -1802,8 +1805,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                     )
                 }
 
-                entry<Route.ListenHistory>(transition = NavTransitions.Expansion) {
+                entry<Route.ListenHistory>(transition = NavTransitions.Expansion) { route ->
                     ListenHistoryScreen(
+                        initialTab = route.tab,
                         records = publicListenRecords,
                         library = publicLibrary,
                         fileLayout = layoutSettings.layoutFor(ViewPage.ListenHistory),

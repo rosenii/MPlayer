@@ -50,6 +50,8 @@ fun BoxScope.PageViewMenu(
     val keys = when (page) {
         ViewPage.Network, ViewPage.Private -> listOf(SortKey.Default, SortKey.AddedDate, SortKey.Name)
         ViewPage.ListenHistory -> listOf(SortKey.Default, SortKey.OpenDate, SortKey.PlayCount, SortKey.Name)
+        // Videos have no watch count.
+        ViewPage.VideoHistory -> listOf(SortKey.Default, SortKey.OpenDate, SortKey.Name)
         else -> listOf(SortKey.Default, SortKey.OpenDate, SortKey.AddedDate, SortKey.Name)
     }
 

@@ -19,6 +19,8 @@ data class ListenRecord(
     val count: Int,
     /** Last time the song was opened (started playing). */
     val lastOpenedAt: Long,
+    /** Videos are listed too but never counted: [count] stays 0. */
+    val isVideo: Boolean = false,
 )
 
 /**
@@ -34,13 +36,19 @@ class ListenStats(context: Context) {
         private set
 
     /** A song started playing: adds it to the history (count 0 if new) and refreshes its opened time. */
-    fun markOpened(uri: String, title: String, artist: String?, now: Long = System.currentTimeMillis()) {
+    fun markOpened(
+        uri: String,
+        title: String,
+        artist: String?,
+        isVideo: Boolean = false,
+        now: Long = System.currentTimeMillis(),
+    ) {
         val existing = records.firstOrNull { it.uri == uri }
         val updated = existing?.copy(
             title = title.ifBlank { existing.title },
             artist = artist ?: existing.artist,
             lastOpenedAt = now,
-        ) ?: ListenRecord(uri, title, artist, count = 0, lastOpenedAt = now)
+        ) ?: ListenRecord(uri, title, artist, count = 0, lastOpenedAt = now, isVideo = isVideo)
         records = listOf(updated) + records.filterNot { it.uri == uri }
         persist()
     }
@@ -82,6 +90,7 @@ class ListenStats(context: Context) {
                             artist = json.optString(KEY_ARTIST, "").takeIf { it.isNotEmpty() },
                             count = json.optInt(KEY_COUNT, 0),
                             lastOpenedAt = json.optLong(KEY_OPENED, 0L),
+                            isVideo = json.optBoolean(KEY_VIDEO, false),
                         ),
                     )
                 }
@@ -98,7 +107,8 @@ class ListenStats(context: Context) {
                     .put(KEY_TITLE, r.title)
                     .put(KEY_ARTIST, r.artist ?: "")
                     .put(KEY_COUNT, r.count)
-                    .put(KEY_OPENED, r.lastOpenedAt),
+                    .put(KEY_OPENED, r.lastOpenedAt)
+                    .put(KEY_VIDEO, r.isVideo),
             )
         }
         prefs.edit().putString(KEY_RECORDS, array.toString()).apply()
@@ -115,5 +125,6 @@ class ListenStats(context: Context) {
         private const val KEY_ARTIST = "artist"
         private const val KEY_COUNT = "count"
         private const val KEY_OPENED = "opened"
+        private const val KEY_VIDEO = "video"
     }
 }

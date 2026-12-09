@@ -45,8 +45,8 @@ sealed interface Route : NavKey {
     /** All favorites, sorted into Music / Videos / Folders tabs; opened from "View all" on Home's Favorites title. */
     data class Favorites(val tab: Int = 0) : Route
 
-    /** Listening history of music (play counts), opened from the Music page's top row. */
-    data object ListenHistory : Route
+    /** Play history with a Music (0, with listen counts) and a Videos (1) tab; opened from the Music page and from Home's Recent title. */
+    data class ListenHistory(val tab: Int = 0) : Route
 
     /** Player gesture configuration, opened from Settings → Playback. */
     data object PlayerGestures : Route
