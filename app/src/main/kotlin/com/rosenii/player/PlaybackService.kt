@@ -3,6 +3,7 @@ package com.rosenii.player
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import androidx.media3.common.AudioAttributes
@@ -10,6 +11,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
@@ -39,7 +41,9 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.rosenii.player.network.HttpClients
 import com.rosenii.player.network.NetworkAuthRegistry
+import com.rosenii.player.network.NetSongMeta
 import com.rosenii.player.network.NetworkDataSourceFactory
+import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SourceCallFactory
 import com.rosenii.player.player.AudioTweakProcessor
 import com.rosenii.player.player.DecoderChoice
@@ -51,6 +55,13 @@ import com.rosenii.player.player.SubtitleBus
 import com.rosenii.player.player.SubtitleTrackSelector
 import com.rosenii.player.player.TriState
 import com.rosenii.player.player.VideoColor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.Call
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -200,6 +211,7 @@ class PlaybackService : MediaSessionService() {
             )
             if (s.stuckRecover) player.addListener(StuckRecovery(player))
         }
+        player.addListener(CoverFiller(player))
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) = updateSubtitleSlots(player)
 
@@ -376,6 +388,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        coverScope.cancel()
         session?.run {
             player.release()
             release()
@@ -457,6 +470,59 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private val coverScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val coverLimit = Semaphore(2)
+
+    /**
+     * A song of a music source is queued without a cover: its search result's cover (or the plugin's) is only found out
+     * afterwards. This fetches it for the songs around the playing one and puts it into their media metadata as a small
+     * local file ([NetSongMeta.coverFile]), which is what the media notification, the lock screen and the play queue
+     * read. Only the metadata changes, so ExoPlayer updates the item in place without interrupting the stream.
+     */
+    private inner class CoverFiller(private val player: ExoPlayer) : Player.Listener {
+        private val pending = HashSet<String>()
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) = fill()
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = fill()
+
+        private fun uriOf(item: MediaItem): String? = (item.localConfiguration?.uri ?: item.requestMetadata.mediaUri)?.toString()
+
+        private fun fill() {
+            if (exoPlayer !== player) return
+            val count = player.mediaItemCount
+            if (count == 0) return
+            val current = player.currentMediaItemIndex
+            for (i in (0 until count).sortedBy { abs(it - current) }.take(FILL_WINDOW)) {
+                val item = player.getMediaItemAt(i)
+                if (item.mediaMetadata.artworkUri != null || item.mediaMetadata.artworkData != null) continue
+                val uri = uriOf(item) ?: continue
+                val info = SearchSongs.find(uri) ?: continue
+                if (!pending.add(uri)) continue
+                coverScope.launch {
+                    val file = try {
+                        coverLimit.withPermit { NetSongMeta.coverFile(applicationContext, info) }
+                    } finally {
+                        pending.remove(uri)
+                    }
+                    if (file != null) apply(uri, Uri.fromFile(file))
+                }
+            }
+        }
+
+        private fun apply(uri: String, artwork: Uri) {
+            if (exoPlayer !== player) return
+            for (i in 0 until player.mediaItemCount) {
+                val item = player.getMediaItemAt(i)
+                if (uriOf(item) != uri || item.mediaMetadata.artworkUri != null) continue
+                player.replaceMediaItem(
+                    i,
+                    item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(artwork).build()).build(),
+                )
+            }
+        }
+    }
+
     /**
      * Media3's stuck-player detection reports a stalled player as [PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK].
      * Re-preparing resumes from the same position; gives up after [MAX_RECOVERY_ATTEMPTS] tries close to one spot.
@@ -498,6 +564,7 @@ class PlaybackService : MediaSessionService() {
         const val DEFAULT_MIN_BUFFER_MS = 50_000
         const val BYTES_PER_MEGABYTE = 1024 * 1024
         const val MAX_RECOVERY_ATTEMPTS = 2
+        const val FILL_WINDOW = 40
         const val RECOVERY_RESET_DISTANCE_MS = 10_000L
         const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"

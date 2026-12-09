@@ -1,6 +1,13 @@
 package com.rosenii.player.network
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +28,11 @@ import okhttp3.Request
  */
 object NetSongMeta {
     private const val MAX_COVER_BYTES = 8 * 1024 * 1024
+    private const val COVER_PX = 512
+    private const val MAX_COVER_FILES = 400
+
+    /** Directory (inside the app cache) of the small cover files made by [coverFile]. */
+    const val COVER_DIR = "net_cover"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -67,6 +79,50 @@ object NetSongMeta {
         downloadCover(context, info)?.also { bytes ->
             if (key != null) NetworkMusicCache.writeCover(context, key, bytes)
         }
+    }
+
+    /**
+     * The cover of [info]'s song as a small JPEG file in the app cache (at most about 512 px), for what shows a cover
+     * through a plain address: the media notification, the lock screen and the play queue rows. A raw cover can be
+     * several MB, far too big to ride in a [androidx.media3.common.MediaMetadata]. The file is reused until the system
+     * clears the cache; null when the song has no cover or it could not be fetched.
+     */
+    suspend fun coverFile(context: Context, info: SearchSongInfo): File? = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, COVER_DIR).apply { mkdirs() }
+        val id = MessageDigest.getInstance("SHA-1").digest("${info.siteKey}\u0000${info.itemId}".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val file = File(dir, "$id.jpg")
+        if (file.isFile && file.length() > 0L) {
+            file.setLastModified(System.currentTimeMillis())
+            return@withContext file
+        }
+        val bytes = coverBytes(context, info) ?: return@withContext null
+        val bitmap = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= COVER_PX) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        }.getOrNull() ?: return@withContext null
+        val temp = File(dir, "$id.tmp")
+        val written = runCatching {
+            // A transparent PNG would turn black as a JPEG: draw it on white first.
+            val flat = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+            Canvas(flat).apply { drawColor(Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) }
+            FileOutputStream(temp).use { flat.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            flat.recycle()
+            temp.renameTo(file)
+        }.getOrDefault(false)
+        bitmap.recycle()
+        if (!written) temp.delete()
+        trimCovers(dir)
+        file.takeIf { written && it.isFile }
+    }
+
+    private fun trimCovers(dir: File) {
+        val files = dir.listFiles { f -> f.name.endsWith(".jpg") } ?: return
+        if (files.size <= MAX_COVER_FILES) return
+        files.sortedBy { it.lastModified() }.take(files.size - MAX_COVER_FILES + 100).forEach { it.delete() }
     }
 
     private suspend fun downloadCover(context: Context, info: SearchSongInfo): ByteArray? {

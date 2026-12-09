@@ -54,6 +54,8 @@ internal class QueueEntry(
     val uri: String?,
     val title: String,
     val artist: String?,
+    /** The cover address put into the item's metadata (a streamed song gets one once its cover is found); null for none. */
+    val artwork: String? = null,
 )
 
 internal fun readQueue(player: Player): List<QueueEntry> {
@@ -71,6 +73,7 @@ internal fun readQueue(player: Player): List<QueueEntry> {
             title = meta.title?.toString()?.takeIf { it.isNotBlank() }
                 ?: uri?.substringAfterLast('/')?.substringBefore('?').orEmpty(),
             artist = meta.artist?.toString()?.takeIf { it.isNotBlank() },
+            artwork = meta.artworkUri?.toString(),
         )
     }
 }
@@ -143,7 +146,7 @@ internal fun MusicQueueList(
                             .border(2.dp, accentColor, CircleShape),
                     )
                 }
-                MediaThumbnail(uri = entry.uri, isVideo = false, size = 46.dp)
+                MediaThumbnail(uri = entry.artwork ?: entry.uri, isVideo = false, size = 46.dp)
                 Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
                     Text(
                         text = entry.title,

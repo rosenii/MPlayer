@@ -337,11 +337,18 @@ private fun LazyListScope.moreResultsFooter(key: String, more: MoreResults, onRe
     }
 }
 
-/** Covers of music-source songs are not loaded yet: the same placeholder as a local song without artwork. */
-private fun audioArtwork(): @Composable (Modifier, Dp, Dp) -> Unit =
-    { modifier, cornerRadius, iconSize ->
-        MediaArtwork(uri = null, isVideo = false, modifier = modifier, cornerRadius = cornerRadius, iconSize = iconSize)
+/** The cover its plugin gave a music-source song; the placeholder of a local song without artwork when it gave none. */
+private fun audioArtwork(song: AudioSong): @Composable (Modifier, Dp, Dp) -> Unit {
+    val url = song.coverUrl?.trim()?.let { if (it.startsWith("//")) "https:$it" else it }
+        ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+    return { modifier, cornerRadius, iconSize ->
+        if (url == null) {
+            MediaArtwork(uri = null, isVideo = false, modifier = modifier, cornerRadius = cornerRadius, iconSize = iconSize)
+        } else {
+            CoverUrlImage(url = url, modifier = modifier, cornerRadius = cornerRadius, iconSize = iconSize)
+        }
     }
+}
 
 /** The result rows of one music source, without a title: its songs, or a note while it is searching / found nothing / failed. */
 fun LazyListScope.audioSourceResults(
@@ -369,7 +376,7 @@ fun LazyListScope.audioSourceResults(
                 MediaRowCard(
                     entry = song.entry,
                     onClick = { onClick(song, state.songs) },
-                    artwork = audioArtwork(),
+                    artwork = audioArtwork(song),
                     onPlayNext = { network.playNextAudio(song) },
                     showQualityBadge = false,
                 )
@@ -390,7 +397,7 @@ fun LazyListScope.audioSourceResults(
                         MediaGridCard(
                             entry = song.entry,
                             onClick = { onClick(song, state.songs) },
-                            artwork = audioArtwork(),
+                            artwork = audioArtwork(song),
                             onPlayNext = { network.playNextAudio(song) },
                             showQualityBadge = false,
                             modifier = Modifier.weight(1f),

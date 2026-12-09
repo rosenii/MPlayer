@@ -118,6 +118,10 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
     if (uri.scheme != ContentResolver.SCHEME_CONTENT && uri.scheme != ContentResolver.SCHEME_FILE) {
         return null
     }
+    // A streamed song's small cover file (see NetSongMeta.coverFile): a plain image, not an audio file.
+    if (!isVideo && uri.scheme == ContentResolver.SCHEME_FILE && uri.path?.contains("/net_cover/") == true) {
+        return runCatching { BitmapFactory.decodeFile(uri.path) }.getOrNull()
+    }
     // The system's audio thumbnail letterboxes non-square artwork inside the bitmap itself (white / grey bars),
     // which no ContentScale can crop away. The embedded picture is the real artwork, so read that first and
     // let the row's centre-crop fill the square.
