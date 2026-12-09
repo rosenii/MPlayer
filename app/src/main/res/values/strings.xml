@@ -273,6 +273,19 @@
     <string name="manage_favorite">Add to favorites</string>
     <string name="home_favorites">Favorites</string>
     <string name="favorites_title">My favorites</string>
+    <string name="listen_history_title">Listening history</string>
+    <string name="listen_history_search">Search listening history</string>
+    <string name="listen_history_empty">No listening history yet</string>
+    <string name="listen_history_clear">Clear listening history</string>
+    <string name="listen_history_clear_summary">Every song and its listen count will be removed. This cannot be undone.</string>
+    <string name="listen_history_remove_title">Remove from history</string>
+    <string name="listen_history_remove_summary">Remove \"%1$s\" and its listen count from the listening history?</string>
+    <string name="listen_history_remove">Remove</string>
+    <string name="sort_play_count">Listen count</string>
+    <plurals name="listen_count">
+        <item quantity="one">%1$d play</item>
+        <item quantity="other">%1$d plays</item>
+    </plurals>
     <string name="music_download">Download</string>
     <string name="music_download_started">Downloading…</string>
     <string name="music_download_done">Added to local music</string>

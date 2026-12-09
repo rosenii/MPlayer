@@ -135,6 +135,8 @@ fun MediaRowCard(
     artwork: (@Composable (Modifier, Dp, Dp) -> Unit)? = null,
     onPlayNext: ((MediaEntry) -> Unit)? = null,
     showQualityBadge: Boolean = true,
+    /** Replaces the end of the card (check box / "+"); receives the modifier carrying the end padding. */
+    trailing: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Card(
         modifier = modifier
@@ -199,11 +201,16 @@ fun MediaRowCard(
                 )
                 MediaDescriptionLine(entry = entry, description = description)
             }
-            EntryTrailing(
-                entry, selected, showPlayNext, onToggle = onClick,
-                modifier = Modifier.padding(start = 8.dp, end = MediaRowInsets),
-                onPlayNext = onPlayNext,
-            )
+            val trailingModifier = Modifier.padding(start = 8.dp, end = MediaRowInsets)
+            if (trailing != null) {
+                trailing(trailingModifier)
+            } else {
+                EntryTrailing(
+                    entry, selected, showPlayNext, onToggle = onClick,
+                    modifier = trailingModifier,
+                    onPlayNext = onPlayNext,
+                )
+            }
         }
     }
 }

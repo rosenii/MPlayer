@@ -65,6 +65,7 @@ import com.rosenii.player.library.favoriteKey
 import com.rosenii.player.library.networkSongKey
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.library.ListenStats
 import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.PrivateSpaceStore
 import com.rosenii.player.library.RecentPlay
@@ -113,6 +114,7 @@ import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.DebugScreen
 import com.rosenii.player.ui.pages.FavoritesScreen
+import com.rosenii.player.ui.pages.ListenHistoryScreen
 import com.rosenii.player.ui.pages.GestureSettingsScreen
 import com.rosenii.player.ui.pages.Media3SettingsScreen
 import com.rosenii.player.ui.pages.ProScreen
@@ -277,6 +279,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     var hasMediaPermission by remember { mutableStateOf(context.hasMediaPermission()) }
     val mediaLibrary = rememberMediaLibrary(hasMediaPermission, filterShortAudio)
     val history = remember(context) { PlaybackHistory(context) }
+    val listenStats = remember(context) { ListenStats(context) }
     val favoritesStore = remember(context) { FavoritesStore(context) }
     // A deleted network source takes its favorites with it.
     val sourceRevision = NetworkSourceStore.revision
@@ -346,6 +349,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
     }
     val publicRecent = remember(history.entries, hiddenUris) {
         history.entries.filter { it.uri !in hiddenUris }
+    }
+    // The listening history never shows songs that were moved into the private space.
+    val publicListenRecords = remember(listenStats.records, hiddenUris) {
+        listenStats.records.filter { it.uri !in hiddenUris }
     }
     val scope = rememberCoroutineScope()
     var pendingMediaWrite by remember { mutableStateOf<MediaWriteRequest?>(null) }
@@ -581,6 +588,63 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             while (isActive) {
                 delay(HISTORY_SAVE_INTERVAL_MS)
                 if (p.isPlaying) if (liveRef.value == null) p.saveToHistory(history)
+            }
+        } finally {
+            p.removeListener(listener)
+        }
+    }
+
+    // Listening history: a song is added when it starts playing; it earns one "listen" once it has really been
+    // heard (wall-clock playing time, so seeking ahead does not help) for more than ListenStats.VALID_FRACTION
+    // of its length. Looping or replaying the same song starts a new round.
+    LaunchedEffect(player, listenStats) {
+        val p = player ?: return@LaunchedEffect
+        var heardMs = 0L
+        var opened = false
+        var counted = false
+        var trackedUri: String? = null
+        fun resetRound() {
+            heardMs = 0L
+            opened = false
+            counted = false
+        }
+        val listener = object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = resetRound()
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) resetRound()
+            }
+        }
+        p.addListener(listener)
+        try {
+            var last = android.os.SystemClock.elapsedRealtime()
+            while (isActive) {
+                delay(LISTEN_TICK_MS)
+                val now = android.os.SystemClock.elapsedRealtime()
+                val elapsed = (now - last).coerceIn(0L, 2 * LISTEN_TICK_MS)
+                last = now
+                if (!p.isPlaying || liveRef.value != null) continue
+                // Only music counts; the tracks of an item are unknown until it is ready.
+                if (p.currentTracks.isEmpty || p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)) continue
+                val item = p.currentMediaItem ?: continue
+                val uri = (item.localConfiguration?.uri ?: item.requestMetadata.mediaUri)?.toString() ?: continue
+                if (uri != trackedUri) {
+                    trackedUri = uri
+                    resetRound()
+                }
+                val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
+                    ?: uri.substringAfterLast('/').substringBefore('?')
+                val artist = item.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() }
+                if (!opened) {
+                    listenStats.markOpened(uri, title, artist)
+                    opened = true
+                }
+                heardMs += elapsed
+                val duration = p.duration
+                if (!counted && duration > 0L && heardMs > duration * ListenStats.VALID_FRACTION) {
+                    listenStats.addValidListen(uri, title, artist)
+                    counted = true
+                }
             }
         } finally {
             p.removeListener(listener)
@@ -1499,6 +1563,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
             // The Music page's first row: the favorited songs, opening "My favorites" on its Music tab.
             favoriteMusicCount = publicFavorites.count { !it.isFolder && !it.isVideo },
             onOpenFavoriteMusic = { openRoute(Route.Favorites(0)) },
+            listenHistoryCount = publicListenRecords.size,
+            onOpenListenHistory = { openRoute(Route.ListenHistory) },
             embedded = embedded,
             bottomPadding = bottomPadding,
             isHomePage = kind == homePages.active,
@@ -1733,6 +1799,31 @@ fun MPlayerApp(openPlayerRequest: Int = 0) {
                         },
                         onSetFavorite = favoritesStore::setFavorite,
                         onSetPrivate = setPrivateGated,
+                    )
+                }
+
+                entry<Route.ListenHistory>(transition = NavTransitions.Expansion) {
+                    ListenHistoryScreen(
+                        records = publicListenRecords,
+                        library = publicLibrary,
+                        fileLayout = layoutSettings.layoutFor(ViewPage.ListenHistory),
+                        view = layoutSettings.listenHistoryView,
+                        onViewChange = { view ->
+                            val updated = layoutSettings.withView(ViewPage.ListenHistory, view)
+                            layoutSettings = updated
+                            LayoutSettings.write(prefs, updated)
+                        },
+                        onBack = popRoute,
+                        onPlay = { entry ->
+                            startMedia(
+                                uri = entry.uri,
+                                title = entry.title,
+                                startPositionMs = history.positionFor(entry.uri),
+                                durationMs = entry.durationMs,
+                            )
+                        },
+                        onRemove = listenStats::remove,
+                        onClear = listenStats::clear,
                     )
                 }
 
@@ -2031,6 +2122,7 @@ private fun applyMediaWrite(context: Context, request: MediaWriteRequest): Boole
 }.getOrDefault(false)
 
 private const val HISTORY_SAVE_INTERVAL_MS = 10_000L
+private const val LISTEN_TICK_MS = 1_000L
 private const val RESUME_MARGIN_MS = 5_000L
 
 /** Keeps status/navigation bar icon colors in sync with the in-app theme. */

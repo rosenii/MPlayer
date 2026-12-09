@@ -43,12 +43,14 @@ fun BoxScope.PageViewMenu(
         SortKey.OpenDate to stringResource(R.string.sort_opened),
         SortKey.AddedDate to stringResource(R.string.sort_added),
         SortKey.Name to stringResource(R.string.sort_name),
+        SortKey.PlayCount to stringResource(R.string.sort_play_count),
     )
-    // Network sources and private items have no "opened" time, so that option is not offered there.
-    val keys = if (page == ViewPage.Network || page == ViewPage.Private) {
-        listOf(SortKey.Default, SortKey.AddedDate, SortKey.Name)
-    } else {
-        SortKey.entries
+    // Network sources and private items have no "opened" time, so that option is not offered there; only the
+    // listening history can be ordered by how often a song was heard.
+    val keys = when (page) {
+        ViewPage.Network, ViewPage.Private -> listOf(SortKey.Default, SortKey.AddedDate, SortKey.Name)
+        ViewPage.ListenHistory -> listOf(SortKey.Default, SortKey.OpenDate, SortKey.PlayCount, SortKey.Name)
+        else -> listOf(SortKey.Default, SortKey.OpenDate, SortKey.AddedDate, SortKey.Name)
     }
 
     val entries = listOf(

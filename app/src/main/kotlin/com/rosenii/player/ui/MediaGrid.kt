@@ -37,6 +37,8 @@ fun LazyListScope.mediaItems(
     descriptionOf: ((MediaEntry) -> String)? = null,
     selectedUris: Set<String>? = null,
     showPlayNext: Boolean = true,
+    /** Replaces the end of every card (e.g. a listen count instead of the "+"). */
+    trailingOf: (@Composable (MediaEntry, Modifier) -> Unit)? = null,
 ) {
     when (layout) {
         FileLayout.List -> items(entries, key = { it.uri }) { entry ->
@@ -47,6 +49,7 @@ fun LazyListScope.mediaItems(
                 description = descriptionOf?.invoke(entry),
                 selected = selectedUris?.let { entry.uri in it },
                 showPlayNext = showPlayNext,
+                trailing = if (trailingOf != null) { { m -> trailingOf(entry, m) } } else null,
             )
         }
 
@@ -61,6 +64,7 @@ fun LazyListScope.mediaItems(
                 descriptionOf = descriptionOf,
                 selectedUris = selectedUris,
                 showPlayNext = showPlayNext,
+                trailingOf = trailingOf,
             )
         }
     }
@@ -74,6 +78,7 @@ fun MediaGridRow(
     descriptionOf: ((MediaEntry) -> String)? = null,
     selectedUris: Set<String>? = null,
     showPlayNext: Boolean = true,
+    trailingOf: (@Composable (MediaEntry, Modifier) -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -90,6 +95,7 @@ fun MediaGridRow(
                 description = descriptionOf?.invoke(entry),
                 selected = selectedUris?.let { entry.uri in it },
                 showPlayNext = showPlayNext,
+                trailing = if (trailingOf != null) { { m -> trailingOf(entry, m) } } else null,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -112,6 +118,7 @@ fun MediaGridCard(
     artwork: (@Composable (Modifier, Dp, Dp) -> Unit)? = null,
     onPlayNext: ((MediaEntry) -> Unit)? = null,
     showQualityBadge: Boolean = true,
+    trailing: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Card(
         modifier = modifier.navTransitionSource(
@@ -163,7 +170,11 @@ fun MediaGridCard(
                     )
                     MediaDescriptionLine(entry = entry, description = description)
                 }
-                EntryTrailing(entry, selected, showPlayNext, onToggle = onClick, modifier = Modifier.padding(start = 6.dp), onPlayNext = onPlayNext)
+                if (trailing != null) {
+                    trailing(Modifier.padding(start = 6.dp))
+                } else {
+                    EntryTrailing(entry, selected, showPlayNext, onToggle = onClick, modifier = Modifier.padding(start = 6.dp), onPlayNext = onPlayNext)
+                }
             }
         }
     }

@@ -2,10 +2,13 @@ package com.rosenii.player.ui.pages
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import com.rosenii.player.ui.HistoryIcon
 import com.rosenii.player.ui.StarFillIcon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -137,6 +140,9 @@ fun LibraryScreen(
     /** Music page only: how many songs are favorited, shown on the first row; null [onOpenFavoriteMusic] hides the row. */
     favoriteMusicCount: Int = 0,
     onOpenFavoriteMusic: (() -> Unit)? = null,
+    /** Music page only: how many songs the listening history holds, shown on the history card next to the favorites. */
+    listenHistoryCount: Int = 0,
+    onOpenListenHistory: (() -> Unit)? = null,
     /** Shown as the app's Home tab (under the bottom bar, no back button) instead of as a pushed page. */
     embedded: Boolean = false,
     /** Extra space under the list for the floating bottom bar when [embedded]. */
@@ -372,16 +378,24 @@ fun LibraryScreen(
                             }
 
                             else -> {
-                                // First row of the Music page: favorites, opening "My favorites" on its Music tab.
-                                if (kind == LibraryKind.Music && folder == null && onOpenFavoriteMusic != null) {
-                                    item(key = "favorites-entry") {
-                                        FavoritesEntryCard(
-                                            summary = pluralStringResource(
+                                // First row of the Music page: "My favorites" (left) and the listening history (right).
+                                if (kind == LibraryKind.Music && folder == null &&
+                                    (onOpenFavoriteMusic != null || onOpenListenHistory != null)
+                                ) {
+                                    item(key = "music-entries") {
+                                        MusicEntryRow(
+                                            favoriteSummary = pluralStringResource(
                                                 R.plurals.media_count_music,
                                                 favoriteMusicCount,
                                                 favoriteMusicCount,
                                             ),
-                                            onClick = onOpenFavoriteMusic,
+                                            onOpenFavorites = onOpenFavoriteMusic,
+                                            historySummary = pluralStringResource(
+                                                R.plurals.media_count_music,
+                                                listenHistoryCount,
+                                                listenHistoryCount,
+                                            ),
+                                            onOpenHistory = onOpenListenHistory,
                                         )
                                     }
                                 }
@@ -769,45 +783,103 @@ private fun EmptyCard(text: String) {
 }
 
 /**
- * First row of the Music page: "My favorites" with a star as its cover. Opens the favorites page on its Music
- * tab; the page expands from this card and closes back into it.
+ * First row of the Music page: "My favorites" on the left and "Listening history" on the right, two equal cards
+ * side by side. Each opens its page, which expands from the pressed card and closes back into it.
  */
 @Composable
-private fun FavoritesEntryCard(summary: String, onClick: () -> Unit) {
-    Card(
+private fun MusicEntryRow(
+    favoriteSummary: String,
+    onOpenFavorites: (() -> Unit)?,
+    historySummary: String,
+    onOpenHistory: (() -> Unit)?,
+) {
+    Row(
         modifier = Modifier
+            .fillMaxWidth()
             .padding(horizontal = PageHorizontalPadding)
-            .padding(bottom = 8.dp)
-            .navTransitionSource(
+            .padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (onOpenFavorites != null) {
+            MusicEntryCard(
+                title = stringResource(R.string.favorites_title),
+                summary = favoriteSummary,
+                icon = StarFillIcon,
                 route = Route.Favorites(0),
-                cornerRadius = CardDefaults.CornerRadius,
-                containerColor = MiuixTheme.colorScheme.surfaceContainer,
                 sourceKey = "music-favorites-entry",
-            ),
+                onClick = onOpenFavorites,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (onOpenHistory != null) {
+            MusicEntryCard(
+                title = stringResource(R.string.listen_history_title),
+                summary = historySummary,
+                icon = HistoryIcon,
+                route = Route.ListenHistory,
+                sourceKey = "music-listen-history-entry",
+                onClick = onOpenHistory,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MusicEntryCard(
+    title: String,
+    summary: String,
+    icon: ImageVector,
+    route: Route,
+    sourceKey: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.navTransitionSource(
+            route = route,
+            cornerRadius = CardDefaults.CornerRadius,
+            containerColor = MiuixTheme.colorScheme.surfaceContainer,
+            sourceKey = sourceKey,
+        ),
         onClick = onClick,
     ) {
-        ArrowPreference(
-            title = stringResource(R.string.favorites_title),
-            summary = summary,
-            startAction = {
-                Box(
-                    modifier = Modifier
-                        .padding(end = 16.dp)
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = StarFillIcon,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            },
-            // The card owns the tap, like the folder cards.
-            onClick = null,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 10.dp)
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = MiuixTheme.colorScheme.onBackground,
+                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = summary,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

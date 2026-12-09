@@ -80,3 +80,24 @@ internal val DownloadIcon: ImageVector by lazy {
         }
     }.build()
 }
+
+/** Clock with a hand turning back: the listening history entry on the Music page. */
+internal val HistoryIcon: ImageVector by lazy {
+    ImageVector.Builder("History", 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 3f)
+            arcTo(9f, 9f, 0f, true, true, 12f, 21f)
+            arcTo(9f, 9f, 0f, true, true, 12f, 3f)
+            close()
+            moveTo(12f, 7.2f)
+            lineTo(12f, 12f)
+            lineTo(15.4f, 14f)
+        }
+    }.build()
+}

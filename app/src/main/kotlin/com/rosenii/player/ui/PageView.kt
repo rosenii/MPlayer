@@ -7,10 +7,10 @@ import java.text.Collator
 import java.util.Locale
 
 /** What a page orders its content by. [Default] keeps the order each list has always had. */
-enum class SortKey { Default, OpenDate, AddedDate, Name }
+enum class SortKey { Default, OpenDate, AddedDate, Name, PlayCount }
 
 /** The pages whose top bar has the sort / view button (Home, Network, the Videos / Music / Folders lists and the private space), each configured on its own. */
-enum class ViewPage { Home, Videos, Music, Folders, Network, Private }
+enum class ViewPage { Home, Videos, Music, Folders, Network, Private, ListenHistory }
 
 /**
  * Per-page view choice made from the top-bar menu: [layout] overrides the Settings list/grid style for
@@ -50,11 +50,13 @@ fun <T> List<T>.sortedFor(
     opened: (T) -> Long = { 0L },
     added: (T) -> Long = { 0L },
     name: (T) -> String = { "" },
+    count: (T) -> Int = { 0 },
 ): List<T> {
     val ascending: Comparator<T> = when (view.sort) {
         SortKey.Default -> return if (view.ascending) asReversed() else this
         SortKey.OpenDate -> compareBy(opened)
         SortKey.AddedDate -> compareBy(added)
+        SortKey.PlayCount -> compareBy(count)
         SortKey.Name -> {
             val collator = Collator.getInstance(Locale.getDefault())
             Comparator { a, b -> collator.compare(name(a), name(b)) }

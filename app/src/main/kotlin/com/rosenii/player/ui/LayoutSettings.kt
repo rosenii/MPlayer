@@ -31,6 +31,7 @@ data class LayoutSettings(
     val foldersView: PageView = PageView(),
     val networkView: PageView = PageView(),
     val privateView: PageView = PageView(),
+    val listenHistoryView: PageView = PageView(),
     /** Music player: animated "flowing light" colour wash instead of a still gradient. */
     val musicFlowBackground: Boolean = false,
     /** Music player: progressive blur above and below the current lyric line. */
@@ -47,6 +48,7 @@ data class LayoutSettings(
         ViewPage.Folders -> foldersView
         ViewPage.Network -> networkView
         ViewPage.Private -> privateView
+        ViewPage.ListenHistory -> listenHistoryView
     }
 
     fun withView(page: ViewPage, view: PageView): LayoutSettings = when (page) {
@@ -56,6 +58,7 @@ data class LayoutSettings(
         ViewPage.Folders -> copy(foldersView = view)
         ViewPage.Network -> copy(networkView = view)
         ViewPage.Private -> copy(privateView = view)
+        ViewPage.ListenHistory -> copy(listenHistoryView = view)
     }
 
     /** The list / grid style a page shows: its own choice from the top-bar menu, else the Settings one. */
@@ -70,6 +73,7 @@ data class LayoutSettings(
         foldersView = foldersView.copy(layout = null),
         networkView = networkView.copy(layout = null),
         privateView = privateView.copy(layout = null),
+        listenHistoryView = listenHistoryView.copy(layout = null),
     )
 
     companion object {
@@ -88,6 +92,7 @@ data class LayoutSettings(
         private const val KEY_VIEW_FOLDERS = "view_folders"
         private const val KEY_VIEW_NETWORK = "view_network"
         private const val KEY_VIEW_PRIVATE = "view_private"
+        private const val KEY_VIEW_LISTEN_HISTORY = "view_listen_history"
         private const val KEY_MUSIC_FLOW = "music_flow_background"
         private const val KEY_MUSIC_BLUR = "music_lyrics_blur"
         private const val KEY_MUSIC_MINI = "music_mini_lyrics"
@@ -110,6 +115,7 @@ data class LayoutSettings(
             foldersView = PageView.decode(prefs.getString(KEY_VIEW_FOLDERS, null) ?: prefs.getString(KEY_VIEW_MEDIA, null)),
             networkView = PageView.decode(prefs.getString(KEY_VIEW_NETWORK, null)),
             privateView = PageView.decode(prefs.getString(KEY_VIEW_PRIVATE, null)),
+            listenHistoryView = PageView.decode(prefs.getString(KEY_VIEW_LISTEN_HISTORY, null)),
             musicFlowBackground = prefs.getBoolean(KEY_MUSIC_FLOW, false),
             musicLyricsBlur = prefs.getBoolean(KEY_MUSIC_BLUR, true),
             musicMiniLyrics = prefs.getBoolean(KEY_MUSIC_MINI, false),
@@ -129,6 +135,7 @@ data class LayoutSettings(
                 .putString(KEY_VIEW_FOLDERS, settings.foldersView.encode())
                 .putString(KEY_VIEW_NETWORK, settings.networkView.encode())
                 .putString(KEY_VIEW_PRIVATE, settings.privateView.encode())
+                .putString(KEY_VIEW_LISTEN_HISTORY, settings.listenHistoryView.encode())
                 .putBoolean(KEY_MUSIC_FLOW, settings.musicFlowBackground)
                 .putBoolean(KEY_MUSIC_BLUR, settings.musicLyricsBlur)
                 .putBoolean(KEY_MUSIC_MINI, settings.musicMiniLyrics)
