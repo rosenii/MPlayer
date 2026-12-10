@@ -107,6 +107,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
+import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
@@ -598,6 +599,11 @@ internal fun MusicPlayerScreen(
     /** Popup anchor of the quality button (the quality menu expands from its centre); applied to the button / its label. */
     qualityButtonModifier: Modifier = Modifier,
     qualityContentModifier: Modifier = Modifier,
+    /** The round sleep-timer button left of the quality capsule, shown while a timer runs. */
+    sleepTimerVisible: Boolean = false,
+    onSleepTimerClick: () -> Unit = {},
+    sleepButtonModifier: Modifier = Modifier,
+    sleepContentModifier: Modifier = Modifier,
     onMoreClick: () -> Unit,
     moreButtonModifier: Modifier,
     moreContentModifier: Modifier,
@@ -1146,22 +1152,48 @@ internal fun MusicPlayerScreen(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            if (!queueMode && (quality != null || qualityAlways)) {
-                // Bottom-centre capsule: HQ / SQ / Hi-Res of the song (standard quality only for a switchable song).
-                // Tapping it opens the quality menu, which expands from the centre of this capsule.
-                GlassIconButton(
-                    onClick = onQualityClick,
-                    backdrop = backdrop,
-                    size = QualityCapsuleHeight,
-                    style = style,
-                    material = glassMaterial,
-                    shadow = GlassShadows.Float,
-                    modifier = Modifier
-                        .width(if (quality == null) 58.dp else 50.dp)
-                        .height(QualityCapsuleHeight)
-                        .then(qualityButtonModifier),
-                ) {
-                    QualityButtonLabel(quality = quality, onColor = onColor, modifier = qualityContentModifier)
+            val showQuality = quality != null || qualityAlways
+            if (!queueMode && (showQuality || sleepTimerVisible)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (sleepTimerVisible) {
+                        GlassIconButton(
+                            onClick = onSleepTimerClick,
+                            backdrop = backdrop,
+                            size = QualityCapsuleHeight,
+                            style = style,
+                            material = glassMaterial,
+                            shadow = GlassShadows.Float,
+                            modifier = sleepButtonModifier,
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Timer.toImageVector(),
+                                contentDescription = stringResource(R.string.music_sleep_timer),
+                                tint = onColor,
+                                modifier = sleepContentModifier.size(SleepTimerIconSize),
+                            )
+                        }
+                    }
+                    if (showQuality) {
+                        if (sleepTimerVisible) Spacer(Modifier.width(SleepTimerGap))
+                        // Bottom-centre capsule: HQ / SQ / Hi-Res of the song (standard quality only for a switchable song).
+                        // Tapping it opens the quality menu, which expands from the centre of this capsule.
+                        GlassIconButton(
+                            onClick = onQualityClick,
+                            backdrop = backdrop,
+                            size = QualityCapsuleHeight,
+                            style = style,
+                            material = glassMaterial,
+                            shadow = GlassShadows.Float,
+                            modifier = Modifier
+                                .width(if (quality == null) 58.dp else 50.dp)
+                                .height(QualityCapsuleHeight)
+                                .then(qualityButtonModifier),
+                        ) {
+                            QualityButtonLabel(quality = quality, onColor = onColor, modifier = qualityContentModifier)
+                        }
+                        // Balances the timer button, so the capsule stays in the middle.
+                        if (sleepTimerVisible) Spacer(Modifier.width(QualityCapsuleHeight + SleepTimerGap))
+                    }
                 }
             }
             if (queueMode) {
@@ -1546,6 +1578,8 @@ private fun AccentToggleButton(
 
 /** Height of the bottom-centre quality capsule: just a little taller than its 12 sp label. */
 internal val QualityCapsuleHeight = 22.dp
+internal val SleepTimerIconSize = 14.dp
+private val SleepTimerGap = 8.dp
 
 /** Label of a sound-quality tier: "Hi-Res" for HR, the tier code for HQ / SQ, [standard] when there is no tier. */
 internal fun qualityText(quality: AudioQuality?, standard: String): String = when (quality) {

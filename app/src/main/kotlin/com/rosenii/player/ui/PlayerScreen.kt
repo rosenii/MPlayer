@@ -165,6 +165,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import com.rosenii.player.network.FetchedSongMeta
 import top.yukonga.miuix.kmp.icon.symbol.Sleep
+import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 import com.rosenii.player.player.SleepTimer
@@ -1301,6 +1302,22 @@ private fun PlayerContent(
     } else {
         null
     }
+    // The timer button beside the quality capsule, with the same choices as the "More" submenu.
+    var showSleepMenu by remember { mutableStateOf(false) }
+    val sleepAnchor = rememberGlassPopupAnchor()
+    var sleepButtonVisible by remember { mutableStateOf(sleepEndAt > 0L) }
+    LaunchedEffect(sleepEndAt > 0L) {
+        if (sleepEndAt > 0L) {
+            sleepButtonVisible = true
+        } else {
+            // Turned off or run out: let the menu fold back into the button before the button goes.
+            if (showSleepMenu) {
+                showSleepMenu = false
+                delay(400)
+            }
+            sleepButtonVisible = false
+        }
+    }
     val infoLabel = stringResource(R.string.music_info)
 
     // ---- 音乐流转: hand the song to a DLNA renderer on the LAN --------------------------------
@@ -1722,6 +1739,10 @@ private fun PlayerContent(
                     onQualityClick = { showQualityMenu = !showQualityMenu },
                     qualityButtonModifier = Modifier.glassPopupAnchor(qualityAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
                     qualityContentModifier = Modifier.glassPopupAnchorContent(qualityAnchor),
+                    sleepTimerVisible = sleepButtonVisible,
+                    onSleepTimerClick = { showSleepMenu = !showSleepMenu },
+                    sleepButtonModifier = Modifier.glassPopupAnchor(sleepAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
+                    sleepContentModifier = Modifier.glassPopupAnchorContent(sleepAnchor),
                     moreButtonModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
                     moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
                     backdrop = backdrop,
@@ -1775,6 +1796,36 @@ private fun PlayerContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     // Closing is handled by the rows: a level switch keeps the menu open until it has succeeded.
                     collapseOnSelection = false,
+                )
+                GlassIconDropdownMenu(
+                    show = showSleepMenu,
+                    onDismissRequest = { showSleepMenu = false },
+                    anchor = sleepAnchor,
+                    anchorContent = {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Timer.toImageVector(),
+                            contentDescription = null,
+                            tint = musicOn,
+                            modifier = Modifier.size(SleepTimerIconSize),
+                        )
+                    },
+                    entries = listOf(
+                        DropdownEntry(
+                            SleepMinutes.mapIndexed { i, minutes ->
+                                DropdownItem(
+                                    text = sleepMinuteLabels[i],
+                                    selected = sleepEndAt > 0L && sleepMinutes == minutes,
+                                    onClick = { SleepTimer.start(player, minutes) },
+                                )
+                            },
+                        ),
+                        DropdownEntry(listOf(DropdownItem(text = sleepOffLabel, onClick = { SleepTimer.cancel() }))),
+                    ),
+                    backdrop = backdrop,
+                    visuals = musicPopupVisuals,
+                    // Centred on the button, like the quality menu.
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    collapseOnSelection = true,
                 )
                 MusicMoreDialogs(
                     player = player,
