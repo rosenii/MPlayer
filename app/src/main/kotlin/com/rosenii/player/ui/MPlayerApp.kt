@@ -118,6 +118,8 @@ import com.rosenii.player.ui.pages.AboutScreen
 import com.rosenii.player.ui.pages.DebugScreen
 import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.FavoritesScreen
+import com.rosenii.player.ui.pages.DiscoverCache
+import com.rosenii.player.ui.pages.DiscoverListScreen
 import com.rosenii.player.ui.pages.DiscoverScreen
 import com.rosenii.player.ui.pages.ListenHistoryScreen
 import com.rosenii.player.ui.pages.GestureSettingsScreen
@@ -2169,7 +2171,20 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.Discover>(transition = NavTransitions.Expansion) {
-                    DiscoverScreen(onBack = popRoute)
+                    DiscoverScreen(
+                        onBack = popRoute,
+                        onOpenList = { sheet ->
+                            DiscoverCache.open(sheet)
+                            openRoute(Route.DiscoverList(sheet.source.key, sheet.isTopList, sheet.id))
+                        },
+                    )
+                }
+
+                entry<Route.DiscoverList> { route ->
+                    DiscoverListScreen(
+                        sheet = DiscoverCache.opened(route.sourceKey, route.topList, route.id),
+                        onBack = popRoute,
+                    )
                 }
 
                 entry<Route.ListenHistory>(transition = NavTransitions.Expansion) { route ->

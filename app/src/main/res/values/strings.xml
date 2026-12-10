@@ -892,4 +892,9 @@
     <string name="discover_artists">Popular artists</string>
     <string name="discover_videos">Music videos</string>
     <string name="discover_coming_soon">Coming soon</string>
+    <string name="discover_loading">Loading…</string>
+    <string name="discover_failed">Could not load, tap to retry</string>
+    <string name="discover_no_source">No music source yet. Add one in the subscriptions.</string>
+    <string name="discover_locked">Music sources need M Pro</string>
+    <string name="discover_unsupported">This source has no charts or recommended playlists</string>
 </resources>

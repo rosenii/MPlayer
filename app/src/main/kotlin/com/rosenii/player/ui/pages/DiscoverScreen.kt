@@ -42,6 +42,27 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.rosenii.player.network.AudioSource
+import com.rosenii.player.network.AudioSources
+import com.rosenii.player.network.MusicPluginEngine
+import com.rosenii.player.network.PluginSheet
+import com.rosenii.player.network.SubscriptionStore
+import com.rosenii.player.ui.LocalProUnlocked
+import com.rosenii.player.ui.NetworkInfoCard
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.TextButton
 import com.rosenii.player.ui.CoverUrlImage
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -64,37 +85,64 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** A large "recommended for you" card. */
-data class DiscoverPick(val label: String, val title: String, val summary: String = "", val coverUrl: String? = null)
-
-/** A playlist; [coverUrls] fill the 2×2 collage. */
-data class DiscoverPlaylist(val title: String, val summary: String, val coverUrls: List<String> = emptyList())
-
 data class DiscoverArtist(val name: String, val songCount: Int, val coverUrl: String? = null)
 
 data class DiscoverVideo(val title: String, val author: String, val coverUrl: String? = null)
 
-/** Everything the Discover page shows; the data source only has to fill this. */
-data class DiscoverContent(
-    val picks: List<DiscoverPick>,
-    val playlists: List<DiscoverPlaylist>,
-    val artists: List<DiscoverArtist>,
-    val videos: List<DiscoverVideo>,
-)
+// Not connected yet: popular artists, and music videos (to come from VOD sites).
+private val PlaceholderArtists = List(8) { DiscoverArtist("歌手 ${it + 1}", 3) }
+private val PlaceholderVideos = List(12) { DiscoverVideo("音乐视频标题 ${it + 1}", "频道名称") }
 
-/** Placeholder content until a real source is connected. */
-private val PlaceholderContent = DiscoverContent(
-    picks = List(4) { DiscoverPick("为你推荐", "推荐专辑 ${it + 1}", "2026年") },
-    playlists = List(6) { DiscoverPlaylist("推荐歌单 ${it + 1}", "创建者 • 播放量") },
-    artists = List(8) { DiscoverArtist("歌手 ${it + 1}", 3) },
-    videos = List(12) { DiscoverVideo("音乐视频标题 ${it + 1}", "频道名称") },
-)
+/** One row's data. [Unsupported] rows are hidden: the plugin has no such method. */
+private sealed interface SheetRow {
+    data object Loading : SheetRow
+    data object Unsupported : SheetRow
+    data class Failed(val message: String) : SheetRow
+    data class Done(val sheets: List<PluginSheet>) : SheetRow
+}
 
-/** "发现": four horizontally scrolling rows (picks, playlists, artists, music videos). */
+/** Kept while the app runs, so coming back to the page does not ask the plugin again. */
+object DiscoverCache {
+    var sourceKey: String? = null
+    internal val topLists = HashMap<String, List<PluginSheet>>()
+    internal val sheets = HashMap<String, List<PluginSheet>>()
+    private val openedSheets = HashMap<String, PluginSheet>()
+
+    fun open(sheet: PluginSheet) {
+        openedSheets["${sheet.source.key}|${sheet.isTopList}|${sheet.id}"] = sheet
+    }
+
+    fun opened(sourceKey: String, topList: Boolean, id: String): PluginSheet? = openedSheets["$sourceKey|$topList|$id"]
+}
+
+private suspend fun loadRow(
+    source: AudioSource,
+    cache: HashMap<String, List<PluginSheet>>,
+    load: suspend (AudioSource) -> List<PluginSheet>?,
+): SheetRow {
+    cache[source.key]?.let { return SheetRow.Done(it) }
+    return try {
+        val sheets = load(source)
+        if (sheets == null) {
+            SheetRow.Unsupported
+        } else {
+            if (sheets.isNotEmpty()) cache[source.key] = sheets
+            SheetRow.Done(sheets)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        SheetRow.Failed(e.message.orEmpty())
+    }
+}
+
+private val SheetRow.hasData: Boolean get() = this is SheetRow.Done && sheets.isNotEmpty()
+
+/** "发现": charts and recommended playlists of a music source, plus the artist and music video rows. */
 @Composable
 fun DiscoverScreen(
     onBack: () -> Unit,
-    content: DiscoverContent = PlaceholderContent,
+    onOpenList: (PluginSheet) -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -110,6 +158,39 @@ fun DiscoverScreen(
     val context = LocalContext.current
     val comingSoon = stringResource(R.string.discover_coming_soon)
     val notReady = { Toast.makeText(context, comingSoon, Toast.LENGTH_SHORT).show() }
+
+    // Music sources are subscriptions, which M Pro gates.
+    val unlocked = LocalProUnlocked.current
+    val sources by produceState<List<AudioSource>?>(null, unlocked) {
+        value = if (unlocked) {
+            withContext(Dispatchers.IO) { AudioSources.list(SubscriptionStore(context).load()) }
+        } else {
+            emptyList()
+        }
+    }
+    var chosenKey by rememberSaveable { mutableStateOf(DiscoverCache.sourceKey) }
+    var current by remember { mutableStateOf<AudioSource?>(null) }
+    var picks by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
+    var playlists by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(sources, chosenKey, attempt) {
+        val all = sources ?: return@LaunchedEffect
+        // Until a source is picked, take the first one that has something to show.
+        val candidates = all.firstOrNull { it.key == chosenKey }?.let { listOf(it) } ?: all
+        for (source in candidates) {
+            current = source
+            picks = SheetRow.Loading
+            playlists = SheetRow.Loading
+            coroutineScope {
+                launch { picks = loadRow(source, DiscoverCache.topLists, MusicPluginEngine::topLists) }
+                launch { playlists = loadRow(source, DiscoverCache.sheets, MusicPluginEngine::recommendSheets) }
+            }
+            if (picks.hasData || playlists.hasData) {
+                DiscoverCache.sourceKey = source.key
+                break
+            }
+        }
+    }
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -138,22 +219,51 @@ fun DiscoverScreen(
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(listState, scrollBehavior, innerPadding) {
-                        item(key = "picks") {
-                            SectionTitle(stringResource(R.string.discover_for_you))
-                            SectionRow {
-                                items(content.picks) { PickCard(it, base * 0.6f, notReady) }
+                        val all = sources
+                        if (all != null && all.isEmpty()) {
+                            item(key = "no-source") {
+                                NetworkInfoCard(
+                                    stringResource(if (unlocked) R.string.discover_no_source else R.string.discover_locked),
+                                )
                             }
                         }
-                        item(key = "playlists") {
-                            SectionTitle(stringResource(R.string.discover_playlists))
-                            SectionRow {
-                                items(content.playlists) { PlaylistCard(it, base * 0.37f, notReady) }
+                        if (all != null && all.size > 1) {
+                            item(key = "sources") {
+                                SectionRow {
+                                    items(all) { source ->
+                                        TextButton(
+                                            text = source.name,
+                                            onClick = {
+                                                chosenKey = source.key
+                                                DiscoverCache.sourceKey = source.key
+                                            },
+                                            colors = if (source.key == current?.key) {
+                                                ButtonDefaults.textButtonColorsPrimary()
+                                            } else {
+                                                ButtonDefaults.textButtonColors()
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (all == null || all.isNotEmpty()) {
+                            if (picks == SheetRow.Unsupported && playlists == SheetRow.Unsupported) {
+                                item(key = "unsupported") {
+                                    NetworkInfoCard(stringResource(R.string.discover_unsupported))
+                                }
+                            }
+                            sheetRow("picks", R.string.discover_for_you, picks, { attempt++ }) { sheet ->
+                                PickCard(sheet, base * 0.6f) { onOpenList(sheet) }
+                            }
+                            sheetRow("playlists", R.string.discover_playlists, playlists, { attempt++ }) { sheet ->
+                                PlaylistCard(sheet, base * 0.37f) { onOpenList(sheet) }
                             }
                         }
                         item(key = "artists") {
                             SectionTitle(stringResource(R.string.discover_artists), onViewAll = notReady)
                             SectionRow {
-                                items(content.artists) { ArtistCard(it, base * 0.37f, notReady) }
+                                items(PlaceholderArtists) { ArtistCard(it, base * 0.37f, notReady) }
                             }
                         }
                         item(key = "videos") {
@@ -167,7 +277,7 @@ fun DiscoverScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.padding(bottom = 16.dp),
                             ) {
-                                items(content.videos.chunked(4)) { column ->
+                                items(PlaceholderVideos.chunked(4)) { column ->
                                     Column(
                                         modifier = Modifier.width(base * 0.86f),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -180,6 +290,31 @@ fun DiscoverScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+private fun LazyListScope.sheetRow(
+    key: String,
+    titleRes: Int,
+    row: SheetRow,
+    onRetry: () -> Unit,
+    card: @Composable (PluginSheet) -> Unit,
+) {
+    if (row == SheetRow.Unsupported) return
+    item(key = key) {
+        SectionTitle(stringResource(titleRes))
+        when (row) {
+            SheetRow.Loading -> NetworkInfoCard(stringResource(R.string.discover_loading), loading = true)
+            is SheetRow.Failed -> Box(Modifier.clickable(onClick = onRetry)) {
+                NetworkInfoCard(stringResource(R.string.discover_failed) + "\n" + row.message)
+            }
+            is SheetRow.Done -> if (row.sheets.isEmpty()) {
+                NetworkInfoCard(stringResource(R.string.search_empty))
+            } else {
+                SectionRow { items(row.sheets, key = { it.id }) { card(it) } }
+            }
+            SheetRow.Unsupported -> Unit
         }
     }
 }
@@ -252,7 +387,7 @@ private fun Modifier.coverEdge(radius: Dp): Modifier = this
     .border(1.dp, MiuixTheme.colorScheme.onBackground.copy(alpha = 0.1f), RoundedCornerShape(radius))
 
 @Composable
-private fun PickCard(pick: DiscoverPick, width: Dp, onClick: () -> Unit) {
+private fun PickCard(sheet: PluginSheet, width: Dp, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .width(width)
@@ -260,7 +395,7 @@ private fun PickCard(pick: DiscoverPick, width: Dp, onClick: () -> Unit) {
             .coverEdge(18.dp)
             .clickable(onClick = onClick),
     ) {
-        DiscoverCover(pick.coverUrl, Modifier.fillMaxSize())
+        DiscoverCover(sheet.coverUrl, Modifier.fillMaxSize())
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -274,18 +409,17 @@ private fun PickCard(pick: DiscoverPick, width: Dp, onClick: () -> Unit) {
                 )
                 .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 16.dp),
         ) {
-            Text(text = pick.label, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1)
+            if (sheet.group.isNotBlank()) {
+                Text(text = sheet.group, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1)
+            }
             Text(
-                text = pick.title,
+                text = sheet.title,
                 color = Color.White,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (pick.summary.isNotEmpty()) {
-                Text(text = pick.summary, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1)
-            }
         }
     }
 }
@@ -311,21 +445,16 @@ private fun CardCaption(title: String, summary: String) {
 }
 
 @Composable
-private fun PlaylistCard(playlist: DiscoverPlaylist, width: Dp, onClick: () -> Unit) {
+private fun PlaylistCard(sheet: PluginSheet, width: Dp, onClick: () -> Unit) {
     Column(modifier = Modifier.width(width).clickable(onClick = onClick)) {
-        Column(modifier = Modifier.width(width).aspectRatio(1f).coverEdge(14.dp)) {
-            repeat(2) { row ->
-                Row(modifier = Modifier.weight(1f)) {
-                    repeat(2) { column ->
-                        DiscoverCover(
-                            url = playlist.coverUrls.getOrNull(row * 2 + column),
-                            modifier = Modifier.weight(1f).fillMaxSize(),
-                        )
-                    }
-                }
-            }
+        // A playlist list carries one cover each; a collage would need every playlist's songs.
+        DiscoverCover(sheet.coverUrl, Modifier.width(width).aspectRatio(1f).coverEdge(14.dp))
+        val plays = if (sheet.playCount > 0) {
+            if (sheet.playCount >= 10_000) "${sheet.playCount / 10_000}万" else sheet.playCount.toString()
+        } else {
+            null
         }
-        CardCaption(playlist.title, playlist.summary)
+        CardCaption(sheet.title, listOfNotNull(sheet.author, plays).joinToString(" • "))
     }
 }
 

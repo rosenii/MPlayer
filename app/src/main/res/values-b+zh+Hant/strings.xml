@@ -877,4 +877,9 @@
     <string name="discover_artists">熱門歌手</string>
     <string name="discover_videos">音樂影片</string>
     <string name="discover_coming_soon">即將推出</string>
+    <string name="discover_loading">載入中…</string>
+    <string name="discover_failed">載入失敗，點擊重試</string>
+    <string name="discover_no_source">還沒有可用的音源，請先在訂閱中新增</string>
+    <string name="discover_locked">音源訂閱需要 M Pro</string>
+    <string name="discover_unsupported">此音源不支援排行榜和推薦歌單</string>
 </resources>

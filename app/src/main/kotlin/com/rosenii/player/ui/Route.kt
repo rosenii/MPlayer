@@ -51,6 +51,9 @@ sealed interface Route : NavKey {
     /** Online discovery (recommendations, playlists, artists, music videos), opened from the Music page. */
     data object Discover : Route
 
+    /** The songs of one chart or playlist on the Discover page; the item itself stays in [DiscoverCache]. */
+    data class DiscoverList(val sourceKey: String, val topList: Boolean, val id: String) : Route
+
     /** Player gesture configuration, opened from Settings → Playback. */
     data object PlayerGestures : Route
 

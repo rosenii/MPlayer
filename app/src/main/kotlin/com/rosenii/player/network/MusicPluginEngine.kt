@@ -46,6 +46,19 @@ data class PluginMedia(val url: String, val headers: Map<String, String>)
 
 class MusicPluginException(message: String) : Exception(message)
 
+/** A chart or playlist of a plugin; [group] is the chart group's name, [raw] the plugin's own item. */
+data class PluginSheet(
+    val source: AudioSource,
+    val id: String,
+    val title: String,
+    val group: String,
+    val author: String?,
+    val coverUrl: String?,
+    val playCount: Long,
+    val isTopList: Boolean,
+    val raw: String,
+)
+
 /**
  * Runs MusicFree plugin scripts in QuickJS. A plugin is a CommonJS module (`module.exports = { platform, search,
  * getMediaSource, ... }`) written for React Native, so the few node / RN modules such scripts commonly import are
@@ -94,6 +107,81 @@ object MusicPluginEngine {
             val isEnd = payload.trimStart().startsWith("{") && JSONObject(payload).optBoolean("isEnd", false)
             SearchPage(parseSongs(source, payload), isEnd)
         }
+    }
+
+    /** Calls the plugin's [method] with [args] (JavaScript source); null when the plugin does not have it. */
+    private suspend fun invoke(source: AudioSource, method: String, args: String): String? {
+        val job = currentCoroutineContext()[Job]
+        return withContext(Dispatchers.IO) {
+            val script = scriptOf(source)
+            val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
+                "if (typeof p." + method + " !== 'function') { return done('" + UNSUPPORTED + "'); } " +
+                "Promise.resolve(p." + method + "(" + args + ")).then(done, fail); } catch (e) { fail(e); } })();"
+            val payload = runGuarded(script, call, SEARCH_TIMEOUT_MS) { job?.isActive != false }
+            payload.takeUnless { it == "\"" + UNSUPPORTED + "\"" }
+        }
+    }
+
+    /** The plugin's charts (`getTopLists`), group after group; null when it has none. */
+    suspend fun topLists(source: AudioSource): List<PluginSheet>? {
+        val payload = invoke(source, "getTopLists", "") ?: return null
+        if (!payload.trimStart().startsWith("[")) return emptyList()
+        val groups = JSONArray(payload)
+        val out = ArrayList<PluginSheet>()
+        for (i in 0 until groups.length()) {
+            val group = groups.optJSONObject(i) ?: continue
+            val items = group.optJSONArray("data") ?: continue
+            for (j in 0 until items.length()) {
+                val item = items.optJSONObject(j) ?: continue
+                sheetFrom(source, item, group.optString("title"), isTopList = true)?.let(out::add)
+            }
+        }
+        return out.distinctBy { it.id }
+    }
+
+    /** The first page of recommended playlists under the default tag (as MusicFree asks); null when unsupported. */
+    suspend fun recommendSheets(source: AudioSource): List<PluginSheet>? {
+        val payload = invoke(source, "getRecommendSheetsByTag", "{ id: '', title: '默认' }, 1") ?: return null
+        if (payload == "null") return emptyList()
+        val items = if (payload.trimStart().startsWith("[")) JSONArray(payload) else JSONObject(payload).optJSONArray("data")
+        if (items == null) return emptyList()
+        return (0 until items.length())
+            .mapNotNull { i -> items.optJSONObject(i)?.let { sheetFrom(source, it, "", isTopList = false) } }
+            .distinctBy { it.id }
+    }
+
+    /** Page [page] (1-based) of the songs of a chart or playlist. */
+    suspend fun sheetSongs(sheet: PluginSheet, page: Int): SearchPage {
+        val method = if (sheet.isTopList) "getTopListDetail" else "getMusicSheetInfo"
+        val payload = invoke(sheet.source, method, sheet.raw + ", " + page)
+            ?: throw MusicPluginException("插件不支持查看歌曲列表")
+        if (payload == "null") return SearchPage(emptyList(), true)
+        val answer = JSONObject(payload)
+        val items = answer.optJSONArray("musicList") ?: return SearchPage(emptyList(), true)
+        val songs = (0 until items.length())
+            .mapNotNull { i -> items.optJSONObject(i)?.let { songFrom(sheet.source, it) } }
+            .distinctBy { it.id }
+        return SearchPage(songs, answer.optBoolean("isEnd", true))
+    }
+
+    private fun sheetFrom(source: AudioSource, o: JSONObject, group: String, isTopList: Boolean): PluginSheet? {
+        fun text(key: String) = o.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" }
+        val id = o.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: return null
+        val title = text("title") ?: text("name") ?: return null
+        val cover = (text("coverImg") ?: text("artwork") ?: text("cover"))
+            ?.let { if (it.startsWith("//")) "https:$it" else it }
+            ?.takeIf { it.startsWith("http", ignoreCase = true) }
+        return PluginSheet(
+            source = source,
+            id = id,
+            title = title,
+            group = group,
+            author = text("artist"),
+            coverUrl = cover,
+            playCount = o.optLong("playCount", 0L),
+            isTopList = isTopList,
+            raw = o.toString(),
+        )
     }
 
     /** Quality levels a MusicFree plugin understands, lowest to highest. */
@@ -551,6 +639,8 @@ object MusicPluginEngine {
     }
 
     /** `done` / `fail` for a call: they hand the answer (as JSON) or the error text to the app. */
+    private const val UNSUPPORTED = "__unsupported__"
+
     private const val RESULT_HELPERS =
         "var done = function(v){ host.call('done', JSON.stringify(v === undefined ? null : v), ''); }; " +
             "var fail = function(e){ host.call('fail', String(e && e.message ? e.message : e), ''); };"
