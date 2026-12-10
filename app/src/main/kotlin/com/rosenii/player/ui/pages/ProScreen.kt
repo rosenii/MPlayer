@@ -246,4 +246,5 @@ private fun proFeatureList(): List<Pair<Int, Int>> = listOf(
     R.string.pro_feature_home_title to R.string.pro_feature_home_summary,
     R.string.private_title to R.string.pro_feature_private_summary,
     R.string.music_cast to R.string.pro_feature_music_cast_summary,
+    R.string.audio_usb to R.string.pro_feature_usb_summary,
 )

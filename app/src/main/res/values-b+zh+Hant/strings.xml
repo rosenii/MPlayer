@@ -760,4 +760,13 @@
     <string name="audio_compressor_summary">使響亮的部分更安靜，安靜的部分更響亮。</string>
     <string name="audio_decoding">音訊解碼</string>
     <string name="audio_decoding_summary">解碼器設定（Media3 設定）</string>
+    <string name="audio_usb">USB 獨占模式</string>
+    <string name="audio_usb_summary">M Pro · 向 USB 解碼器進行位元完美輸出</string>
+    <string name="audio_usb_note">此模式下等化器、音效、音量平衡、淡入淡出、重新取樣和倍速均停用；音量可能只能在解碼器上調整。下次開始播放時生效。</string>
+    <string name="audio_usb_idle">等待播放</string>
+    <string name="audio_usb_active">獨占中：%1$s</string>
+    <string name="audio_usb_unsupported">需要 Android 14 以上，目前以一般模式播放</string>
+    <string name="audio_usb_no_device">未偵測到 USB 音訊裝置，目前以一般模式播放</string>
+    <string name="audio_usb_no_format">手機或解碼器不支援此格式的位元完美輸出，目前以一般模式播放</string>
+    <string name="pro_feature_usb_summary">向 USB 解碼器進行位元完美輸出（需 Android 14 以上且裝置支援）。</string>
 </resources>

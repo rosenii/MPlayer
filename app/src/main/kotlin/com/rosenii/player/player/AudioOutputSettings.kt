@@ -21,7 +21,22 @@ data class AudioOutputSettings(
     val eqDb: List<Float> = List(AudioDsp.BANDS.size) { 0f },
     val reverb: Boolean = false,
     val compressor: Boolean = false,
+    /** Bit-perfect output to a USB DAC (M Pro). */
+    val usbExclusive: Boolean = false,
 ) {
+    /**
+     * What the player should really do. USB exclusive (M Pro) leaves the samples alone, so everything that would
+     * change them is off, and a short focus loss pauses instead of lowering the volume.
+     */
+    fun effective(pro: Boolean): AudioOutputSettings = if (usbExclusive && pro) {
+        copy(
+            focusLoss = FocusLoss.Pause, replayGain = false, fade = false, sampleRate = 0, speed = 1f,
+            equalizer = false, reverb = false, compressor = false,
+        )
+    } else {
+        copy(usbExclusive = false)
+    }
+
     /**
      * True while something has to touch the samples. High-resolution (float) output skips every processor, so the
      * player is then built with 16-bit output.
@@ -29,7 +44,7 @@ data class AudioOutputSettings(
     val processing: Boolean get() = replayGain || equalizer || reverb || compressor || sampleRate != 0 || speed != 1f
 
     /** The parts a running player cannot change: it is rebuilt before the next item when they differ. */
-    fun engineKey(): Pair<Boolean, Int> = processing to sampleRate
+    fun engineKey(): Triple<Boolean, Int, Boolean> = Triple(processing, sampleRate, usbExclusive)
 
     fun dsp(gain: Float) = DspParams(
         gain = if (replayGain) gain else 1f,
@@ -57,6 +72,7 @@ data class AudioOutputSettings(
                 eqDb = bands?.takeIf { it.size == AudioDsp.BANDS.size } ?: List(AudioDsp.BANDS.size) { 0f },
                 reverb = prefs.getBoolean(P + "reverb", false),
                 compressor = prefs.getBoolean(P + "compressor", false),
+                usbExclusive = prefs.getBoolean(P + "usb_exclusive", false),
             )
         }
 
@@ -72,6 +88,7 @@ data class AudioOutputSettings(
                 .putString(P + "eq_db", s.eqDb.joinToString(","))
                 .putBoolean(P + "reverb", s.reverb)
                 .putBoolean(P + "compressor", s.compressor)
+                .putBoolean(P + "usb_exclusive", s.usbExclusive)
                 .apply()
         }
     }

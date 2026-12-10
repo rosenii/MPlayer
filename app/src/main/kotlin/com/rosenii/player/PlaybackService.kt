@@ -62,6 +62,8 @@ import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.DecoderMode
 import com.rosenii.player.player.Media3Commands
 import com.rosenii.player.player.Media3Settings
+import com.rosenii.player.player.ProSettings
+import com.rosenii.player.player.UsbExclusive
 import com.rosenii.player.player.SeekPrecision
 import com.rosenii.player.player.SubtitleBus
 import com.rosenii.player.player.SubtitleTrackSelector
@@ -102,7 +104,7 @@ class PlaybackService : MediaSessionService() {
     // Settings → Advanced → Audio output.
     private val audioEffects = AudioEffectsProcessor()
     private lateinit var output: AudioOutputSettings
-    private var appliedOutputKey: Pair<Boolean, Int>? = null
+    private var appliedOutputKey: Triple<Boolean, Int, Boolean>? = null
     private var songGain = 1f
     private var announcedSession = C.AUDIO_SESSION_ID_UNSET
 
@@ -120,7 +122,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val settings = Media3Settings.read(prefs)
-        output = AudioOutputSettings.read(prefs)
+        output = readOutput()
         videoDecoder = decoderFromPref(prefs.getInt(DecoderChoice.PREF, -1))
         val player = buildPlayer(settings)
         applyVideoColor(player)
@@ -340,6 +342,7 @@ class PlaybackService : MediaSessionService() {
             // Float output bypasses the processors below, so it is only used while none of them has work to do.
             .setEnableFloatOutput(!output.processing)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .apply { if (output.usbExclusive) setAudioOutputProvider(UsbExclusive.provider(context)) }
             .setAudioProcessors(
                 arrayOf(
                     audioTweak,
@@ -397,7 +400,7 @@ class PlaybackService : MediaSessionService() {
     private fun applyIfChanged() {
         val current = session ?: return
         val latest = Media3Settings.read(prefs)
-        output = AudioOutputSettings.read(prefs)
+        output = readOutput()
         if (latest.engineKey() == appliedKey && output.engineKey() == appliedOutputKey) return
         val old = current.player
         val player = buildPlayer(latest)
@@ -413,6 +416,9 @@ class PlaybackService : MediaSessionService() {
         old.release()
     }
 
+    private fun readOutput(): AudioOutputSettings =
+        AudioOutputSettings.read(prefs).effective(ProSettings.read(prefs).unlocked)
+
     private fun audioAttributes(): AudioAttributes = AudioAttributes.Builder()
         .setUsage(C.USAGE_MEDIA)
         // Media3 pauses instead of lowering the volume for content declared as speech.
@@ -421,7 +427,7 @@ class PlaybackService : MediaSessionService() {
 
     /** Applies what the audio output page can change while a song plays. */
     private fun applyAudioOutput() {
-        output = AudioOutputSettings.read(prefs)
+        output = readOutput()
         exoPlayer?.setAudioAttributes(audioAttributes(), output.audioFocus)
         audioEffects.params = output.dsp(songGain)
     }

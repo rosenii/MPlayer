@@ -501,7 +501,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             isMusicUri(context, request.uri.toString(), publicLibrary) || request.networkAudio ||
             SearchSongs.find(request.uri.toString()) != null
         ) {
-            audioOutput.speed
+            audioOutput.effective(proSettings.unlocked).speed
         } else {
             gestureSettings.defaultSpeed
         }
@@ -2194,14 +2194,15 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     AudioOutputScreen(
                         settings = audioOutput,
                         onChange = { changed ->
-                            val speedChanged = changed.speed != audioOutput.speed
+                            val speed = changed.effective(proSettings.unlocked).speed
+                            val speedChanged = speed != audioOutput.effective(proSettings.unlocked).speed
                             audioOutput = changed
                             AudioOutputSettings.write(prefs, changed)
                             player?.let { p ->
                                 p.applyAudioOutput()
                                 val playing = p.currentMediaItem?.let { it.localConfiguration?.uri ?: it.requestMetadata.mediaUri }
                                 if (speedChanged && playing != null && isMusicUri(context, playing.toString(), publicLibrary)) {
-                                    p.setPlaybackSpeed(changed.speed)
+                                    p.setPlaybackSpeed(speed)
                                 }
                             }
                         },

@@ -42,7 +42,10 @@ import com.rosenii.player.player.AudioDsp
 import com.rosenii.player.player.AudioOutputSettings
 import com.rosenii.player.player.AudioSessionHolder
 import com.rosenii.player.player.FocusLoss
+import com.rosenii.player.player.UsbExclusive
 import com.rosenii.player.ui.GlassSlider
+import com.rosenii.player.ui.LocalProUnlocked
+import com.rosenii.player.ui.toastProLocked
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.ShellHost
@@ -93,6 +96,15 @@ fun AudioOutputScreen(
     val contentUnderTopBar = remember(listState, scrollBehavior) {
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
     }
+    val proUnlocked = LocalProUnlocked.current
+    val exclusive = proUnlocked && settings.usbExclusive
+    val usbStatus = when (UsbExclusive.state) {
+        UsbExclusive.State.Idle -> stringResource(R.string.audio_usb_idle)
+        UsbExclusive.State.Active -> stringResource(R.string.audio_usb_active, UsbExclusive.format)
+        UsbExclusive.State.Unsupported -> stringResource(R.string.audio_usb_unsupported)
+        UsbExclusive.State.NoDevice -> stringResource(R.string.audio_usb_no_device)
+        UsbExclusive.State.NoFormat -> stringResource(R.string.audio_usb_no_format)
+    }
     val card = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)
 
     val focusLossLabels = listOf(stringResource(R.string.audio_focus_duck), stringResource(R.string.audio_focus_pause))
@@ -141,6 +153,24 @@ fun AudioOutputScreen(
                             }
                         }
 
+                        item(key = "usb") {
+                            Card(modifier = card) {
+                                SwitchPreference(
+                                    title = stringResource(R.string.audio_usb),
+                                    summary = if (exclusive) usbStatus else stringResource(R.string.audio_usb_summary),
+                                    checked = exclusive,
+                                    onCheckedChange = {
+                                        if (proUnlocked) {
+                                            onChange(settings.copy(usbExclusive = it))
+                                        } else {
+                                            context.toastProLocked()
+                                        }
+                                    },
+                                )
+                                if (exclusive) Note(stringResource(R.string.audio_usb_note))
+                            }
+                        }
+
                         item(key = "output-title") { SmallTitle(text = stringResource(R.string.audio_output_title)) }
                         item(key = "output") {
                             Card(modifier = card) {
@@ -150,7 +180,7 @@ fun AudioOutputScreen(
                                     checked = settings.audioFocus,
                                     onCheckedChange = { onChange(settings.copy(audioFocus = it)) },
                                 )
-                                if (settings.audioFocus) {
+                                if (settings.audioFocus && !exclusive) {
                                     GlassDropdownPreference(
                                         title = stringResource(R.string.audio_focus_loss),
                                         items = focusLossLabels,
@@ -159,90 +189,94 @@ fun AudioOutputScreen(
                                         backdrop = backdrop,
                                     )
                                 }
-                                SwitchPreference(
-                                    title = stringResource(R.string.audio_replay_gain),
-                                    summary = stringResource(R.string.audio_replay_gain_summary),
-                                    checked = settings.replayGain,
-                                    onCheckedChange = { onChange(settings.copy(replayGain = it)) },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.audio_fade),
-                                    checked = settings.fade,
-                                    onCheckedChange = { onChange(settings.copy(fade = it)) },
-                                )
-                            }
-                        }
-
-                        item(key = "rate-title") { SmallTitle(text = stringResource(R.string.audio_rate_title)) }
-                        item(key = "rate") {
-                            Card(modifier = card) {
-                                Note(stringResource(R.string.audio_rate_device, deviceRate))
-                                GlassDropdownPreference(
-                                    title = stringResource(R.string.audio_rate_title),
-                                    summary = stringResource(R.string.audio_rate_summary),
-                                    items = rateLabels,
-                                    selectedIndex = AudioOutputSettings.SAMPLE_RATES.indexOf(settings.sampleRate).coerceAtLeast(0),
-                                    onSelectedIndexChange = {
-                                        onChange(settings.copy(sampleRate = AudioOutputSettings.SAMPLE_RATES[it]))
-                                    },
-                                    backdrop = backdrop,
-                                )
-                            }
-                        }
-
-                        item(key = "dsp-title") { SmallTitle(text = stringResource(R.string.audio_dsp_title)) }
-                        item(key = "dsp") {
-                            Card(modifier = card) {
-                                Note(stringResource(R.string.audio_speed))
-                                Chips(
-                                    labels = AudioOutputSettings.SPEEDS.map { "x%.2f".format(it) },
-                                    selected = AudioOutputSettings.SPEEDS.indexOf(settings.speed),
-                                    onSelect = { onChange(settings.copy(speed = AudioOutputSettings.SPEEDS[it])) },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.audio_eq),
-                                    checked = settings.equalizer,
-                                    onCheckedChange = { onChange(settings.copy(equalizer = it)) },
-                                )
-                                if (settings.equalizer) {
-                                    Chips(
-                                        labels = EqPresets.map { stringResource(it.first) },
-                                        selected = EqPresets.indexOfFirst { it.second == settings.eqDb },
-                                        onSelect = { onChange(settings.copy(eqDb = EqPresets[it].second)) },
+                                if (!exclusive) {
+                                    SwitchPreference(
+                                        title = stringResource(R.string.audio_replay_gain),
+                                        summary = stringResource(R.string.audio_replay_gain_summary),
+                                        checked = settings.replayGain,
+                                        onCheckedChange = { onChange(settings.copy(replayGain = it)) },
                                     )
-                                    AudioDsp.BANDS.forEachIndexed { i, freq ->
-                                        EqBand(
-                                            label = if (freq >= 1000f) "${(freq / 1000).toInt()}k" else "${freq.toInt()}",
-                                            db = settings.eqDb[i],
-                                            onChange = { db ->
-                                                onChange(settings.copy(eqDb = settings.eqDb.toMutableList().also { it[i] = db }))
-                                            },
-                                        )
-                                    }
+                                    SwitchPreference(
+                                        title = stringResource(R.string.audio_fade),
+                                        checked = settings.fade,
+                                        onCheckedChange = { onChange(settings.copy(fade = it)) },
+                                    )
                                 }
-                                ArrowPreference(
-                                    title = stringResource(R.string.audio_system_eq),
-                                    summary = stringResource(R.string.audio_system_eq_summary),
-                                    onClick = {
-                                        val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
-                                            .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, AudioSessionHolder.id)
-                                            .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-                                            .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                                        runCatching { panel.launch(intent) }
-                                            .onFailure { Toast.makeText(context, noPanel, Toast.LENGTH_SHORT).show() }
-                                    },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.audio_reverb),
-                                    checked = settings.reverb,
-                                    onCheckedChange = { onChange(settings.copy(reverb = it)) },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.audio_compressor),
-                                    summary = stringResource(R.string.audio_compressor_summary),
-                                    checked = settings.compressor,
-                                    onCheckedChange = { onChange(settings.copy(compressor = it)) },
-                                )
+                            }
+                        }
+
+                        if (!exclusive) {
+                            item(key = "rate-title") { SmallTitle(text = stringResource(R.string.audio_rate_title)) }
+                            item(key = "rate") {
+                                Card(modifier = card) {
+                                    Note(stringResource(R.string.audio_rate_device, deviceRate))
+                                    GlassDropdownPreference(
+                                        title = stringResource(R.string.audio_rate_title),
+                                        summary = stringResource(R.string.audio_rate_summary),
+                                        items = rateLabels,
+                                        selectedIndex = AudioOutputSettings.SAMPLE_RATES.indexOf(settings.sampleRate).coerceAtLeast(0),
+                                        onSelectedIndexChange = {
+                                            onChange(settings.copy(sampleRate = AudioOutputSettings.SAMPLE_RATES[it]))
+                                        },
+                                        backdrop = backdrop,
+                                    )
+                                }
+                            }
+
+                            item(key = "dsp-title") { SmallTitle(text = stringResource(R.string.audio_dsp_title)) }
+                            item(key = "dsp") {
+                                Card(modifier = card) {
+                                    Note(stringResource(R.string.audio_speed))
+                                    Chips(
+                                        labels = AudioOutputSettings.SPEEDS.map { "x%.2f".format(it) },
+                                        selected = AudioOutputSettings.SPEEDS.indexOf(settings.speed),
+                                        onSelect = { onChange(settings.copy(speed = AudioOutputSettings.SPEEDS[it])) },
+                                    )
+                                    SwitchPreference(
+                                        title = stringResource(R.string.audio_eq),
+                                        checked = settings.equalizer,
+                                        onCheckedChange = { onChange(settings.copy(equalizer = it)) },
+                                    )
+                                    if (settings.equalizer) {
+                                        Chips(
+                                            labels = EqPresets.map { stringResource(it.first) },
+                                            selected = EqPresets.indexOfFirst { it.second == settings.eqDb },
+                                            onSelect = { onChange(settings.copy(eqDb = EqPresets[it].second)) },
+                                        )
+                                        AudioDsp.BANDS.forEachIndexed { i, freq ->
+                                            EqBand(
+                                                label = if (freq >= 1000f) "${(freq / 1000).toInt()}k" else "${freq.toInt()}",
+                                                db = settings.eqDb[i],
+                                                onChange = { db ->
+                                                    onChange(settings.copy(eqDb = settings.eqDb.toMutableList().also { it[i] = db }))
+                                                },
+                                            )
+                                        }
+                                    }
+                                    ArrowPreference(
+                                        title = stringResource(R.string.audio_system_eq),
+                                        summary = stringResource(R.string.audio_system_eq_summary),
+                                        onClick = {
+                                            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+                                                .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, AudioSessionHolder.id)
+                                                .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                                                .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                                            runCatching { panel.launch(intent) }
+                                                .onFailure { Toast.makeText(context, noPanel, Toast.LENGTH_SHORT).show() }
+                                        },
+                                    )
+                                    SwitchPreference(
+                                        title = stringResource(R.string.audio_reverb),
+                                        checked = settings.reverb,
+                                        onCheckedChange = { onChange(settings.copy(reverb = it)) },
+                                    )
+                                    SwitchPreference(
+                                        title = stringResource(R.string.audio_compressor),
+                                        summary = stringResource(R.string.audio_compressor_summary),
+                                        checked = settings.compressor,
+                                        onCheckedChange = { onChange(settings.copy(compressor = it)) },
+                                    )
+                                }
                             }
                         }
 

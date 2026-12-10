@@ -775,4 +775,13 @@
     <string name="audio_compressor_summary">Makes loud parts quieter and quiet parts louder.</string>
     <string name="audio_decoding">Audio decoding</string>
     <string name="audio_decoding_summary">Decoders, in the Media3 settings</string>
+    <string name="audio_usb">USB exclusive mode</string>
+    <string name="audio_usb_summary">M Pro · Bit-perfect output to a USB DAC</string>
+    <string name="audio_usb_note">Equalizer, effects, volume balance, fades, resampling and speed are off in this mode. Volume may only be adjustable on the DAC. Applies from the next playback.</string>
+    <string name="audio_usb_idle">Waiting for playback</string>
+    <string name="audio_usb_active">Active: %1$s</string>
+    <string name="audio_usb_unsupported">Needs Android 14 or later; playing normally</string>
+    <string name="audio_usb_no_device">No USB audio device; playing normally</string>
+    <string name="audio_usb_no_format">The phone or DAC has no bit-perfect mode for this format; playing normally</string>
+    <string name="pro_feature_usb_summary">Bit-perfect output to a USB DAC (Android 14 or later, device support needed).</string>
 </resources>
