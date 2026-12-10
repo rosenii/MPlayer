@@ -127,6 +127,7 @@ fun SettingsPage(
         }
     }
     var autoPip by remember { mutableStateOf(prefs.getBoolean(PREF_AUTO_PIP, true)) }
+    var autoFetchSongMeta by remember { mutableStateOf(prefs.getBoolean(com.rosenii.player.network.FetchedSongMeta.PREF_AUTO, true)) }
     var spiderPopupMode by remember { mutableStateOf(com.rosenii.player.network.SpiderPopupGuard.mode) }
     val spiderPopupItems = listOf(
         stringResource(R.string.settings_spider_popup_allow),
@@ -347,6 +348,15 @@ fun SettingsPage(
                     summary = stringResource(R.string.settings_music_lyrics_blur_summary),
                     checked = pro && layout.musicLyricsBlur,
                     onCheckedChange = { if (pro) onLayoutChange(layout.copy(musicLyricsBlur = it)) else context.toastProLocked() },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.settings_music_auto_meta),
+                    summary = stringResource(R.string.settings_music_auto_meta_summary),
+                    checked = autoFetchSongMeta,
+                    onCheckedChange = {
+                        autoFetchSongMeta = it
+                        prefs.edit().putBoolean(com.rosenii.player.network.FetchedSongMeta.PREF_AUTO, it).apply()
+                    },
                 )
                 SwitchPreference(
                     title = stringResource(R.string.settings_music_mini_lyrics),

@@ -38,7 +38,13 @@ object FetchedSongMeta {
     /** What [fetch] found: [matched] names the song of the music source that was used ("title - artist"). */
     data class Outcome(val reason: Reason, val lyrics: Boolean = false, val cover: Boolean = false, val matched: String? = null)
 
+    /** Settings → Music playback → "Get cover & lyrics automatically" (on by default). */
+    const val PREF_AUTO = "auto_fetch_song_meta"
+
     private const val DIR = "fetched_meta"
+    private const val TRIED_PREFS = "fetched_meta_tried"
+    private const val RETRY_AFTER_MS = 3L * 24 * 60 * 60 * 1000
+    private const val MAX_TRIED = 2000
     private const val MAX_FILES = 3000
     private const val MAX_SOURCES = 6
     private const val MAX_CANDIDATES = 6
@@ -64,10 +70,12 @@ object FetchedSongMeta {
 
     // ---- Storage -------------------------------------------------------------------------------
 
+    private fun triedName(key: String): String =
+        MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+
     private fun base(context: Context, key: String): File {
         val dir = File(context.applicationContext.filesDir, DIR).apply { mkdirs() }
-        val name = MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
-        return File(dir, name)
+        return File(dir, triedName(key))
     }
 
     fun readLyrics(context: Context, key: String): String? = runCatching {
@@ -101,6 +109,27 @@ object FetchedSongMeta {
         val files = dir?.listFiles() ?: return
         if (files.size <= MAX_FILES) return
         files.sortedBy { it.lastModified() }.take(files.size - MAX_FILES + 200).forEach { it.delete() }
+    }
+
+    // ---- Automatic search ----------------------------------------------------------------------
+
+    private fun triedPrefs(context: Context) = context.applicationContext.getSharedPreferences(TRIED_PREFS, Context.MODE_PRIVATE)
+
+    /** False while an earlier search for this song is recent: an automatic search runs once per song, not on every play. */
+    fun shouldAutoTry(context: Context, key: String): Boolean {
+        val last = triedPrefs(context).getLong(triedName(key), 0L)
+        return System.currentTimeMillis() - last > RETRY_AFTER_MS
+    }
+
+    /** Remembers that this song was searched (found or not). */
+    fun markTried(context: Context, key: String) {
+        val prefs = triedPrefs(context)
+        val edit = prefs.edit().putLong(triedName(key), System.currentTimeMillis())
+        val all = prefs.all
+        if (all.size > MAX_TRIED) {
+            all.entries.sortedBy { (it.value as? Long) ?: 0L }.take(all.size - MAX_TRIED + 200).forEach { edit.remove(it.key) }
+        }
+        edit.apply()
     }
 
     // ---- Search --------------------------------------------------------------------------------

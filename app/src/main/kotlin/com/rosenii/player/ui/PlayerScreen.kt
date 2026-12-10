@@ -1417,33 +1417,36 @@ private fun PlayerContent(
     val automixLabel = stringResource(R.string.music_automix)
     val offsetLabel = stringResource(R.string.music_lyrics_offset)
 
-    // "Get cover & lyrics": searches the music sources for what this song lacks and keeps it in the app (the file is not touched).
+    // "Get cover & lyrics": searches the music sources for what this song lacks and keeps it in the app (the file is not
+    // touched). Started from the menu, and by itself (Settings → Music playback) for a song that has neither tags nor
+    // a cover: [auto] tells the two apart, an automatic one is tried once per song and stays quiet without music sources.
     val fetchMetaLabel = stringResource(R.string.music_fetch_meta)
     val fetchMetaScope = rememberCoroutineScope()
     var fetchingMeta by remember { mutableStateOf(false) }
-    val fetchMeta: () -> Unit = fetchMeta@{
-        val uri = mediaUri ?: return@fetchMeta
-        if (fetchingMeta) return@fetchMeta
+    val metaKey: String? = mediaUri?.let { remoteSong?.let(FetchedSongMeta::keyOf) ?: FetchedSongMeta.keyOfLocal(it) }
+    val startFetch: (Boolean) -> Unit = startFetch@{ auto ->
+        val key = metaKey ?: return@startFetch
+        if (fetchingMeta) return@startFetch
         val needLyrics = lyricsState !is LyricsState.Ready
         val needCover = trackInfo?.artwork == null
         if (!needLyrics && !needCover) {
-            Toast.makeText(context, R.string.music_fetch_meta_have, Toast.LENGTH_SHORT).show()
-            return@fetchMeta
+            if (!auto) Toast.makeText(context, R.string.music_fetch_meta_have, Toast.LENGTH_SHORT).show()
+            return@startFetch
         }
-        val key = remoteSong?.let(FetchedSongMeta::keyOf) ?: FetchedSongMeta.keyOfLocal(uri)
         val songTitle = remoteSong?.title?.takeIf { it.isNotBlank() } ?: musicTitle
         val songArtist = remoteSong?.artist ?: trackInfo?.artist
         val songLength = remoteSong?.durationMs?.takeIf { it > 0L } ?: duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
         fetchingMeta = true
-        Toast.makeText(context, R.string.music_fetch_meta_running, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, if (auto) R.string.music_fetch_meta_auto else R.string.music_fetch_meta_running, Toast.LENGTH_SHORT).show()
         fetchMetaScope.launch {
             val outcome = try {
                 FetchedSongMeta.fetch(context, key, songTitle, songArtist, songLength, needLyrics, needCover)
             } finally {
                 fetchingMeta = false
             }
+            if (outcome.reason != FetchedSongMeta.Reason.NoSource) FetchedSongMeta.markTried(context, key)
             val message = when {
-                outcome.reason == FetchedSongMeta.Reason.NoSource -> context.getString(R.string.music_fetch_meta_no_source)
+                outcome.reason == FetchedSongMeta.Reason.NoSource -> if (auto) null else context.getString(R.string.music_fetch_meta_no_source)
                 outcome.reason == FetchedSongMeta.Reason.NotFound -> context.getString(R.string.music_fetch_meta_none)
                 else -> {
                     val what = when {
@@ -1454,10 +1457,20 @@ private fun PlayerContent(
                     context.getString(what, outcome.matched.orEmpty())
                 }
             }
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
-    val fetchMetaNow by rememberUpdatedState(fetchMeta)
+    val startFetchNow by rememberUpdatedState(startFetch)
+    LaunchedEffect(mediaUri, musicMode, lyricsState, trackInfo) {
+        val key = metaKey
+        if (!musicMode || key == null || trackInfo == null || lyricsState is LyricsState.Loading) return@LaunchedEffect
+        if (lyricsState is LyricsState.Ready && trackInfo.artwork != null) return@LaunchedEffect
+        if (!settingsPrefs.getBoolean(FetchedSongMeta.PREF_AUTO, true)) return@LaunchedEffect
+        if (!FetchedSongMeta.shouldAutoTry(context, key)) return@LaunchedEffect
+        // Skipping through songs cancels this before anything is searched.
+        delay(1500)
+        startFetchNow(true)
+    }
     val musicMoreEntries = remember(
         keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels,
         automixLabel, offsetLabel, keepOnLabel, fetchMetaLabel,
@@ -1511,7 +1524,7 @@ private fun PlayerContent(
             DropdownEntry(
                 listOf(
                     DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }),
-                    DropdownItem(text = fetchMetaLabel, icon = menuIcon(MiuixIcons.Symbol.Search), onClick = { fetchMetaNow() }),
+                    DropdownItem(text = fetchMetaLabel, icon = menuIcon(MiuixIcons.Symbol.Search), onClick = { startFetchNow(false) }),
                 ),
             ),
             DropdownEntry(
