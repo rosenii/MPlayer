@@ -3185,6 +3185,13 @@ private fun ColorEqualizerDialog(
                         textAlign = TextAlign.End,
                         modifier = Modifier.width(44.dp),
                     )
+                    SliderResetButton(
+                        onClick = {
+                            set(0f)
+                            onCommit()
+                        },
+                        enabled = value != 0f,
+                    )
                 }
             }
             Channel(stringResource(R.string.color_brightness), color.brightness) { onColorChange(color.copy(brightness = it)) }

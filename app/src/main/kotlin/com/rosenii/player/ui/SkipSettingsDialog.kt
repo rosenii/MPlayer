@@ -43,6 +43,7 @@ fun SkipSettingsDialog(
                 fraction = draft.introSeconds / SkipSettings.MAX_SECONDS.toFloat(),
                 glass = glass,
                 onFraction = { draft = draft.copy(introSeconds = seconds(it)) },
+                onReset = { draft = draft.copy(introSeconds = SkipSettings().introSeconds) },
             )
             SliderRow(
                 label = stringResource(R.string.skip_outro),
@@ -50,6 +51,7 @@ fun SkipSettingsDialog(
                 fraction = draft.outroSeconds / SkipSettings.MAX_SECONDS.toFloat(),
                 glass = glass,
                 onFraction = { draft = draft.copy(outroSeconds = seconds(it)) },
+                onReset = { draft = draft.copy(outroSeconds = SkipSettings().outroSeconds) },
             )
             SwitchRow(
                 title = stringResource(R.string.skip_prefer_source),

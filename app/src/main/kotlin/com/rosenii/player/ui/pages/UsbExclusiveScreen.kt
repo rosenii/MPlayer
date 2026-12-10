@@ -53,6 +53,7 @@ import com.rosenii.player.player.UsbExclusive
 import com.rosenii.player.player.UsbExclusiveSettings
 import com.rosenii.player.player.UsbVolumeMode
 import com.rosenii.player.ui.GlassSlider
+import com.rosenii.player.ui.SliderResetButton
 import com.rosenii.player.ui.LocalProUnlocked
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -250,6 +251,7 @@ fun UsbExclusiveScreen(
                                     format = { percent -> "$percent%  ${decibels(percent / 100f)}" },
                                     enabled = !hardware,
                                     onCommit = { update(usb.copy(volume = it / 100f)) },
+                                    defaultValue = (UsbExclusiveSettings().volume * 100).roundToInt(),
                                 )
                                 GlassDropdownPreference(
                                     title = stringResource(R.string.usb_volume_control),
@@ -312,6 +314,7 @@ fun UsbExclusiveScreen(
                                     value = usb.frontBufferMs,
                                     format = { "$it ms" },
                                     onCommit = { update(usb.copy(frontBufferMs = it)) },
+                                    defaultValue = UsbExclusiveSettings().frontBufferMs,
                                 )
                                 ValueSlider(
                                     title = stringResource(R.string.usb_buffer_back),
@@ -321,6 +324,7 @@ fun UsbExclusiveScreen(
                                     value = usb.backBufferMs,
                                     format = { "$it ms" },
                                     onCommit = { update(usb.copy(backBufferMs = it)) },
+                                    defaultValue = UsbExclusiveSettings().backBufferMs,
                                 )
                             }
                         }
@@ -647,6 +651,7 @@ private fun ValueSlider(
     value: Int,
     format: (Int) -> String,
     onCommit: (Int) -> Unit,
+    defaultValue: Int,
     enabled: Boolean = true,
 ) {
     var dragged by remember { mutableStateOf<Int?>(null) }
@@ -666,22 +671,31 @@ private fun ValueSlider(
                 textAlign = TextAlign.End,
             )
         }
-        GlassSlider(
-            fraction = (shown - min).toFloat() / (max - min),
-            onFractionChange = { f ->
-                val raw = min + f * (max - min)
-                dragged = (min + ((raw - min) / step).roundToInt() * step).coerceIn(min, max)
-            },
-            onFractionChangeFinished = {
-                dragged?.let(latest)
-                dragged = null
-            },
-            backdrop = null,
-            style = GlassDefaults.style(isDark),
-            enabled = enabled,
-            playedColor = MiuixTheme.colorScheme.primary,
-            fallbackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassSlider(
+                fraction = (shown - min).toFloat() / (max - min),
+                onFractionChange = { f ->
+                    val raw = min + f * (max - min)
+                    dragged = (min + ((raw - min) / step).roundToInt() * step).coerceIn(min, max)
+                },
+                onFractionChangeFinished = {
+                    dragged?.let(latest)
+                    dragged = null
+                },
+                backdrop = null,
+                style = GlassDefaults.style(isDark),
+                enabled = enabled,
+                playedColor = MiuixTheme.colorScheme.primary,
+                fallbackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                modifier = Modifier.weight(1f),
+            )
+            SliderResetButton(
+                onClick = { dragged = null; latest(defaultValue) },
+                enabled = enabled && shown != defaultValue,
+            )
+        }
     }
 }

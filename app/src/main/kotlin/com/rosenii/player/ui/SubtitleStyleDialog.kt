@@ -124,6 +124,7 @@ fun SubtitleStyleDialog(
                     fraction = (draft.sizeDelta + 1f) / 2f,
                     glass = glass,
                     onFraction = { f -> draft = draft.copy(sizeDelta = ((f * 2f - 1f) * 10f).roundToInt() / 10f) },
+                    onReset = { draft = draft.copy(sizeDelta = SubtitleStyle().sizeDelta) },
                 )
                 SliderRow(
                     label = stringResource(R.string.subtitle_position),
@@ -131,6 +132,7 @@ fun SubtitleStyleDialog(
                     fraction = draft.position,
                     glass = glass,
                     onFraction = { f -> draft = draft.copy(position = (f * 100f).roundToInt() / 100f) },
+                    onReset = { draft = draft.copy(position = SubtitleStyle().position) },
                 )
             }
             ResetSaveButtons(
@@ -219,6 +221,7 @@ internal fun SliderRow(
     fraction: Float,
     glass: top.yukonga.miuix.kmp.material.GlassStyle,
     onFraction: (Float) -> Unit,
+    onReset: (() -> Unit)? = null,
 ) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.width(LabelWidth)) {
@@ -237,6 +240,7 @@ internal fun SliderRow(
             playedColor = MiuixTheme.colorScheme.primary,
             fallbackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.15f),
         )
+        if (onReset != null) SliderResetButton(onClick = onReset)
     }
 }
 
