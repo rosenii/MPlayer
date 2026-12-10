@@ -57,6 +57,9 @@ sealed interface Route : NavKey {
     /** Audio output (focus, replay gain, equalizer …), opened from Settings → Advanced. */
     data object AudioOutput : Route
 
+    /** USB exclusive mode configuration (device, format, volume, buffers, diagnostics), opened from Audio output. */
+    data object AudioUsb : Route
+
     /** About page (version, project address, license), opened from Settings → About. */
     data object About : Route
 

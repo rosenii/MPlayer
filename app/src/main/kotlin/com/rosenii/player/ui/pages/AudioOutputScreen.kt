@@ -45,7 +45,6 @@ import com.rosenii.player.player.FocusLoss
 import com.rosenii.player.player.UsbExclusive
 import com.rosenii.player.ui.GlassSlider
 import com.rosenii.player.ui.LocalProUnlocked
-import com.rosenii.player.ui.toastProLocked
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.ShellHost
@@ -84,6 +83,7 @@ fun AudioOutputScreen(
     settings: AudioOutputSettings,
     onChange: (AudioOutputSettings) -> Unit,
     onOpenDecoding: () -> Unit,
+    onOpenUsb: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -155,19 +155,12 @@ fun AudioOutputScreen(
 
                         item(key = "usb") {
                             Card(modifier = card) {
-                                SwitchPreference(
+                                // The master switch and everything else about the DAC live on the page behind it.
+                                ArrowPreference(
                                     title = stringResource(R.string.audio_usb),
                                     summary = if (exclusive) usbStatus else stringResource(R.string.audio_usb_summary),
-                                    checked = exclusive,
-                                    onCheckedChange = {
-                                        if (proUnlocked) {
-                                            onChange(settings.copy(usbExclusive = it))
-                                        } else {
-                                            context.toastProLocked()
-                                        }
-                                    },
+                                    onClick = onOpenUsb,
                                 )
-                                if (exclusive) Note(stringResource(R.string.audio_usb_note))
                             }
                         }
 

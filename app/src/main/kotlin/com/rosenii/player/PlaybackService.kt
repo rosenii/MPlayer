@@ -418,7 +418,10 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun readOutput(): AudioOutputSettings =
-        AudioOutputSettings.read(prefs).effective(ProSettings.read(prefs).unlocked)
+        AudioOutputSettings.read(prefs).effective(ProSettings.read(prefs).unlocked).also {
+            // The USB output reads its page settings on every write, so volume and dither change at once.
+            UsbExclusive.options = it.usb
+        }
 
     private fun audioAttributes(): AudioAttributes = AudioAttributes.Builder()
         .setUsage(C.USAGE_MEDIA)

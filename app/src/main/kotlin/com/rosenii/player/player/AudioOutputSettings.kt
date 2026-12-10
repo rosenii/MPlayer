@@ -23,14 +23,17 @@ data class AudioOutputSettings(
     val compressor: Boolean = false,
     /** Bit-perfect output to a USB DAC (M Pro). */
     val usbExclusive: Boolean = false,
+    /** The USB exclusive configuration page; only used while [usbExclusive] is on. */
+    val usb: UsbExclusiveSettings = UsbExclusiveSettings(),
 ) {
     /**
      * What the player should really do. USB exclusive (M Pro) leaves the samples alone, so everything that would
-     * change them is off, and a short focus loss pauses instead of lowering the volume.
+     * change them is off, and a short focus loss pauses instead of lowering the volume. Only the sample rate
+     * chosen on the USB page (0 = the song's own) is kept.
      */
     fun effective(pro: Boolean): AudioOutputSettings = if (usbExclusive && pro) {
         copy(
-            focusLoss = FocusLoss.Pause, replayGain = false, fade = false, sampleRate = 0, speed = 1f,
+            focusLoss = FocusLoss.Pause, replayGain = false, fade = false, sampleRate = usb.sampleRate, speed = 1f,
             equalizer = false, reverb = false, compressor = false,
         )
     } else {
@@ -73,11 +76,12 @@ data class AudioOutputSettings(
                 reverb = prefs.getBoolean(P + "reverb", false),
                 compressor = prefs.getBoolean(P + "compressor", false),
                 usbExclusive = prefs.getBoolean(P + "usb_exclusive", false),
+                usb = UsbExclusiveSettings.read(prefs),
             )
         }
 
         fun write(prefs: SharedPreferences, s: AudioOutputSettings) {
-            prefs.edit()
+            val editor = prefs.edit()
                 .putBoolean(P + "focus", s.audioFocus)
                 .putInt(P + "focus_loss", s.focusLoss.ordinal)
                 .putBoolean(P + "replay_gain", s.replayGain)
@@ -89,7 +93,7 @@ data class AudioOutputSettings(
                 .putBoolean(P + "reverb", s.reverb)
                 .putBoolean(P + "compressor", s.compressor)
                 .putBoolean(P + "usb_exclusive", s.usbExclusive)
-                .apply()
+            UsbExclusiveSettings.write(editor, s.usb).apply()
         }
     }
 }

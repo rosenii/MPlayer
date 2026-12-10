@@ -126,6 +126,7 @@ import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.AudioOutputSettings
 import com.rosenii.player.player.applyAudioOutput
 import com.rosenii.player.ui.pages.AudioOutputScreen
+import com.rosenii.player.ui.pages.UsbExclusiveScreen
 import com.rosenii.player.player.applyMedia3Settings
 import com.rosenii.player.ui.pages.LibraryScreen
 import com.rosenii.player.ui.pages.PrivateSpaceScreen
@@ -2190,23 +2191,36 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     )
                 }
 
+                // Shared by the audio output page and the USB exclusive page behind it.
+                val changeAudioOutput: (AudioOutputSettings) -> Unit = { changed ->
+                    val speed = changed.effective(proSettings.unlocked).speed
+                    val speedChanged = speed != audioOutput.effective(proSettings.unlocked).speed
+                    audioOutput = changed
+                    AudioOutputSettings.write(prefs, changed)
+                    player?.let { p ->
+                        p.applyAudioOutput()
+                        val playing = p.currentMediaItem?.let { it.localConfiguration?.uri ?: it.requestMetadata.mediaUri }
+                        if (speedChanged && playing != null && isMusicUri(context, playing.toString(), publicLibrary)) {
+                            p.setPlaybackSpeed(speed)
+                        }
+                    }
+                }
+
                 entry<Route.AudioOutput> {
                     AudioOutputScreen(
                         settings = audioOutput,
-                        onChange = { changed ->
-                            val speed = changed.effective(proSettings.unlocked).speed
-                            val speedChanged = speed != audioOutput.effective(proSettings.unlocked).speed
-                            audioOutput = changed
-                            AudioOutputSettings.write(prefs, changed)
-                            player?.let { p ->
-                                p.applyAudioOutput()
-                                val playing = p.currentMediaItem?.let { it.localConfiguration?.uri ?: it.requestMetadata.mediaUri }
-                                if (speedChanged && playing != null && isMusicUri(context, playing.toString(), publicLibrary)) {
-                                    p.setPlaybackSpeed(speed)
-                                }
-                            }
-                        },
+                        onChange = changeAudioOutput,
                         onOpenDecoding = { openRoute(Route.Media3Config) },
+                        onOpenUsb = { openRoute(Route.AudioUsb) },
+                        onBack = popRoute,
+                    )
+                }
+
+                entry<Route.AudioUsb> {
+                    UsbExclusiveScreen(
+                        settings = audioOutput,
+                        onChange = changeAudioOutput,
+                        onOpenPro = { openRoute(Route.ProConfig) },
                         onBack = popRoute,
                     )
                 }
