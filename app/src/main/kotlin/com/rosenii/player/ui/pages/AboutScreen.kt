@@ -43,15 +43,19 @@ import com.rosenii.player.R
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.ShellHost
+import com.rosenii.player.ui.UpdateDialogs
 import com.rosenii.player.ui.effect.BgEffectBackground
+import com.rosenii.player.update.rememberUpdateController
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurDefaults
@@ -114,6 +118,7 @@ fun AboutScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val open: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
+    val updater = rememberUpdateController()
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val background = Brush.linearGradient(
         if (isDark) {
@@ -210,7 +215,14 @@ fun AboutScreen(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     fontSize = 14.sp,
                 )
-                Spacer(Modifier.height(124.dp))
+                Spacer(Modifier.height(24.dp))
+                TextButton(
+                    text = stringResource(if (updater.checking) R.string.update_checking else R.string.update_check),
+                    onClick = { updater.check(manual = true) },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.fillMaxWidth(0.68f),
+                )
+                Spacer(Modifier.height(48.dp))
                 GlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                     ArrowPreference(
                         title = stringResource(R.string.about_view_source),
@@ -237,6 +249,7 @@ fun AboutScreen(
                 }
                 Spacer(Modifier.height(24.dp))
             }
+            UpdateDialogs(updater, backdrop = null)
             IconButton(
                 onClick = onBack,
                 modifier = Modifier.statusBarsPadding().padding(start = 12.dp, top = 8.dp),

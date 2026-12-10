@@ -845,4 +845,22 @@
     <string name="usb_feedback">USB 獨佔模式回饋</string>
     <string name="usb_reset">還原預設設定</string>
     <string name="pro_feature_usb_summary">向 USB 解碼器進行位元完美輸出（需 Android 14 以上且裝置支援）。</string>
+
+    <!-- In-app update -->
+    <string name="update_check">檢查更新</string>
+    <string name="update_checking">正在檢查…</string>
+    <string name="update_latest">已是最新版本</string>
+    <string name="update_check_failed">檢查更新失敗</string>
+    <string name="update_no_apk">最新版本中沒有可安裝的安裝包</string>
+    <string name="update_available_title">發現新版本</string>
+    <string name="update_version_change">v%1$s → v%2$s</string>
+    <string name="update_size">大小：%1$s</string>
+    <string name="update_ignore">忽略</string>
+    <string name="update_download">下載</string>
+    <string name="update_downloading">正在下載更新</string>
+    <string name="update_download_done">下載完成</string>
+    <string name="update_download_failed">下載失敗</string>
+    <string name="update_install">安裝</string>
+    <string name="update_retry">重試</string>
+    <string name="update_install_permission">請允許 MPlayer 安裝應用程式，然後再點一次「安裝」</string>
 </resources>

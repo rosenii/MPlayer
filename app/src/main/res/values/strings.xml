@@ -860,4 +860,22 @@
     <string name="usb_feedback">Send USB exclusive feedback</string>
     <string name="usb_reset">Restore defaults</string>
     <string name="pro_feature_usb_summary">Bit-perfect output to a USB DAC (Android 14 or later, device support needed).</string>
+
+    <!-- In-app update -->
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">You\'re on the latest version</string>
+    <string name="update_check_failed">Couldn\'t check for updates</string>
+    <string name="update_no_apk">No installable package in the latest release</string>
+    <string name="update_available_title">New version available</string>
+    <string name="update_version_change">v%1$s → v%2$s</string>
+    <string name="update_size">Size: %1$s</string>
+    <string name="update_ignore">Ignore</string>
+    <string name="update_download">Download</string>
+    <string name="update_downloading">Downloading update</string>
+    <string name="update_download_done">Download complete</string>
+    <string name="update_download_failed">Download failed</string>
+    <string name="update_install">Install</string>
+    <string name="update_retry">Retry</string>
+    <string name="update_install_permission">Allow MPlayer to install apps, then tap Install again</string>
 </resources>

@@ -655,4 +655,22 @@
     <string name="settings_custom_dns_custom">Personalizado</string>
     <string name="settings_custom_dns_address">Dirección DNS</string>
     <string name="settings_custom_dns_hint">Una dirección DNS sobre HTTPS como https://dns.example.com/dns-query. Con solo un dominio o IP se usa la ruta /dns-query.</string>
+
+    <!-- In-app update -->
+    <string name="update_check">Buscar actualizaciones</string>
+    <string name="update_checking">Comprobando…</string>
+    <string name="update_latest">Ya tienes la última versión</string>
+    <string name="update_check_failed">No se pudo buscar actualizaciones</string>
+    <string name="update_no_apk">La última versión no incluye un paquete instalable</string>
+    <string name="update_available_title">Nueva versión disponible</string>
+    <string name="update_version_change">v%1$s → v%2$s</string>
+    <string name="update_size">Tamaño: %1$s</string>
+    <string name="update_ignore">Ignorar</string>
+    <string name="update_download">Descargar</string>
+    <string name="update_downloading">Descargando actualización</string>
+    <string name="update_download_done">Descarga completada</string>
+    <string name="update_download_failed">Error de descarga</string>
+    <string name="update_install">Instalar</string>
+    <string name="update_retry">Reintentar</string>
+    <string name="update_install_permission">Permite a MPlayer instalar aplicaciones y vuelve a tocar Instalar</string>
 </resources>

@@ -1918,6 +1918,16 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     MiuixTheme(controller = controller) {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         SystemBarsAppearance(isDark || playerOpen)
+        // Cold start only: look for a newer release once per process (not when another app opened a file in the player).
+        val updater = com.rosenii.player.update.rememberUpdateController()
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (!com.rosenii.player.update.AppUpdate.autoChecked && externalOpen == null) {
+                com.rosenii.player.update.AppUpdate.autoChecked = true
+                kotlinx.coroutines.delay(1500)
+                updater.check(manual = false)
+            }
+        }
+        UpdateDialogs(updater, backdrop = null)
         CompositionLocalProvider(
             LocalPlayNext provides playNext,
             LocalMusicNetworkSearch provides musicNetworkSearch,

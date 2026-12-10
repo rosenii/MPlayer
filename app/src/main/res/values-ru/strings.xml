@@ -660,4 +660,22 @@
     <string name="settings_custom_dns_custom">Свой</string>
     <string name="settings_custom_dns_address">Адрес DNS</string>
     <string name="settings_custom_dns_hint">Адрес DNS-over-HTTPS, например https://dns.example.com/dns-query. Если указан только домен или IP, используется путь /dns-query.</string>
+
+    <!-- In-app update -->
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_checking">Проверка…</string>
+    <string name="update_latest">Установлена последняя версия</string>
+    <string name="update_check_failed">Не удалось проверить обновления</string>
+    <string name="update_no_apk">В последнем релизе нет подходящего пакета</string>
+    <string name="update_available_title">Доступна новая версия</string>
+    <string name="update_version_change">v%1$s → v%2$s</string>
+    <string name="update_size">Размер: %1$s</string>
+    <string name="update_ignore">Пропустить</string>
+    <string name="update_download">Скачать</string>
+    <string name="update_downloading">Загрузка обновления</string>
+    <string name="update_download_done">Загрузка завершена</string>
+    <string name="update_download_failed">Не удалось загрузить</string>
+    <string name="update_install">Установить</string>
+    <string name="update_retry">Повторить</string>
+    <string name="update_install_permission">Разрешите MPlayer устанавливать приложения и снова нажмите «Установить»</string>
 </resources>
