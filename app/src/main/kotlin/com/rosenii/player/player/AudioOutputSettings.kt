@@ -59,7 +59,7 @@ data class AudioOutputSettings(
     companion object {
         private const val P = "ao_"
         val SAMPLE_RATES = listOf(0, 44_100, 48_000, 88_200, 96_000, 176_400, 192_000)
-        val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 0.8f, 0.9f, 0.95f, 1f, 1.05f, 1.1f, 1.25f, 1.5f, 2f)
+        val SPEEDS = listOf(0.5f, 0.75f, 0.8f, 0.9f, 0.95f, 1f, 1.05f, 1.1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 3.5f, 4f)
 
         fun read(prefs: SharedPreferences): AudioOutputSettings {
             val bands = prefs.getString(P + "eq_db", null)?.split(',')?.mapNotNull { it.toFloatOrNull() }

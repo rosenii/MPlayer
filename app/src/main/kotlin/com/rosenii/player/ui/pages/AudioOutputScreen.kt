@@ -144,15 +144,6 @@ fun AudioOutputScreen(
                         item(key = "warning") {
                             Card(modifier = card) { Note(stringResource(R.string.audio_warning)) }
                         }
-                        item(key = "reset") {
-                            Card(modifier = card) {
-                                ArrowPreference(
-                                    title = stringResource(R.string.audio_reset),
-                                    onClick = { onChange(AudioOutputSettings()) },
-                                )
-                            }
-                        }
-
                         item(key = "usb") {
                             Card(modifier = card) {
                                 // The master switch and everything else about the DAC live on the page behind it.
@@ -219,11 +210,12 @@ fun AudioOutputScreen(
                             item(key = "dsp-title") { SmallTitle(text = stringResource(R.string.audio_dsp_title)) }
                             item(key = "dsp") {
                                 Card(modifier = card) {
-                                    Note(stringResource(R.string.audio_speed))
-                                    Chips(
-                                        labels = AudioOutputSettings.SPEEDS.map { "x%.2f".format(it) },
-                                        selected = AudioOutputSettings.SPEEDS.indexOf(settings.speed),
-                                        onSelect = { onChange(settings.copy(speed = AudioOutputSettings.SPEEDS[it])) },
+                                    GlassDropdownPreference(
+                                        title = stringResource(R.string.audio_speed),
+                                        items = AudioOutputSettings.SPEEDS.map { speedLabel(it) },
+                                        selectedIndex = AudioOutputSettings.SPEEDS.indexOf(settings.speed).coerceAtLeast(0),
+                                        onSelectedIndexChange = { onChange(settings.copy(speed = AudioOutputSettings.SPEEDS[it])) },
+                                        backdrop = backdrop,
                                     )
                                     SwitchPreference(
                                         title = stringResource(R.string.audio_eq),
@@ -282,12 +274,24 @@ fun AudioOutputScreen(
                                 )
                             }
                         }
+
+                        item(key = "reset") {
+                            Card(modifier = card) {
+                                ArrowPreference(
+                                    title = stringResource(R.string.audio_reset),
+                                    onClick = { onChange(AudioOutputSettings()) },
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** "1x", "0.5x", "1.25x". */
+private fun speedLabel(speed: Float): String = "%.2f".format(speed).trimEnd('0').trimEnd('.') + "x"
 
 @Composable
 private fun Note(text: String) {
