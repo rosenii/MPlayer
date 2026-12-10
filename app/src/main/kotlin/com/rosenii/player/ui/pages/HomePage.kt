@@ -434,6 +434,8 @@ internal fun favoriteArtwork(item: FavoriteItem): (@Composable (Modifier, androi
                 modifier = modifier,
                 cornerRadius = cornerRadius,
                 iconSize = iconSize,
+                // A site song's cover found by "Get cover & lyrics" is kept on disk under the song's identity.
+                fetchedCoverKey = if (item.kind == FavoriteKind.NetworkSong) "net:${item.siteKey}:${item.target}" else null,
             )
         }
     } else {

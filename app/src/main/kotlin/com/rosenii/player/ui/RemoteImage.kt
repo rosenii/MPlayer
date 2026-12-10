@@ -118,25 +118,36 @@ internal fun CoverUrlImage(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 12.dp,
     iconSize: Dp = 28.dp,
+    /** Key of a cover found for a song ("Get cover & lyrics"): it is shown first, since it exists only for songs without a cover of their own. */
+    fetchedCoverKey: String? = null,
 ) {
-    EmbyCache.init(LocalContext.current)
-    val key = url.orEmpty()
+    val context = LocalContext.current
+    EmbyCache.init(context)
+    val fetchedVersion = if (fetchedCoverKey != null) com.rosenii.player.network.FetchedSongMeta.version else 0
+    val key = url.orEmpty() + (fetchedCoverKey?.let { "|$it|$fetchedVersion" } ?: "")
     var image by remember(key) { mutableStateOf(RemoteImageCache.get(key)) }
     LaunchedEffect(key) {
-        if (image == null && url != null) {
+        if (image == null && (url != null || fetchedCoverKey != null)) {
             val decoded = withContext(Dispatchers.IO) {
-                val cached = EmbyCache.readImage(url)?.let(::decodeArtwork)
-                if (cached != null) {
-                    cached
+                val fetched = fetchedCoverKey
+                    ?.let { com.rosenii.player.network.FetchedSongMeta.readCover(context, it) }
+                    ?.let { runCatching { decodeArtwork(it) }.getOrNull() }
+                if (fetched != null || url == null) {
+                    fetched
                 } else {
-                    runCatching {
-                        val request = okhttp3.Request.Builder().url(url).build()
-                        com.rosenii.player.network.HttpClients.forPin("").newCall(request).fetch { response ->
-                            if (response.isSuccessful) response.body?.bytes() else null
+                    val cached = EmbyCache.readImage(url)?.let(::decodeArtwork)
+                    if (cached != null) {
+                        cached
+                    } else {
+                        runCatching {
+                            val request = okhttp3.Request.Builder().url(url).build()
+                            com.rosenii.player.network.HttpClients.forPin("").newCall(request).fetch { response ->
+                                if (response.isSuccessful) response.body?.bytes() else null
+                            }
+                        }.getOrNull()?.let { bytes ->
+                            EmbyCache.writeImage(url, bytes)
+                            decodeArtwork(bytes)
                         }
-                    }.getOrNull()?.let { bytes ->
-                        EmbyCache.writeImage(url, bytes)
-                        decodeArtwork(bytes)
                     }
                 }
             }
