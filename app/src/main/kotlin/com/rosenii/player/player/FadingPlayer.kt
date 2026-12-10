@@ -12,6 +12,18 @@ class FadingPlayer(private val raw: ExoPlayer, private val enabled: () -> Boolea
     private val handler = Handler(Looper.getMainLooper())
     private var ramp: Runnable? = null
 
+    /**
+     * True while a pause is fading out. The raw player still plays then, but the session (and with it every
+     * controller, notification and the app's own play button) must already see "paused": a controller flips its
+     * state at once on a tap, and a stale "playing" in the updates the session sends meanwhile (the volume steps
+     * of the ramp each trigger one) made the button jump back to pause and only settle on play once the fade ended.
+     */
+    private var pausing = false
+
+    override fun getPlayWhenReady(): Boolean = raw.playWhenReady && !pausing
+
+    override fun isPlaying(): Boolean = raw.isPlaying && !pausing
+
     override fun play() = setPlayWhenReady(true)
 
     override fun pause() = setPlayWhenReady(false)
@@ -29,9 +41,13 @@ class FadingPlayer(private val raw: ExoPlayer, private val enabled: () -> Boolea
                 raw.playWhenReady = true
                 rampTo(1f) {}
             }
-            raw.isPlaying || fading && raw.playWhenReady -> rampTo(0f) {
-                raw.playWhenReady = false
-                raw.volume = 1f
+            raw.isPlaying || fading && raw.playWhenReady -> {
+                pausing = true
+                rampTo(0f) {
+                    raw.playWhenReady = false
+                    raw.volume = 1f
+                    pausing = false
+                }
             }
             else -> {
                 raw.volume = 1f
@@ -62,6 +78,7 @@ class FadingPlayer(private val raw: ExoPlayer, private val enabled: () -> Boolea
     fun cancel() {
         ramp?.let(handler::removeCallbacks)
         ramp = null
+        pausing = false
     }
 
     override fun release() {
