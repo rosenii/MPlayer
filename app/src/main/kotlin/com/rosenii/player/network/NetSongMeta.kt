@@ -66,14 +66,20 @@ object NetSongMeta {
     suspend fun lyricsText(context: Context, info: SearchSongInfo): String? = withContext(Dispatchers.IO) {
         val key = cacheKeyOf(info)
         if (key != null) NetworkMusicCache.readLyrics(context, key)?.let { return@withContext it }
-        val source = sourceOf(context, info) ?: return@withContext null
-        MusicPluginEngine.lyric(source, rawOf(info, source))?.also { text ->
-            if (key != null) NetworkMusicCache.writeLyrics(context, key, text)
+        val source = sourceOf(context, info)
+        val fromPlugin = source?.let {
+            MusicPluginEngine.lyric(it, rawOf(info, it))?.also { text ->
+                if (key != null) NetworkMusicCache.writeLyrics(context, key, text)
+            }
         }
+        // Songs of VOD sites have no music source: what "Get cover & lyrics" found for them is kept here.
+        fromPlugin ?: FetchedSongMeta.readLyrics(context, FetchedSongMeta.keyOf(info))
     }
 
     /** The undecoded cover image of [info]'s song; null when it has none or it cannot be downloaded. */
     suspend fun coverBytes(context: Context, info: SearchSongInfo): ByteArray? = withContext(Dispatchers.IO) {
+        // A cover the user asked for ("Get cover & lyrics") comes first: it exists only for songs that had none.
+        FetchedSongMeta.readCover(context, FetchedSongMeta.keyOf(info))?.let { return@withContext it }
         val key = cacheKeyOf(info)
         if (key != null) NetworkMusicCache.readCover(context, key)?.let { return@withContext it }
         downloadCover(context, info)?.also { bytes ->

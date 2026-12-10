@@ -447,6 +447,14 @@
     <string name="music_sleep_running">%d 分钟后暂停</string>
     <string name="music_automix">Automix 概览</string>
     <string name="music_lyrics_offset">歌词校准</string>
+    <string name="music_fetch_meta">获取封面和歌词</string>
+    <string name="music_fetch_meta_running">正在从音源搜索…</string>
+    <string name="music_fetch_meta_have">这首歌已有封面和歌词</string>
+    <string name="music_fetch_meta_none">音源里没有找到匹配的歌曲</string>
+    <string name="music_fetch_meta_no_source">请先添加音源订阅</string>
+    <string name="music_fetch_meta_done_both">已获取封面和歌词：%1$s</string>
+    <string name="music_fetch_meta_done_lyrics">已获取歌词：%1$s</string>
+    <string name="music_fetch_meta_done_cover">已获取封面：%1$s</string>
     <string name="music_info_artist">歌手</string>
     <string name="music_info_album">专辑</string>
     <string name="music_info_duration">时长</string>

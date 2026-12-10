@@ -452,6 +452,14 @@
     <string name="music_sleep_running">Pausing in %d min</string>
     <string name="music_automix">Automix overview</string>
     <string name="music_lyrics_offset">Lyrics calibration</string>
+    <string name="music_fetch_meta">Get cover &amp; lyrics</string>
+    <string name="music_fetch_meta_running">Searching the music sources…</string>
+    <string name="music_fetch_meta_have">This song already has a cover and lyrics</string>
+    <string name="music_fetch_meta_none">No matching song found in the music sources</string>
+    <string name="music_fetch_meta_no_source">Add a music source subscription first</string>
+    <string name="music_fetch_meta_done_both">Got cover and lyrics: %1$s</string>
+    <string name="music_fetch_meta_done_lyrics">Got lyrics: %1$s</string>
+    <string name="music_fetch_meta_done_cover">Got cover: %1$s</string>
     <string name="music_info_artist">Artist</string>
     <string name="music_info_album">Album</string>
     <string name="music_info_duration">Duration</string>

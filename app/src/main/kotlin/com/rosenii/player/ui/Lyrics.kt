@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.rosenii.player.network.FetchedSongMeta
 import com.rosenii.player.network.NetSongMeta
 import com.rosenii.player.network.SearchSongInfo
 import com.rosenii.player.network.SearchSongs
@@ -57,7 +58,10 @@ private val LyricsCache = LruCache<String, LyricsState.Ready>(12)
 @Composable
 internal fun rememberLyrics(uri: Uri?, remote: SearchSongInfo? = null): LyricsState {
     val context = LocalContext.current
-    val key = remote?.let { "net:${it.siteKey}:${it.itemId}" } ?: uri?.toString()
+    val songKey = remote?.let { "net:${it.siteKey}:${it.itemId}" } ?: uri?.toString()
+    // Changes when "Get cover & lyrics" stored something: the lyrics are looked up again.
+    val fetched = FetchedSongMeta.version
+    val key = songKey?.let { "$it#$fetched" }
     var state by remember(key) {
         mutableStateOf<LyricsState>(
             if (key == null) LyricsState.None else (LyricsCache.get(key) ?: LyricsState.Loading),
@@ -93,8 +97,11 @@ private fun loadLyrics(context: Context, uri: Uri): LyricsState.Ready? {
     sidecarLyrics(context, uri)?.let { text ->
         parseLyrics(text)?.let { return it }
     }
-    val embedded = embeddedLyrics(context, uri)
-    return embedded?.let { parseLyrics(it) }
+    embeddedLyrics(context, uri)?.let { text ->
+        parseLyrics(text)?.let { return it }
+    }
+    // Last: lyrics that "Get cover & lyrics" found on the network for this file.
+    return FetchedSongMeta.readLyrics(context, FetchedSongMeta.keyOfLocal(uri))?.let { parseLyrics(it) }
 }
 
 // ---- Sidecar .lrc -----------------------------------------------------------------------

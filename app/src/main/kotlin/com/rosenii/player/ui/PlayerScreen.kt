@@ -162,6 +162,8 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.symbol.DisplayBrightness
 import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import com.rosenii.player.network.FetchedSongMeta
 import top.yukonga.miuix.kmp.icon.symbol.Sleep
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.Tune
@@ -1414,9 +1416,51 @@ private fun PlayerContent(
 
     val automixLabel = stringResource(R.string.music_automix)
     val offsetLabel = stringResource(R.string.music_lyrics_offset)
+
+    // "Get cover & lyrics": searches the music sources for what this song lacks and keeps it in the app (the file is not touched).
+    val fetchMetaLabel = stringResource(R.string.music_fetch_meta)
+    val fetchMetaScope = rememberCoroutineScope()
+    var fetchingMeta by remember { mutableStateOf(false) }
+    val fetchMeta: () -> Unit = fetchMeta@{
+        val uri = mediaUri ?: return@fetchMeta
+        if (fetchingMeta) return@fetchMeta
+        val needLyrics = lyricsState !is LyricsState.Ready
+        val needCover = trackInfo?.artwork == null
+        if (!needLyrics && !needCover) {
+            Toast.makeText(context, R.string.music_fetch_meta_have, Toast.LENGTH_SHORT).show()
+            return@fetchMeta
+        }
+        val key = remoteSong?.let(FetchedSongMeta::keyOf) ?: FetchedSongMeta.keyOfLocal(uri)
+        val songTitle = remoteSong?.title?.takeIf { it.isNotBlank() } ?: musicTitle
+        val songArtist = remoteSong?.artist ?: trackInfo?.artist
+        val songLength = remoteSong?.durationMs?.takeIf { it > 0L } ?: duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+        fetchingMeta = true
+        Toast.makeText(context, R.string.music_fetch_meta_running, Toast.LENGTH_SHORT).show()
+        fetchMetaScope.launch {
+            val outcome = try {
+                FetchedSongMeta.fetch(context, key, songTitle, songArtist, songLength, needLyrics, needCover)
+            } finally {
+                fetchingMeta = false
+            }
+            val message = when {
+                outcome.reason == FetchedSongMeta.Reason.NoSource -> context.getString(R.string.music_fetch_meta_no_source)
+                outcome.reason == FetchedSongMeta.Reason.NotFound -> context.getString(R.string.music_fetch_meta_none)
+                else -> {
+                    val what = when {
+                        outcome.lyrics && outcome.cover -> R.string.music_fetch_meta_done_both
+                        outcome.lyrics -> R.string.music_fetch_meta_done_lyrics
+                        else -> R.string.music_fetch_meta_done_cover
+                    }
+                    context.getString(what, outcome.matched.orEmpty())
+                }
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+    val fetchMetaNow by rememberUpdatedState(fetchMeta)
     val musicMoreEntries = remember(
         keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels,
-        automixLabel, offsetLabel, keepOnLabel,
+        automixLabel, offsetLabel, keepOnLabel, fetchMetaLabel,
         castDevice, castDevices, castSearching, castLocalNet, castTitleLabel, castThisDeviceLabel, castSearchingLabel,
         castNoneLabel, castRefreshLabel, castPermissionLabel, proUnlocked,
     ) {
@@ -1467,6 +1511,7 @@ private fun PlayerContent(
             DropdownEntry(
                 listOf(
                     DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }),
+                    DropdownItem(text = fetchMetaLabel, icon = menuIcon(MiuixIcons.Symbol.Search), onClick = { fetchMetaNow() }),
                 ),
             ),
             DropdownEntry(

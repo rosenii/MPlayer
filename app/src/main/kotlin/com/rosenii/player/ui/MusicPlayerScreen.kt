@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
 import com.rosenii.player.network.NetSongMeta
 import com.rosenii.player.network.SearchSongInfo
+import com.rosenii.player.network.FetchedSongMeta
 import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SongDownloader
 import kotlinx.coroutines.Dispatchers
@@ -172,7 +173,10 @@ private val TrackInfoCache = LruCache<String, TrackInfo>(24)
 @Composable
 internal fun rememberTrackInfo(uri: Uri?, remote: SearchSongInfo? = null): TrackInfo? {
     val context = LocalContext.current
-    val key = remote?.let { "net:${it.siteKey}:${it.itemId}" } ?: uri?.toString()
+    val songKey = remote?.let { "net:${it.siteKey}:${it.itemId}" } ?: uri?.toString()
+    // Changes when "Get cover & lyrics" stored something: the cover (and the colours taken from it) are loaded again.
+    val fetched = FetchedSongMeta.version
+    val key = songKey?.let { "$it#$fetched" }
     var info by remember(key) { mutableStateOf(key?.let { TrackInfoCache.get(it) }) }
     LaunchedEffect(key) {
         if (uri != null && key != null && info == null) {
@@ -219,6 +223,10 @@ private fun loadTrackInfo(context: Context, uri: Uri, remote: SearchSongInfo? = 
             // Unreadable tags: show the plain player.
         } finally {
             runCatching { retriever.release() }
+        }
+        // A cover found on the network ("Get cover & lyrics") stands in for a missing embedded one.
+        if (bitmap == null && remote == null) {
+            bitmap = FetchedSongMeta.readCover(context, FetchedSongMeta.keyOfLocal(uri))?.let { runCatching { decodeSampled(it) }.getOrNull() }
         }
         if (bitmap == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             bitmap = runCatching {

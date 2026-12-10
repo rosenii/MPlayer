@@ -443,6 +443,14 @@
     <string name="music_sleep_running">%d 分鐘後暫停</string>
     <string name="music_automix">Automix 概覽</string>
     <string name="music_lyrics_offset">歌詞校準</string>
+    <string name="music_fetch_meta">取得封面和歌詞</string>
+    <string name="music_fetch_meta_running">正在從音源搜尋…</string>
+    <string name="music_fetch_meta_have">這首歌已有封面和歌詞</string>
+    <string name="music_fetch_meta_none">音源裡沒有找到相符的歌曲</string>
+    <string name="music_fetch_meta_no_source">請先新增音源訂閱</string>
+    <string name="music_fetch_meta_done_both">已取得封面和歌詞：%1$s</string>
+    <string name="music_fetch_meta_done_lyrics">已取得歌詞：%1$s</string>
+    <string name="music_fetch_meta_done_cover">已取得封面：%1$s</string>
     <string name="music_info_artist">歌手</string>
     <string name="music_info_album">專輯</string>
     <string name="music_info_duration">時長</string>

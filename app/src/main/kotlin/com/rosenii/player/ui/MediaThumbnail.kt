@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import com.rosenii.player.network.FetchedSongMeta
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
@@ -73,7 +74,8 @@ fun MediaArtwork(
     iconSize: Dp = 24.dp,
 ) {
     val context = LocalContext.current
-    val key = uri.orEmpty()
+    // Changes when "Get cover & lyrics" stored a cover: the row is loaded again.
+    val key = "${uri.orEmpty()}#${FetchedSongMeta.version}"
     var image by remember(key) { mutableStateOf(ThumbnailCache.get(key)) }
 
     LaunchedEffect(key) {
@@ -126,6 +128,12 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
     // which no ContentScale can crop away. The embedded picture is the real artwork, so read that first and
     // let the row's centre-crop fill the square.
     if (!isVideo) loadEmbeddedArtwork(context, uri)?.let { return it }
+    // A cover found on the network ("Get cover & lyrics") stands in for a missing embedded one.
+    if (!isVideo) {
+        FetchedSongMeta.readCover(context, FetchedSongMeta.keyOfLocal(uri))?.let { bytes ->
+            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()?.let { return it }
+        }
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         runCatching {
             context.contentResolver.loadThumbnail(uri, Size(THUMBNAIL_PX, THUMBNAIL_PX), null)
