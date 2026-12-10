@@ -878,4 +878,9 @@
     <string name="update_install">Install</string>
     <string name="update_retry">Retry</string>
     <string name="update_install_permission">Allow MPlayer to install apps, then tap Install again</string>
+
+    <!-- Bottom bar content -->
+    <string name="settings_nav_content">Bottom bar items</string>
+    <string name="settings_nav_content_hint">Settings always stays. At least one of Home, Media and Network must remain.</string>
+    <string name="settings_nav_keep_one">Keep at least one of Home, Media and Network</string>
 </resources>

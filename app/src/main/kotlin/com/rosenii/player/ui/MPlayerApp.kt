@@ -71,9 +71,10 @@ import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.toFavorite
 import com.rosenii.player.library.toListenRecord
 import com.rosenii.player.library.hasMediaPermission
+import com.rosenii.player.library.hasPermission
+import com.rosenii.player.library.mediaPermissionSteps
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.rememberMediaLibrary
-import com.rosenii.player.library.requiredMediaPermissions
 import com.rosenii.player.network.EmbyProvider
 import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.VodLabels
@@ -406,14 +407,27 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         }
     }
 
+    // Steps still to ask (videos, then music on Android 14+); each result launches the next one.
+    val pendingPermissionSteps = remember { mutableListOf<Array<String>>() }
+    var nextPermissionStep by remember { mutableStateOf<Array<String>?>(null) }
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
         hasMediaPermission = context.hasMediaPermission()
+        nextPermissionStep = pendingPermissionSteps.removeFirstOrNull()
+    }
+    LaunchedEffect(nextPermissionStep) {
+        nextPermissionStep?.let { step ->
+            nextPermissionStep = null
+            if (step.any { !context.hasPermission(it) }) mediaPermissionLauncher.launch(step)
+        }
     }
     val requestMediaPermission: () -> Unit = {
         if (!context.hasMediaPermission()) {
-            mediaPermissionLauncher.launch(requiredMediaPermissions())
+            val steps = mediaPermissionSteps()
+            pendingPermissionSteps.clear()
+            pendingPermissionSteps.addAll(steps.drop(1))
+            mediaPermissionLauncher.launch(steps.first())
         }
     }
 

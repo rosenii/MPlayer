@@ -873,4 +873,9 @@
     <string name="update_install">安装</string>
     <string name="update_retry">重试</string>
     <string name="update_install_permission">请允许 MPlayer 安装应用，然后再点一次“安装”</string>
+
+    <!-- Bottom bar content -->
+    <string name="settings_nav_content">底栏显示内容</string>
+    <string name="settings_nav_content_hint">设置页始终显示；首页、媒体、网络至少保留一项。</string>
+    <string name="settings_nav_keep_one">首页、媒体、网络至少保留一项</string>
 </resources>

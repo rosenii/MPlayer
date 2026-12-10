@@ -668,4 +668,9 @@
     <string name="update_install">Installieren</string>
     <string name="update_retry">Erneut versuchen</string>
     <string name="update_install_permission">Erlaube MPlayer, Apps zu installieren, und tippe dann erneut auf Installieren</string>
+
+    <!-- Bottom bar content -->
+    <string name="settings_nav_content">Einträge der unteren Leiste</string>
+    <string name="settings_nav_content_hint">Einstellungen bleibt immer sichtbar. Mindestens einer von Start, Medien und Netzwerk muss bleiben.</string>
+    <string name="settings_nav_keep_one">Mindestens einen von Start, Medien und Netzwerk beibehalten</string>
 </resources>

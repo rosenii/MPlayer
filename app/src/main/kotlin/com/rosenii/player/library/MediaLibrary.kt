@@ -95,20 +95,22 @@ data class MediaLibrary(
     }
 }
 
-/** Permissions needed to read the media library on the running Android version. */
-fun requiredMediaPermissions(): Array<String> = when {
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
-        Manifest.permission.READ_MEDIA_VIDEO,
-        Manifest.permission.READ_MEDIA_AUDIO,
-        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+/**
+ * Permission requests for the media library, asked one step after another. On Android 14+ the videos step carries
+ * READ_MEDIA_VISUAL_USER_SELECTED on its own (without the audio permission) so the system shows its "select photos
+ * and videos" dialog next to "allow all"; music follows as a separate request. Below that, one request as before.
+ */
+fun mediaPermissionSteps(): List<Array<String>> = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> listOf(
+        arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
+        arrayOf(Manifest.permission.READ_MEDIA_AUDIO),
     )
 
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
-        Manifest.permission.READ_MEDIA_VIDEO,
-        Manifest.permission.READ_MEDIA_AUDIO,
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> listOf(
+        arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO),
     )
 
-    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    else -> listOf(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
 }
 
 /** True when any part of the library can be read (Android 14 may grant only selected videos). */
@@ -130,6 +132,8 @@ fun Context.canReadAudio(): Boolean =
     } else {
         isGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
+
+fun Context.hasPermission(permission: String): Boolean = isGranted(permission)
 
 private fun Context.isGranted(permission: String): Boolean =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

@@ -678,4 +678,9 @@
     <string name="update_install">Установить</string>
     <string name="update_retry">Повторить</string>
     <string name="update_install_permission">Разрешите MPlayer устанавливать приложения и снова нажмите «Установить»</string>
+
+    <!-- Bottom bar content -->
+    <string name="settings_nav_content">Пункты нижней панели</string>
+    <string name="settings_nav_content_hint">Настройки показываются всегда. Должен остаться хотя бы один из пунктов: Главная, Медиа, Сеть.</string>
+    <string name="settings_nav_keep_one">Оставьте хотя бы один из пунктов: Главная, Медиа, Сеть</string>
 </resources>

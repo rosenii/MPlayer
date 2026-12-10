@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import com.rosenii.player.player.SubtitleStyle
 import com.rosenii.player.ui.SkipSettingsDialog
 import com.rosenii.player.ui.SubtitleStyleDialog
 import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.ui.Destination
 import com.rosenii.player.ui.LayoutSettings
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -104,6 +106,7 @@ fun SettingsPage(
         stringResource(R.string.settings_file_grid),
     )
     var showHomeContentSheet by remember { mutableStateOf(false) }
+    var showNavContentSheet by remember { mutableStateOf(false) }
 
     // Playback defaults that the player reads from the shared "settings" prefs when a video opens.
     val context = LocalContext.current
@@ -190,6 +193,10 @@ fun SettingsPage(
     val libraryValue = stringResource(
         if (layout.homeLibraryVisible) R.string.settings_shown else R.string.settings_hidden,
     )
+    val navContentSummary = Destination.entries
+        .filter { it != Destination.Settings && layout.navVisible(it) }
+        .joinToString(" · ") { stringResource(it.label) }
+        .ifEmpty { stringResource(R.string.settings_hidden) }
     val homeContentSummary = stringResource(
         R.string.settings_home_content_summary,
         stringResource(R.string.settings_home_recent_value, recentValue),
@@ -269,6 +276,11 @@ fun SettingsPage(
                     title = stringResource(R.string.settings_home_content),
                     summary = homeContentSummary,
                     onClick = { showHomeContentSheet = true },
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.settings_nav_content),
+                    summary = navContentSummary,
+                    onClick = { showNavContentSheet = true },
                 )
             }
         }
@@ -568,6 +580,69 @@ fun SettingsPage(
         onDismiss = { showHomeContentSheet = false },
         backdrop = backdrop,
     )
+    NavContentSheet(
+        show = showNavContentSheet,
+        layout = layout,
+        onLayoutChange = onLayoutChange,
+        onDismiss = { showNavContentSheet = false },
+        backdrop = backdrop,
+    )
+}
+
+/** Which of Home / Media / Network the bottom bar shows (Settings always stays, and one of the three must remain). */
+@Composable
+private fun NavContentSheet(
+    show: Boolean,
+    layout: LayoutSettings,
+    onLayoutChange: (LayoutSettings) -> Unit,
+    onDismiss: () -> Unit,
+    backdrop: Backdrop,
+) {
+    val context = LocalContext.current
+    val visibilityLabels = listOf(
+        stringResource(R.string.settings_shown),
+        stringResource(R.string.settings_hidden),
+    )
+    val tabs = listOf(Destination.Home, Destination.Browse, Destination.Network)
+    GlassBottomSheet(
+        show = show,
+        onDismissRequest = onDismiss,
+        backdrop = backdrop,
+        title = stringResource(R.string.settings_nav_content),
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Card {
+                tabs.forEach { tab ->
+                    GlassDropdownPreference(
+                        title = stringResource(tab.label),
+                        items = visibilityLabels,
+                        selectedIndex = if (layout.navVisible(tab)) 0 else 1,
+                        onSelectedIndexChange = { index ->
+                            val visible = index == 0
+                            val next = layout.withNavVisible(tab, visible)
+                            if (tabs.any { next.navVisible(it) }) {
+                                onLayoutChange(next)
+                            } else {
+                                Toast.makeText(context, R.string.settings_nav_keep_one, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        backdrop = backdrop,
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.settings_nav_content_hint),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                modifier = Modifier.padding(start = 12.dp, top = 16.dp),
+            )
+        }
+    }
 }
 
 @Composable

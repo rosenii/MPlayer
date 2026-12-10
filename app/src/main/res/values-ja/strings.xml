@@ -663,4 +663,9 @@
     <string name="update_install">インストール</string>
     <string name="update_retry">再試行</string>
     <string name="update_install_permission">MPlayer にアプリのインストールを許可してから、もう一度「インストール」をタップしてください</string>
+
+    <!-- Bottom bar content -->
+    <string name="settings_nav_content">ボトムバーの表示内容</string>
+    <string name="settings_nav_content_hint">設定は常に表示されます。ホーム・メディア・ネットワークのうち1つは残す必要があります。</string>
+    <string name="settings_nav_keep_one">ホーム・メディア・ネットワークのうち1つは残してください</string>
 </resources>

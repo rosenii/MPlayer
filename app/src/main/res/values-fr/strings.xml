@@ -673,4 +673,9 @@
     <string name="update_install">Installer</string>
     <string name="update_retry">Réessayer</string>
     <string name="update_install_permission">Autorisez MPlayer à installer des applications, puis touchez Installer à nouveau</string>
+
+    <!-- Bottom bar content -->
+    <string name="settings_nav_content">Éléments de la barre du bas</string>
+    <string name="settings_nav_content_hint">Réglages reste toujours affiché. Au moins un élément parmi Accueil, Médias et Réseau doit rester.</string>
+    <string name="settings_nav_keep_one">Gardez au moins un élément parmi Accueil, Médias et Réseau</string>
 </resources>

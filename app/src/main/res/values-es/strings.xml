@@ -673,4 +673,9 @@
     <string name="update_install">Instalar</string>
     <string name="update_retry">Reintentar</string>
     <string name="update_install_permission">Permite a MPlayer instalar aplicaciones y vuelve a tocar Instalar</string>
+
+    <!-- Bottom bar content -->
+    <string name="settings_nav_content">Elementos de la barra inferior</string>
+    <string name="settings_nav_content_hint">Ajustes siempre se muestra. Debe quedar al menos uno entre Inicio, Medios y Red.</string>
+    <string name="settings_nav_keep_one">Deja al menos uno entre Inicio, Medios y Red</string>
 </resources>

@@ -178,7 +178,11 @@ fun MainShell(
     // Item long-pressed on Home or in the 订阅源 lists; its "Manage" dialog toggles favorite / private space.
     var managingFavorite by remember { mutableStateOf<FavoriteItem?>(null) }
 
-    var selected by rememberSaveable { mutableIntStateOf(Destination.Home.ordinal) }
+    // Bottom bar tabs: Home / Media / Network can be hidden in Settings, Settings itself always stays.
+    val visibleDestinations = remember(layout.navHomeVisible, layout.navBrowseVisible, layout.navNetworkVisible) {
+        Destination.entries.filter { layout.navVisible(it) }
+    }
+    var selected by rememberSaveable { mutableIntStateOf(visibleDestinations.first().ordinal) }
     // Tabs are pages of a pager so a bottom-bar switch slides left/right with miuix's pager spring.
     // `selected` moves immediately (bar highlight, title), the pager catches up with the spring.
     val pagerState = rememberPagerState(initialPage = selected, pageCount = { Destination.entries.size })
@@ -221,6 +225,10 @@ fun MainShell(
     }
 
     val destination = Destination.entries[selected]
+    // A tab hidden while selected (e.g. a restored state) falls back to the first visible one.
+    LaunchedEffect(visibleDestinations, selected) {
+        if (destination !in visibleDestinations) selectTab(visibleDestinations.first().ordinal)
+    }
     // A page (Music, ...) set as Home replaces the Home tab: it brings its own top bar, and has no search.
     // M Pro feature: without Pro the regular Home shows and the long-press menu stays closed.
     val homeKind = homePages.active.takeIf { proUnlocked }
@@ -296,9 +304,9 @@ fun MainShell(
     }
     val homeLayout = remember(layout) { layout.copy(fileLayout = layout.layoutFor(ViewPage.Home)) }
 
-    val navLabels = Destination.entries.map { stringResource(it.label) }
-    val navItems = remember(navLabels) {
-        Destination.entries.mapIndexed { i, d -> GlassNavigationItem(d.icon, navLabels[i]) }
+    val navLabels = visibleDestinations.map { stringResource(it.label) }
+    val navItems = remember(navLabels, visibleDestinations) {
+        visibleDestinations.mapIndexed { i, d -> GlassNavigationItem(d.icon, navLabels[i]) }
     }
     val searchDescription = stringResource(R.string.action_search)
     val nowPlayingDescription = stringResource(R.string.now_playing_open)
@@ -458,12 +466,12 @@ fun MainShell(
                 ) {
                     GlassNavigationBar(
                         items = navItems,
-                        selectedIndex = selected,
-                        onSelect = selectTab,
+                        selectedIndex = visibleDestinations.indexOf(destination).coerceAtLeast(0),
+                        onSelect = { selectTab(visibleDestinations[it].ordinal) },
                         backdrop = backdrop,
                         modifier = Modifier.fillMaxWidth().navFirstItemLongPress(
                             // Only once a page was set as Home: without one there is nothing to switch between.
-                            enabled = proUnlocked && homePages.pages.isNotEmpty(),
+                            enabled = proUnlocked && homePages.pages.isNotEmpty() && visibleDestinations.first() == Destination.Home,
                             itemCount = navItems.size,
                             hasTrailingAction = nowPlaying != null || searchAvailable,
                             onLongPress = { showHomeSwitcher = true },

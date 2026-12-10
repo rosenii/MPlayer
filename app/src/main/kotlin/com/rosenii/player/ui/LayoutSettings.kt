@@ -38,7 +38,25 @@ data class LayoutSettings(
     val musicLyricsBlur: Boolean = true,
     /** Music player: one lyric line above the seek bar. */
     val musicMiniLyrics: Boolean = false,
+    /** Bottom bar tabs (Settings is always shown, so it has no switch). */
+    val navHomeVisible: Boolean = true,
+    val navBrowseVisible: Boolean = true,
+    val navNetworkVisible: Boolean = true,
 ) {
+    fun navVisible(destination: Destination): Boolean = when (destination) {
+        Destination.Home -> navHomeVisible
+        Destination.Browse -> navBrowseVisible
+        Destination.Network -> navNetworkVisible
+        Destination.Settings -> true
+    }
+
+    fun withNavVisible(destination: Destination, visible: Boolean): LayoutSettings = when (destination) {
+        Destination.Home -> copy(navHomeVisible = visible)
+        Destination.Browse -> copy(navBrowseVisible = visible)
+        Destination.Network -> copy(navNetworkVisible = visible)
+        Destination.Settings -> this
+    }
+
     val musicEffects: MusicEffects get() = MusicEffects(musicFlowBackground, musicLyricsBlur, musicMiniLyrics)
 
     fun view(page: ViewPage): PageView = when (page) {
@@ -96,6 +114,9 @@ data class LayoutSettings(
         private const val KEY_MUSIC_FLOW = "music_flow_background"
         private const val KEY_MUSIC_BLUR = "music_lyrics_blur"
         private const val KEY_MUSIC_MINI = "music_mini_lyrics"
+        private const val KEY_NAV_HOME = "nav_home_visible"
+        private const val KEY_NAV_BROWSE = "nav_browse_visible"
+        private const val KEY_NAV_NETWORK = "nav_network_visible"
 
         private fun validLimit(value: Int): Int =
             if (value == 0 || value in HomeContentLimits) value else DEFAULT_LIMIT
@@ -119,6 +140,9 @@ data class LayoutSettings(
             musicFlowBackground = prefs.getBoolean(KEY_MUSIC_FLOW, false),
             musicLyricsBlur = prefs.getBoolean(KEY_MUSIC_BLUR, true),
             musicMiniLyrics = prefs.getBoolean(KEY_MUSIC_MINI, false),
+            navHomeVisible = prefs.getBoolean(KEY_NAV_HOME, true),
+            navBrowseVisible = prefs.getBoolean(KEY_NAV_BROWSE, true),
+            navNetworkVisible = prefs.getBoolean(KEY_NAV_NETWORK, true),
         )
 
         fun write(prefs: SharedPreferences, settings: LayoutSettings) {
@@ -139,6 +163,9 @@ data class LayoutSettings(
                 .putBoolean(KEY_MUSIC_FLOW, settings.musicFlowBackground)
                 .putBoolean(KEY_MUSIC_BLUR, settings.musicLyricsBlur)
                 .putBoolean(KEY_MUSIC_MINI, settings.musicMiniLyrics)
+                .putBoolean(KEY_NAV_HOME, settings.navHomeVisible)
+                .putBoolean(KEY_NAV_BROWSE, settings.navBrowseVisible)
+                .putBoolean(KEY_NAV_NETWORK, settings.navNetworkVisible)
                 .apply()
         }
     }
