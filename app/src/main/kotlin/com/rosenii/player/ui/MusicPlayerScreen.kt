@@ -599,11 +599,15 @@ internal fun MusicPlayerScreen(
     /** Popup anchor of the quality button (the quality menu expands from its centre); applied to the button / its label. */
     qualityButtonModifier: Modifier = Modifier,
     qualityContentModifier: Modifier = Modifier,
-    /** The round sleep-timer button left of the quality capsule, shown while a timer runs; the pair is centred as one group. */
+    /** The round sleep-timer button left of the quality capsule, shown while a timer runs. */
     sleepTimerVisible: Boolean = false,
     onSleepTimerClick: () -> Unit = {},
     sleepButtonModifier: Modifier = Modifier,
     sleepContentModifier: Modifier = Modifier,
+    /** The round play-mode button right of the quality capsule; the whole group is centred. */
+    onModeClick: () -> Unit = {},
+    modeButtonModifier: Modifier = Modifier,
+    modeContentModifier: Modifier = Modifier,
     onMoreClick: () -> Unit,
     moreButtonModifier: Modifier,
     moreContentModifier: Modifier,
@@ -1153,7 +1157,7 @@ internal fun MusicPlayerScreen(
                 )
             }
             val showQuality = quality != null || qualityAlways
-            if (!queueMode && (showQuality || sleepTimerVisible)) {
+            if (!queueMode) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (sleepTimerVisible) {
                         GlassIconButton(
@@ -1191,6 +1195,24 @@ internal fun MusicPlayerScreen(
                         ) {
                             QualityButtonLabel(quality = quality, onColor = onColor, modifier = qualityContentModifier)
                         }
+                    }
+                    // Play mode: always there, so on its own it sits exactly in the middle.
+                    if (sleepTimerVisible || showQuality) Spacer(Modifier.width(SleepTimerGap))
+                    GlassIconButton(
+                        onClick = onModeClick,
+                        backdrop = backdrop,
+                        size = QualityCapsuleHeight,
+                        style = style,
+                        material = glassMaterial,
+                        shadow = GlassShadows.Float,
+                        modifier = modeButtonModifier,
+                    ) {
+                        Icon(
+                            imageVector = playMode.icon,
+                            contentDescription = stringResource(playMode.labelRes),
+                            tint = onColor,
+                            modifier = modeContentModifier.size(SleepTimerIconSize),
+                        )
                     }
                 }
             }
@@ -1473,14 +1495,24 @@ private fun QueueMiniArtwork(artwork: ImageBitmap?, accent: Color, modifier: Mod
     }
 }
 
-/** How the queue continues after a track: in order, shuffled, looping the list or looping one track. */
-internal enum class PlayMode { Sequential, Shuffle, RepeatAll, RepeatOne }
+/** How the queue continues after a track: in order (wrapping round), shuffled (looping too) or looping one track. */
+internal enum class PlayMode { Shuffle, Sequential, RepeatOne }
 
-/**
- * Shuffle / repeat all / repeat one as three separate glass buttons. The active one is lit with [activeColor].
- * Tapping the active shuffle / repeat-one button switches back to in-order play; tapping the active
- * repeat-all button switches to repeat-one.
- */
+internal val PlayMode.icon: androidx.compose.ui.graphics.vector.ImageVector
+    get() = when (this) {
+        PlayMode.Shuffle -> ShuffleIcon
+        PlayMode.Sequential -> RepeatIcon
+        PlayMode.RepeatOne -> InfinityIcon
+    }
+
+internal val PlayMode.labelRes: Int
+    get() = when (this) {
+        PlayMode.Shuffle -> R.string.music_mode_shuffle
+        PlayMode.Sequential -> R.string.music_mode_sequential
+        PlayMode.RepeatOne -> R.string.music_mode_repeat_one
+    }
+
+/** Shuffle / in order / repeat one as three separate glass buttons; the current mode is filled with [activeColor]. */
 @Composable
 private fun PlayModeButtons(
     mode: PlayMode,
@@ -1491,31 +1523,17 @@ private fun PlayModeButtons(
     style: GlassStyle,
     material: GlassMaterial? = null,
 ) {
-    val segments = listOf(
-        Triple(PlayMode.Shuffle, ShuffleIcon, R.string.music_mode_shuffle),
-        Triple(PlayMode.RepeatAll, RepeatIcon, R.string.music_mode_repeat_all),
-        Triple(PlayMode.RepeatOne, InfinityIcon, R.string.music_mode_repeat_one),
-    )
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        segments.forEach { (segmentMode, icon, label) ->
-            val selected = mode == segmentMode
+        PlayMode.entries.forEach { segmentMode ->
             AccentToggleButton(
-                selected = selected,
+                selected = mode == segmentMode,
                 activeColor = activeColor,
-                onClick = {
-                    onModeChange(
-                        when {
-                            selected && segmentMode == PlayMode.RepeatAll -> PlayMode.RepeatOne
-                            selected -> PlayMode.Sequential
-                            else -> segmentMode
-                        },
-                    )
-                },
+                onClick = { onModeChange(segmentMode) },
                 backdrop = backdrop,
                 style = style,
                 material = material,
-                icon = icon,
-                contentDescription = stringResource(label),
+                icon = segmentMode.icon,
+                contentDescription = stringResource(segmentMode.labelRes),
                 idleTint = onColor.copy(alpha = 0.7f),
             )
         }

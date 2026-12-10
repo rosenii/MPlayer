@@ -440,7 +440,6 @@ private fun PlayerContent(
         loopOne = p.repeatMode == Player.REPEAT_MODE_ONE
         playMode = when {
             p.shuffleModeEnabled -> PlayMode.Shuffle
-            p.repeatMode == Player.REPEAT_MODE_ALL -> PlayMode.RepeatAll
             p.repeatMode == Player.REPEAT_MODE_ONE -> PlayMode.RepeatOne
             else -> PlayMode.Sequential
         }
@@ -1315,6 +1314,17 @@ private fun PlayerContent(
     } else {
         null
     }
+    // Shuffle and in-order both loop the whole queue.
+    fun applyPlayMode(mode: PlayMode) {
+        touch()
+        playMode = mode
+        player.shuffleModeEnabled = mode == PlayMode.Shuffle
+        player.repeatMode = if (mode == PlayMode.RepeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
+    }
+    var showModeMenu by remember { mutableStateOf(false) }
+    val modeAnchor = rememberGlassPopupAnchor()
+    val playModeLabels = PlayMode.entries.map { stringResource(it.labelRes) }
+
     // The timer button beside the quality capsule, with the same choices as the "More" submenu.
     var showSleepMenu by remember { mutableStateOf(false) }
     var showSleepCustom by remember { mutableStateOf(false) }
@@ -1418,6 +1428,9 @@ private fun PlayerContent(
                     val uri = castUri
                     when {
                         player.repeatMode == Player.REPEAT_MODE_ONE && uri != null ->
+                            MusicCast.push(context, target, uri, castTitle)
+                        // A one-song queue "loops" to itself: the address does not change, so send it again.
+                        player.mediaItemCount == 1 && player.repeatMode == Player.REPEAT_MODE_ALL && uri != null ->
                             MusicCast.push(context, target, uri, castTitle)
                         player.hasNextMediaItem() -> player.seekToNext()
                         else -> position = 0L
@@ -1740,16 +1753,7 @@ private fun PlayerContent(
                         null
                     },
                     playMode = playMode,
-                    onPlayModeChange = { mode ->
-                        touch()
-                        playMode = mode
-                        player.shuffleModeEnabled = mode == PlayMode.Shuffle
-                        player.repeatMode = when (mode) {
-                            PlayMode.Sequential -> Player.REPEAT_MODE_OFF
-                            PlayMode.Shuffle, PlayMode.RepeatAll -> Player.REPEAT_MODE_ALL
-                            PlayMode.RepeatOne -> Player.REPEAT_MODE_ONE
-                        }
-                    },
+                    onPlayModeChange = ::applyPlayMode,
                     speedText = speedLabel(speed),
                     onSpeedClick = { showSpeedMenu = !showSpeedMenu },
                     speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
@@ -1765,6 +1769,9 @@ private fun PlayerContent(
                     onSleepTimerClick = { showSleepMenu = !showSleepMenu },
                     sleepButtonModifier = Modifier.glassPopupAnchor(sleepAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
                     sleepContentModifier = Modifier.glassPopupAnchorContent(sleepAnchor),
+                    onModeClick = { showModeMenu = !showModeMenu },
+                    modeButtonModifier = Modifier.glassPopupAnchor(modeAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
+                    modeContentModifier = Modifier.glassPopupAnchorContent(modeAnchor),
                     moreButtonModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
                     moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
                     backdrop = backdrop,
@@ -1852,6 +1859,35 @@ private fun PlayerContent(
                     backdrop = backdrop,
                     visuals = musicPopupVisuals,
                     // Centred on the button, like the quality menu.
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    collapseOnSelection = true,
+                )
+                GlassIconDropdownMenu(
+                    show = showModeMenu,
+                    onDismissRequest = { showModeMenu = false },
+                    anchor = modeAnchor,
+                    anchorContent = {
+                        Icon(
+                            imageVector = playMode.icon,
+                            contentDescription = null,
+                            tint = musicOn,
+                            modifier = Modifier.size(SleepTimerIconSize),
+                        )
+                    },
+                    entries = listOf(
+                        DropdownEntry(
+                            PlayMode.entries.mapIndexed { i, mode ->
+                                DropdownItem(
+                                    text = playModeLabels[i],
+                                    selected = playMode == mode,
+                                    onClick = { applyPlayMode(mode) },
+                                )
+                            },
+                        ),
+                    ),
+                    backdrop = backdrop,
+                    visuals = musicPopupVisuals,
+                    // Centred on the button, like the quality and timer menus.
                     horizontalAlignment = Alignment.CenterHorizontally,
                     collapseOnSelection = true,
                 )
@@ -3368,14 +3404,7 @@ private fun MusicMoreDialogs(
             Row2(stringResource(R.string.music_automix_queue), "${queueIndex + 1} / $queueSize")
             Row2(
                 stringResource(R.string.music_automix_mode),
-                stringResource(
-                    when (playMode) {
-                        PlayMode.Sequential -> R.string.music_mode_sequential
-                        PlayMode.Shuffle -> R.string.music_mode_shuffle
-                        PlayMode.RepeatAll -> R.string.music_mode_repeat_all
-                        PlayMode.RepeatOne -> R.string.music_mode_repeat_one
-                    },
-                ),
+                stringResource(playMode.labelRes),
             )
             GlassDialogButton(onClick = onDismissAutomix, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Text(text = stringResource(R.string.action_done))

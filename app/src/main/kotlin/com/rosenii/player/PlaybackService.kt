@@ -239,6 +239,7 @@ class PlaybackService : MediaSessionService() {
             if (s.stuckRecover) player.addListener(StuckRecovery(player))
         }
         player.addListener(CoverFiller(player))
+        player.addListener(MusicQueueLoop(player))
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) = updateSubtitleSlots(player)
 
@@ -623,6 +624,22 @@ class PlaybackService : MediaSessionService() {
                     item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(artwork).build()).build(),
                 )
             }
+        }
+    }
+
+    /**
+     * Music never stops at the end of the queue: in order wraps round to the first song, shuffle keeps going.
+     * Done here so it also holds with the player screen closed. Videos keep their own play mode.
+     */
+    private class MusicQueueLoop(private val player: ExoPlayer) : Player.Listener {
+        override fun onEvents(source: Player, events: Player.Events) {
+            if (player.repeatMode != Player.REPEAT_MODE_OFF || player.playbackState != Player.STATE_READY) return
+            val tracks = player.currentTracks
+            if (!tracks.containsType(C.TRACK_TYPE_AUDIO) || tracks.containsType(C.TRACK_TYPE_VIDEO)) return
+            // A lone live radio stream stays unlooped, so a dropped connection still reaches ENDED and reconnects.
+            val loneStream = player.mediaItemCount == 1 &&
+                (player.isCurrentMediaItemLive || player.duration == C.TIME_UNSET)
+            if (!loneStream) player.repeatMode = Player.REPEAT_MODE_ALL
         }
     }
 
