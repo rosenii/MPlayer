@@ -18,7 +18,7 @@ gson = "2.13.1"
 # JS engine (QuickJS) that runs the MusicFree plugin scripts of the 音源订阅.
 quickjs = "3.2.3"
 # Lifts the hidden-API restriction on Toast.sService for the toast guard of 订阅源净化 (see SpiderToastGuard).
-hiddenapibypass = "6.1"
+hiddenapibypass = "6.2"
 
 [libraries]
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }

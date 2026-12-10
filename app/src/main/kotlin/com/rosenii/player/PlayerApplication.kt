@@ -1,7 +1,6 @@
 package com.rosenii.player
 
 import android.app.Activity
-import android.app.Application
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -18,7 +17,7 @@ import java.util.concurrent.TimeUnit
  * created, so it would never see it and its dialog code would fail. A callback registered by a jar is
  * therefore brought up to date with the activities that already exist.
  */
-class PlayerApplication : Application() {
+class PlayerApplication : SpiderAwareApplication() {
     private class Tracked(val activity: WeakReference<Activity>, var started: Boolean = false, var resumed: Boolean = false)
 
     private val tracked = ArrayList<Tracked>()

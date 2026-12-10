@@ -18,7 +18,7 @@ MPlayer 自身以 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布。下�
 | Apache Commons Net | 3.9.0 | Apache-2.0 | FTP / FTPS 客户端。<https://commons.apache.org/proper/commons-net/> |
 | Gson | 2.13.1 | Apache-2.0 | 仅供 TVBox 蜘蛛 jar 解析 JSON。<https://github.com/google/gson> |
 | AndroidSVG（`androidsvg-aar`） | 1.4 | Apache-2.0 | 已在构建中声明；当前源码未发现引用（见下方说明）。<https://github.com/BigBadaboom/androidsvg> |
-| AndroidHiddenApiBypass（`org.lsposed.hiddenapibypass:hiddenapibypass`） | 6.1 | Apache-2.0 | 订阅源净化的 Toast 拦截需要替换 `Toast.sService`，该字段对 targetSdk ≥ 29 的应用被隐藏 API 限制挡住。<https://github.com/LSPosed/AndroidHiddenApiBypass> |
+| AndroidHiddenApiBypass（`org.lsposed.hiddenapibypass:hiddenapibypass`） | 6.2 | Apache-2.0 | 订阅源净化的 Toast 拦截需要替换 `Toast.sService`，该字段对 targetSdk ≥ 29 的应用被隐藏 API 限制挡住。<https://github.com/LSPosed/AndroidHiddenApiBypass> |
 | QuickJS Android wrapper（`wang.harlon.quickjs:wrapper-android`） | 3.2.3 | **待核实**（上游仓库根目录未找到 LICENSE 文件）；其封装的 QuickJS 引擎为 MIT | 运行 MusicFree 插件。<https://github.com/HarlonWang/quickjs-android> |
 
 ## 2. FFmpeg（LGPL-2.1-or-later）
