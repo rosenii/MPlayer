@@ -35,6 +35,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Redo
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -135,7 +136,7 @@ fun SliderResetButton(onClick: () -> Unit, modifier: Modifier = Modifier, enable
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = MiuixIcons.Symbol.Redo,
+            imageVector = MiuixIcons.Symbol.Redo.toImageVector(),
             contentDescription = stringResource(R.string.music_reset),
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 1f else 0.4f),
             modifier = Modifier.size(20.dp),
