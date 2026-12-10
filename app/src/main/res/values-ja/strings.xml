@@ -460,6 +460,8 @@
     <string name="subtitle_border_width">縁取りの太さ</string>
     <string name="subtitle_size">字幕サイズ</string>
     <string name="subtitle_position">字幕位置</string>
+    <string name="settings_default_aspect">デフォルトの画面比率</string>
+    <string name="settings_default_aspect_summary">横長の動画は全画面時のみ、縦長の動画は縦向き時のみ適用</string>
     <string name="settings_default_channels">デフォルトのチャンネル</string>
     <string name="skip_title">オープニング／エンディングをスキップ</string>
     <string name="skip_intro">オープニングをスキップ</string>

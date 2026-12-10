@@ -32,6 +32,7 @@ import com.rosenii.player.AppLog
 import com.rosenii.player.BuildConfig
 import com.rosenii.player.R
 import com.rosenii.player.player.PREF_AUTO_PIP
+import com.rosenii.player.player.PREF_ASPECT_MODE
 import com.rosenii.player.player.PREF_CHANNEL_MODE
 import com.rosenii.player.player.SkipSettings
 import com.rosenii.player.player.SubtitleStyle
@@ -113,6 +114,7 @@ fun SettingsPage(
     val prefs = remember(context) { context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
     var subtitleStyle by remember { mutableStateOf(SubtitleStyle.read(prefs)) }
     var skipSettings by remember { mutableStateOf(SkipSettings.read(prefs)) }
+    var defaultAspect by remember { mutableStateOf(prefs.getInt(PREF_ASPECT_MODE, 0).coerceIn(0, 2)) }
     var defaultChannel by remember { mutableStateOf(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2)) }
     var showSubtitleStyle by remember { mutableStateOf(false) }
     var netMusicQuality by remember { mutableStateOf(com.rosenii.player.network.NetMusicQuality.index(context)) }
@@ -169,6 +171,11 @@ fun SettingsPage(
     )
     val pro = LocalProUnlocked.current
     var showSkipSettings by remember { mutableStateOf(false) }
+    val aspectItems = listOf(
+        stringResource(R.string.player_aspect_original),
+        stringResource(R.string.player_aspect_fill),
+        stringResource(R.string.player_aspect_crop),
+    )
     val channelItems = listOf(
         stringResource(R.string.audio_channels_auto),
         stringResource(R.string.audio_channels_stereo),
@@ -325,6 +332,17 @@ fun SettingsPage(
                 ArrowPreference(
                     title = stringResource(R.string.subtitle_style),
                     onClick = { if (pro) showSubtitleStyle = true else context.toastProLocked() },
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_default_aspect),
+                    summary = stringResource(R.string.settings_default_aspect_summary),
+                    items = aspectItems,
+                    selectedIndex = defaultAspect,
+                    onSelectedIndexChange = {
+                        defaultAspect = it
+                        prefs.edit().putInt(PREF_ASPECT_MODE, it).apply()
+                    },
+                    backdrop = backdrop,
                 )
                 GlassDropdownPreference(
                     title = stringResource(R.string.settings_default_channels),

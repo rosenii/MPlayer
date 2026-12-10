@@ -470,6 +470,8 @@
     <string name="subtitle_border_width">Épaisseur du contour</string>
     <string name="subtitle_size">Taille des sous-titres</string>
     <string name="subtitle_position">Position des sous-titres</string>
+    <string name="settings_default_aspect">Format d\'image par défaut</string>
+    <string name="settings_default_aspect_summary">Vidéos larges : plein écran uniquement. Vidéos verticales : mode portrait uniquement.</string>
     <string name="settings_default_channels">Canaux par défaut</string>
     <string name="skip_title">Passer générique début/fin</string>
     <string name="skip_intro">Passer le générique de début</string>

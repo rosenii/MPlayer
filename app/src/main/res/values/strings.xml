@@ -537,6 +537,8 @@
     <string name="subtitle_border_width">Border width</string>
     <string name="subtitle_size">Subtitle size</string>
     <string name="subtitle_position">Subtitle position</string>
+    <string name="settings_default_aspect">Default aspect ratio</string>
+    <string name="settings_default_aspect_summary">Wide videos: fullscreen only. Portrait videos: portrait only.</string>
     <string name="settings_default_channels">Default channels</string>
     <string name="skip_title">Skip intro / outro</string>
     <string name="skip_intro">Skip intro</string>

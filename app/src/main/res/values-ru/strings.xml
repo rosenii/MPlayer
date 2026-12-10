@@ -475,6 +475,8 @@
     <string name="subtitle_border_width">Толщина контура</string>
     <string name="subtitle_size">Размер субтитров</string>
     <string name="subtitle_position">Положение субтитров</string>
+    <string name="settings_default_aspect">Соотношение сторон по умолчанию</string>
+    <string name="settings_default_aspect_summary">Широкие видео — только на весь экран, вертикальные — только в портретной ориентации</string>
     <string name="settings_default_channels">Каналы по умолчанию</string>
     <string name="skip_title">Пропуск заставки и титров</string>
     <string name="skip_intro">Пропуск заставки</string>

@@ -460,6 +460,8 @@
     <string name="subtitle_border_width">테두리 두께</string>
     <string name="subtitle_size">자막 크기</string>
     <string name="subtitle_position">자막 위치</string>
+    <string name="settings_default_aspect">기본 화면 비율</string>
+    <string name="settings_default_aspect_summary">가로 영상은 전체 화면에서만, 세로 영상은 세로 모드에서만 적용</string>
     <string name="settings_default_channels">기본 채널</string>
     <string name="skip_title">오프닝/엔딩 건너뛰기</string>
     <string name="skip_intro">오프닝 건너뛰기</string>

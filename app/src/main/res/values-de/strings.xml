@@ -465,6 +465,8 @@
     <string name="subtitle_border_width">Randbreite</string>
     <string name="subtitle_size">Untertitelgröße</string>
     <string name="subtitle_position">Untertitelposition</string>
+    <string name="settings_default_aspect">Standard-Seitenverhältnis</string>
+    <string name="settings_default_aspect_summary">Breite Videos: nur im Vollbild. Hochformat-Videos: nur im Hochformat.</string>
     <string name="settings_default_channels">Standardkanäle</string>
     <string name="skip_title">Intro und Abspann überspringen</string>
     <string name="skip_intro">Intro überspringen</string>

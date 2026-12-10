@@ -42,5 +42,11 @@ data class SkipSettings(
 /** Shared preference key of the channel mode ([ChannelMode]); the player and Settings > Playback both use it. */
 const val PREF_CHANNEL_MODE = "audio_channel_mode"
 
+/**
+ * Settings → Video playback → Default aspect ratio: 0 original, 1 stretch to fill, 2 crop to fill. It applies to wide
+ * videos only in landscape (fullscreen) and to portrait videos only in portrait; the player menu overrides it per video.
+ */
+const val PREF_ASPECT_MODE = "default_aspect_mode"
+
 /** Settings → Video playback → Auto picture-in-picture: the player enters PiP by itself when the app goes to the background. */
 const val PREF_AUTO_PIP = "auto_pip"

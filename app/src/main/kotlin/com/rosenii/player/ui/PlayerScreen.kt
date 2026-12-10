@@ -129,6 +129,7 @@ import com.rosenii.player.network.MusicPluginEngine
 import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SongDownloader
 import com.rosenii.player.player.PREF_AUTO_PIP
+import com.rosenii.player.player.PREF_ASPECT_MODE
 import com.rosenii.player.player.PREF_CHANNEL_MODE
 import com.rosenii.player.player.SkipSettings
 import com.rosenii.player.player.SubtitleStyle
@@ -509,7 +510,8 @@ private fun PlayerContent(
     var showChannelDialog by remember { mutableStateOf(false) }
     var showChannels by remember { mutableStateOf(false) }
     var showPlaylist by remember { mutableStateOf(false) }
-    var aspectMode by remember { mutableStateOf(AspectMode.Original) }
+    // The aspect picked in the player menu; null = follow the default from Settings (see aspectMode below).
+    var manualAspect by remember { mutableStateOf<AspectMode?>(null) }
     var showVolume by remember { mutableStateOf(false) }
     var keepScreenOn by remember { mutableStateOf(true) }
     val settingsPrefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
@@ -584,6 +586,17 @@ private fun PlayerContent(
     // than the stale video layout. The timeout is a safety net so a failed load never leaves a dead screen.
     val modeUnknown = confirmedMusic == null && !settleTimedOut
     val ratio = if (videoWidth > 0 && videoHeight > 0) videoWidth * pixelRatio / videoHeight else 16f / 9f
+    // The Settings default only applies where it suits the video: a wide video in landscape (fullscreen), a portrait video
+    // in portrait. Elsewhere it is shown in its original ratio.
+    val defaultAspect = remember(settingsPrefs) {
+        when (settingsPrefs.getInt(PREF_ASPECT_MODE, 0)) {
+            1 -> AspectMode.Fill
+            2 -> AspectMode.Crop
+            else -> AspectMode.Original
+        }
+    }
+    val defaultAspectApplies = if (ratio < 1f) !isLandscape else isLandscape
+    val aspectMode = manualAspect ?: if (defaultAspectApplies) defaultAspect else AspectMode.Original
     val barsVisible = controlsVisible || !isPlaying || !showSurface
     // Subtitles move up while the control bar is on screen so it never covers them.
     val subtitleLift by androidx.compose.animation.core.animateDpAsState(
@@ -1176,7 +1189,7 @@ private fun PlayerContent(
                 DropdownItem(
                     text = aspectLabels[index],
                     selected = mode == aspectMode,
-                    onClick = { aspectMode = mode },
+                    onClick = { manualAspect = mode },
                 )
             },
         )

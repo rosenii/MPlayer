@@ -470,6 +470,8 @@
     <string name="subtitle_border_width">Grosor del borde</string>
     <string name="subtitle_size">Tamaño de subtítulos</string>
     <string name="subtitle_position">Posición de subtítulos</string>
+    <string name="settings_default_aspect">Relación de aspecto predeterminada</string>
+    <string name="settings_default_aspect_summary">Vídeos anchos: solo en pantalla completa. Vídeos verticales: solo en vertical.</string>
     <string name="settings_default_channels">Canales predeterminados</string>
     <string name="skip_title">Omitir intro y créditos</string>
     <string name="skip_intro">Omitir intro</string>

@@ -528,6 +528,8 @@
     <string name="subtitle_border_width">邊框寬度</string>
     <string name="subtitle_size">字幕尺寸</string>
     <string name="subtitle_position">字幕位置</string>
+    <string name="settings_default_aspect">預設畫面比例</string>
+    <string name="settings_default_aspect_summary">寬螢幕影片僅在全螢幕時生效，直式影片僅在直向時生效</string>
     <string name="settings_default_channels">預設聲道</string>
     <string name="skip_title">跳過片頭片尾</string>
     <string name="skip_intro">跳過片頭</string>
