@@ -193,9 +193,10 @@ fun SettingsPage(
     val libraryValue = stringResource(
         if (layout.homeLibraryVisible) R.string.settings_shown else R.string.settings_hidden,
     )
+    val navLabels = Destination.entries.associateWith { stringResource(it.label) }
     val navContentSummary = Destination.entries
         .filter { it != Destination.Settings && layout.navVisible(it) }
-        .joinToString(" · ") { stringResource(it.label) }
+        .joinToString(" · ") { navLabels.getValue(it) }
         .ifEmpty { stringResource(R.string.settings_hidden) }
     val homeContentSummary = stringResource(
         R.string.settings_home_content_summary,
