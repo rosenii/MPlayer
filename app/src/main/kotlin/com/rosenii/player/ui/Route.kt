@@ -48,6 +48,9 @@ sealed interface Route : NavKey {
     /** Play history with a Music (0, with listen counts) and a Videos (1) tab; opened from the Music page and from Home's Recent title. */
     data class ListenHistory(val tab: Int = 0) : Route
 
+    /** Online discovery (recommendations, playlists, artists, music videos), opened from the Music page. */
+    data object Discover : Route
+
     /** Player gesture configuration, opened from Settings → Playback. */
     data object PlayerGestures : Route
 

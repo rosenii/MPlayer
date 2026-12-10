@@ -118,6 +118,7 @@ import com.rosenii.player.ui.pages.AboutScreen
 import com.rosenii.player.ui.pages.DebugScreen
 import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.FavoritesScreen
+import com.rosenii.player.ui.pages.DiscoverScreen
 import com.rosenii.player.ui.pages.ListenHistoryScreen
 import com.rosenii.player.ui.pages.GestureSettingsScreen
 import com.rosenii.player.ui.pages.Media3SettingsScreen
@@ -1919,6 +1920,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             onOpenFavoriteMusic = { openRoute(Route.Favorites(0)) },
             listenHistoryCount = publicListenRecords.count { !it.isVideo },
             onOpenListenHistory = { openRoute(Route.ListenHistory(0)) },
+            onOpenDiscover = { openRoute(Route.Discover) },
             embedded = embedded,
             bottomPadding = bottomPadding,
             isHomePage = kind == homePages.active,
@@ -2164,6 +2166,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onSetFavorite = favoritesStore::setFavorite,
                         onSetPrivate = setPrivateGated,
                     )
+                }
+
+                entry<Route.Discover>(transition = NavTransitions.Expansion) {
+                    DiscoverScreen(onBack = popRoute)
                 }
 
                 entry<Route.ListenHistory>(transition = NavTransitions.Expansion) { route ->

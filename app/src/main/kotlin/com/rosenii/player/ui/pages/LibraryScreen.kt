@@ -103,6 +103,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.XiaomiOneFingerLink
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -143,6 +144,8 @@ fun LibraryScreen(
     /** Music page only: how many songs the listening history holds, shown on the history card next to the favorites. */
     listenHistoryCount: Int = 0,
     onOpenListenHistory: (() -> Unit)? = null,
+    /** Music page only: the first card of the entry row; null hides it. */
+    onOpenDiscover: (() -> Unit)? = null,
     /** Shown as the app's Home tab (under the bottom bar, no back button) instead of as a pushed page. */
     embedded: Boolean = false,
     /** Extra space under the list for the floating bottom bar when [embedded]. */
@@ -380,10 +383,11 @@ fun LibraryScreen(
                             else -> {
                                 // First row of the Music page: "My favorites" (left) and the listening history (right).
                                 if (kind == LibraryKind.Music && folder == null &&
-                                    (onOpenFavoriteMusic != null || onOpenListenHistory != null)
+                                    (onOpenDiscover != null || onOpenFavoriteMusic != null || onOpenListenHistory != null)
                                 ) {
                                     item(key = "music-entries") {
                                         MusicEntryRow(
+                                            onOpenDiscover = onOpenDiscover,
                                             favoriteSummary = pluralStringResource(
                                                 R.plurals.media_count_music,
                                                 favoriteMusicCount,
@@ -783,11 +787,12 @@ private fun EmptyCard(text: String) {
 }
 
 /**
- * First row of the Music page: "My favorites" on the left and "Listening history" on the right, two equal cards
- * side by side. Each opens its page, which expands from the pressed card and closes back into it.
+ * First row of the Music page: "Discover", "My favorites" and "Listening history" as three equal cards side by
+ * side. Each opens its page, which expands from the pressed card and closes back into it.
  */
 @Composable
 private fun MusicEntryRow(
+    onOpenDiscover: (() -> Unit)?,
     favoriteSummary: String,
     onOpenFavorites: (() -> Unit)?,
     historySummary: String,
@@ -800,6 +805,17 @@ private fun MusicEntryRow(
             .padding(bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (onOpenDiscover != null) {
+            MusicEntryCard(
+                title = stringResource(R.string.discover_title),
+                summary = stringResource(R.string.discover_summary),
+                icon = MiuixIcons.Symbol.XiaomiOneFingerLink.toImageVector(),
+                route = Route.Discover,
+                sourceKey = "music-discover-entry",
+                onClick = onOpenDiscover,
+                modifier = Modifier.weight(1f),
+            )
+        }
         if (onOpenFavorites != null) {
             MusicEntryCard(
                 title = stringResource(R.string.favorites_title),
@@ -844,13 +860,13 @@ private fun MusicEntryCard(
         ),
         onClick = onClick,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .padding(end = 10.dp)
+                    .padding(bottom = 8.dp)
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)),
@@ -863,7 +879,7 @@ private fun MusicEntryCard(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = title,
                     color = MiuixTheme.colorScheme.onBackground,

@@ -885,4 +885,11 @@
     <string name="settings_nav_content">Bottom bar items</string>
     <string name="settings_nav_content_hint">Settings always stays. At least one of Home, Media and Network must remain.</string>
     <string name="settings_nav_keep_one">Keep at least one of Home, Media and Network</string>
+    <string name="discover_title">Discover</string>
+    <string name="discover_summary">For you</string>
+    <string name="discover_for_you">Recommended for you</string>
+    <string name="discover_playlists">Recommended playlists</string>
+    <string name="discover_artists">Popular artists</string>
+    <string name="discover_videos">Music videos</string>
+    <string name="discover_coming_soon">Coming soon</string>
 </resources>

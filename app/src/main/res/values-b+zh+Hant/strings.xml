@@ -870,4 +870,11 @@
     <string name="settings_nav_content">底欄顯示內容</string>
     <string name="settings_nav_content_hint">設定頁一律顯示；首頁、媒體、網路至少保留一項。</string>
     <string name="settings_nav_keep_one">首頁、媒體、網路至少保留一項</string>
+    <string name="discover_title">發現</string>
+    <string name="discover_summary">為你推薦</string>
+    <string name="discover_for_you">為你推薦</string>
+    <string name="discover_playlists">推薦歌單</string>
+    <string name="discover_artists">熱門歌手</string>
+    <string name="discover_videos">音樂影片</string>
+    <string name="discover_coming_soon">即將推出</string>
 </resources>
