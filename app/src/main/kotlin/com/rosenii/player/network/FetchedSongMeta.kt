@@ -14,8 +14,6 @@ import androidx.compose.runtime.setValue
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
-import java.text.Normalizer
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -42,7 +40,7 @@ object FetchedSongMeta {
     const val PREF_AUTO = "auto_fetch_song_meta"
 
     private const val DIR = "fetched_meta"
-    private const val TRIED_PREFS = "fetched_meta_tried"
+    private const val TRIED_PREFS = "fetched_meta_tried_v2"
     private const val RETRY_AFTER_MS = 3L * 24 * 60 * 60 * 1000
     private const val MAX_TRIED = 2000
     private const val MAX_FILES = 3000
@@ -153,12 +151,13 @@ object FetchedSongMeta {
         val app = context.applicationContext
         val sources = AudioSources.list(SubscriptionStore(app).load()).take(MAX_SOURCES)
         if (sources.isEmpty()) return@withContext Outcome(Reason.NoSource)
-        val (cleanTitle, cleanArtist) = identity(title, artist)
-        if (norm(cleanTitle).isEmpty()) return@withContext Outcome(Reason.NotFound)
+        val guesses = SongNameMatch.parse(title, artist)
+        if (guesses.isEmpty()) return@withContext Outcome(Reason.NotFound)
 
-        var candidates = search(sources, "$cleanTitle $cleanArtist".trim(), cleanTitle, cleanArtist, durationMs)
-        if (candidates.isEmpty() && cleanArtist.isNotBlank()) {
-            candidates = search(sources, cleanTitle, cleanTitle, cleanArtist, durationMs)
+        var candidates = emptyList<Candidate>()
+        for (query in SongNameMatch.queries(guesses)) {
+            candidates = search(sources, query, guesses, durationMs)
+            if (candidates.isNotEmpty()) break
         }
         if (candidates.isEmpty()) return@withContext Outcome(Reason.NotFound)
 
@@ -200,13 +199,13 @@ object FetchedSongMeta {
     }
 
     /** Every source's answer to [query], the songs that match the wanted one, best first. */
-    private suspend fun search(sources: List<AudioSource>, query: String, title: String, artist: String, durationMs: Long): List<Candidate> =
+    private suspend fun search(sources: List<AudioSource>, query: String, guesses: List<SongNameMatch.Guess>, durationMs: Long): List<Candidate> =
         coroutineScope {
             sources.map { source ->
                 async {
                     val page = attempt { withTimeoutOrNull(SEARCH_TIMEOUT_MS) { MusicPluginEngine.search(source, query) } }
                     page?.songs.orEmpty().mapNotNull { song ->
-                        val score = score(song, title, artist, durationMs)
+                        val score = SongNameMatch.score(guesses, song.title, song.artist, song.durationMs, durationMs)
                         if (score >= MIN_SCORE) Candidate(song, score) else null
                     }
                 }
@@ -260,71 +259,5 @@ object FetchedSongMeta {
             u.startsWith("//") -> "https:$u"
             else -> null
         }
-    }
-
-    // ---- Matching ------------------------------------------------------------------------------
-
-    private val EXTENSION = Regex("""\.[A-Za-z0-9]{2,4}$""")
-    // "01 - ", "01.", "07 " are track numbers; a lone digit needs a separator and a space ("7 Rings" stays).
-    private val TRACK_NUMBER = Regex("""^\d{2,3}\s*[._)\-]\s*|^\d\s*[._)\-]\s+|^0\d\s+""")
-    private val BRACKETS = Regex("""[(\[{（【《][^)\]}）】》]*[)\]}）】》]""")
-    private val NOISE = Regex("""[\p{P}\p{S}\s]+""")
-    private val ARTIST_SPLIT = Regex("""\s*[/、,，&;；＋+]\s*|\s+feat\.?\s+|\s+and\s+""", RegexOption.IGNORE_CASE)
-
-    /** The title and artist to search for: a file name like "artist - title" or "01 title.mp3" is taken apart. */
-    private fun identity(title: String, artist: String?): Pair<String, String> {
-        var t = title.trim().replace(EXTENSION, "").replace(TRACK_NUMBER, "").trim()
-        var a = artist?.trim().orEmpty()
-        if (a.equals("<unknown>", ignoreCase = true)) a = ""
-        val dash = t.indexOf(" - ")
-        if (dash > 0) {
-            val left = t.substring(0, dash).trim()
-            val right = t.substring(dash + 3).trim()
-            if (right.isNotEmpty() && (a.isEmpty() || artistTokens(a).any { it == norm(left) })) {
-                if (a.isEmpty()) a = left
-                t = right
-            }
-        }
-        return t to a
-    }
-
-    private fun norm(text: String?): String {
-        val folded = Normalizer.normalize(text.orEmpty(), Normalizer.Form.NFKC).lowercase(Locale.ROOT)
-        val stripped = folded.replace(BRACKETS, "").replace(NOISE, "")
-        // A title that is nothing but a bracket keeps its letters.
-        return stripped.ifEmpty { folded.replace(NOISE, "") }
-    }
-
-    private fun artistTokens(artist: String?): List<String> =
-        artist.orEmpty().split(ARTIST_SPLIT).map { norm(it) }.filter { it.isNotEmpty() }
-
-    private fun close(a: String, b: String): Boolean =
-        a == b || (minOf(a.length, b.length) >= 2 && (a.contains(b) || b.contains(a)))
-
-    /** 0..1: how well [song] is the wanted one (title must match; artist and length refine). */
-    private fun score(song: AudioSong, title: String, artist: String, durationMs: Long): Double {
-        val wanted = norm(title)
-        val found = norm(song.title)
-        if (wanted.isEmpty() || found.isEmpty()) return 0.0
-        val titleScore = when {
-            wanted == found -> 1.0
-            close(wanted, found) && minOf(wanted.length, found.length).toDouble() / maxOf(wanted.length, found.length) >= 0.5 -> 0.8
-            else -> return 0.0
-        }
-        val mine = artistTokens(artist)
-        val theirs = artistTokens(song.artist)
-        val artistScore = if (mine.isEmpty() || theirs.isEmpty()) 0.5 else if (mine.any { m -> theirs.any { close(m, it) } }) 1.0 else 0.0
-        val durationScore = if (durationMs > 0 && song.durationMs > 0) {
-            val diff = kotlin.math.abs(durationMs - song.durationMs)
-            when {
-                diff <= 3_000 -> 1.0
-                diff <= 8_000 -> 0.6
-                diff <= 15_000 -> 0.3
-                else -> 0.0
-            }
-        } else {
-            0.5
-        }
-        return 0.55 * titleScore + 0.25 * artistScore + 0.20 * durationScore
     }
 }

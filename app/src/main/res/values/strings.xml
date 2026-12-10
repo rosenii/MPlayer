@@ -460,7 +460,6 @@
     <string name="music_fetch_meta_done_both">Got cover and lyrics: %1$s</string>
     <string name="music_fetch_meta_done_lyrics">Got lyrics: %1$s</string>
     <string name="music_fetch_meta_done_cover">Got cover: %1$s</string>
-    <string name="music_fetch_meta_auto">No cover or lyrics: searching the music sources…</string>
     <string name="settings_music_auto_meta">Get cover &amp; lyrics automatically</string>
     <string name="settings_music_auto_meta_summary">When a song has no cover or lyrics, search the music sources once and keep what is found in the app. The audio files are not changed.</string>
     <string name="music_info_artist">Artist</string>

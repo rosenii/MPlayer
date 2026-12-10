@@ -451,7 +451,6 @@
     <string name="music_fetch_meta_done_both">已取得封面和歌詞：%1$s</string>
     <string name="music_fetch_meta_done_lyrics">已取得歌詞：%1$s</string>
     <string name="music_fetch_meta_done_cover">已取得封面：%1$s</string>
-    <string name="music_fetch_meta_auto">這首歌沒有封面或歌詞，正在從音源搜尋…</string>
     <string name="settings_music_auto_meta">自動取得封面和歌詞</string>
     <string name="settings_music_auto_meta_summary">歌曲缺封面或歌詞時，自動在音源裡搜尋一次，結果保存在應用內，不會修改音訊檔案。</string>
     <string name="music_info_artist">歌手</string>

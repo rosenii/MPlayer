@@ -1419,14 +1419,23 @@ private fun PlayerContent(
 
     // "Get cover & lyrics": searches the music sources for what this song lacks and keeps it in the app (the file is not
     // touched). Started from the menu, and by itself (Settings → Music playback) for a song that has neither tags nor
-    // a cover: [auto] tells the two apart, an automatic one is tried once per song and stays quiet without music sources.
+    // a cover: [auto] tells the two apart, an automatic one is tried once per song and never shows a toast.
     val fetchMetaLabel = stringResource(R.string.music_fetch_meta)
     val fetchMetaScope = rememberCoroutineScope()
-    var fetchingMeta by remember { mutableStateOf(false) }
+    // Songs being searched right now, and those of them the user asked for from the menu (they get the toasts).
+    val fetchingMeta = remember { mutableSetOf<String>() }
+    val askedMeta = remember { mutableSetOf<String>() }
     val metaKey: String? = mediaUri?.let { remoteSong?.let(FetchedSongMeta::keyOf) ?: FetchedSongMeta.keyOfLocal(it) }
     val startFetch: (Boolean) -> Unit = startFetch@{ auto ->
         val key = metaKey ?: return@startFetch
-        if (fetchingMeta) return@startFetch
+        if (key in fetchingMeta) {
+            // Already searching by itself: from now on report to the user, who asked for it.
+            if (!auto) {
+                askedMeta += key
+                Toast.makeText(context, R.string.music_fetch_meta_running, Toast.LENGTH_SHORT).show()
+            }
+            return@startFetch
+        }
         val needLyrics = lyricsState !is LyricsState.Ready
         val needCover = trackInfo?.artwork == null
         if (!needLyrics && !needCover) {
@@ -1436,17 +1445,21 @@ private fun PlayerContent(
         val songTitle = remoteSong?.title?.takeIf { it.isNotBlank() } ?: musicTitle
         val songArtist = remoteSong?.artist ?: trackInfo?.artist
         val songLength = remoteSong?.durationMs?.takeIf { it > 0L } ?: duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
-        fetchingMeta = true
-        Toast.makeText(context, if (auto) R.string.music_fetch_meta_auto else R.string.music_fetch_meta_running, Toast.LENGTH_SHORT).show()
+        fetchingMeta += key
+        if (!auto) {
+            askedMeta += key
+            Toast.makeText(context, R.string.music_fetch_meta_running, Toast.LENGTH_SHORT).show()
+        }
         fetchMetaScope.launch {
             val outcome = try {
                 FetchedSongMeta.fetch(context, key, songTitle, songArtist, songLength, needLyrics, needCover)
             } finally {
-                fetchingMeta = false
+                fetchingMeta -= key
             }
+            val asked = askedMeta.remove(key)
             if (outcome.reason != FetchedSongMeta.Reason.NoSource) FetchedSongMeta.markTried(context, key)
             val message = when {
-                outcome.reason == FetchedSongMeta.Reason.NoSource -> if (auto) null else context.getString(R.string.music_fetch_meta_no_source)
+                outcome.reason == FetchedSongMeta.Reason.NoSource -> context.getString(R.string.music_fetch_meta_no_source)
                 outcome.reason == FetchedSongMeta.Reason.NotFound -> context.getString(R.string.music_fetch_meta_none)
                 else -> {
                     val what = when {
@@ -1457,7 +1470,7 @@ private fun PlayerContent(
                     context.getString(what, outcome.matched.orEmpty())
                 }
             }
-            if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            if (asked) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
     val startFetchNow by rememberUpdatedState(startFetch)
