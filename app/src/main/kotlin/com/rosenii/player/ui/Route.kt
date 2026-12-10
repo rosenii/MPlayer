@@ -54,6 +54,9 @@ sealed interface Route : NavKey {
     /** Media3 engine configuration, opened from Settings → Advanced. */
     data object Media3Config : Route
 
+    /** Audio output (focus, replay gain, equalizer …), opened from Settings → Advanced. */
+    data object AudioOutput : Route
+
     /** About page (version, project address, license), opened from Settings → About. */
     data object About : Route
 

@@ -83,6 +83,7 @@ fun SettingsPage(
     onOpenGestureSettings: () -> Unit,
     media3Enabled: Boolean,
     onOpenMedia3Settings: () -> Unit,
+    onOpenAudioOutput: () -> Unit,
     proUnlocked: Boolean,
     onOpenPro: () -> Unit,
     onOpenDebug: () -> Unit,
@@ -443,6 +444,11 @@ fun SettingsPage(
                         }
                     },
                     backdrop = backdrop,
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.audio_output_title),
+                    summary = stringResource(R.string.audio_output_entry_summary),
+                    onClick = onOpenAudioOutput,
                 )
                 ArrowPreference(
                     title = stringResource(R.string.media3_title),

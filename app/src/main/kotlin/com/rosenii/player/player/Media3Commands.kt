@@ -40,6 +40,10 @@ object Media3Commands {
     const val ACTION_VIDEO_DECODER = "com.rosenii.player.VIDEO_DECODER"
     const val KEY_DECODER = "decoder"
 
+    /** Re-read the saved [AudioOutputSettings] and apply what can change while playing. */
+    const val ACTION_AUDIO_OUTPUT = "com.rosenii.player.AUDIO_OUTPUT"
+    val AudioOutput = SessionCommand(ACTION_AUDIO_OUTPUT, Bundle.EMPTY)
+
     val VideoDecoder = SessionCommand(ACTION_VIDEO_DECODER, Bundle.EMPTY)
     val SubtitleSelect = SessionCommand(ACTION_SUBTITLE_SELECT, Bundle.EMPTY)
     val AudioTweak = SessionCommand(ACTION_AUDIO_TWEAK, Bundle.EMPTY)
@@ -88,6 +92,18 @@ fun Player.applyVideoDecoder(choice: Int) {
     val controller = this as? MediaController ?: return
     val args = Bundle().apply { putInt(Media3Commands.KEY_DECODER, choice) }
     controller.sendCustomCommand(Media3Commands.VideoDecoder, args)
+}
+
+/** Tells the playback service that the saved [AudioOutputSettings] changed (save them first). */
+fun Player.applyAudioOutput() {
+    val controller = this as? MediaController ?: return
+    controller.sendCustomCommand(Media3Commands.AudioOutput, Bundle.EMPTY)
+}
+
+/** The audio session of the playing player, for the system equalizer panel (same process as the service). */
+object AudioSessionHolder {
+    @Volatile
+    var id = 0
 }
 
 /** Preference key (in the shared "settings" file) and values of the player menu's decoder choice. */

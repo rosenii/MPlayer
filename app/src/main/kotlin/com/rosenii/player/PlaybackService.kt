@@ -3,6 +3,7 @@ package com.rosenii.player
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
@@ -15,6 +16,11 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.Metadata
+import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.extractor.metadata.id3.InternalFrame
+import androidx.media3.extractor.metadata.id3.TextInformationFrame
+import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.effect.Brightness
@@ -45,7 +51,13 @@ import com.rosenii.player.network.NetSongMeta
 import com.rosenii.player.network.NetworkDataSourceFactory
 import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SourceCallFactory
+import com.rosenii.player.player.AudioDsp
+import com.rosenii.player.player.AudioEffectsProcessor
+import com.rosenii.player.player.AudioOutputSettings
+import com.rosenii.player.player.AudioSessionHolder
 import com.rosenii.player.player.AudioTweakProcessor
+import com.rosenii.player.player.FadingPlayer
+import com.rosenii.player.player.FocusLoss
 import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.DecoderMode
 import com.rosenii.player.player.Media3Commands
@@ -87,6 +99,13 @@ class PlaybackService : MediaSessionService() {
     /** Channel mode and audio delay; one instance shared by every player this service builds. */
     private val audioTweak = AudioTweakProcessor()
 
+    // Settings → Advanced → Audio output.
+    private val audioEffects = AudioEffectsProcessor()
+    private lateinit var output: AudioOutputSettings
+    private var appliedOutputKey: Pair<Boolean, Int>? = null
+    private var songGain = 1f
+    private var announcedSession = C.AUDIO_SESSION_ID_UNSET
+
     private val prefs by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
 
     // The subtitle track groups the UI asked for as primary / secondary (see applySubtitleSelection).
@@ -101,12 +120,14 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val settings = Media3Settings.read(prefs)
+        output = AudioOutputSettings.read(prefs)
         videoDecoder = decoderFromPref(prefs.getInt(DecoderChoice.PREF, -1))
         val player = buildPlayer(settings)
         applyVideoColor(player)
         exoPlayer = player
         appliedKey = settings.engineKey()
-        session = MediaSession.Builder(this, player)
+        appliedOutputKey = output.engineKey()
+        session = MediaSession.Builder(this, FadingPlayer(player) { output.fade })
             .setCallback(ServiceCallback())
             // Tapping the media notification / lock-screen card opens the app on the playing item.
             .setSessionActivity(openPlayerIntent())
@@ -156,13 +177,7 @@ class PlaybackService : MediaSessionService() {
         val builder = ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
             .setMediaSourceFactory(mediaSourceFactory)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(),
-                /* handleAudioFocus = */ s.audioFocus,
-            )
+            .setAudioAttributes(audioAttributes(), /* handleAudioFocus = */ output.audioFocus)
             .setHandleAudioBecomingNoisy(s.pauseOnNoisy)
             .setRenderersFactory(TweakedRenderersFactory().setMediaCodecSelector(codecSelector(DecoderMode.Auto)))
 
@@ -200,6 +215,16 @@ class PlaybackService : MediaSessionService() {
         }
 
         val player = builder.build()
+        audioEffects.params = output.dsp(songGain)
+        player.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                songGain = AudioDsp.replayGain(gainTags(tracks))
+                audioEffects.params = output.dsp(songGain)
+            }
+
+            override fun onAudioSessionIdChanged(audioSessionId: Int) = announceSession(audioSessionId)
+        })
+        announceSession(player.audioSessionId)
         if (custom) {
             player.setSeekParameters(
                 when (s.seekPrecision) {
@@ -312,9 +337,16 @@ class PlaybackService : MediaSessionService() {
             enableFloatOutput: Boolean,
             enableAudioTrackPlaybackParams: Boolean,
         ): AudioSink = DefaultAudioSink.Builder(context)
-            .setEnableFloatOutput(true)
+            // Float output bypasses the processors below, so it is only used while none of them has work to do.
+            .setEnableFloatOutput(!output.processing)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(audioTweak))
+            .setAudioProcessors(
+                arrayOf(
+                    audioTweak,
+                    audioEffects,
+                    SonicAudioProcessor().apply { if (output.sampleRate != 0) setOutputSampleRateHz(output.sampleRate) },
+                ),
+            )
             .build()
 
         /**
@@ -365,19 +397,77 @@ class PlaybackService : MediaSessionService() {
     private fun applyIfChanged() {
         val current = session ?: return
         val latest = Media3Settings.read(prefs)
-        if (latest.engineKey() == appliedKey) return
-        val old = exoPlayer
+        output = AudioOutputSettings.read(prefs)
+        if (latest.engineKey() == appliedKey && output.engineKey() == appliedOutputKey) return
+        val old = current.player
         val player = buildPlayer(latest)
         videoEffectsActive = false
         applyVideoColor(player)
         exoPlayer = player
         appliedKey = latest.engineKey()
+        appliedOutputKey = output.engineKey()
         wantPrimary = null
         wantSecondary = null
         SubtitleBus.clear()
-        current.player = player
-        old?.release()
+        current.player = FadingPlayer(player) { output.fade }
+        old.release()
     }
+
+    private fun audioAttributes(): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        // Media3 pauses instead of lowering the volume for content declared as speech.
+        .setContentType(if (output.focusLoss == FocusLoss.Pause) C.AUDIO_CONTENT_TYPE_SPEECH else C.AUDIO_CONTENT_TYPE_MOVIE)
+        .build()
+
+    /** Applies what the audio output page can change while a song plays. */
+    private fun applyAudioOutput() {
+        output = AudioOutputSettings.read(prefs)
+        exoPlayer?.setAudioAttributes(audioAttributes(), output.audioFocus)
+        audioEffects.params = output.dsp(songGain)
+    }
+
+    /** The replay-gain tags of the audio track being played (ID3, MP4 or Vorbis comments). */
+    @OptIn(UnstableApi::class)
+    private fun gainTags(tracks: Tracks): Map<String, String> {
+        val tags = HashMap<String, String>()
+        for (group in tracks.groups) {
+            if (group.type != C.TRACK_TYPE_AUDIO) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSelected(i)) continue
+                val metadata: Metadata = group.getTrackFormat(i).metadata ?: continue
+                for (e in 0 until metadata.length()) {
+                    when (val entry = metadata.get(e)) {
+                        is TextInformationFrame -> entry.description?.let { tags[it] = entry.values.firstOrNull().orEmpty() }
+                        is InternalFrame -> tags[entry.description] = entry.text
+                        is VorbisComment -> tags[entry.key] = entry.value
+                    }
+                }
+            }
+        }
+        return tags
+    }
+
+    /** Lets system and third-party equalizers attach to what is playing. */
+    private fun announceSession(id: Int) {
+        if (id == announcedSession) return
+        closeSession()
+        if (id == C.AUDIO_SESSION_ID_UNSET) return
+        announcedSession = id
+        AudioSessionHolder.id = id
+        sendBroadcast(effectSessionIntent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION, id))
+    }
+
+    private fun closeSession() {
+        if (announcedSession == C.AUDIO_SESSION_ID_UNSET) return
+        sendBroadcast(effectSessionIntent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION, announcedSession))
+        announcedSession = C.AUDIO_SESSION_ID_UNSET
+        AudioSessionHolder.id = C.AUDIO_SESSION_ID_UNSET
+    }
+
+    private fun effectSessionIntent(action: String, id: Int) = Intent(action)
+        .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, id)
+        .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+        .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
@@ -389,6 +479,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         coverScope.cancel()
+        closeSession()
         session?.run {
             player.release()
             release()
@@ -410,6 +501,7 @@ class PlaybackService : MediaSessionService() {
                 .add(Media3Commands.VideoColorCommand)
                 .add(Media3Commands.VideoDecoder)
                 .add(Media3Commands.AudioTweak)
+                .add(Media3Commands.AudioOutput)
                 .add(Media3Commands.SubtitleSelect)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -426,6 +518,7 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
                 Media3Commands.ACTION_APPLY -> applyIfChanged()
+                Media3Commands.ACTION_AUDIO_OUTPUT -> applyAudioOutput()
                 Media3Commands.ACTION_AUDIO_TWEAK -> {
                     audioTweak.channelMode = args.getInt(Media3Commands.KEY_CHANNEL_MODE, 0)
                     audioTweak.delayMs = args.getLong(Media3Commands.KEY_DELAY_MS, 0L)

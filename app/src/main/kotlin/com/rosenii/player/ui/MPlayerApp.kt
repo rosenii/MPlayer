@@ -123,6 +123,9 @@ import com.rosenii.player.ui.pages.Media3SettingsScreen
 import com.rosenii.player.ui.pages.ProScreen
 import com.rosenii.player.player.ProSettings
 import com.rosenii.player.player.Media3Settings
+import com.rosenii.player.player.AudioOutputSettings
+import com.rosenii.player.player.applyAudioOutput
+import com.rosenii.player.ui.pages.AudioOutputScreen
 import com.rosenii.player.player.applyMedia3Settings
 import com.rosenii.player.ui.pages.LibraryScreen
 import com.rosenii.player.ui.pages.PrivateSpaceScreen
@@ -250,6 +253,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     var layoutSettings by remember { mutableStateOf(LayoutSettings.read(prefs)) }
     var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
     var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
+    var audioOutput by remember { mutableStateOf(AudioOutputSettings.read(prefs)) }
     var proSettings by remember { mutableStateOf(ProSettings.read(prefs)) }
     // Pages set as the app's Home from their More menu; long-pressing Home in the bottom bar switches between them.
     var homePages by remember { mutableStateOf(HomePages.read(prefs)) }
@@ -491,11 +495,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         // Whatever the previous item left on the player (video gesture speed, listen-only mode) must not
         // carry over to the next one: music and video share this player but not their settings.
         // Videos start at the default speed of the gesture settings; music and live streams always at normal speed.
-        val startSpeed = if (
-            isMusicUri(context, request.uri.toString(), publicLibrary) || request.networkAudio ||
-            SearchSongs.find(request.uri.toString()) != null || liveRef.value != null
-        ) {
+        val startSpeed = if (liveRef.value != null) {
             1f
+        } else if (
+            isMusicUri(context, request.uri.toString(), publicLibrary) || request.networkAudio ||
+            SearchSongs.find(request.uri.toString()) != null
+        ) {
+            audioOutput.speed
         } else {
             gestureSettings.defaultSpeed
         }
@@ -1964,6 +1970,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onOpenGestureSettings = { openRoute(Route.PlayerGestures) },
                         media3Enabled = media3Settings.enabled,
                         onOpenMedia3Settings = { openRoute(Route.Media3Config) },
+                        onOpenAudioOutput = { openRoute(Route.AudioOutput) },
                         proUnlocked = proSettings.unlocked,
                         onOpenPro = { openRoute(Route.ProConfig) },
                         onOpenDebug = { openRoute(Route.Debug) },
@@ -2179,6 +2186,26 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             media3Settings = it
                             Media3Settings.write(prefs, it)
                         },
+                        onBack = popRoute,
+                    )
+                }
+
+                entry<Route.AudioOutput> {
+                    AudioOutputScreen(
+                        settings = audioOutput,
+                        onChange = { changed ->
+                            val speedChanged = changed.speed != audioOutput.speed
+                            audioOutput = changed
+                            AudioOutputSettings.write(prefs, changed)
+                            player?.let { p ->
+                                p.applyAudioOutput()
+                                val playing = p.currentMediaItem?.let { it.localConfiguration?.uri ?: it.requestMetadata.mediaUri }
+                                if (speedChanged && playing != null && isMusicUri(context, playing.toString(), publicLibrary)) {
+                                    p.setPlaybackSpeed(changed.speed)
+                                }
+                            }
+                        },
+                        onOpenDecoding = { openRoute(Route.Media3Config) },
                         onBack = popRoute,
                     )
                 }

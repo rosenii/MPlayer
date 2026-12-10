@@ -160,12 +160,6 @@ fun Media3SettingsScreen(
                         item(key = "basic") {
                             Card(modifier = cardModifier) {
                                 SwitchPreference(
-                                    title = stringResource(R.string.media3_audio_focus),
-                                    summary = stringResource(R.string.media3_audio_focus_summary),
-                                    checked = settings.audioFocus,
-                                    onCheckedChange = { onChange(settings.copy(audioFocus = it)) },
-                                )
-                                SwitchPreference(
                                     title = stringResource(R.string.media3_noisy),
                                     summary = stringResource(R.string.media3_noisy_summary),
                                     checked = settings.pauseOnNoisy,
