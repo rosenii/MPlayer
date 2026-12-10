@@ -1304,6 +1304,8 @@ private fun PlayerContent(
     }
     // The timer button beside the quality capsule, with the same choices as the "More" submenu.
     var showSleepMenu by remember { mutableStateOf(false) }
+    var showSleepCustom by remember { mutableStateOf(false) }
+    val sleepCustomLabel = stringResource(R.string.music_sleep_custom)
     val sleepAnchor = rememberGlassPopupAnchor()
     var sleepButtonVisible by remember { mutableStateOf(sleepEndAt > 0L) }
     LaunchedEffect(sleepEndAt > 0L) {
@@ -1502,7 +1504,7 @@ private fun PlayerContent(
         startFetchNow(true)
     }
     val musicMoreEntries = remember(
-        keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels,
+        keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels, sleepCustomLabel,
         automixLabel, offsetLabel, keepOnLabel, fetchMetaLabel,
         castDevice, castDevices, castSearching, castLocalNet, castTitleLabel, castThisDeviceLabel, castSearchingLabel,
         castNoneLabel, castRefreshLabel, castPermissionLabel, proUnlocked,
@@ -1525,6 +1527,13 @@ private fun PlayerContent(
                     ),
                 )
             }
+            add(
+                DropdownItem(
+                    text = sleepCustomLabel,
+                    selected = sleepEndAt > 0L && sleepMinutes !in SleepMinutes,
+                    onClick = { showSleepCustom = true },
+                ),
+            )
             if (sleepEndAt > 0L) add(DropdownItem(text = sleepOffLabel, onClick = { SleepTimer.cancel() }))
         }
         val castChildren = buildList {
@@ -1765,6 +1774,8 @@ private fun PlayerContent(
                     entries = speedEntries,
                     backdrop = backdrop,
                     visuals = musicPopupVisuals,
+                    // Centred on the button, so the menu grows out of the middle, like the quality / timer menus.
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     collapseOnSelection = true,
                 )
                 GlassIconDropdownMenu(
@@ -1817,7 +1828,11 @@ private fun PlayerContent(
                                     selected = sleepEndAt > 0L && sleepMinutes == minutes,
                                     onClick = { SleepTimer.start(player, minutes) },
                                 )
-                            },
+                            } + DropdownItem(
+                                text = sleepCustomLabel,
+                                selected = sleepEndAt > 0L && sleepMinutes !in SleepMinutes,
+                                onClick = { showSleepCustom = true },
+                            ),
                         ),
                         DropdownEntry(listOf(DropdownItem(text = sleepOffLabel, onClick = { SleepTimer.cancel() }))),
                     ),
@@ -1826,6 +1841,15 @@ private fun PlayerContent(
                     // Centred on the button, like the quality menu.
                     horizontalAlignment = Alignment.CenterHorizontally,
                     collapseOnSelection = true,
+                )
+                SleepCustomDialog(
+                    show = showSleepCustom,
+                    onDismiss = { showSleepCustom = false },
+                    backdrop = backdrop,
+                    onConfirm = { minutes ->
+                        SleepTimer.start(player, minutes)
+                        showSleepCustom = false
+                    },
                 )
                 MusicMoreDialogs(
                     player = player,

@@ -440,6 +440,8 @@
     <string name="music_sleep_timer">睡眠定時器</string>
     <string name="music_sleep_off">關閉定時</string>
     <string name="music_sleep_minutes">%d 分鐘</string>
+    <string name="music_sleep_custom">自訂</string>
+    <string name="music_sleep_custom_hint">分鐘數（1–720）</string>
     <string name="music_sleep_running">%d 分鐘後暫停</string>
     <string name="music_automix">Automix 概覽</string>
     <string name="music_lyrics_offset">歌詞校準</string>

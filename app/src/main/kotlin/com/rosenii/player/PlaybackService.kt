@@ -338,19 +338,20 @@ class PlaybackService : MediaSessionService() {
             context: Context,
             enableFloatOutput: Boolean,
             enableAudioTrackPlaybackParams: Boolean,
-        ): AudioSink = DefaultAudioSink.Builder(context)
-            // Float output bypasses the processors below, so it is only used while none of them has work to do.
-            .setEnableFloatOutput(!output.processing)
-            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .apply { if (output.usbExclusive) setAudioOutputProvider(UsbExclusive.provider(context)) }
-            .setAudioProcessors(
-                arrayOf(
-                    audioTweak,
-                    audioEffects,
-                    SonicAudioProcessor().apply { if (output.sampleRate != 0) setOutputSampleRateHz(output.sampleRate) },
-                ),
-            )
-            .build()
+        ): AudioSink {
+            // Read once: inside apply { } on SonicAudioProcessor, `output` would resolve to its getOutput() ByteBuffer.
+            val outputConfig = output
+            val sonic = SonicAudioProcessor()
+            if (outputConfig.sampleRate != 0) sonic.setOutputSampleRateHz(outputConfig.sampleRate)
+            val builder = DefaultAudioSink.Builder(context)
+                // Float output bypasses the processors below, so it is only used while none of them has work to do.
+                .setEnableFloatOutput(!outputConfig.processing)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            if (outputConfig.usbExclusive) builder.setAudioOutputProvider(UsbExclusive.provider(context))
+            return builder
+                .setAudioProcessors(arrayOf(audioTweak, audioEffects, sonic))
+                .build()
+        }
 
         /**
          * Two text renderers instead of the default one, so a primary and a secondary subtitle track can be decoded

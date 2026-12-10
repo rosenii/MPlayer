@@ -449,6 +449,8 @@
     <string name="music_sleep_timer">Sleep timer</string>
     <string name="music_sleep_off">Turn off timer</string>
     <string name="music_sleep_minutes">%d min</string>
+    <string name="music_sleep_custom">Custom</string>
+    <string name="music_sleep_custom_hint">Minutes (1–720)</string>
     <string name="music_sleep_running">Pausing in %d min</string>
     <string name="music_automix">Automix overview</string>
     <string name="music_lyrics_offset">Lyrics calibration</string>

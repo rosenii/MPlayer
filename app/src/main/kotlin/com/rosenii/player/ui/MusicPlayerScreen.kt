@@ -599,7 +599,7 @@ internal fun MusicPlayerScreen(
     /** Popup anchor of the quality button (the quality menu expands from its centre); applied to the button / its label. */
     qualityButtonModifier: Modifier = Modifier,
     qualityContentModifier: Modifier = Modifier,
-    /** The round sleep-timer button left of the quality capsule, shown while a timer runs. */
+    /** The round sleep-timer button left of the quality capsule, shown while a timer runs; the pair is centred as one group. */
     sleepTimerVisible: Boolean = false,
     onSleepTimerClick: () -> Unit = {},
     sleepButtonModifier: Modifier = Modifier,
@@ -1191,8 +1191,6 @@ internal fun MusicPlayerScreen(
                         ) {
                             QualityButtonLabel(quality = quality, onColor = onColor, modifier = qualityContentModifier)
                         }
-                        // Balances the timer button, so the capsule stays in the middle.
-                        if (sleepTimerVisible) Spacer(Modifier.width(QualityCapsuleHeight + SleepTimerGap))
                     }
                 }
             }
