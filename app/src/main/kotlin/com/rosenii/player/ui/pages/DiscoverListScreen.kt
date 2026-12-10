@@ -19,6 +19,34 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
+import android.widget.Toast
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.rosenii.player.network.AudioSong
+import com.rosenii.player.ui.CoverUrlImage
+import com.rosenii.player.ui.PageHorizontalPadding
+import com.rosenii.player.ui.ShuffleIcon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Play
 import com.rosenii.player.network.MusicPluginEngine
 import com.rosenii.player.network.PluginSheet
 import com.rosenii.player.ui.AudioSearch
@@ -105,8 +133,10 @@ fun DiscoverListScreen(sheet: PluginSheet?, onBack: () -> Unit) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
+                // No title here: the header under the bar carries it.
                 GlassTopAppBar(
-                    title = sheet?.title ?: stringResource(R.string.discover_title),
+                    title = "",
+                    expandable = false,
                     isContentScrolled = contentUnderTopBar.value,
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
@@ -131,6 +161,14 @@ fun DiscoverListScreen(sheet: PluginSheet?, onBack: () -> Unit) {
                         if (sheet == null || network == null) {
                             item(key = "gone") { NetworkInfoCard(stringResource(R.string.discover_failed)) }
                         } else {
+                            item(key = "header") {
+                                SheetHeader(
+                                    sheet = sheet,
+                                    songs = (state as? AudioSearch.Done)?.songs.orEmpty(),
+                                    hasMore = (state as? AudioSearch.Done)?.more.let { it != null && it != MoreResults.End },
+                                    onPlay = { songs, shuffle -> network.playAllAudio(songs, shuffle) },
+                                )
+                            }
                             audioSourceResults(sheet.source, state, FileLayout.List, network, ::loadMore) { song, siblings ->
                                 network.playAudio(song, siblings)
                             }
@@ -139,5 +177,140 @@ fun DiscoverListScreen(sheet: PluginSheet?, onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Cover, title, main artists, size of the list and the shuffle / play / add buttons. */
+@Composable
+private fun SheetHeader(
+    sheet: PluginSheet,
+    songs: List<AudioSong>,
+    hasMore: Boolean,
+    onPlay: (List<AudioSong>, Boolean) -> Unit,
+) {
+    val coverSize = (minOf(LocalConfiguration.current.screenWidthDp, 480) * 0.72f).dp
+    val onSurface = MiuixTheme.colorScheme.onBackground
+    // The artists with the most songs in the list.
+    val artists = remember(songs) {
+        songs.mapNotNull { it.artist }.groupingBy { it }.eachCount().entries
+            .sortedByDescending { it.value }.take(4).joinToString("、") { it.key }
+    }
+    val totalMs = remember(songs) { songs.sumOf { it.durationMs } }
+    val kind = stringResource(if (sheet.isTopList) R.string.discover_chart else R.string.discover_playlist)
+    val count = stringResource(R.string.discover_track_count, "${songs.size}" + if (hasMore) "+" else "")
+    val minutes = (totalMs / 60_000L).toInt()
+    val duration = when {
+        minutes <= 0 -> null
+        minutes < 60 -> stringResource(R.string.discover_duration_m, minutes)
+        else -> stringResource(R.string.discover_duration_hm, minutes / 60, minutes % 60)
+    }
+    val comingSoon = stringResource(R.string.discover_coming_soon)
+    val context = LocalContext.current
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding).padding(bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CoverUrlImage(
+            url = sheet.coverUrl ?: songs.firstOrNull()?.coverUrl,
+            modifier = Modifier
+                .size(coverSize)
+                .shadow(16.dp, RoundedCornerShape(20.dp))
+                .border(1.dp, onSurface.copy(alpha = 0.12f), RoundedCornerShape(20.dp)),
+            cornerRadius = 20.dp,
+            iconSize = 64.dp,
+        )
+        Text(
+            text = sheet.title,
+            color = onSurface,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 20.dp),
+        )
+        val subtitle = artists.ifEmpty { sheet.author.orEmpty() }
+        if (subtitle.isNotEmpty()) {
+            Text(
+                text = subtitle,
+                color = onSurface.copy(alpha = 0.8f),
+                fontSize = 17.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Text(
+            text = listOfNotNull(kind, count.takeIf { songs.isNotEmpty() }, duration).joinToString(" · "),
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            RoundButton(ShuffleIcon, stringResource(R.string.music_mode_shuffle), songs.isNotEmpty()) {
+                onPlay(songs, true)
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp)
+                    .clip(CircleShape)
+                    .background(onSurface.copy(alpha = if (songs.isNotEmpty()) 1f else 0.4f))
+                    .clickable(enabled = songs.isNotEmpty()) { onPlay(songs, false) },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Play.toImageVector(),
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.surface,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = stringResource(R.string.player_play),
+                    color = MiuixTheme.colorScheme.surface,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            // Saving a playlist is not built yet: shown dimmed.
+            RoundButton(MiuixIcons.Symbol.Add.toImageVector(), null, enabled = false, alwaysClickable = true) {
+                Toast.makeText(context, comingSoon, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(
+    icon: ImageVector,
+    description: String?,
+    enabled: Boolean,
+    alwaysClickable: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val onSurface = MiuixTheme.colorScheme.onBackground
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .border(1.dp, onSurface.copy(alpha = 0.12f), CircleShape)
+            .clickable(enabled = enabled || alwaysClickable, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = onSurface.copy(alpha = if (enabled) 1f else 0.4f),
+            modifier = Modifier.size(24.dp),
+        )
     }
 }

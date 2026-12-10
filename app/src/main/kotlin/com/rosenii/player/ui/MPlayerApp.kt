@@ -1318,6 +1318,43 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             if (followers.isNotEmpty()) lastSearchStart[0]?.let { queueFollowersRef[0]?.invoke(followers, it) }
         }
     }
+    val musicAudioPlayAll: (List<AudioSong>, Boolean) -> Unit = playAll@{ songs, shuffle ->
+        val list = if (shuffle) songs.shuffled() else songs
+        val first = list.firstOrNull() ?: return@playAll
+        resolveJob?.cancel()
+        val followers = list.drop(1).map { other ->
+            FavoriteItem(
+                kind = FavoriteKind.NetworkSong,
+                name = other.title,
+                target = other.id,
+                thumbnailUri = other.coverUrl,
+                siteKey = MusicPluginEngine.siteKeyOf(other.source),
+                artist = other.artist,
+                extra = other.raw,
+            )
+        }
+        lastSearchStart[0] = null
+        resolvingPlay = true
+        pendingMusic = pendingMusicOf(first)
+        openRoute(Route.Player)
+        resolveJob = scope.launch {
+            resolveAndPlayAudio(first, false)
+            val started = lastSearchStart[0] ?: return@launch
+            if (followers.isNotEmpty()) queueFollowersRef[0]?.invoke(followers, started)
+            if (shuffle) {
+                // Starting the queue resets the play mode, so shuffle is switched on once it is in place.
+                repeat(20) {
+                    val p = player
+                    if (p != null && pendingPlay == null && p.currentMediaItem != null) {
+                        p.shuffleModeEnabled = true
+                        p.repeatMode = Player.REPEAT_MODE_ALL
+                        return@launch
+                    }
+                    delay(250)
+                }
+            }
+        }
+    }
     // A favorite whose audio is completely in the network music cache: its stream entry, without asking its site / music
     // source (which is what makes it playable offline, and instant online). Null when it is not (fully) cached.
     val cachedFavoriteEntry: suspend (FavoriteItem) -> MediaEntry? = { item ->
@@ -1753,6 +1790,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val latestMusicAudioPlay by rememberUpdatedState(musicAudioPlay)
     val latestMusicPlayNext by rememberUpdatedState(musicSearchPlayNext)
     val latestMusicAudioPlayNext by rememberUpdatedState(musicAudioPlayNext)
+    val latestMusicAudioPlayAll by rememberUpdatedState(musicAudioPlayAll)
     val latestMusicProviderFor by rememberUpdatedState(musicProviderFor)
     // M Pro gates subscriptions, so a locked app searches locally only (the binding itself is kept).
     val musicNetworkSearch = remember(musicBoundKeys, proSettings.unlocked) {
@@ -1769,6 +1807,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             playNext = { song -> latestMusicPlayNext(song) },
             playAudio = { song, siblings -> latestMusicAudioPlay(song, siblings) },
             playNextAudio = { song -> latestMusicAudioPlayNext(song) },
+            playAllAudio = { songs, shuffle -> latestMusicAudioPlayAll(songs, shuffle) },
         )
     }
 

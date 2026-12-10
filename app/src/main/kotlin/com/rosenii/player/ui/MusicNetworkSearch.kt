@@ -93,6 +93,8 @@ class MusicNetworkSearch(
     val playAudio: (song: AudioSong, siblings: List<AudioSong>) -> Unit = { _, _ -> },
     /** Queues a music source's [AudioSong] right after the playing one (or starts it when nothing is queued). */
     val playNextAudio: (AudioSong) -> Unit = {},
+    /** A playlist's "Play" / shuffle buttons: replaces the queue with [songs], whatever the search queue setting is. */
+    val playAllAudio: (songs: List<AudioSong>, shuffle: Boolean) -> Unit = { _, _ -> },
 )
 
 val LocalMusicNetworkSearch = compositionLocalOf<MusicNetworkSearch?> { null }

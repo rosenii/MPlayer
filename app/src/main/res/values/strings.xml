@@ -897,4 +897,9 @@
     <string name="discover_no_source">No music source yet. Add one in the subscriptions.</string>
     <string name="discover_locked">Music sources need M Pro</string>
     <string name="discover_unsupported">This source has no charts or recommended playlists</string>
+    <string name="discover_playlist">Playlist</string>
+    <string name="discover_chart">Chart</string>
+    <string name="discover_track_count">%1$s tracks</string>
+    <string name="discover_duration_m">%1$d min</string>
+    <string name="discover_duration_hm">%1$d h %2$d min</string>
 </resources>
