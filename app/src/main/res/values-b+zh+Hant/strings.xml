@@ -843,5 +843,6 @@
     <string name="usb_diag_ok">此 App 已不受電池最佳化限制，背景播放不會被系統暫停</string>
     <string name="usb_diag_warn">請將 App 的省電策略設為無限制，否則背景播放或開啟大型 App 時可能暫停、卡頓</string>
     <string name="usb_feedback">USB 獨佔模式回饋</string>
+    <string name="usb_reset">還原預設設定</string>
     <string name="pro_feature_usb_summary">向 USB 解碼器進行位元完美輸出（需 Android 14 以上且裝置支援）。</string>
 </resources>

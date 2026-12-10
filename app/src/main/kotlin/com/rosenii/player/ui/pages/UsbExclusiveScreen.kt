@@ -402,6 +402,16 @@ fun UsbExclusiveScreen(
                                 )
                             }
                         }
+
+                        // Only this page's options go back; the master switch stays where the user put it.
+                        item(key = "reset") {
+                            Card(modifier = card) {
+                                ArrowPreference(
+                                    title = stringResource(R.string.usb_reset),
+                                    onClick = { update(UsbExclusiveSettings()) },
+                                )
+                            }
+                        }
                     }
                 }
             }
