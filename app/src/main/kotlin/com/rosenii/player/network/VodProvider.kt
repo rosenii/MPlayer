@@ -389,7 +389,8 @@ class VodProvider(
     private suspend fun probe(url: String): Kind = withContext(Dispatchers.IO) {
         try {
             withTimeoutOrNull(PROBE_TIMEOUT_MS) {
-                val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Range", "bytes=0-1023").build()
+                // A browser User-Agent like the player's: a host that turns "okhttp" away would otherwise hide that the link is a stream.
+                val request = Request.Builder().url(url).header("User-Agent", BROWSER_USER_AGENT).header("Range", "bytes=0-1023").build()
                 client.newCall(request).fetch { response ->
                     if (!response.isSuccessful) return@fetch Kind.Other
                     val type = response.header("Content-Type").orEmpty().lowercase()
@@ -890,6 +891,8 @@ class VodProvider(
 
     private companion object {
         const val USER_AGENT = "okhttp/4.12.0"
+        const val BROWSER_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
         const val LAZY = "vodplay:"
         const val SHELF_PARALLELISM = 4
         const val SHELF_TIMEOUT_MS = 12_000L

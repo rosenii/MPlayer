@@ -60,6 +60,9 @@ object HttpClients {
             .readTimeout(30, TimeUnit.SECONDS)
             // The subscription's `doh` list (system DNS when it has none or none answers).
             .dns(ConfigDns)
+            // Cookies a site sets (some VOD hosts refuse a request without their session cookie), replayed per host.
+            .cookieJar(SessionCookies)
+            .addInterceptor(SessionCookies.retryChallenge)
             // Headers a VOD site asked for (Referer, User-Agent, …); shared by browsing and playback.
             .addInterceptor(PlayHeaders.interceptor)
             // The subscription's `ads` / `rules`: ad segments are cut out of HLS playlists.
