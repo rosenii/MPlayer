@@ -58,6 +58,8 @@ import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
@@ -174,6 +176,10 @@ fun DiscoverFloatingBar(
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
     inlineSearch: DiscoverBarSearch? = null,
+    /** The right button shows a close icon and [onSearch] is what it does (the bar sits under a search overlay). */
+    closeInstead: Boolean = false,
+    /** Runs before the home button leaves the page, e.g. to close a search overlay. */
+    onBeforeHome: (() -> Unit)? = null,
 ) {
     val host = LocalDiscoverBarHost.current ?: return
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -217,7 +223,7 @@ fun DiscoverFloatingBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlassIconButton(
-            onClick = host.onHome,
+            onClick = { onBeforeHome?.invoke(); host.onHome() },
             backdrop = backdrop,
             size = buttonSize,
             style = style,
@@ -351,7 +357,7 @@ fun DiscoverFloatingBar(
             shadow = GlassShadows.Float,
         ) {
             Icon(
-                imageVector = (if (searching) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Search).toImageVector(),
+                imageVector = (if (searching || closeInstead) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Search).toImageVector(),
                 contentDescription = stringResource(R.string.action_search),
                 modifier = Modifier.size(28.dp),
                 tint = onSurface,
@@ -390,4 +396,26 @@ private fun InlineSearchField(search: DiscoverBarSearch, onSurface: Color) {
             }
         },
     )
+}
+
+/** How much room a list needs under its last item so the floating bar does not cover it. */
+val FloatingBarClearance = 120.dp
+
+/**
+ * Wraps the results of a search overlay with the floating player bar at the bottom: the bar blurs the results under
+ * it, its right button closes the search ([onClose]) and its home button closes it before going home.
+ */
+@Composable
+fun SearchResultsWithFloatingBar(onClose: () -> Unit, content: @Composable () -> Unit) {
+    val backdrop = rememberLayerBackdrop()
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) { content() }
+        DiscoverFloatingBar(
+            backdrop = backdrop,
+            onSearch = onClose,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            closeInstead = true,
+            onBeforeHome = onClose,
+        )
+    }
 }

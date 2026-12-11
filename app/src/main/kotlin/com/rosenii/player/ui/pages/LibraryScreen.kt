@@ -53,6 +53,8 @@ import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.toFavorite
 import com.rosenii.player.ui.AlphabetIndexBar
 import com.rosenii.player.ui.DiscoverFloatingBar
+import com.rosenii.player.ui.FloatingBarClearance
+import com.rosenii.player.ui.SearchResultsWithFloatingBar
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.SortKey
 import com.rosenii.player.ui.FolderGridCard
@@ -641,17 +643,26 @@ fun LibraryScreen(
                 closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
             ) { query ->
                 // Videos search the videos, Music the music, Folders every media file (Media's own scope).
-                SearchResults(
-                    query = query,
-                    state = searchList,
-                    layout = fileLayout,
-                    library = library.scopedTo(kind),
-                    hasMediaPermission = hasMediaPermission,
-                    // Bound music sites add their results under the local ones.
-                    network = if (kind == LibraryKind.Music) musicSearch else null,
-                ) { entry ->
-                    dismissSearchInput()
-                    onPlay(entry)
+                val results: @Composable () -> Unit = {
+                    SearchResults(
+                        query = query,
+                        state = searchList,
+                        layout = fileLayout,
+                        library = library.scopedTo(kind),
+                        hasMediaPermission = hasMediaPermission,
+                        // Bound music sites add their results under the local ones.
+                        network = if (kind == LibraryKind.Music) musicSearch else null,
+                        bottomPadding = if (kind == LibraryKind.Music) FloatingBarClearance else 24.dp,
+                    ) { entry ->
+                        dismissSearchInput()
+                        onPlay(entry)
+                    }
+                }
+                // The music search carries the floating player bar, like the other music pages.
+                if (kind == LibraryKind.Music) {
+                    SearchResultsWithFloatingBar(onClose = { dismissSearchInput(); searchExpanded = false }, content = results)
+                } else {
+                    results()
                 }
             }
         }

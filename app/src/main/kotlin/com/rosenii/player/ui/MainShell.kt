@@ -766,17 +766,26 @@ fun MainShell(
                     },
                 )
             } else {
-                SearchResults(
-                    query = query,
-                    state = searchList,
-                    layout = layout.fileLayout,
-                    library = if (searchTarget == Destination.Home.ordinal && searchKind != null) library.scopedTo(searchKind) else library,
-                    hasMediaPermission = hasMediaPermission,
-                    // The Music page as the Home tab searches its bound sites too.
-                    network = homeMusicSearch,
-                ) { entry ->
-                    dismissSearchInput()
-                    onPlayMedia(entry)
+                val results: @Composable () -> Unit = {
+                    SearchResults(
+                        query = query,
+                        state = searchList,
+                        layout = layout.fileLayout,
+                        library = if (searchTarget == Destination.Home.ordinal && searchKind != null) library.scopedTo(searchKind) else library,
+                        hasMediaPermission = hasMediaPermission,
+                        // The Music page as the Home tab searches its bound sites too.
+                        network = homeMusicSearch,
+                        bottomPadding = if (homeMusicSearch != null) FloatingBarClearance else 24.dp,
+                    ) { entry ->
+                        dismissSearchInput()
+                        onPlayMedia(entry)
+                    }
+                }
+                // The music search carries the floating player bar, like the other music pages.
+                if (homeMusicSearch != null) {
+                    SearchResultsWithFloatingBar(onClose = { dismissSearchInput(); searchExpanded = false }, content = results)
+                } else {
+                    results()
                 }
             }
         }

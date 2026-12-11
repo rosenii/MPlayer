@@ -98,11 +98,13 @@ fun SearchResults(
     library: MediaLibrary,
     hasMediaPermission: Boolean,
     network: MusicNetworkSearch? = null,
+    /** Room under the last result, e.g. for the floating player bar. */
+    bottomPadding: Dp = 24.dp,
     onPlay: (MediaEntry) -> Unit,
 ) {
     if (query.isBlank()) return
     if (network != null) {
-        MusicSearchResults(query, state, layout, library, hasMediaPermission, network, onPlay)
+        MusicSearchResults(query, state, layout, library, hasMediaPermission, network, bottomPadding, onPlay)
         return
     }
     val results = remember(query, library) { library.search(query) }
@@ -144,6 +146,7 @@ private fun MusicSearchResults(
     library: MediaLibrary,
     hasMediaPermission: Boolean,
     network: MusicNetworkSearch,
+    bottomPadding: Dp,
     onPlay: (MediaEntry) -> Unit,
 ) {
     val context = LocalContext.current
@@ -284,7 +287,7 @@ private fun MusicSearchResults(
                 .fillMaxSize()
                 .layerBackdrop(listBackdrop)
                 .background(MiuixTheme.colorScheme.surface),
-            contentPadding = PaddingValues(top = barHeight, bottom = 24.dp),
+            contentPadding = PaddingValues(top = barHeight, bottom = bottomPadding),
         ) {
             when (tab) {
                 TAB_LOCAL -> if (hasMediaPermission && results.isNotEmpty()) {
