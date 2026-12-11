@@ -899,4 +899,8 @@
     <string name="artist_region_japan_korea">日韓</string>
     <string name="artist_search_hint">搜尋歌手</string>
     <string name="artist_search_in_source">在音源中搜尋「%1$s」</string>
+    <string name="favorites_sub_songs">單曲</string>
+    <string name="favorites_sub_playlists">歌單</string>
+    <string name="favorites_sub_artists">歌手</string>
+    <string name="favorite_removed">已取消收藏</string>
 </resources>

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.library.hasQualityBadge
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
@@ -410,6 +411,20 @@ internal fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): Resolve
         ResolvedFavorite(item = item, media = entry, description = null, folderSummary = null)
     }
 
+    FavoriteKind.DiscoverSheet, FavoriteKind.DiscoverArtist -> ResolvedFavorite(
+        item = item,
+        media = favoriteMediaEntry(item, "discover:${item.key}").copy(title = item.name, fileName = item.name, artist = item.artist),
+        description = stringResource(
+            when {
+                item.kind == FavoriteKind.DiscoverArtist -> R.string.discover_artist
+                item.target.startsWith("t:") -> R.string.discover_chart
+                item.target.startsWith("a:") -> R.string.discover_album
+                else -> R.string.discover_playlist
+            },
+        ),
+        folderSummary = null,
+    )
+
     FavoriteKind.NetworkSong -> ResolvedFavorite(
         item = item,
         media = favoriteMediaEntry(item, "netfav:${item.key}").copy(artist = item.artist, folderName = item.name),
@@ -427,7 +442,9 @@ internal fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): Resolve
 
 /** The cover of a favorited site song or title poster (loaded from its URL); null for every other favorite, which draws its own. */
 internal fun favoriteArtwork(item: FavoriteItem): (@Composable (Modifier, androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit)? =
-    if (item.kind == FavoriteKind.NetworkSong || item.kind == FavoriteKind.EmbyTitle || item.kind == FavoriteKind.VodTitle) {
+    if (item.kind == FavoriteKind.NetworkSong || item.kind == FavoriteKind.EmbyTitle || item.kind == FavoriteKind.VodTitle ||
+        item.kind == FavoriteKind.DiscoverSheet || item.kind == FavoriteKind.DiscoverArtist
+    ) {
         { modifier, cornerRadius, iconSize ->
             com.rosenii.player.ui.CoverUrlImage(
                 url = item.thumbnailUri,
@@ -492,7 +509,7 @@ private fun FavoritesPageContent(
                             artwork = favoriteArtwork(item),
                             sourceRoute = favoriteMediaRoute(item),
                             sourceKey = favoriteMediaKey("favorite", item, media),
-                            showQualityBadge = item.kind != FavoriteKind.NetworkSong,
+                            showQualityBadge = item.kind.hasQualityBadge,
                         )
                     }
                 }
@@ -528,7 +545,7 @@ private fun FavoritesPageContent(
                                 artwork = favoriteArtwork(item),
                                 sourceRoute = favoriteMediaRoute(item),
                                 sourceKey = favoriteMediaKey("favorite", item, media),
-                                showQualityBadge = item.kind != FavoriteKind.NetworkSong,
+                                showQualityBadge = item.kind.hasQualityBadge,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -849,7 +866,7 @@ fun HomeSearchResults(
                                     artwork = favoriteArtwork(item),
                                     sourceRoute = favoriteMediaRoute(item),
                                     sourceKey = favoriteMediaKey("search", item, media),
-                                    showQualityBadge = item.kind != FavoriteKind.NetworkSong,
+                                    showQualityBadge = item.kind.hasQualityBadge,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -877,7 +894,7 @@ fun HomeSearchResults(
                             artwork = favoriteArtwork(item),
                             sourceRoute = favoriteMediaRoute(item),
                             sourceKey = favoriteMediaKey("search", item, media),
-                            showQualityBadge = item.kind != FavoriteKind.NetworkSong,
+                            showQualityBadge = item.kind.hasQualityBadge,
                         )
                     }
                 }

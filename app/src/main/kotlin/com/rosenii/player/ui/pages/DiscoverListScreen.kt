@@ -44,6 +44,8 @@ import com.rosenii.player.network.AudioSong
 import com.rosenii.player.ui.CoverUrlImage
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.ShuffleIcon
+import com.rosenii.player.ui.StarFillIcon
+import com.rosenii.player.ui.StarOutlineIcon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Play
@@ -76,7 +78,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The songs of one chart or playlist; tapping one plays it like a music source's search result. */
 @Composable
-fun DiscoverListScreen(sheet: PluginSheet?, onBack: () -> Unit) {
+fun DiscoverListScreen(
+    sheet: PluginSheet?,
+    onBack: () -> Unit,
+    /** Whether the page that is shown (the plugin's own artist once it is looked up) is a favorite. */
+    isFavorite: (PluginSheet) -> Boolean = { false },
+    /** Adds / removes the shown page from the favorites; null hides the star. */
+    onSetFavorite: ((PluginSheet, Boolean) -> Unit)? = null,
+) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
     val backdrop = rememberLayerBackdrop()
@@ -87,6 +96,9 @@ fun DiscoverListScreen(sheet: PluginSheet?, onBack: () -> Unit) {
     }
     val network = LocalMusicNetworkSearch.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val favoriteAdded = stringResource(R.string.favorite_added)
+    val favoriteRemoved = stringResource(R.string.favorite_removed)
     var state by remember(sheet) { mutableStateOf<AudioSearch>(AudioSearch.Loading) }
     // An artist opened by name only (from the player) is looked up in the plugin here, behind the already shown page.
     var shown by remember(sheet) { mutableStateOf(sheet) }
@@ -165,6 +177,26 @@ fun DiscoverListScreen(sheet: PluginSheet?, onBack: () -> Unit) {
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
                             )
+                        }
+                    },
+                    actions = {
+                        // The star: saves this chart / playlist / artist page to the favorites.
+                        val current = shown ?: sheet
+                        if (current != null && onSetFavorite != null) {
+                            val favorite = isFavorite(current)
+                            GlassIconButton(
+                                onClick = {
+                                    onSetFavorite(current, !favorite)
+                                    Toast.makeText(context, if (favorite) favoriteRemoved else favoriteAdded, Toast.LENGTH_SHORT).show()
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (favorite) StarFillIcon else StarOutlineIcon,
+                                    contentDescription = stringResource(R.string.manage_favorite),
+                                    tint = MiuixTheme.colorScheme.onSurface.copy(alpha = if (favorite) 1f else 0.7f),
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
                         }
                     },
                 )

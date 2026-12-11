@@ -3,6 +3,7 @@ package com.rosenii.player.ui.pages
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.library.hasQualityBadge
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.FolderGridCard
@@ -43,6 +45,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -59,10 +62,19 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** The three categories of the favorites page, in tab order. */
 private enum class FavoriteTab { Music, Videos, Folders }
 
+/** The Music tab's second row: single songs, Discover playlists (charts, playlists, albums) and Discover artists. */
+private enum class MusicSubTab { Songs, Playlists, Artists }
+
 private fun FavoriteItem.belongsTo(tab: FavoriteTab): Boolean = when (tab) {
     FavoriteTab.Folders -> isFolder
     FavoriteTab.Videos -> !isFolder && isVideo
     FavoriteTab.Music -> !isFolder && !isVideo
+}
+
+private fun FavoriteItem.belongsTo(sub: MusicSubTab): Boolean = when (sub) {
+    MusicSubTab.Songs -> kind != FavoriteKind.DiscoverSheet && kind != FavoriteKind.DiscoverArtist
+    MusicSubTab.Playlists -> kind == FavoriteKind.DiscoverSheet
+    MusicSubTab.Artists -> kind == FavoriteKind.DiscoverArtist
 }
 
 /**
@@ -85,11 +97,18 @@ fun FavoritesScreen(
     initialTab: Int = 0,
 ) {
     var tabIndex by rememberSaveable { mutableIntStateOf(initialTab) }
+    var musicSubIndex by rememberSaveable { mutableIntStateOf(0) }
+    val musicSub = MusicSubTab.entries[musicSubIndex.coerceIn(0, MusicSubTab.entries.lastIndex)]
     val tab = FavoriteTab.entries[tabIndex.coerceIn(0, FavoriteTab.entries.lastIndex)]
     // Item whose Manage dialog is open (long-press).
     var managing by remember { mutableStateOf<FavoriteItem?>(null) }
 
-    val tabItems = remember(favorites, tab) { favorites.filter { it.belongsTo(tab) } }
+    val tabItems = remember(favorites, tab, musicSub) {
+        favorites.filter { it.belongsTo(tab) }.let { list ->
+            if (tab == FavoriteTab.Music) list.filter { it.belongsTo(musicSub) } else list
+        }
+    }
+    val listKey = "$tabIndex-$musicSubIndex"
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -133,7 +152,7 @@ fun FavoritesScreen(
                         }
                     },
                     bottomContent = {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .padding(horizontal = PageHorizontalPadding)
                                 .padding(top = 6.dp, bottom = 12.dp),
@@ -151,6 +170,19 @@ fun FavoritesScreen(
                                 height = GlassTabRowDefaults.NeutralHeight,
                                 colors = GlassTabRowDefaults.neutralColors(),
                             )
+                            // Under the Music tab: Miuix's own tab row sorts the music favorites.
+                            if (tab == FavoriteTab.Music) {
+                                TabRowWithContour(
+                                    tabs = listOf(
+                                        stringResource(R.string.favorites_sub_songs),
+                                        stringResource(R.string.favorites_sub_playlists),
+                                        stringResource(R.string.favorites_sub_artists),
+                                    ),
+                                    selectedTabIndex = musicSubIndex,
+                                    onTabSelected = { musicSubIndex = it },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                )
+                            }
                         }
                     },
                 )
@@ -159,7 +191,7 @@ fun FavoritesScreen(
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(listState, scrollBehavior, innerPadding) {
-                        item(key = "favorites-count-$tabIndex") {
+                        item(key = "favorites-count-$listKey") {
                             SmallTitle(
                                 text = pluralStringResource(
                                     R.plurals.media_count_items,
@@ -169,7 +201,7 @@ fun FavoritesScreen(
                             )
                         }
                         if (tabItems.isEmpty()) {
-                            item(key = "favorites-empty-$tabIndex") {
+                            item(key = "favorites-empty-$listKey") {
                                 Card(
                                     modifier = Modifier
                                         .padding(horizontal = PageHorizontalPadding)
@@ -215,7 +247,7 @@ fun FavoritesScreen(
                                                 artwork = favoriteArtwork(item),
                                                 sourceRoute = favoriteMediaRoute(item),
                                                 sourceKey = favoriteMediaKey("favorite", item, media),
-                                                showQualityBadge = item.kind != FavoriteKind.NetworkSong,
+                                                showQualityBadge = item.kind.hasQualityBadge,
                                                 modifier = Modifier.weight(1f),
                                             )
                                         }
@@ -247,7 +279,7 @@ fun FavoritesScreen(
                                         artwork = favoriteArtwork(item),
                                         sourceRoute = favoriteMediaRoute(item),
                                         sourceKey = favoriteMediaKey("favorite", item, media),
-                                        showQualityBadge = item.kind != FavoriteKind.NetworkSong,
+                                        showQualityBadge = item.kind.hasQualityBadge,
                                     )
                                 }
                             }

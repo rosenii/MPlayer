@@ -40,7 +40,21 @@ enum class FavoriteKind {
 
     /** A title page of a VOD site: [FavoriteItem.siteKey] is the site's display name, [FavoriteItem.target] the item id, [FavoriteItem.thumbnailUri] the poster. */
     VodTitle,
+
+    /**
+     * A chart / playlist / album of a music source's Discover page: [FavoriteItem.siteKey] is the source's site key,
+     * [FavoriteItem.target] is `<t|p|a>:<id>` (chart, playlist, album), [FavoriteItem.thumbnailUri] the cover and
+     * [FavoriteItem.extra] the plugin's own item (JSON) needed to open the page again.
+     */
+    DiscoverSheet,
+
+    /** An artist page of a music source's Discover page: [FavoriteItem.target] is the artist id (or name), the rest like [DiscoverSheet]. */
+    DiscoverArtist,
 }
+
+/** Site songs and Discover pages have no file to measure, so their cards carry no audio-quality badge. */
+val FavoriteKind.hasQualityBadge: Boolean
+    get() = this != FavoriteKind.NetworkSong && this != FavoriteKind.DiscoverSheet && this != FavoriteKind.DiscoverArtist
 
 /**
  * One favorite. [key] is unique and stable, so the same folder/file always maps to the same
@@ -87,6 +101,8 @@ fun favoriteKey(kind: FavoriteKind, sourceId: Long, target: String, siteKey: Str
     FavoriteKind.NetworkSong -> "ns:$target"
     FavoriteKind.EmbyTitle -> "et:$sourceId:$target"
     FavoriteKind.VodTitle -> "vt:$siteKey:$target"
+    FavoriteKind.DiscoverSheet -> "dp:$siteKey:$target"
+    FavoriteKind.DiscoverArtist -> "da:$siteKey:$target"
 }
 
 fun networkSongKey(siteKey: String, itemId: String): String = "ns:$siteKey:$itemId"

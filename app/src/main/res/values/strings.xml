@@ -914,4 +914,8 @@
     <string name="artist_region_japan_korea">Japan &amp; Korea</string>
     <string name="artist_search_hint">Search artists</string>
     <string name="artist_search_in_source">Search “%1$s” in the music source</string>
+    <string name="favorites_sub_songs">Songs</string>
+    <string name="favorites_sub_playlists">Playlists</string>
+    <string name="favorites_sub_artists">Artists</string>
+    <string name="favorite_removed">Removed from favorites</string>
 </resources>

@@ -120,6 +120,8 @@ import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.FavoritesScreen
 import com.rosenii.player.ui.pages.ArtistDirectoryScreen
 import com.rosenii.player.ui.pages.DiscoverCache
+import com.rosenii.player.ui.pages.toDiscoverFavorite
+import com.rosenii.player.ui.pages.toPluginSheet
 import com.rosenii.player.ui.pages.DiscoverListScreen
 import com.rosenii.player.ui.pages.DiscoverScreen
 import com.rosenii.player.ui.pages.ListenHistoryScreen
@@ -939,6 +941,20 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             FavoriteKind.LocalFolder -> openRoute(Route.Library(LibraryKind.Folders, item.target))
 
             FavoriteKind.NetworkSong -> if (!proSettings.unlocked) context.toastProLocked() else netSongOpener[0]?.invoke(item, emptyList())
+
+            FavoriteKind.DiscoverSheet, FavoriteKind.DiscoverArtist -> if (!proSettings.unlocked) context.toastProLocked() else scope.launch {
+                val source = withContext(Dispatchers.IO) {
+                    MusicPluginEngine.sourceOf(item.siteKey, AudioSources.list(SubscriptionStore(context).load()))
+                }
+                if (source == null) {
+                    Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                // Straight to the chart / playlist / artist page the favorite was saved from.
+                val sheet = item.toPluginSheet(source)
+                DiscoverCache.open(sheet)
+                openRoute(Route.DiscoverList(source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
+            }
 
             FavoriteKind.VodSite -> if (!proSettings.unlocked) context.toastProLocked() else scope.launch {
                 val entry = withContext(Dispatchers.IO) {
@@ -2268,6 +2284,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     DiscoverListScreen(
                         sheet = DiscoverCache.opened(route.sourceKey, route.topList, route.id, route.artist, route.album),
                         onBack = popRoute,
+                        isFavorite = { shown -> favoritesStore.isFavorite(shown.toDiscoverFavorite().key) },
+                        onSetFavorite = { shown, favorite -> favoritesStore.setFavorite(shown.toDiscoverFavorite(), favorite) },
                     )
                 }
 
