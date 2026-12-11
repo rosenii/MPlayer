@@ -211,9 +211,9 @@ fun DiscoverScreen(
             chosenTag = null
             coroutineScope {
                 val charts = async {
-                    loadRow(source, DiscoverCache.topLists, MusicPluginEngine::topLists).also { picks = it }
+                    loadRow(source, DiscoverCache.topLists, load = MusicPluginEngine::topLists).also { picks = it }
                 }
-                launch { playlists = loadRow(source, DiscoverCache.sheets, MusicPluginEngine::recommendSheets) }
+                launch { playlists = loadRow(source, DiscoverCache.sheets, load = MusicPluginEngine::recommendSheets) }
                 // Popular artists are the ones most often on the charts, so they wait for the charts.
                 launch {
                     val sheets = (charts.await() as? SheetRow.Done)?.sheets.orEmpty()
