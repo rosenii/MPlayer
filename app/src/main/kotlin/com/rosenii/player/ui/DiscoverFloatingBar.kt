@@ -1,0 +1,334 @@
+package com.rosenii.player.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.Player
+import com.rosenii.player.R
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * What the Discover pages' floating bar needs from the app: the player (for the capsule), where "home" is
+ * and how to open the full player. Provided once at the app root as [LocalDiscoverBarHost].
+ */
+@Stable
+class DiscoverBarHost(
+    val player: Player?,
+    val onHome: () -> Unit,
+    val onOpenPlayer: () -> Unit,
+)
+
+val LocalDiscoverBarHost = compositionLocalOf<DiscoverBarHost?> { null }
+
+/**
+ * A search that lives inside the floating bar: while [active] the capsule turns into a text field and the right
+ * button into a close button. Used by pages that filter their own list instead of opening a search overlay.
+ */
+@Stable
+class DiscoverBarSearch(
+    val active: Boolean,
+    val query: String,
+    val hint: String,
+    val onQueryChange: (String) -> Unit,
+    val onClose: () -> Unit,
+)
+
+private class BarTrack(val title: String, val artist: String?, val coverUri: String?, val playing: Boolean)
+
+/** What the player has loaded, kept up to date from its events; null while nothing is loaded. */
+@Composable
+private fun rememberBarTrack(player: Player?): BarTrack? {
+    var track by remember(player) { mutableStateOf<BarTrack?>(null) }
+    DisposableEffect(player) {
+        val p = player
+        if (p == null) {
+            track = null
+            return@DisposableEffect onDispose { }
+        }
+        fun refresh() {
+            val item = p.currentMediaItem
+            track = if (item == null || p.playbackState == Player.STATE_IDLE) {
+                null
+            } else {
+                val meta = item.mediaMetadata
+                val uri = (item.localConfiguration?.uri ?: item.requestMetadata.mediaUri)?.toString()
+                val title = meta.title?.toString()?.takeIf { it.isNotBlank() }
+                    ?: meta.displayTitle?.toString()?.takeIf { it.isNotBlank() }
+                    ?: uri?.substringAfterLast('/')?.substringBeforeLast('.').orEmpty()
+                BarTrack(
+                    title = title,
+                    artist = meta.artist?.toString()?.takeIf { it.isNotBlank() },
+                    coverUri = meta.artworkUri?.toString() ?: uri,
+                    playing = p.playWhenReady && p.playbackState != Player.STATE_ENDED,
+                )
+            }
+        }
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) = refresh()
+        }
+        p.addListener(listener)
+        refresh()
+        onDispose { p.removeListener(listener) }
+    }
+    return track
+}
+
+/** Filled house; Miuix ships only an outline one. */
+private val HomeFillIcon: ImageVector by lazy {
+    ImageVector.Builder("HomeFill", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(10f, 20f)
+            verticalLineToRelative(-6f)
+            horizontalLineToRelative(4f)
+            verticalLineToRelative(6f)
+            horizontalLineToRelative(5f)
+            verticalLineToRelative(-8f)
+            horizontalLineToRelative(3f)
+            lineTo(12f, 3f)
+            lineTo(2f, 12f)
+            horizontalLineToRelative(3f)
+            verticalLineToRelative(8f)
+            close()
+        }
+    }.build()
+}
+
+/**
+ * The floating bar of the Discover pages, three glass parts: a home button (back to the app's home page), the
+ * now-playing capsule (cover, title, artist, play / pause; tapping it opens the player) and a search button.
+ * Place it in a Scaffold's bottomBar, with [backdrop] being the layer backdrop of the page's content. Draws nothing
+ * when the app did not provide a [DiscoverBarHost].
+ */
+@Composable
+fun DiscoverFloatingBar(
+    backdrop: Backdrop?,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+    inlineSearch: DiscoverBarSearch? = null,
+) {
+    val host = LocalDiscoverBarHost.current ?: return
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val style = GlassDefaults.style(isDark)
+    val height = GlassNavigationBarDefaults.Height
+    val shape = remember(height) { GlassShape(height / 2) }
+    val onSurface = MiuixTheme.colorScheme.onSurface
+    val track = rememberBarTrack(host.player)
+    val searching = inlineSearch?.active == true
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlassIconButton(
+            onClick = host.onHome,
+            backdrop = backdrop,
+            size = height,
+            style = style,
+            shadow = GlassShadows.Float,
+        ) {
+            Icon(
+                imageVector = HomeFillIcon,
+                contentDescription = stringResource(R.string.discover_bar_home),
+                modifier = Modifier.size(26.dp),
+                tint = onSurface,
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(height)
+                .glassPanel(
+                    backdrop = backdrop,
+                    shape = shape,
+                    style = style,
+                    material = GlassTopAppBarDefaults.buttonMaterial(),
+                    stroke = GlassTopAppBarDefaults.buttonStroke(),
+                    shadow = GlassShadows.Float,
+                    fallback = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                )
+                .clip(shape)
+                .then(
+                    if (!searching && track != null) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = host.onOpenPlayer,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (inlineSearch != null && searching) {
+                InlineSearchField(inlineSearch, onSurface)
+            } else {
+                Spacer(Modifier.width(8.dp))
+                MediaArtwork(
+                    uri = track?.coverUri,
+                    isVideo = false,
+                    modifier = Modifier.size(height - 16.dp),
+                    cornerRadius = 10.dp,
+                    iconSize = 20.dp,
+                )
+                Column(
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = track?.title ?: stringResource(R.string.discover_bar_idle),
+                        color = onSurface,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val artist = track?.artist
+                    if (artist != null) {
+                        Text(
+                            text = artist,
+                            color = onSurface.copy(alpha = 0.6f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(height)
+                        .clip(shape)
+                        .clickable(enabled = track != null) {
+                            val p = host.player ?: return@clickable
+                            if (p.playWhenReady && p.playbackState != Player.STATE_ENDED) {
+                                p.pause()
+                            } else {
+                                if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition()
+                                p.play()
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = (if (track?.playing == true) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
+                        contentDescription = stringResource(R.string.player_play),
+                        modifier = Modifier.size(26.dp),
+                        tint = onSurface.copy(alpha = if (track != null) 1f else 0.35f),
+                    )
+                }
+            }
+        }
+
+        GlassIconButton(
+            onClick = if (searching) inlineSearch!!.onClose else onSearch,
+            backdrop = backdrop,
+            size = height,
+            style = style,
+            shadow = GlassShadows.Float,
+        ) {
+            Icon(
+                imageVector = (if (searching) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Search).toImageVector(),
+                contentDescription = stringResource(R.string.action_search),
+                modifier = Modifier.size(28.dp),
+                tint = onSurface,
+            )
+        }
+    }
+}
+
+/** The capsule while the bar searches its page: a single-line field that takes the keyboard at once. */
+@Composable
+private fun InlineSearchField(search: DiscoverBarSearch, onSurface: Color) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    BasicTextField(
+        value = search.query,
+        onValueChange = search.onQueryChange,
+        singleLine = true,
+        textStyle = TextStyle(color = onSurface, fontSize = 16.sp),
+        cursorBrush = SolidColor(onSurface),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).focusRequester(focus),
+        decorationBox = { inner ->
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (search.query.isEmpty()) {
+                    Text(
+                        text = search.hint,
+                        color = onSurface.copy(alpha = 0.5f),
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                inner()
+            }
+        },
+    )
+}

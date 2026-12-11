@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import com.rosenii.player.ui.DiscoverFloatingBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -106,7 +107,7 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** The artist directory: preset artists and groups by region (华语 / 欧美 / 日韩), with a search in the top bar. */
+/** The artist directory: preset artists and groups by region (华语 / 欧美 / 日韩), with a search in the floating bar. */
 @Composable
 fun ArtistDirectoryScreen(
     onBack: () -> Unit,
@@ -192,18 +193,10 @@ fun ArtistDirectoryScreen(
                             )
                         }
                     },
-                    actions = {
-                        GlassIconButton(onClick = { searchExpanded = true }) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.Search.toImageVector(),
-                                contentDescription = stringResource(R.string.action_search),
-                                modifier = Modifier.size(28.dp),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
-                    },
                 )
             },
+            // The search button moved from the top bar into the floating bar.
+            bottomBar = { DiscoverFloatingBar(backdrop = backdrop, onSearch = { searchExpanded = true }) },
         ) { innerPadding ->
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {

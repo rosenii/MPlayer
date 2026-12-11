@@ -1,5 +1,27 @@
 package com.rosenii.player.ui.pages
 
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
+import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.lazy.LazyColumn
+import com.rosenii.player.ui.searchAudioMore
+import com.rosenii.player.ui.searchAudio
+import com.rosenii.player.ui.audioSourceResults
+import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.ui.LocalMusicNetworkSearch
+import com.rosenii.player.ui.MoreResults
+import com.rosenii.player.ui.AudioSearch
+import com.rosenii.player.ui.DiscoverFloatingBar
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -252,12 +274,21 @@ fun DiscoverScreen(
         }
     }
 
+    // The floating bar's search: looks the query up in the music source the page is showing.
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
+
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = searchBarAlpha.value }
+                .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
+            bottomBar = { DiscoverFloatingBar(backdrop = backdrop, onSearch = { searchExpanded = true }) },
             topBar = {
                 GlassTopAppBar(
                     title = stringResource(R.string.discover_title),
+                    contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
                     isContentScrolled = contentUnderTopBar.value,
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
@@ -376,6 +407,14 @@ fun DiscoverScreen(
                 }
             }
         }
+
+        DiscoverSearchOverlay(
+            expanded = searchExpanded,
+            onDismiss = { searchExpanded = false },
+            source = current,
+            style = style,
+            blurEnabled = blurEnabled,
+        )
 
         val tagList = tags?.takeIf { it.size > 1 }
         if (tagList != null) {
@@ -696,6 +735,72 @@ private fun VideoRow(video: DiscoverVideo, onClick: () -> Unit) {
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(20.dp).rotate(90f),
             )
+        }
+    }
+}
+
+/** The floating bar's search of the Discover page: the music source being shown is searched, its songs listed and played. */
+@Composable
+private fun DiscoverSearchOverlay(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    source: AudioSource?,
+    style: top.yukonga.miuix.kmp.material.GlassStyle,
+    blurEnabled: Boolean,
+) {
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val label = source?.let { stringResource(R.string.discover_bar_search_in, it.name) } ?: stringResource(R.string.action_search)
+    GlassSearchOverlay(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        label = label,
+        scrollMaterialThreshold = SearchResultsTopGap,
+        scrollOffset = {
+            if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE else listState.firstVisibleItemScrollOffset.toFloat()
+        },
+        blurEnabled = blurEnabled,
+        style = style,
+        searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
+        closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+    ) { query ->
+        val trimmed = query.trim()
+        val network = LocalMusicNetworkSearch.current
+        if (trimmed.isEmpty() || source == null || network == null) return@GlassSearchOverlay
+        var state by remember(trimmed, source.key) { mutableStateOf<AudioSearch>(AudioSearch.Loading) }
+        LaunchedEffect(trimmed, source.key) {
+            state = AudioSearch.Loading
+            delay(300)
+            state = searchAudio(source, trimmed)
+            listState.scrollToItem(0)
+        }
+        fun loadMore() {
+            val shown = state as? AudioSearch.Done ?: return
+            if (shown.more == MoreResults.Loading || shown.more == MoreResults.End) return
+            state = shown.copy(more = MoreResults.Loading)
+            scope.launch {
+                val result = searchAudioMore(source, trimmed, shown)
+                // Dropped when the query changed meanwhile.
+                if ((state as? AudioSearch.Done)?.more == MoreResults.Loading) state = result
+            }
+        }
+        // The next page is asked for as the end of the list comes into view.
+        LaunchedEffect(listState, trimmed, source.key) {
+            snapshotFlow {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                (state as? AudioSearch.Done)?.more == MoreResults.Idle && last >= info.totalItemsCount - 3
+            }.collect { if (it) loadMore() }
+        }
+        val contentTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SearchResultsTopGap
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = contentTop, bottom = 24.dp),
+        ) {
+            audioSourceResults(source, state, FileLayout.List, network, ::loadMore) { song, siblings ->
+                network.playAudio(song, siblings)
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.rosenii.player.ui
 
+import com.rosenii.player.ui.LocalDiscoverBarHost
+import com.rosenii.player.ui.DiscoverBarHost
 import android.Manifest
 import android.app.Activity
 import android.content.ContentValues
@@ -2002,8 +2004,17 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             }
         }
         UpdateDialogs(updater, backdrop = null)
+        // The Discover pages' floating bar: home button goes back to the app's first page, the capsule opens the player.
+        val discoverBarHost = remember(player) {
+            DiscoverBarHost(
+                player = player,
+                onHome = { while (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                onOpenPlayer = { openRoute(Route.Player) },
+            )
+        }
         CompositionLocalProvider(
             LocalPlayNext provides playNext,
+            LocalDiscoverBarHost provides discoverBarHost,
             LocalMusicNetworkSearch provides musicNetworkSearch,
             LocalProUnlocked provides proSettings.unlocked,
         ) {

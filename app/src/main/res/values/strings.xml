@@ -918,4 +918,8 @@
     <string name="favorites_sub_playlists">Playlists</string>
     <string name="favorites_sub_artists">Artists</string>
     <string name="favorite_removed">Removed from favorites</string>
+    <string name="discover_bar_home">Home</string>
+    <string name="discover_bar_idle">Not playing</string>
+    <string name="discover_bar_list_search_hint">Search this list</string>
+    <string name="discover_bar_search_in">Search in %1$s</string>
 </resources>

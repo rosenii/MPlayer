@@ -913,4 +913,8 @@
     <string name="favorites_sub_playlists">歌单</string>
     <string name="favorites_sub_artists">歌手</string>
     <string name="favorite_removed">已取消收藏</string>
+    <string name="discover_bar_home">主页</string>
+    <string name="discover_bar_idle">未在播放</string>
+    <string name="discover_bar_list_search_hint">在列表中搜索</string>
+    <string name="discover_bar_search_in">在 %1$s 中搜索</string>
 </resources>

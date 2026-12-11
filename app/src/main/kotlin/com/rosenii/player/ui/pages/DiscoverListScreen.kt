@@ -1,5 +1,9 @@
 package com.rosenii.player.ui.pages
 
+import com.rosenii.player.ui.DiscoverBarSearch
+import com.rosenii.player.ui.DiscoverFloatingBar
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,6 +104,35 @@ fun DiscoverListScreen(
     val favoriteAdded = stringResource(R.string.favorite_added)
     val favoriteRemoved = stringResource(R.string.favorite_removed)
     var state by remember(sheet) { mutableStateOf<AudioSearch>(AudioSearch.Loading) }
+    // The floating bar's search filters the songs of this page (the ones loaded so far; more pages keep arriving).
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val closeSearch = { searching = false; searchQuery = "" }
+    BackHandler(enabled = searching) { closeSearch() }
+    val shownState = remember(state, searchQuery) {
+        val done = state as? AudioSearch.Done
+        val needle = searchQuery.trim()
+        if (done == null || needle.isEmpty()) {
+            state
+        } else {
+            done.copy(
+                songs = done.songs.filter {
+                    it.title.contains(needle, ignoreCase = true) || it.artist.orEmpty().contains(needle, ignoreCase = true) ||
+                        it.album.orEmpty().contains(needle, ignoreCase = true)
+                },
+            )
+        }
+    }
+    val searchHint = stringResource(R.string.discover_bar_list_search_hint)
+    val barSearch = remember(searching, searchQuery, searchHint) {
+        DiscoverBarSearch(
+            active = searching,
+            query = searchQuery,
+            hint = searchHint,
+            onQueryChange = { searchQuery = it },
+            onClose = { searching = false; searchQuery = "" },
+        )
+    }
     // An artist opened by name only (from the player) is looked up in the plugin here, behind the already shown page.
     var shown by remember(sheet) { mutableStateOf(sheet) }
 
@@ -159,6 +192,9 @@ fun DiscoverListScreen(
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            bottomBar = {
+                DiscoverFloatingBar(backdrop = backdrop, onSearch = { searching = true }, inlineSearch = barSearch)
+            },
             topBar = {
                 // No title here: the header under the bar carries it.
                 GlassTopAppBar(
@@ -216,7 +252,7 @@ fun DiscoverListScreen(
                                     onPlay = { songs, shuffle -> network.playAllAudio(songs, shuffle) },
                                 )
                             }
-                            audioSourceResults(sheet.source, state, FileLayout.List, network, ::loadMore) { song, siblings ->
+                            audioSourceResults(sheet.source, shownState, FileLayout.List, network, ::loadMore) { song, siblings ->
                                 network.playAudio(song, siblings)
                             }
                         }
