@@ -3,6 +3,7 @@ package com.rosenii.player.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,12 +30,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -39,6 +46,10 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -56,6 +67,7 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.QuotationMarks
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import androidx.compose.runtime.withFrameNanos
 import kotlin.math.abs
 
 /**
@@ -69,6 +81,8 @@ internal fun LyricsPanel(
     onSeek: (Long) -> Unit,
     onColor: Color,
     secondaryColor: Color,
+    /** Whether the song is playing: word-timed lyrics then fill smoothly between the player's position updates. */
+    playing: Boolean = false,
     progressiveBlur: Boolean = true,
     /** The player's opaque background; the blur needs it underneath the (transparent) lyrics layer. */
     background: Backdrop? = null,
@@ -101,9 +115,11 @@ internal fun LyricsPanel(
                     -1
                 }
             }
+            val smoothPosition = rememberSmoothPosition(positionMs, playing, state.hasWords)
             LyricsList(
                 lyrics = state,
                 currentIndex = currentIndex,
+                position = smoothPosition,
                 onSeek = onSeek,
                 onColor = onColor,
                 progressiveBlur = progressiveBlur,
@@ -146,6 +162,7 @@ private fun LyricsMessage(
 private fun LyricsList(
     lyrics: LyricsState.Ready,
     currentIndex: Int,
+    position: State<Long>,
     onSeek: (Long) -> Unit,
     onColor: Color,
     progressiveBlur: Boolean,
@@ -249,16 +266,14 @@ private fun LyricsList(
                     animationSpec = tween(320),
                     label = "lyricsAlpha",
                 )
-                Text(
-                    text = line.text,
-                    color = onColor.copy(alpha = alpha),
-                    fontSize = if (active) 27.sp else 25.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    lineHeight = 37.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = lyrics.synced) { onSeek(line.timeMs) }
-                        .padding(vertical = 8.dp),
+                LyricLineItem(
+                    line = line,
+                    active = active,
+                    alpha = alpha,
+                    synced = lyrics.synced,
+                    position = position,
+                    onColor = onColor,
+                    onSeek = onSeek,
                 )
             }
         }
@@ -302,6 +317,208 @@ private fun LyricsList(
                 )
             }
         }
+    }
+}
+
+/**
+ * The player's position, interpolated between its updates (they come a few times a second) while [playing], so a word
+ * fills smoothly. Only read in a draw phase, so the frames do not recompose anything.
+ */
+@Composable
+private fun rememberSmoothPosition(positionMs: Long, playing: Boolean, enabled: Boolean): State<Long> {
+    val smooth = remember { mutableLongStateOf(positionMs) }
+    LaunchedEffect(positionMs, playing, enabled) {
+        smooth.longValue = positionMs
+        if (!playing || !enabled) return@LaunchedEffect
+        val anchorNanos = System.nanoTime()
+        while (true) {
+            withFrameNanos { now ->
+                // Never run far ahead of what the player last said.
+                val elapsedMs = ((now - anchorNanos) / 1_000_000L).coerceIn(0L, 700L)
+                smooth.longValue = positionMs + elapsedMs
+            }
+        }
+    }
+    return smooth
+}
+
+/** One lyric line: the main text (word by word when it has timing), then transliteration, translation and backing vocal. */
+@Composable
+private fun LyricLineItem(
+    line: LyricLine,
+    active: Boolean,
+    alpha: Float,
+    synced: Boolean,
+    position: State<Long>,
+    onColor: Color,
+    onSeek: (Long) -> Unit,
+) {
+    val end = line.voice == 1
+    val align = if (end) TextAlign.End else TextAlign.Start
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = synced) { onSeek(line.timeMs) }
+            .padding(vertical = 8.dp),
+        horizontalAlignment = if (end) Alignment.End else Alignment.Start,
+    ) {
+        LyricText(
+            line = line,
+            active = active,
+            alpha = alpha,
+            position = position,
+            onColor = onColor,
+            fontSize = if (active) 27.sp else 25.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            lineHeight = 37.sp,
+            textAlign = align,
+        )
+        line.transliteration?.let {
+            Text(
+                text = it,
+                color = onColor.copy(alpha = alpha * 0.62f),
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+                textAlign = align,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            )
+        }
+        line.translation?.let {
+            Text(
+                text = it,
+                color = onColor.copy(alpha = alpha * 0.72f),
+                fontSize = 17.sp,
+                lineHeight = 24.sp,
+                textAlign = align,
+                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+            )
+        }
+        line.background?.let { bg ->
+            LyricText(
+                line = bg,
+                active = active,
+                alpha = alpha * 0.7f,
+                position = position,
+                onColor = onColor,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 27.sp,
+                textAlign = align,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/** A line's own text: plain, or filled word by word while the line is the current one. */
+@Composable
+private fun LyricText(
+    line: LyricLine,
+    active: Boolean,
+    alpha: Float,
+    position: State<Long>,
+    onColor: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight,
+    lineHeight: androidx.compose.ui.unit.TextUnit,
+    textAlign: TextAlign,
+    modifier: Modifier = Modifier,
+) {
+    if (line.words.isEmpty()) {
+        Text(
+            text = line.text,
+            color = onColor.copy(alpha = alpha),
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            lineHeight = lineHeight,
+            textAlign = textAlign,
+            modifier = modifier.fillMaxWidth(),
+        )
+        return
+    }
+    val text = remember(line) { line.words.joinToString("") { it.text } }
+    var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
+    // Where each word sits in the laid out text (a word that wraps has one box per line it touches).
+    val shapes = remember(layout, line) { layout?.let { wordShapes(it, line.words) }.orEmpty() }
+    val dim = onColor.copy(alpha = if (active) minOf(alpha, 0.42f) else alpha)
+    val progressColor by rememberUpdatedState(onColor)
+    BasicText(
+        text = text,
+        style = TextStyle(
+            color = dim,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            lineHeight = lineHeight,
+            textAlign = textAlign,
+        ),
+        onTextLayout = { layout = it },
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (active) {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        val result = layout ?: return@drawWithContent
+                        val now = position.value
+                        val filled = Path()
+                        var any = false
+                        for ((index, word) in line.words.withIndex()) {
+                            val shape = shapes.getOrNull(index) ?: continue
+                            val span = word.endMs - word.startMs
+                            val fraction = when {
+                                now >= word.endMs -> 1f
+                                now <= word.startMs -> 0f
+                                span <= 0L -> 1f
+                                else -> (now - word.startMs).toFloat() / span.toFloat()
+                            }
+                            if (fraction <= 0f) continue
+                            var left = shape.totalWidth * fraction
+                            for (box in shape.boxes) {
+                                if (left <= 0f) break
+                                val take = minOf(box.width, left)
+                                filled.addRect(Rect(box.left, box.top, box.left + take, box.bottom))
+                                left -= take
+                            }
+                            any = true
+                        }
+                        if (any) {
+                            clipPath(filled) { drawText(result, color = progressColor) }
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    )
+}
+
+/** The boxes a word occupies, one per text line it touches, and their total width. */
+private class WordShape(val boxes: List<Rect>) {
+    val totalWidth: Float = boxes.sumOf { it.width.toDouble() }.toFloat()
+}
+
+private fun wordShapes(layout: TextLayoutResult, words: List<LyricWord>): List<WordShape> {
+    val length = layout.layoutInput.text.length
+    var start = 0
+    return words.map { word ->
+        val from = start
+        start += word.text.length
+        // Trailing spaces take no part in the fill.
+        var to = (from + word.text.trimEnd().length).coerceAtMost(length)
+        if (to <= from) to = (from + 1).coerceAtMost(length)
+        val byLine = LinkedHashMap<Int, Rect>()
+        for (c in from until to) {
+            if (c >= length) break
+            val box = layout.getBoundingBox(c)
+            val row = layout.getLineForOffset(c)
+            val merged = byLine[row]
+            byLine[row] = if (merged == null) {
+                Rect(box.left, layout.getLineTop(row), box.right, layout.getLineBottom(row))
+            } else {
+                Rect(minOf(merged.left, box.left), merged.top, maxOf(merged.right, box.right), merged.bottom)
+            }
+        }
+        WordShape(byLine.values.toList())
     }
 }
 

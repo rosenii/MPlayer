@@ -869,6 +869,7 @@ internal fun MusicPlayerScreen(
                 onSeek = { onSeekTo((it - lyricsOffsetMs).coerceAtLeast(0L)) },
                 onColor = onColor,
                 secondaryColor = accentLight,
+                playing = isPlaying,
                 progressiveBlur = effects.lyricsBlur && LocalProUnlocked.current,
                 background = backdrop,
                 // Reach the screen's left / right / bottom edges (the column pads 28dp sides + nav bar).

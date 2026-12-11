@@ -34,9 +34,27 @@ private const val MAX_LYRICS_FILE_BYTES = 2L * 1024L * 1024L
 private const val MAX_ID3_TAG_BYTES = 8 * 1024 * 1024
 private const val MAX_FLAC_BLOCK_BYTES = 16 * 1024 * 1024
 
-/** One line of lyrics. [timeMs] is 0 when the lyrics carry no timestamps. */
+/** One sung word (or syllable) of a line; times are absolute, in ms. */
 @Immutable
-internal data class LyricLine(val timeMs: Long, val text: String)
+internal data class LyricWord(val startMs: Long, val endMs: Long, val text: String)
+
+/**
+ * One line of lyrics. [timeMs] is 0 when the lyrics carry no timestamps. [words] is empty for line-synced lyrics;
+ * with word timing it holds the pieces of [text] in order (their texts add up to it, spaces included).
+ * [translation] / [transliteration] are shown under the line, [background] is the backing vocal sung alongside it,
+ * [voice] is 0 for the main singer and 1 for the second one of a duet (drawn on the other side).
+ */
+@Immutable
+internal data class LyricLine(
+    val timeMs: Long,
+    val text: String,
+    val endMs: Long = 0L,
+    val words: List<LyricWord> = emptyList(),
+    val translation: String? = null,
+    val transliteration: String? = null,
+    val background: LyricLine? = null,
+    val voice: Int = 0,
+)
 
 /** What the lyrics panel has to show for the current track. */
 internal sealed interface LyricsState {
@@ -44,7 +62,10 @@ internal sealed interface LyricsState {
     data object None : LyricsState
 
     @Immutable
-    data class Ready(val lines: List<LyricLine>, val synced: Boolean) : LyricsState
+    data class Ready(val lines: List<LyricLine>, val synced: Boolean) : LyricsState {
+        /** Whether any line carries word timing (the panel then fills the words progressively). */
+        val hasWords: Boolean = lines.any { it.words.isNotEmpty() }
+    }
 }
 
 private val LyricsCache = LruCache<String, LyricsState.Ready>(12)
@@ -361,57 +382,7 @@ private fun decodeSyncedLyricsFrame(frame: ByteArray): String? {
     return builder.toString().ifBlank { null }
 }
 
-// ---- LRC parsing ------------------------------------------------------------------------
-
-private val TimeTag = Regex("\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?]")
-private val OffsetTag = Regex("\\[offset:\\s*([+-]?\\d+)\\s*]", RegexOption.IGNORE_CASE)
-private val MetaTag = Regex("^\\[[A-Za-z#][^]]*:.*]$")
-private val EnhancedTag = Regex("<\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?>")
-
-private fun parseLyrics(source: String): LyricsState.Ready? {
-    val text = source.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
-    val offset = OffsetTag.find(text)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
-    val timed = mutableListOf<LyricLine>()
-    val plain = mutableListOf<String>()
-    for (raw in text.split('\n')) {
-        val line = raw.trim()
-        if (line.isEmpty()) continue
-        val tags = TimeTag.findAll(line).toList()
-        if (tags.isEmpty()) {
-            if (!MetaTag.matches(line)) plain += line
-            continue
-        }
-        val builder = StringBuilder()
-        var last = 0
-        for (tag in tags) {
-            if (tag.range.first > last) builder.append(line, last, tag.range.first)
-            last = tag.range.last + 1
-        }
-        if (last < line.length) builder.append(line, last, line.length)
-        val body = EnhancedTag.replace(builder.toString(), "").trim()
-        if (body.isEmpty()) continue
-        for (tag in tags) {
-            val minutes = tag.groupValues[1].toLongOrNull() ?: continue
-            val seconds = tag.groupValues[2].toLongOrNull() ?: continue
-            val fraction = tag.groupValues[3]
-            val millis = when (fraction.length) {
-                0 -> 0L
-                1 -> fraction.toLongOrNull()?.times(100L) ?: 0L
-                2 -> fraction.toLongOrNull()?.times(10L) ?: 0L
-                else -> fraction.take(3).toLongOrNull() ?: 0L
-            }
-            val time = ((minutes * 60L + seconds) * 1_000L + millis - offset).coerceAtLeast(0L)
-            timed += LyricLine(time, body)
-        }
-    }
-    if (timed.isNotEmpty()) {
-        return LyricsState.Ready(timed.sortedWith(compareBy<LyricLine> { it.timeMs }), true)
-    }
-    if (plain.isNotEmpty()) {
-        return LyricsState.Ready(plain.map { LyricLine(0L, it) }, false)
-    }
-    return null
-}
+// Lyrics text is parsed in LyricParser.kt.
 
 // ---- Byte helpers -----------------------------------------------------------------------
 

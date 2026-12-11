@@ -103,6 +103,9 @@ object MusicPluginEngine {
     private const val RESOLVE_TIMEOUT_MS = 30_000L
     private const val ARTIST_LOOKUP_TIMEOUT_MS = 20_000L
     private const val LYRIC_TIMEOUT_MS = 20_000L
+
+    /** Line that separates a song's LRC from the plugin's translation LRC in the lyrics text kept for it. */
+    const val TRANSLATION_MARK = "[x-translation]"
     /** Longest lyric text kept (the lyrics file reader allows 2 MB). */
     private const val MAX_LYRIC_CHARS = 1_000_000
     /** Largest HTTP answer a plugin gets (as text). */
@@ -460,6 +463,7 @@ object MusicPluginEngine {
         return withContext(Dispatchers.IO) {
             val item = runCatching { JSONObject(raw) }.getOrNull() ?: JSONObject()
             var text = lyricText(item.optString("rawLrc"))
+            var translation: String? = lyricText(item.optString("translation"))
             if (text == null) {
                 val payload = try {
                     val script = scriptOf(source)
@@ -475,6 +479,7 @@ object MusicPluginEngine {
                 }
                 val answer = if (payload == "null") null else runCatching { JSONObject(payload) }.getOrNull()
                 text = answer?.let { lyricText(it.optString("rawLrc")) ?: lyricText(it.optString("lrc")) }
+                translation = answer?.let { lyricText(it.optString("translation")) }
             }
             if (text == null) text = lyricText(item.optString("lrc"))
             // Some plugins give the address of an .lrc file instead of its text.
@@ -486,6 +491,10 @@ object MusicPluginEngine {
                 } catch (_: Exception) {
                     null
                 }
+            }
+            // The plugin's translation (a second LRC) rides behind a marker line; the lyrics parser pairs it by time.
+            if (text != null && translation != null && '[' in translation && !text.contains(TRANSLATION_MARK)) {
+                text = text + "\n" + TRANSLATION_MARK + "\n" + translation
             }
             text
         }
