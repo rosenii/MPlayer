@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -316,7 +317,7 @@ internal fun LazyListScope.vodShelfItem(
 
 /** The capsule's menu (the bound sites to switch between, a divider, then the bind sheet again) and the bind sheet itself. */
 @Composable
-internal fun VodShelfPopups(shelf: VodShelf, unlocked: Boolean, backdrop: Backdrop) {
+internal fun BoxScope.VodShelfPopups(shelf: VodShelf, unlocked: Boolean, backdrop: Backdrop) {
     val site = shelf.active
     if (unlocked && site != null) {
         GlassIconDropdownMenu(
