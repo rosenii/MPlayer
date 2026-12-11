@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -78,7 +79,9 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
@@ -562,6 +565,9 @@ private fun Modifier.coverEdge(radius: Dp): Modifier = this
 
 @Composable
 private fun PickCard(sheet: PluginSheet, width: Dp, onClick: () -> Unit) {
+    // The cover is the backdrop of the title band: a bottom progressive blur (strongest at the bottom edge) instead of a grey fade.
+    val coverBackdrop = rememberLayerBackdrop()
+    val blurSupported = isRuntimeShaderSupported()
     Box(
         modifier = Modifier
             .width(width)
@@ -569,34 +575,50 @@ private fun PickCard(sheet: PluginSheet, width: Dp, onClick: () -> Unit) {
             .coverEdge(18.dp)
             .clickable(onClick = onClick),
     ) {
-        DiscoverCover(sheet.coverUrl, Modifier.fillMaxSize())
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.4f to Color.Black.copy(alpha = 0.4f),
-                        1f to Color.Black.copy(alpha = 0.6f),
+        DiscoverCover(sheet.coverUrl, Modifier.fillMaxSize().layerBackdrop(coverBackdrop))
+        Box(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+            if (blurSupported) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .progressiveTextureBlur(
+                            backdrop = coverBackdrop,
+                            shape = RectangleShape,
+                            blurRadius = PickBlurRadius,
+                            gradient = ProgressiveBlur.Bottom,
+                        ),
+                )
+            } else {
+                // Without runtime shaders there is no blur: keep the old dark fade so the title stays readable.
+                Box(
+                    modifier = Modifier.matchParentSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.4f to Color.Black.copy(alpha = 0.4f),
+                            1f to Color.Black.copy(alpha = 0.6f),
+                        ),
                     ),
                 )
-                .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 16.dp),
-        ) {
-            if (sheet.group.isNotBlank()) {
-                Text(text = sheet.group, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1)
             }
-            Text(
-                text = sheet.title,
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 56.dp, bottom = 16.dp)) {
+                if (sheet.group.isNotBlank()) {
+                    Text(text = sheet.group, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1)
+                }
+                Text(
+                    text = sheet.title,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
+
+/** Blur radius (dp) at the bottom edge of the chart cards' title band. */
+private const val PickBlurRadius = 20f
 
 @Composable
 private fun CardCaption(title: String, summary: String) {

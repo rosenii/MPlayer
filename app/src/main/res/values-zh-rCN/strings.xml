@@ -882,7 +882,7 @@
     <string name="settings_nav_keep_one">首页、媒体、网络至少保留一项</string>
     <string name="discover_title">发现</string>
     <string name="discover_summary">为你推荐</string>
-    <string name="discover_for_you">为你推荐</string>
+    <string name="discover_for_you">排行榜</string>
     <string name="discover_playlists">推荐歌单</string>
     <string name="discover_artists">热门歌手</string>
     <string name="discover_videos">音乐视频</string>
