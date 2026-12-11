@@ -11,6 +11,9 @@ import com.whl.quickjs.wrapper.JSCallFunction
 import com.whl.quickjs.wrapper.QuickJSContext
 import com.rosenii.player.library.MediaEntry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -57,6 +60,10 @@ data class PluginSheet(
     val playCount: Long,
     val isTopList: Boolean,
     val raw: String,
+    /** An artist (title = name, coverUrl = avatar); [raw] is empty for one that was only named, not found by the plugin. */
+    val isArtist: Boolean = false,
+    /** Number of works the plugin reports for an artist; 0 = unknown. */
+    val worksNum: Long = 0L,
 )
 
 /**
@@ -74,6 +81,7 @@ object MusicPluginEngine {
     private const val FAVORITE_PREFIX = "audio:"
     private const val SEARCH_TIMEOUT_MS = 30_000L
     private const val RESOLVE_TIMEOUT_MS = 30_000L
+    private const val ARTIST_LOOKUP_TIMEOUT_MS = 20_000L
     private const val LYRIC_TIMEOUT_MS = 20_000L
     /** Longest lyric text kept (the lyrics file reader allows 2 MB). */
     private const val MAX_LYRIC_CHARS = 1_000_000
@@ -152,6 +160,7 @@ object MusicPluginEngine {
 
     /** Page [page] (1-based) of the songs of a chart or playlist. */
     suspend fun sheetSongs(sheet: PluginSheet, page: Int): SearchPage {
+        if (sheet.isArtist) return artistSongs(sheet, page)
         val method = if (sheet.isTopList) "getTopListDetail" else "getMusicSheetInfo"
         val payload = invoke(sheet.source, method, sheet.raw + ", " + page)
             ?: throw MusicPluginException("插件不支持查看歌曲列表")
@@ -162,6 +171,116 @@ object MusicPluginEngine {
             .mapNotNull { i -> items.optJSONObject(i)?.let { songFrom(sheet.source, it) } }
             .distinctBy { it.id }
         return SearchPage(songs, answer.optBoolean("isEnd", true))
+    }
+
+
+    /**
+     * Popular artists of a source, taken from the artists that appear most in its charts ([charts], hot chart first):
+     * MusicFree has no "popular artists" call. Each name is looked up with the plugin's artist search for an avatar and
+     * id; a name the plugin cannot resolve stays as a name-only artist (its songs come from a song search instead).
+     * Null when there is no chart to take names from.
+     */
+    suspend fun hotArtists(source: AudioSource, charts: List<PluginSheet>, limit: Int = 10): List<PluginSheet>? {
+        if (charts.isEmpty()) return null
+        val ordered = charts.sortedByDescending { it.title.contains("热") || it.title.contains("熱") || it.title.contains("hot", true) }
+        val counts = LinkedHashMap<String, Int>()
+        for (chart in ordered.take(2)) {
+            val songs = try {
+                sheetSongs(chart, 1).songs
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            for (song in songs) {
+                for (name in artistNames(song.artist)) counts[name] = (counts[name] ?: 0) + 1
+            }
+            if (counts.size >= limit) break
+        }
+        val names = counts.entries.withIndex()
+            .sortedWith(compareByDescending<IndexedValue<Map.Entry<String, Int>>> { it.value.value }.thenBy { it.index })
+            .map { it.value.key }
+            .take(limit)
+        if (names.isEmpty()) return emptyList()
+        val gate = kotlinx.coroutines.sync.Semaphore(3)
+        return kotlinx.coroutines.coroutineScope {
+            names.map { name ->
+                async {
+                    gate.withPermit {
+                        kotlinx.coroutines.withTimeoutOrNull(ARTIST_LOOKUP_TIMEOUT_MS) { findArtist(source, name) }
+                    } ?: namedArtist(source, name)
+                }
+            }.awaitAll()
+        }.distinctBy { it.id }
+    }
+
+    /** The artist [name] of a [source] song as a page to open: the plugin's own artist when it finds one, else a name-only artist. */
+    suspend fun artistSheet(source: AudioSource, name: String): PluginSheet =
+        kotlinx.coroutines.withTimeoutOrNull(ARTIST_LOOKUP_TIMEOUT_MS) { findArtist(source, name) } ?: namedArtist(source, name)
+
+    /** The first of the artist names in a song's artist text (\"A、B\" → \"A\"); null when blank. */
+    fun firstArtistName(artist: String?): String? = artistNames(artist).firstOrNull()
+
+    private fun artistNames(artist: String?): List<String> =
+        artist.orEmpty().split(Regex("[、/&,，;；+]|\\s+feat\\.?\\s+", RegexOption.IGNORE_CASE))
+            .map { it.trim() }.filter { it.isNotEmpty() && it != "null" }
+
+    private fun namedArtist(source: AudioSource, name: String) = PluginSheet(
+        source = source, id = name, title = name, group = "", author = null, coverUrl = null,
+        playCount = 0L, isTopList = false, raw = "", isArtist = true,
+    )
+
+    /** The plugin's artist search for [name]; the matching artist, else the first artist item; a name-only artist when none. */
+    private suspend fun findArtist(source: AudioSource, name: String): PluginSheet {
+        val payload = try {
+            invoke(source, "search", JSONObject.quote(name) + ", 1, 'artist'")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return namedArtist(source, name)
+        val array = try {
+            if (payload.trimStart().startsWith("[")) JSONArray(payload) else JSONObject(payload).optJSONArray("data")
+        } catch (_: Exception) {
+            null
+        } ?: return namedArtist(source, name)
+        // A plugin without artist search may answer with songs; those carry a title, an artist has only a name.
+        val artists = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+            .filter { !it.has("title") && it.optString("name").isNotBlank() && it.opt("id") != null }
+        val hit = artists.firstOrNull { it.optString("name").trim().equals(name, ignoreCase = true) }
+            ?: artists.firstOrNull() ?: return namedArtist(source, name)
+        fun text(key: String) = hit.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" }
+        val avatar = (text("avatar") ?: text("artwork") ?: text("coverImg"))
+            ?.let { if (it.startsWith("//")) "https:$it" else it }
+            ?.takeIf { it.startsWith("http", ignoreCase = true) }
+        return PluginSheet(
+            source = source,
+            id = hit.opt("id").toString(),
+            title = text("name") ?: name,
+            group = "",
+            author = null,
+            coverUrl = avatar,
+            playCount = 0L,
+            isTopList = false,
+            raw = hit.toString(),
+            isArtist = true,
+            worksNum = hit.optLong("worksNum", 0L),
+        )
+    }
+
+    /** One page of an artist's songs: `getArtistWorks` when the plugin has it and knows the artist, else a song search of the name. */
+    private suspend fun artistSongs(sheet: PluginSheet, page: Int): SearchPage {
+        if (sheet.raw.isNotBlank()) {
+            val payload = invoke(sheet.source, "getArtistWorks", sheet.raw + ", " + page + ", 'music'")
+            if (payload != null) {
+                if (payload == "null") return SearchPage(emptyList(), true)
+                val isEnd = payload.trimStart().startsWith("{") && JSONObject(payload).optBoolean("isEnd", false)
+                return SearchPage(parseSongs(sheet.source, payload), isEnd)
+            }
+        }
+        val found = search(sheet.source, sheet.title, page)
+        val own = found.songs.filter { song -> artistNames(song.artist).any { it.equals(sheet.title, ignoreCase = true) } }
+        return SearchPage(own.ifEmpty { found.songs }, found.isEnd)
     }
 
     private fun sheetFrom(source: AudioSource, o: JSONObject, group: String, isTopList: Boolean): PluginSheet? {

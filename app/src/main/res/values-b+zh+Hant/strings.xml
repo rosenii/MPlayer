@@ -883,6 +883,7 @@
     <string name="discover_locked">音源訂閱需要 M Pro</string>
     <string name="discover_unsupported">此音源不支援排行榜和推薦歌單</string>
     <string name="discover_playlist">播放清單</string>
+    <string name="discover_artist">歌手</string>
     <string name="discover_chart">排行榜</string>
     <string name="discover_track_count">%1$s 首曲目</string>
     <string name="discover_duration_m">%1$d分鐘</string>

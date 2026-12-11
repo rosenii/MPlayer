@@ -66,6 +66,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -196,7 +197,13 @@ private fun SheetHeader(
             .sortedByDescending { it.value }.take(4).joinToString("、") { it.key }
     }
     val totalMs = remember(songs) { songs.sumOf { it.durationMs } }
-    val kind = stringResource(if (sheet.isTopList) R.string.discover_chart else R.string.discover_playlist)
+    val kind = stringResource(
+        when {
+            sheet.isArtist -> R.string.discover_artist
+            sheet.isTopList -> R.string.discover_chart
+            else -> R.string.discover_playlist
+        },
+    )
     val count = stringResource(R.string.discover_track_count, "${songs.size}" + if (hasMore) "+" else "")
     val minutes = (totalMs / 60_000L).toInt()
     val duration = when {
@@ -230,7 +237,8 @@ private fun SheetHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 20.dp),
         )
-        val subtitle = artists.ifEmpty { sheet.author.orEmpty() }
+        // An artist page is already titled with the name; the other lists show their main artists.
+        val subtitle = if (sheet.isArtist) "" else artists.ifEmpty { sheet.author.orEmpty() }
         if (subtitle.isNotEmpty()) {
             Text(
                 text = subtitle,
@@ -248,18 +256,25 @@ private fun SheetHeader(
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
+        // The side buttons are the top bar's glass buttons (same size); the play capsule between them is as tall.
+        val buttonSize = GlassTopAppBarDefaults.ButtonSize
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            RoundButton(ShuffleIcon, stringResource(R.string.music_mode_shuffle), songs.isNotEmpty()) {
-                onPlay(songs, true)
+            GlassIconButton(onClick = { if (songs.isNotEmpty()) onPlay(songs, true) }) {
+                Icon(
+                    imageVector = ShuffleIcon,
+                    contentDescription = stringResource(R.string.music_mode_shuffle),
+                    tint = onSurface.copy(alpha = if (songs.isNotEmpty()) 1f else 0.4f),
+                    modifier = Modifier.size(24.dp),
+                )
             }
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(56.dp)
+                    .height(buttonSize)
                     .clip(CircleShape)
                     .background(onSurface.copy(alpha = if (songs.isNotEmpty()) 1f else 0.4f))
                     .clickable(enabled = songs.isNotEmpty()) { onPlay(songs, false) },
@@ -270,47 +285,25 @@ private fun SheetHeader(
                     imageVector = MiuixIcons.Symbol.Play.toImageVector(),
                     contentDescription = null,
                     tint = MiuixTheme.colorScheme.surface,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = stringResource(R.string.player_play),
                     color = MiuixTheme.colorScheme.surface,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
             // Saving a playlist is not built yet: shown dimmed.
-            RoundButton(MiuixIcons.Symbol.Add.toImageVector(), null, enabled = false, alwaysClickable = true) {
-                Toast.makeText(context, comingSoon, Toast.LENGTH_SHORT).show()
+            GlassIconButton(onClick = { Toast.makeText(context, comingSoon, Toast.LENGTH_SHORT).show() }) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                    contentDescription = null,
+                    tint = onSurface.copy(alpha = 0.4f),
+                    modifier = Modifier.size(24.dp),
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun RoundButton(
-    icon: ImageVector,
-    description: String?,
-    enabled: Boolean,
-    alwaysClickable: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val onSurface = MiuixTheme.colorScheme.onBackground
-    Box(
-        modifier = Modifier
-            .size(56.dp)
-            .clip(CircleShape)
-            .background(MiuixTheme.colorScheme.surfaceContainer)
-            .border(1.dp, onSurface.copy(alpha = 0.12f), CircleShape)
-            .clickable(enabled = enabled || alwaysClickable, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = onSurface.copy(alpha = if (enabled) 1f else 0.4f),
-            modifier = Modifier.size(24.dp),
-        )
     }
 }

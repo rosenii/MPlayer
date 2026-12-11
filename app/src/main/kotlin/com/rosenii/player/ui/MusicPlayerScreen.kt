@@ -611,6 +611,8 @@ internal fun MusicPlayerScreen(
     onMoreClick: () -> Unit,
     moreButtonModifier: Modifier,
     moreContentModifier: Modifier,
+    /** Opens the artist's works page; null when the song has none (only music-source songs do), and the name is plain text. */
+    onArtistClick: (() -> Unit)? = null,
     backdrop: Backdrop?,
     backdropModifier: Modifier,
     darkTheme: Boolean,
@@ -785,6 +787,7 @@ internal fun MusicPlayerScreen(
                         fontSize = if (queueMode || lyricsMode) 17.sp else 18.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = if (onArtistClick != null) Modifier.clickable(onClick = onArtistClick) else Modifier,
                     )
                 }
             }

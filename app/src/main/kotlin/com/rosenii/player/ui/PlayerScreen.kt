@@ -253,6 +253,8 @@ fun PlayerScreen(
     // The other videos of the folder / season that is playing: a small icon after the title opens them as a list.
     playlist: VideoPlaylist? = null,
     onPlaylistSelect: (PlaylistEntry) -> Unit = {},
+    // Tapping the artist on a music-source song's screen: the song and the artist's name; the app opens their works page.
+    onOpenArtist: ((SearchSongInfo, String) -> Unit)? = null,
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
@@ -274,6 +276,7 @@ fun PlayerScreen(
             onLiveSwitch = onLiveSwitch,
             playlist = playlist,
             onPlaylistSelect = onPlaylistSelect,
+            onOpenArtist = onOpenArtist,
         )
     }
 }
@@ -346,6 +349,7 @@ private fun PlayerContent(
     onLiveSwitch: (index: Int, sourceIndex: Int) -> Unit,
     playlist: VideoPlaylist?,
     onPlaylistSelect: (PlaylistEntry) -> Unit,
+    onOpenArtist: ((SearchSongInfo, String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     // While the master switch is off the Media3 options do nothing.
@@ -1648,6 +1652,17 @@ private fun PlayerContent(
             // without a Scaffold above them they were composed but never drawn.
             ShellHost(modifier = modifier.fillMaxSize()) {
               Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+                // A music-source song's artist opens that artist's works page; other songs have none.
+                val artistName = MusicPluginEngine.firstArtistName(searchSong?.artist ?: trackInfo?.artist)
+                val artistClick: (() -> Unit)? =
+                    if (pluginSong && searchSong != null && artistName != null && onOpenArtist != null) {
+                        val open = onOpenArtist
+                        val song = searchSong
+                        val action: () -> Unit = { open(song, artistName) }
+                        action
+                    } else {
+                        null
+                    }
                 MusicPlayerScreen(
                     title = musicTitle,
                     info = trackInfo,
@@ -1777,6 +1792,7 @@ private fun PlayerContent(
                     backdrop = backdrop,
                     backdropModifier = Modifier.layerBackdrop(backdrop),
                     darkTheme = appDark,
+                    onArtistClick = artistClick,
                     onClose = onClose,
                 )
                 GlassIconDropdownMenu(

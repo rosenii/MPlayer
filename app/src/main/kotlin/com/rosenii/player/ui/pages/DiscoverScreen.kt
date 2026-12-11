@@ -44,6 +44,11 @@ import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.async
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import android.content.Context
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -61,8 +66,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import com.rosenii.player.ui.CoverUrlImage
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -75,7 +80,12 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.More
@@ -85,12 +95,9 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-data class DiscoverArtist(val name: String, val songCount: Int, val coverUrl: String? = null)
-
 data class DiscoverVideo(val title: String, val author: String, val coverUrl: String? = null)
 
-// Not connected yet: popular artists, and music videos (to come from VOD sites).
-private val PlaceholderArtists = List(8) { DiscoverArtist("歌手 ${it + 1}", 3) }
+// Not connected yet: music videos (to come from VOD sites).
 private val PlaceholderVideos = List(12) { DiscoverVideo("音乐视频标题 ${it + 1}", "频道名称") }
 
 /** One row's data. [Unsupported] rows are hidden: the plugin has no such method. */
@@ -106,13 +113,15 @@ object DiscoverCache {
     var sourceKey: String? = null
     internal val topLists = HashMap<String, List<PluginSheet>>()
     internal val sheets = HashMap<String, List<PluginSheet>>()
+    internal val artists = HashMap<String, List<PluginSheet>>()
     private val openedSheets = HashMap<String, PluginSheet>()
 
     fun open(sheet: PluginSheet) {
-        openedSheets["${sheet.source.key}|${sheet.isTopList}|${sheet.id}"] = sheet
+        openedSheets["${sheet.source.key}|${sheet.isTopList}|${sheet.isArtist}|${sheet.id}"] = sheet
     }
 
-    fun opened(sourceKey: String, topList: Boolean, id: String): PluginSheet? = openedSheets["$sourceKey|$topList|$id"]
+    fun opened(sourceKey: String, topList: Boolean, id: String, artist: Boolean = false): PluginSheet? =
+        openedSheets["$sourceKey|$topList|$artist|$id"]
 }
 
 private suspend fun loadRow(
@@ -135,6 +144,9 @@ private suspend fun loadRow(
         SheetRow.Failed(e.message.orEmpty())
     }
 }
+
+/** The music source chosen with the capsule in the top bar; kept in the settings file so the next visit opens it. */
+private const val PREF_DISCOVER_SOURCE = "discover_source"
 
 private val SheetRow.hasData: Boolean get() = this is SheetRow.Done && sheets.isNotEmpty()
 
@@ -168,10 +180,16 @@ fun DiscoverScreen(
             emptyList()
         }
     }
-    var chosenKey by rememberSaveable { mutableStateOf(DiscoverCache.sourceKey) }
+    val prefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    var chosenKey by rememberSaveable {
+        mutableStateOf(DiscoverCache.sourceKey ?: prefs.getString(PREF_DISCOVER_SOURCE, null))
+    }
+    var showSourceMenu by remember { mutableStateOf(false) }
+    val sourceAnchor = rememberGlassPopupAnchor()
     var current by remember { mutableStateOf<AudioSource?>(null) }
     var picks by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
     var playlists by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
+    var artists by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(sources, chosenKey, attempt) {
         val all = sources ?: return@LaunchedEffect
@@ -181,9 +199,17 @@ fun DiscoverScreen(
             current = source
             picks = SheetRow.Loading
             playlists = SheetRow.Loading
+            artists = SheetRow.Loading
             coroutineScope {
-                launch { picks = loadRow(source, DiscoverCache.topLists, MusicPluginEngine::topLists) }
+                val charts = async {
+                    loadRow(source, DiscoverCache.topLists, MusicPluginEngine::topLists).also { picks = it }
+                }
                 launch { playlists = loadRow(source, DiscoverCache.sheets, MusicPluginEngine::recommendSheets) }
+                // Popular artists are the ones most often on the charts, so they wait for the charts.
+                launch {
+                    val sheets = (charts.await() as? SheetRow.Done)?.sheets.orEmpty()
+                    artists = loadRow(source, DiscoverCache.artists) { MusicPluginEngine.hotArtists(it, sheets) }
+                }
             }
             if (picks.hasData || playlists.hasData) {
                 DiscoverCache.sourceKey = source.key
@@ -213,6 +239,37 @@ fun DiscoverScreen(
                             )
                         }
                     },
+                    actions = {
+                        // Switching the music source: a capsule showing the current one, which opens a menu.
+                        val all = sources
+                        if (all != null && all.size > 1) {
+                            val label = current?.name ?: all.firstOrNull { it.key == chosenKey }?.name ?: all.first().name
+                            val labelStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            val measurer = rememberTextMeasurer()
+                            val density = LocalDensity.current
+                            val labelWidth = remember(label, density) {
+                                with(density) { measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp() }
+                            }
+                            val buttonSize = GlassTopAppBarDefaults.ButtonSize
+                            GlassIconButton(
+                                onClick = { showSourceMenu = true },
+                                modifier = Modifier
+                                    .width((labelWidth + 32.dp).coerceIn(buttonSize + 24.dp, 168.dp))
+                                    .height(buttonSize)
+                                    .glassPopupAnchor(sourceAnchor, cornerRadius = buttonSize / 2, floating = true),
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 14.dp).glassPopupAnchorContent(sourceAnchor),
+                                )
+                            }
+                        }
+                    },
                 )
             },
         ) { innerPadding ->
@@ -225,26 +282,6 @@ fun DiscoverScreen(
                                 NetworkInfoCard(
                                     stringResource(if (unlocked) R.string.discover_no_source else R.string.discover_locked),
                                 )
-                            }
-                        }
-                        if (all != null && all.size > 1) {
-                            item(key = "sources") {
-                                SectionRow {
-                                    items(all) { source ->
-                                        TextButton(
-                                            text = source.name,
-                                            onClick = {
-                                                chosenKey = source.key
-                                                DiscoverCache.sourceKey = source.key
-                                            },
-                                            colors = if (source.key == current?.key) {
-                                                ButtonDefaults.textButtonColorsPrimary()
-                                            } else {
-                                                ButtonDefaults.textButtonColors()
-                                            },
-                                        )
-                                    }
-                                }
                             }
                         }
                         if (all == null || all.isNotEmpty()) {
@@ -260,10 +297,9 @@ fun DiscoverScreen(
                                 PlaylistCard(sheet, base * 0.37f) { onOpenList(sheet) }
                             }
                         }
-                        item(key = "artists") {
-                            SectionTitle(stringResource(R.string.discover_artists), onViewAll = notReady)
-                            SectionRow {
-                                items(PlaceholderArtists) { ArtistCard(it, base * 0.37f, notReady) }
+                        if (all == null || all.isNotEmpty()) {
+                            sheetRow("artists", R.string.discover_artists, artists, { attempt++ }, onViewAll = notReady) { artist ->
+                                ArtistCard(artist, base * 0.37f) { onOpenList(artist) }
                             }
                         }
                         item(key = "videos") {
@@ -291,6 +327,43 @@ fun DiscoverScreen(
                 }
             }
         }
+
+        val menuSources = sources?.takeIf { it.size > 1 }
+        if (menuSources != null) {
+            val label = current?.name ?: menuSources.firstOrNull { it.key == chosenKey }?.name ?: menuSources.first().name
+            GlassIconDropdownMenu(
+                show = showSourceMenu,
+                onDismissRequest = { showSourceMenu = false },
+                anchor = sourceAnchor,
+                anchorContent = {
+                    Text(
+                        text = label,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                },
+                entries = listOf(
+                    DropdownEntry(
+                        menuSources.map { source ->
+                            DropdownItem(
+                                text = source.name,
+                                selected = source.key == (current?.key ?: chosenKey),
+                                onClick = {
+                                    showSourceMenu = false
+                                    chosenKey = source.key
+                                    DiscoverCache.sourceKey = source.key
+                                    prefs.edit().putString(PREF_DISCOVER_SOURCE, source.key).apply()
+                                },
+                            )
+                        },
+                    ),
+                ),
+                backdrop = backdrop,
+                collapseOnSelection = true,
+            )
+        }
     }
 }
 
@@ -299,11 +372,12 @@ private fun LazyListScope.sheetRow(
     titleRes: Int,
     row: SheetRow,
     onRetry: () -> Unit,
+    onViewAll: (() -> Unit)? = null,
     card: @Composable (PluginSheet) -> Unit,
 ) {
     if (row == SheetRow.Unsupported) return
     item(key = key) {
-        SectionTitle(stringResource(titleRes))
+        SectionTitle(stringResource(titleRes), onViewAll)
         when (row) {
             SheetRow.Loading -> NetworkInfoCard(stringResource(R.string.discover_loading), loading = true)
             is SheetRow.Failed -> Box(Modifier.clickable(onClick = onRetry)) {
@@ -459,10 +533,12 @@ private fun PlaylistCard(sheet: PluginSheet, width: Dp, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ArtistCard(artist: DiscoverArtist, width: Dp, onClick: () -> Unit) {
+private fun ArtistCard(artist: PluginSheet, width: Dp, onClick: () -> Unit) {
     Column(modifier = Modifier.width(width).clickable(onClick = onClick)) {
         DiscoverCover(artist.coverUrl, Modifier.width(width).aspectRatio(1f).coverEdge(14.dp))
-        CardCaption(artist.name, pluralStringResource(R.plurals.media_count_music, artist.songCount, artist.songCount))
+        // The song count is only known when the plugin reports it; the line stays so the cards keep one height.
+        val works = artist.worksNum.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+        CardCaption(artist.title, if (works > 0) pluralStringResource(R.plurals.media_count_music, works, works) else " ")
     }
 }
 
