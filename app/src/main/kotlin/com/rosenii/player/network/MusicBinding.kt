@@ -34,6 +34,37 @@ class MusicBindingStore(context: Context) {
     }
 }
 
+/**
+ * The VOD sites bound to the Discover page's music-video row (Discover → 音乐视频 → 绑定站点). Separate from the
+ * music page's binding: [bound] are the sites picked in the bind sheet, [active] is the one whose categories fill
+ * the row (switchable from the capsule's menu without opening the sheet again).
+ */
+class DiscoverVideoBinding(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("discover_video_binding", Context.MODE_PRIVATE)
+
+    fun bound(): Set<String> {
+        val json = prefs.getString(KEY_BOUND, null) ?: return emptySet()
+        return runCatching {
+            val array = JSONArray(json)
+            buildSet { for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotBlank() }?.let(::add) }
+        }.getOrDefault(emptySet())
+    }
+
+    fun active(): String? = prefs.getString(KEY_ACTIVE, null)?.takeIf { it.isNotBlank() }
+
+    fun save(bound: Set<String>, active: String?) {
+        prefs.edit()
+            .putString(KEY_BOUND, JSONArray(bound.toList()).toString())
+            .putString(KEY_ACTIVE, active.orEmpty())
+            .apply()
+    }
+
+    private companion object {
+        const val KEY_BOUND = "bound_sites"
+        const val KEY_ACTIVE = "active_site"
+    }
+}
+
 /** The bound sites that still exist and are switched on, in subscription order. Reads storage: call off the main thread. */
 fun resolveBoundSites(context: Context, keys: Set<String>): List<VodSiteEntry> {
     if (keys.isEmpty()) return emptyList()
