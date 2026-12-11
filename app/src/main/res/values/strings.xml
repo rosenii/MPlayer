@@ -896,6 +896,8 @@
     <string name="music_lyrics_translation">Lyrics translation</string>
     <string name="music_lyrics_no_translation">This song has no translation</string>
     <string name="queue_new_list_count">New playlist with %1$d songs</string>
+    <string name="discover_radio">Radio</string>
+    <string name="discover_more">See more</string>
     <string name="discover_video_bind">Bind site</string>
     <string name="discover_video_unbound">Bind a site to list its categories here</string>
     <string name="discover_loading">Loading…</string>

@@ -2300,15 +2300,17 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             DiscoverCache.open(sheet)
                             openRoute(Route.DiscoverList(sheet.source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
                         },
-                        // A music video opens its title on the bound VOD site's own detail page.
-                        onOpenVideo = { siteEntry, itemId ->
+                        // A title opens on the bound VOD site's own detail page; 查看更多 opens its category page (c:<id>).
+                        onOpenVod = { siteEntry, path ->
                             if (!proSettings.unlocked) {
                                 context.toastProLocked()
                             } else {
                                 vodSites[siteEntry.name] = siteEntry
-                                openRoute(Route.Vod(siteEntry.name, itemId))
+                                openRoute(Route.Vod(siteEntry.name, path))
                             }
                         },
+                        isFavorite = favoritesStore::isFavorite,
+                        onToggleFavorite = { favoritesStore.setFavorite(it, !favoritesStore.isFavorite(it.key)) },
                     )
                 }
 

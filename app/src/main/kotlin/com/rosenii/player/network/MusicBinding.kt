@@ -35,12 +35,12 @@ class MusicBindingStore(context: Context) {
 }
 
 /**
- * The VOD sites bound to the Discover page's music-video row (Discover → 音乐视频 → 绑定站点). Separate from the
+ * The VOD sites bound to one of the Discover page's VOD rows (音乐视频, 广播电台; one prefs file each). Separate from the
  * music page's binding: [bound] are the sites picked in the bind sheet, [active] is the one whose categories fill
  * the row (switchable from the capsule's menu without opening the sheet again).
  */
-class DiscoverVideoBinding(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("discover_video_binding", Context.MODE_PRIVATE)
+class DiscoverVideoBinding(context: Context, prefsName: String = "discover_video_binding") {
+    private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
     fun bound(): Set<String> {
         val json = prefs.getString(KEY_BOUND, null) ?: return emptySet()

@@ -891,8 +891,10 @@
     <string name="music_lyrics_translation">歌词翻译</string>
     <string name="music_lyrics_no_translation">这首歌没有翻译</string>
     <string name="queue_new_list_count">已新建播放列表，共 %1$d 首</string>
+    <string name="discover_radio">广播电台</string>
+    <string name="discover_more">查看更多</string>
     <string name="discover_video_bind">绑定站点</string>
-    <string name="discover_video_unbound">绑定站点后，这里显示站点各分类的音乐视频</string>
+    <string name="discover_video_unbound">绑定站点后，这里显示站点各分类的内容</string>
     <string name="discover_loading">加载中…</string>
     <string name="discover_failed">加载失败，点击重试</string>
     <string name="discover_no_source">还没有可用的音源，请先在订阅中添加</string>

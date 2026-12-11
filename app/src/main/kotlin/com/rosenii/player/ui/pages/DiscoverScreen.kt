@@ -8,7 +8,7 @@ import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.widthIn
 import kotlinx.coroutines.withTimeout
-import com.rosenii.player.network.DiscoverVideoBinding
+import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.network.EmbyImageType
 import com.rosenii.player.network.VodProvider
 import com.rosenii.player.network.VodLabels
@@ -131,26 +131,6 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** One music video of the bound VOD site: [itemId] is the site's own id of the title, opened on the site's detail page. */
-data class DiscoverVideo(
-    val title: String,
-    val author: String,
-    val coverUrl: String? = null,
-    val itemId: String = "",
-)
-
-/** The music-video row: one page (column of four) per category of the bound site. */
-private sealed interface VideoRowState {
-    data object Idle : VideoRowState
-    data object Loading : VideoRowState
-    data object Failed : VideoRowState
-    data class Done(val pages: List<List<DiscoverVideo>>) : VideoRowState
-}
-
-/** Videos shown per page (column) of the row: the first ones of each category. */
-private const val VIDEOS_PER_PAGE = 4
-private const val VIDEO_LOAD_TIMEOUT_MS = 60_000L
-
 /** One row's data. [Unsupported] rows are hidden: the plugin has no such method. */
 private sealed interface SheetRow {
     data object Loading : SheetRow
@@ -166,8 +146,6 @@ object DiscoverCache {
     internal val sheets = HashMap<String, List<PluginSheet>>()
     internal val artists = HashMap<String, List<PluginSheet>>()
     internal val tags = HashMap<String, List<PluginTag>>()
-    /** The music-video pages of a bound site, by its bind key. */
-    internal val videos = HashMap<String, List<List<DiscoverVideo>>>()
     private val openedSheets = HashMap<String, PluginSheet>()
 
     fun open(sheet: PluginSheet) {
@@ -211,7 +189,9 @@ fun DiscoverScreen(
     onBack: () -> Unit,
     onOpenList: (PluginSheet) -> Unit,
     onOpenArtists: () -> Unit,
-    onOpenVideo: (site: VodSiteEntry, itemId: String) -> Unit = { _, _ -> },
+    onOpenVod: (site: VodSiteEntry, path: String) -> Unit = { _, _ -> },
+    isFavorite: (key: String) -> Boolean = { false },
+    onToggleFavorite: (FavoriteItem) -> Unit = {},
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -299,64 +279,9 @@ fun DiscoverScreen(
         }
     }
 
-    // ---- Music videos: the categories of a bound VOD site (Discover → 音乐视频 → 绑定站点) ----
-    val videoBinding = remember(context) { DiscoverVideoBinding(context) }
-    var videoBound by remember { mutableStateOf(videoBinding.bound()) }
-    var videoActiveKey by remember { mutableStateOf(videoBinding.active()) }
-    var showVideoSheet by remember { mutableStateOf(false) }
-    var showVideoMenu by remember { mutableStateOf(false) }
-    val videoAnchor = rememberGlassPopupAnchor()
-    var videoAttempt by remember { mutableIntStateOf(0) }
-    var videoState by remember { mutableStateOf<VideoRowState>(VideoRowState.Idle) }
-    // Bound sites that still exist and are switched on (M Pro gates subscriptions, so a locked app has none).
-    val boundSites by produceState(emptyList<VodSiteEntry>(), videoBound, unlocked) {
-        value = if (unlocked) withContext(Dispatchers.IO) { resolveBoundSites(context, videoBound) } else emptyList()
-    }
-    val activeSite = boundSites.firstOrNull { it.bindKey == videoActiveKey } ?: boundSites.firstOrNull()
-    val vodLabels = VodLabels(
-        latest = stringResource(R.string.vod_latest),
-        director = stringResource(R.string.vod_director),
-        actor = stringResource(R.string.vod_actor),
-        area = stringResource(R.string.vod_area),
-    )
-    LaunchedEffect(activeSite?.bindKey, videoAttempt) {
-        val site = activeSite
-        if (site == null) {
-            videoState = VideoRowState.Idle
-            return@LaunchedEffect
-        }
-        DiscoverCache.videos[site.bindKey]?.let {
-            videoState = VideoRowState.Done(it)
-            return@LaunchedEffect
-        }
-        videoState = VideoRowState.Loading
-        videoState = try {
-            val pages = withContext(Dispatchers.IO) {
-                val provider = VodProvider(context, site.site, site.spider, vodLabels)
-                val home = withTimeout(VIDEO_LOAD_TIMEOUT_MS) { provider.home() }
-                // Every category of the site is a page; the "latest updates" shelf (c:0) is not a category.
-                home.sections
-                    .filter { it.library.id != "c:0" }
-                    .map { section ->
-                        section.items.take(VIDEOS_PER_PAGE).map { item ->
-                            DiscoverVideo(
-                                title = item.displayTitle,
-                                author = section.library.name,
-                                coverUrl = provider.imageUrl(item, EmbyImageType.Primary),
-                                itemId = item.id,
-                            )
-                        }
-                    }
-                    .filter { it.isNotEmpty() }
-            }
-            if (pages.isNotEmpty()) DiscoverCache.videos[site.bindKey] = pages
-            VideoRowState.Done(pages)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            VideoRowState.Failed
-        }
-    }
+    // ---- The VOD rows: the categories of a bound site (音乐视频, 广播电台; each with 绑定站点) ----
+    val videoShelf = rememberVodShelf(VodShelfKind.Videos, unlocked)
+    val radioShelf = rememberVodShelf(VodShelfKind.Radio, unlocked)
 
     // The floating bar's search: looks the query up in the music source the page is showing.
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -466,56 +391,14 @@ fun DiscoverScreen(
                                 ArtistCard(artist, base * 0.37f) { onOpenList(artist) }
                             }
                         }
-                        item(key = "videos") {
-                            SectionTitle(
-                                stringResource(R.string.discover_videos),
-                                trailing = if (unlocked) {
-                                    @Composable {
-                                        TagCapsule(
-                                            label = activeSite?.name ?: stringResource(R.string.discover_video_bind),
-                                            anchorModifier = Modifier.glassPopupAnchor(videoAnchor, cornerRadius = 16.dp, floating = true),
-                                            contentModifier = Modifier.glassPopupAnchorContent(videoAnchor),
-                                            // Nothing bound yet: straight to the sheet; otherwise the menu (switch / bind).
-                                            onClick = { if (activeSite == null) showVideoSheet = true else showVideoMenu = true },
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                            )
-                            val shownVideos = videoState
-                            when {
-                                !unlocked -> NetworkInfoCard(stringResource(R.string.discover_locked))
-                                activeSite == null -> Box(Modifier.clickable { showVideoSheet = true }) {
-                                    NetworkInfoCard(stringResource(R.string.discover_video_unbound))
-                                }
-                                shownVideos is VideoRowState.Done && shownVideos.pages.isNotEmpty() -> {
-                                    // Four rows per column; a swipe snaps to the next column, which peeks in from the right.
-                                    val videoListState = rememberLazyListState()
-                                    LazyRow(
-                                        state = videoListState,
-                                        flingBehavior = rememberSnapFlingBehavior(videoListState),
-                                        contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        modifier = Modifier.padding(bottom = 16.dp),
-                                    ) {
-                                        items(shownVideos.pages) { column ->
-                                            Column(
-                                                modifier = Modifier.width(base * 0.86f),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                column.forEach { video -> VideoRow(video) { onOpenVideo(activeSite, video.itemId) } }
-                                            }
-                                        }
-                                    }
-                                }
-                                shownVideos is VideoRowState.Done -> NetworkInfoCard(stringResource(R.string.search_empty))
-                                shownVideos is VideoRowState.Failed -> Box(Modifier.clickable { videoAttempt++ }) {
-                                    NetworkInfoCard(stringResource(R.string.discover_failed))
-                                }
-                                else -> NetworkInfoCard(stringResource(R.string.discover_loading), loading = true)
-                            }
-                        }
+                        vodShelfItem(
+                            videoShelf, "videos", R.string.discover_videos, unlocked, base * 0.86f,
+                            isFavorite, onToggleFavorite, onOpenVod,
+                        )
+                        vodShelfItem(
+                            radioShelf, "radio", R.string.discover_radio, unlocked, base * 0.86f,
+                            isFavorite, onToggleFavorite, onOpenVod,
+                        )
                     }
                 }
             }
@@ -529,61 +412,8 @@ fun DiscoverScreen(
             blurEnabled = blurEnabled,
         )
 
-        // The video capsule's menu: the bound sites to switch between, a divider, then the bind sheet again.
-        if (unlocked && activeSite != null) {
-            GlassIconDropdownMenu(
-                show = showVideoMenu,
-                onDismissRequest = { showVideoMenu = false },
-                anchor = videoAnchor,
-                anchorContent = { Text(text = activeSite.name, color = MiuixTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1) },
-                entries = listOf(
-                    DropdownEntry(
-                        boundSites.map { site ->
-                            DropdownItem(
-                                text = site.name,
-                                selected = site.bindKey == activeSite.bindKey,
-                                onClick = {
-                                    showVideoMenu = false
-                                    videoActiveKey = site.bindKey
-                                    videoBinding.save(videoBound, site.bindKey)
-                                },
-                            )
-                        },
-                    ),
-                    DropdownEntry(
-                        listOf(
-                            DropdownItem(
-                                text = stringResource(R.string.discover_video_bind),
-                                selected = false,
-                                onClick = {
-                                    showVideoMenu = false
-                                    showVideoSheet = true
-                                },
-                            ),
-                        ),
-                    ),
-                ),
-                backdrop = backdrop,
-                collapseOnSelection = true,
-            )
-        }
-
-        // The same bind sheet as the music page's: tick the VOD sites; the newly ticked one becomes the shown site.
-        MusicBindSheet(
-            show = showVideoSheet,
-            onDismiss = { showVideoSheet = false },
-            backdrop = backdrop,
-            boundKeys = videoBound,
-            onConfirm = { keys ->
-                val active = (keys - videoBound).firstOrNull()
-                    ?: videoActiveKey?.takeIf { it in keys }
-                    ?: keys.firstOrNull()
-                videoBound = keys
-                videoActiveKey = active
-                videoBinding.save(keys, active)
-                showVideoSheet = false
-            },
-        )
+        VodShelfPopups(videoShelf, unlocked, backdrop)
+        VodShelfPopups(radioShelf, unlocked, backdrop)
 
         val tagList = tags?.takeIf { it.size > 1 }
         if (tagList != null) {
@@ -682,7 +512,7 @@ private fun LazyListScope.sheetRow(
 }
 
 @Composable
-private fun SectionTitle(title: String, onViewAll: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+internal fun SectionTitle(title: String, onViewAll: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -711,7 +541,7 @@ private fun SectionTitle(title: String, onViewAll: (() -> Unit)? = null, trailin
 
 /** A small capsule showing the chosen playlist tag; it opens the tag menu. */
 @Composable
-private fun TagCapsule(label: String, anchorModifier: Modifier, contentModifier: Modifier, onClick: () -> Unit) {
+internal fun TagCapsule(label: String, anchorModifier: Modifier, contentModifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .height(32.dp)
@@ -745,7 +575,7 @@ private fun SectionRow(content: androidx.compose.foundation.lazy.LazyListScope.(
 
 /** A cover: a tinted placeholder until there is an address to load. */
 @Composable
-private fun DiscoverCover(url: String?, modifier: Modifier, cornerRadius: Dp = 0.dp) {
+internal fun DiscoverCover(url: String?, modifier: Modifier, cornerRadius: Dp = 0.dp, iconSize: Dp = 28.dp) {
     if (url != null) {
         CoverUrlImage(url = url, modifier = modifier, cornerRadius = cornerRadius)
     } else {
@@ -761,7 +591,7 @@ private fun DiscoverCover(url: String?, modifier: Modifier, cornerRadius: Dp = 0
                 imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
     }
@@ -769,7 +599,7 @@ private fun DiscoverCover(url: String?, modifier: Modifier, cornerRadius: Dp = 0
 
 /** Hairline edge that keeps dark covers apart from a black page. */
 @Composable
-private fun Modifier.coverEdge(radius: Dp): Modifier = this
+internal fun Modifier.coverEdge(radius: Dp): Modifier = this
     .clip(RoundedCornerShape(radius))
     .border(1.dp, MiuixTheme.colorScheme.onBackground.copy(alpha = 0.1f), RoundedCornerShape(radius))
 
@@ -871,41 +701,6 @@ internal fun ArtistCard(artist: PluginSheet, width: Dp, onClick: () -> Unit) {
         // The song count is only known when the plugin reports it; the line stays so the cards keep one height.
         val works = artist.worksNum.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
         CardCaption(artist.title, if (works > 0) pluralStringResource(R.plurals.media_count_music, works, works) else " ")
-    }
-}
-
-@Composable
-private fun VideoRow(video: DiscoverVideo, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DiscoverCover(video.coverUrl, Modifier.width(100.dp).height(56.dp).coverEdge(10.dp))
-        Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(
-                text = video.title,
-                color = MiuixTheme.colorScheme.onBackground,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = video.author,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onClick) {
-            Icon(
-                imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.size(20.dp).rotate(90f),
-            )
-        }
     }
 }
 
