@@ -44,6 +44,11 @@ object Media3Commands {
     const val ACTION_AUDIO_OUTPUT = "com.rosenii.player.AUDIO_OUTPUT"
     val AudioOutput = SessionCommand(ACTION_AUDIO_OUTPUT, Bundle.EMPTY)
 
+    /** Send the audio to one output device (argument [KEY_DEVICE_ID], an AudioDeviceInfo id; -1 = the system's choice). */
+    const val ACTION_PREFERRED_AUDIO_DEVICE = "com.rosenii.player.PREFERRED_AUDIO_DEVICE"
+    const val KEY_DEVICE_ID = "device_id"
+    val PreferredAudioDevice = SessionCommand(ACTION_PREFERRED_AUDIO_DEVICE, Bundle.EMPTY)
+
     val VideoDecoder = SessionCommand(ACTION_VIDEO_DECODER, Bundle.EMPTY)
     val SubtitleSelect = SessionCommand(ACTION_SUBTITLE_SELECT, Bundle.EMPTY)
     val AudioTweak = SessionCommand(ACTION_AUDIO_TWEAK, Bundle.EMPTY)
@@ -79,6 +84,13 @@ fun Player.setScrubbingMode(enabled: Boolean) {
     val controller = this as? MediaController ?: return
     val args = Bundle().apply { putBoolean(Media3Commands.KEY_ENABLED, enabled) }
     controller.sendCustomCommand(Media3Commands.Scrubbing, args)
+}
+
+/** Routes the playback to the output device with [deviceId] (an AudioDeviceInfo id), or back to the system's choice for -1. */
+fun Player.setPreferredAudioOutput(deviceId: Int) {
+    val controller = this as? MediaController ?: return
+    val args = Bundle().apply { putInt(Media3Commands.KEY_DEVICE_ID, deviceId) }
+    controller.sendCustomCommand(Media3Commands.PreferredAudioDevice, args)
 }
 
 /** Tells the playback service that the saved [VideoColor] changed (save it first). */

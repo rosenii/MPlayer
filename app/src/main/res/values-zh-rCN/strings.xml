@@ -726,6 +726,7 @@
     <string name="cast_no_app">没有可处理的应用</string>
     <string name="cast_permission_denied">需要允许“本地网络”权限才能搜索设备，授权后点右上角刷新</string>
     <string name="music_cast">音乐流转</string>
+    <string name="music_cast_bluetooth">蓝牙</string>
     <string name="music_cast_this_device">本机</string>
     <string name="music_cast_playing_on">正在%s播放中</string>
     <string name="music_cast_unsupported">该歌曲无法流转到其他设备（暂不支持网络共享里的歌曲）</string>

@@ -92,6 +92,21 @@ import kotlin.math.abs
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var exoPlayer: ExoPlayer? = null
+
+    /** The output device the user picked in the music player's 音乐流转 menu (an AudioDeviceInfo id); -1 = the system's choice. */
+    private var preferredOutputId = -1
+
+    /** Sends the audio of [player] to the picked output device; a device that is gone leaves the system's choice. */
+    private fun applyPreferredOutput(player: ExoPlayer) {
+        val device = if (preferredOutputId < 0) {
+            null
+        } else {
+            (getSystemService(AUDIO_SERVICE) as android.media.AudioManager)
+                .getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+                .firstOrNull { it.id == preferredOutputId }
+        }
+        player.setPreferredAudioDevice(device)
+    }
     private var appliedKey: Media3Settings? = null
 
     /** The decoder the player menu asked for (null = never chosen: follow the Media3 settings). Read on every codec init. */
@@ -127,6 +142,7 @@ class PlaybackService : MediaSessionService() {
         val player = buildPlayer(settings)
         applyVideoColor(player)
         exoPlayer = player
+        applyPreferredOutput(player)
         appliedKey = settings.engineKey()
         appliedOutputKey = output.engineKey()
         session = MediaSession.Builder(this, FadingPlayer(player) { output.fade })
@@ -409,6 +425,7 @@ class PlaybackService : MediaSessionService() {
         videoEffectsActive = false
         applyVideoColor(player)
         exoPlayer = player
+        applyPreferredOutput(player)
         appliedKey = latest.engineKey()
         appliedOutputKey = output.engineKey()
         wantPrimary = null
@@ -513,6 +530,7 @@ class PlaybackService : MediaSessionService() {
                 .add(Media3Commands.VideoDecoder)
                 .add(Media3Commands.AudioTweak)
                 .add(Media3Commands.AudioOutput)
+                .add(Media3Commands.PreferredAudioDevice)
                 .add(Media3Commands.SubtitleSelect)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -530,6 +548,10 @@ class PlaybackService : MediaSessionService() {
             when (customCommand.customAction) {
                 Media3Commands.ACTION_APPLY -> applyIfChanged()
                 Media3Commands.ACTION_AUDIO_OUTPUT -> applyAudioOutput()
+                Media3Commands.ACTION_PREFERRED_AUDIO_DEVICE -> {
+                    preferredOutputId = args.getInt(Media3Commands.KEY_DEVICE_ID, -1)
+                    exoPlayer?.let { applyPreferredOutput(it) }
+                }
                 Media3Commands.ACTION_AUDIO_TWEAK -> {
                     audioTweak.channelMode = args.getInt(Media3Commands.KEY_CHANNEL_MODE, 0)
                     audioTweak.delayMs = args.getLong(Media3Commands.KEY_DELAY_MS, 0L)

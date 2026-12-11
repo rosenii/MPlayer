@@ -114,6 +114,7 @@ import com.rosenii.player.player.DragPreview
 import com.rosenii.player.player.DragSeek
 import com.rosenii.player.player.HdrStrategy
 import com.rosenii.player.player.Media3Settings
+import com.rosenii.player.player.setPreferredAudioOutput
 import com.rosenii.player.player.setScrubbingMode
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -1390,6 +1391,15 @@ private fun PlayerContent(
     val castNoneLabel = stringResource(R.string.music_cast_none)
     val castRefreshLabel = stringResource(R.string.cast_refresh)
     val castPermissionLabel = stringResource(R.string.cast_permission_denied)
+    // Bluetooth headphones / speakers that are connected: listed with the DLNA devices, and picking one sends the sound there.
+    val bluetoothLabel = stringResource(R.string.music_cast_bluetooth)
+    val bluetoothOutputs = rememberBluetoothOutputs(showMoreMenu && musicMode, bluetoothLabel)
+    val pickedOutput = AudioRoute.pickedId
+    val bluetoothActiveId: Int? = when {
+        castDevice != null || bluetoothOutputs.isEmpty() -> null
+        pickedOutput != null -> pickedOutput.takeIf { id -> bluetoothOutputs.any { it.id == id } }
+        else -> systemMusicOutputId(context, bluetoothOutputs)?.takeIf { id -> bluetoothOutputs.any { it.id == id } }
+    }
 
     // The device search runs while the "more" menu is open, so the second-level list is ready when it is tapped.
     LaunchedEffect(showMoreMenu, musicMode, castRefresh, castLocalNet, proUnlocked) {
@@ -1420,6 +1430,12 @@ private fun PlayerContent(
                 Toast.makeText(context, R.string.cast_failed, Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    /** Sends the music to the output device with [id] (null = the system's choice). */
+    fun routeOutput(id: Int?) {
+        AudioRoute.pickedId = id
+        player.setPreferredAudioOutput(id ?: -1)
     }
 
     fun stopMusicCast() {
@@ -1555,7 +1571,7 @@ private fun PlayerContent(
         keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels, sleepCustomLabel,
         automixLabel, offsetLabel, keepOnLabel, fetchMetaLabel,
         castDevice, castDevices, castSearching, castLocalNet, castTitleLabel, castThisDeviceLabel, castSearchingLabel,
-        castNoneLabel, castRefreshLabel, castPermissionLabel, proUnlocked,
+        castNoneLabel, castRefreshLabel, castPermissionLabel, proUnlocked, bluetoothOutputs, bluetoothActiveId, bluetoothLabel,
     ) {
         fun menuIcon(symbol: top.yukonga.miuix.kmp.symbol.VariableSymbol): @Composable (Modifier) -> Unit = { modifier ->
             Icon(
@@ -1585,7 +1601,30 @@ private fun PlayerContent(
             if (sleepEndAt > 0L) add(DropdownItem(text = sleepOffLabel, onClick = { SleepTimer.cancel() }))
         }
         val castChildren = buildList {
-            add(DropdownItem(text = castThisDeviceLabel, selected = castDevice == null, onClick = { stopMusicCast() }))
+            add(
+                DropdownItem(
+                    text = castThisDeviceLabel,
+                    selected = castDevice == null && bluetoothActiveId == null,
+                    onClick = {
+                        if (castDevice != null) stopMusicCast()
+                        // Back on the phone's own speaker, even while Bluetooth headphones are connected.
+                        routeOutput(builtInSpeakerId(context))
+                    },
+                ),
+            )
+            bluetoothOutputs.forEach { output ->
+                add(
+                    DropdownItem(
+                        text = output.name,
+                        summary = bluetoothLabel,
+                        selected = bluetoothActiveId == output.id,
+                        onClick = {
+                            if (castDevice != null) stopMusicCast()
+                            routeOutput(output.id)
+                        },
+                    ),
+                )
+            }
             if (!castLocalNet) {
                 add(DropdownItem(text = castPermissionLabel, onClick = { castPermissionLauncher.launch(LOCAL_NETWORK_PERMISSION) }))
             } else {
@@ -1620,7 +1659,7 @@ private fun PlayerContent(
                     if (proUnlocked) {
                         DropdownItem(
                             text = castTitleLabel,
-                            summary = castDevice?.name,
+                            summary = castDevice?.name ?: bluetoothOutputs.firstOrNull { it.id == bluetoothActiveId }?.name,
                             icon = menuIcon(MiuixIcons.Symbol.ScreenCasting),
                             children = castChildren,
                         )
