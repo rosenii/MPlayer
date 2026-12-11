@@ -250,6 +250,7 @@ fun DiscoverListScreen(
                                     songs = (state as? AudioSearch.Done)?.songs.orEmpty(),
                                     hasMore = (state as? AudioSearch.Done)?.more.let { it != null && it != MoreResults.End },
                                     onPlay = { songs, shuffle -> network.playAllAudio(songs, shuffle) },
+                                    onNewQueue = { songs -> network.queueAllAudio(songs) },
                                 )
                             }
                             audioSourceResults(sheet.source, shownState, FileLayout.List, network, ::loadMore) { song, siblings ->
@@ -270,6 +271,7 @@ private fun SheetHeader(
     songs: List<AudioSong>,
     hasMore: Boolean,
     onPlay: (List<AudioSong>, Boolean) -> Unit,
+    onNewQueue: (List<AudioSong>) -> Unit,
 ) {
     val coverSize = (minOf(LocalConfiguration.current.screenWidthDp, 480) * 0.72f).dp
     val onSurface = MiuixTheme.colorScheme.onBackground
@@ -294,8 +296,6 @@ private fun SheetHeader(
         minutes < 60 -> stringResource(R.string.discover_duration_m, minutes)
         else -> stringResource(R.string.discover_duration_hm, minutes / 60, minutes % 60)
     }
-    val comingSoon = stringResource(R.string.discover_coming_soon)
-    val context = LocalContext.current
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding).padding(bottom = 20.dp),
@@ -378,12 +378,12 @@ private fun SheetHeader(
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
-            // Saving a playlist is not built yet: shown dimmed.
-            GlassIconButton(onClick = { Toast.makeText(context, comingSoon, Toast.LENGTH_SHORT).show() }) {
+            // The "+": a new play queue of all the songs of this page (the loaded ones), without leaving it.
+            GlassIconButton(onClick = { if (songs.isNotEmpty()) onNewQueue(songs) }) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                    contentDescription = null,
-                    tint = onSurface.copy(alpha = 0.4f),
+                    contentDescription = stringResource(R.string.discover_new_queue),
+                    tint = onSurface.copy(alpha = if (songs.isNotEmpty()) 1f else 0.4f),
                     modifier = Modifier.size(24.dp),
                 )
             }

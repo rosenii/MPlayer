@@ -892,6 +892,8 @@
     <string name="discover_artists">Popular artists</string>
     <string name="discover_videos">Music videos</string>
     <string name="discover_coming_soon">Coming soon</string>
+    <string name="discover_new_queue">New playlist from all songs</string>
+    <string name="queue_new_list_count">New playlist with %1$d songs</string>
     <string name="discover_loading">Loading…</string>
     <string name="discover_failed">Could not load, tap to retry</string>
     <string name="discover_no_source">No music source yet. Add one in the subscriptions.</string>

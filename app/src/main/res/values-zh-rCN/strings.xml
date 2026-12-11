@@ -887,6 +887,8 @@
     <string name="discover_artists">热门歌手</string>
     <string name="discover_videos">音乐视频</string>
     <string name="discover_coming_soon">即将接入</string>
+    <string name="discover_new_queue">新建播放列表并加入全部歌曲</string>
+    <string name="queue_new_list_count">已新建播放列表，共 %1$d 首</string>
     <string name="discover_loading">加载中…</string>
     <string name="discover_failed">加载失败，点击重试</string>
     <string name="discover_no_source">还没有可用的音源，请先在订阅中添加</string>

@@ -95,6 +95,11 @@ class MusicNetworkSearch(
     val playNextAudio: (AudioSong) -> Unit = {},
     /** A playlist's "Play" / shuffle buttons: replaces the queue with [songs], whatever the search queue setting is. */
     val playAllAudio: (songs: List<AudioSong>, shuffle: Boolean) -> Unit = { _, _ -> },
+    /**
+     * A playlist's "+" button: replaces the queue with a new one made of [songs] and starts it, staying on the
+     * current page (the player does not open), with a toast saying how many songs the new list holds.
+     */
+    val queueAllAudio: (songs: List<AudioSong>) -> Unit = { _ -> },
 )
 
 val LocalMusicNetworkSearch = compositionLocalOf<MusicNetworkSearch?> { null }

@@ -52,7 +52,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -171,8 +170,9 @@ fun DiscoverFloatingBar(
     val host = LocalDiscoverBarHost.current ?: return
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
-    val height = GlassNavigationBarDefaults.Height
     val buttonSize = GlassTopAppBarDefaults.ButtonSize
+    // The capsule is exactly as tall as the two round buttons beside it.
+    val height = buttonSize
     val shape = remember(height) { GlassShape(height / 2) }
     val onSurface = MiuixTheme.colorScheme.onSurface
     val track = rememberBarTrack(host.player)

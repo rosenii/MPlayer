@@ -1338,7 +1338,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             if (followers.isNotEmpty()) lastSearchStart[0]?.let { queueFollowersRef[0]?.invoke(followers, it) }
         }
     }
-    val musicAudioPlayAll: (List<AudioSong>, Boolean) -> Unit = playAll@{ songs, shuffle ->
+    // [openPlayer]: the Play / shuffle buttons open the player; a playlist's "+" builds the queue and stays on the page.
+    val startAudioQueue: (List<AudioSong>, Boolean, Boolean) -> Unit = playAll@{ songs, shuffle, openPlayer ->
         val list = if (shuffle) songs.shuffled() else songs
         val first = list.firstOrNull() ?: return@playAll
         resolveJob?.cancel()
@@ -1356,7 +1357,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         lastSearchStart[0] = null
         resolvingPlay = true
         pendingMusic = pendingMusicOf(first)
-        openRoute(Route.Player)
+        if (openPlayer) openRoute(Route.Player)
         resolveJob = scope.launch {
             resolveAndPlayAudio(first, false)
             val started = lastSearchStart[0] ?: return@launch
@@ -1373,6 +1374,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     delay(250)
                 }
             }
+        }
+    }
+    val musicAudioPlayAll: (List<AudioSong>, Boolean) -> Unit = { songs, shuffle -> startAudioQueue(songs, shuffle, true) }
+    // The "+" of a playlist / artist page: a new play queue of all its songs; the page stays where it is.
+    val musicAudioQueueAll: (List<AudioSong>) -> Unit = { songs ->
+        if (songs.isNotEmpty()) {
+            startAudioQueue(songs, false, false)
+            Toast.makeText(context, context.getString(R.string.queue_new_list_count, songs.size), Toast.LENGTH_SHORT).show()
         }
     }
     // A favorite whose audio is completely in the network music cache: its stream entry, without asking its site / music
@@ -1811,6 +1820,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val latestMusicPlayNext by rememberUpdatedState(musicSearchPlayNext)
     val latestMusicAudioPlayNext by rememberUpdatedState(musicAudioPlayNext)
     val latestMusicAudioPlayAll by rememberUpdatedState(musicAudioPlayAll)
+    val latestMusicAudioQueueAll by rememberUpdatedState(musicAudioQueueAll)
     val latestMusicProviderFor by rememberUpdatedState(musicProviderFor)
     // M Pro gates subscriptions, so a locked app searches locally only (the binding itself is kept).
     val musicNetworkSearch = remember(musicBoundKeys, proSettings.unlocked) {
@@ -1828,6 +1838,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             playAudio = { song, siblings -> latestMusicAudioPlay(song, siblings) },
             playNextAudio = { song -> latestMusicAudioPlayNext(song) },
             playAllAudio = { songs, shuffle -> latestMusicAudioPlayAll(songs, shuffle) },
+            queueAllAudio = { songs -> latestMusicAudioQueueAll(songs) },
         )
     }
 
