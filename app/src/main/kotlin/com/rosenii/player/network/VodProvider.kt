@@ -438,8 +438,18 @@ class VodProvider(
         // `proxy://do=...` is the short form of the local proxy's address.
         val address = if (url.startsWith("proxy://")) LocalProxyServer.url() + "?" + url.removePrefix("proxy://") else url
         val clean = withInlineHeaders(address, headers)
-        // The local proxy's own answer is the stream (and is not to be read twice).
-        if (!clean.startsWith("http") || isDirectMedia(clean) || isLocalProxy(clean)) return clean
+        if (!clean.startsWith("http") || isDirectMedia(clean)) return clean
+        if (isLocalProxy(clean)) {
+            // The local proxy's own answer is the stream, never a page to resolve further. But an HLS playlist it
+            // serves has no `.m3u8` in its address, and without the type the player reads the playlist text as a
+            // media file and fails with "container unsupported": so the first bytes are looked at once.
+            when (probe(clean)) {
+                Kind.Hls -> PlayMime.register(clean, PlayMime.HLS)
+                Kind.Page -> AppLog.playback("The local proxy answered a web page, not a stream: ${site.name}", AppLog.redact(clean))
+                Kind.Other -> Unit
+            }
+            return clean
+        }
         when (probe(clean)) {
             Kind.Hls -> PlayMime.register(clean, PlayMime.HLS)
             Kind.Page -> resolvePage(flag, clean, null, headers)?.let { return playableStream(it) }
