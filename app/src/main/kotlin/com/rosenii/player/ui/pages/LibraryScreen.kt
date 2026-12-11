@@ -52,6 +52,7 @@ import com.rosenii.player.library.MediaFolder
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.toFavorite
 import com.rosenii.player.ui.AlphabetIndexBar
+import com.rosenii.player.ui.DiscoverFloatingBar
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.SortKey
 import com.rosenii.player.ui.FolderGridCard
@@ -176,7 +177,18 @@ fun LibraryScreen(
     var showBindSheet by remember { mutableStateOf(false) }
     val musicSearch = LocalMusicNetworkSearch.current
     // Music only: its 添加音源订阅 entry opens the Network page's 添加订阅 dialog on a state of its own (downloads outlive this page).
-    val musicSubscriptions = if (kind == LibraryKind.Music && musicSearch != null) rememberNetworkPageState(appScope = true) else null
+    // The state reads the source and subscription stores when it is made, so it is only made once the entry is used;
+    // doing it with the page held up the page's first frame (and the opening transition) for nothing.
+    var subscriptionsWanted by remember { mutableStateOf(false) }
+    var addSubscriptionPending by remember { mutableStateOf(false) }
+    val musicSubscriptions =
+        if (kind == LibraryKind.Music && musicSearch != null && subscriptionsWanted) rememberNetworkPageState(appScope = true) else null
+    LaunchedEffect(musicSubscriptions, addSubscriptionPending) {
+        if (addSubscriptionPending && musicSubscriptions != null) {
+            addSubscriptionPending = false
+            musicSubscriptions.openSubscriptionAdd()
+        }
+    }
     val proUnlocked = LocalProUnlocked.current
     val context = LocalContext.current
     // Pushed pages search in their own overlay; the embedded Home tab uses the shell's one (see [onOpenSearch]).
@@ -211,6 +223,10 @@ fun LibraryScreen(
         ?: folderPath?.substringAfterLast('/')?.ifBlank { stringResource(R.string.media_unknown_folder) }
     val title = if (folderPath != null) folderTitle ?: kindTitle else kindTitle
 
+    // The Music page pushed on top of the app (not the Home tab, which has the navigation bar) shows the same floating
+    // bar as the Discover pages: home, the now-playing capsule and search. Search then lives in the bar.
+    val showFloatingBar = kind == LibraryKind.Music && !embedded && folderPath == null
+
     // Every folder is its own nav page; back always leaves this page (to the folder list, Home, ...).
     val closeOrGoUp: () -> Unit = onBack
 
@@ -240,6 +256,9 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .graphicsLayer { alpha = searchBarAlpha.value }
                 .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
+            bottomBar = {
+                if (showFloatingBar) DiscoverFloatingBar(backdrop = backdrop, onSearch = openSearch)
+            },
             topBar = {
                 GlassTopAppBar(
                     title = title,
@@ -263,7 +282,7 @@ fun LibraryScreen(
                     },
                     actions = {
                         // Videos, Folders and Music share the same buttons: Search, Sort and More.
-                        if (showSearchButton) {
+                        if (showSearchButton && !showFloatingBar) {
                             GlassIconButton(onClick = openSearch) {
                                 Icon(
                                     imageVector = MiuixIcons.Symbol.Search.toImageVector(),
@@ -545,7 +564,16 @@ fun LibraryScreen(
                                     onClick = {
                                         showMoreMenu = false
                                         // 订阅源 is Pro only, so adding a subscription is too.
-                                        if (proUnlocked) musicSubscriptions?.openSubscriptionAdd() else context.toastProLocked()
+                                        if (proUnlocked) {
+                                            if (musicSubscriptions != null) {
+                                                musicSubscriptions.openSubscriptionAdd()
+                                            } else {
+                                                subscriptionsWanted = true
+                                                addSubscriptionPending = true
+                                            }
+                                        } else {
+                                            context.toastProLocked()
+                                        }
                                     },
                                 ),
                             ),

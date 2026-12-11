@@ -3,6 +3,7 @@ package com.rosenii.player.ui
 import androidx.compose.runtime.Immutable
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
+import java.text.CollationKey
 import java.text.Collator
 import java.util.Locale
 
@@ -58,8 +59,12 @@ fun <T> List<T>.sortedFor(
         SortKey.AddedDate -> compareBy(added)
         SortKey.PlayCount -> compareBy(count)
         SortKey.Name -> {
+            // A collation key is built once per item and the keys are compared; collating the two strings afresh
+            // on every comparison (n log n times) made a few thousand songs take hundreds of milliseconds.
             val collator = Collator.getInstance(Locale.getDefault())
-            Comparator { a, b -> collator.compare(name(a), name(b)) }
+            val keyed = map { it to collator.getCollationKey(name(it)) }
+            val byKey = Comparator<Pair<T, CollationKey>> { a, b -> a.second.compareTo(b.second) }
+            return keyed.sortedWith(if (view.ascending) byKey else byKey.reversed()).map { it.first }
         }
     }
     return sortedWith(if (view.ascending) ascending else ascending.reversed())

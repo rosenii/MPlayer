@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,6 +63,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -152,8 +154,10 @@ private val HomeFillIcon: ImageVector by lazy {
 }
 
 /**
- * The floating bar of the Discover pages, three glass parts: a home button (back to the app's home page), the
- * now-playing capsule (cover, title, artist, play / pause; tapping it opens the player) and a search button.
+ * The floating bar of the Discover pages (and of the Music page when it is not the Home tab), three glass parts: a
+ * home button (back to the app's home page), the now-playing capsule (cover, title, artist, play / pause; tapping it
+ * opens the player, which expands out of the capsule) and a search button. The two round buttons are as big as the
+ * top bar's buttons, so their radius matches theirs.
  * Place it in a Scaffold's bottomBar, with [backdrop] being the layer backdrop of the page's content. Draws nothing
  * when the app did not provide a [DiscoverBarHost].
  */
@@ -168,6 +172,7 @@ fun DiscoverFloatingBar(
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
     val height = GlassNavigationBarDefaults.Height
+    val buttonSize = GlassTopAppBarDefaults.ButtonSize
     val shape = remember(height) { GlassShape(height / 2) }
     val onSurface = MiuixTheme.colorScheme.onSurface
     val track = rememberBarTrack(host.player)
@@ -186,7 +191,7 @@ fun DiscoverFloatingBar(
         GlassIconButton(
             onClick = host.onHome,
             backdrop = backdrop,
-            size = height,
+            size = buttonSize,
             style = style,
             shadow = GlassShadows.Float,
         ) {
@@ -202,6 +207,14 @@ fun DiscoverFloatingBar(
             modifier = Modifier
                 .weight(1f)
                 .height(height)
+                // The player page expands out of the capsule and closes back into it: one continuous motion.
+                .navTransitionSource(
+                    route = Route.Player,
+                    cornerRadius = height / 2,
+                    containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(height / 2),
+                    sourceKey = "discover-bar-capsule",
+                )
                 .glassPanel(
                     backdrop = backdrop,
                     shape = shape,
@@ -287,7 +300,7 @@ fun DiscoverFloatingBar(
         GlassIconButton(
             onClick = if (searching) inlineSearch!!.onClose else onSearch,
             backdrop = backdrop,
-            size = height,
+            size = buttonSize,
             style = style,
             shadow = GlassShadows.Float,
         ) {

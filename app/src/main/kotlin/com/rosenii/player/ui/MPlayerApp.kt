@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -1919,6 +1920,23 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     // The Videos / Music / Folders page. Pushed on the nav stack from Home / Media, and, when it was set as the app's
     // Home from its More menu, embedded as the Home tab ([embedded]) above [bottomPadding] of bottom bar.
+    // The library ordered by each page's own sort choice. Done here, once and on a background thread, and not inside
+    // the page: sorting every list on the page's first frame held up the opening transition of Media → 音乐 (the
+    // first frame is what the transition waits for), so the tap seemed to be answered half a beat late. Until the
+    // first result is in the unsorted library is shown, which is only the moment right after the scan.
+    val sortVideosView = layoutSettings.videosView
+    val sortMusicView = layoutSettings.musicView
+    val sortFoldersView = layoutSettings.foldersView
+    val sortOpenedAt = remember(history.entries) { history.entries.associate { it.uri to it.updatedAt } }
+    val sortedLibrary by produceState(
+        publicLibrary, // the initial value
+        publicLibrary, sortVideosView, sortMusicView, sortFoldersView, sortOpenedAt,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            publicLibrary.sortedFor(sortVideosView, sortMusicView, sortFoldersView, sortOpenedAt)
+        }
+    }
+
     val libraryPage: @Composable (LibraryKind, String?, Boolean, Dp, Boolean, () -> Unit) -> Unit =
         { kind, folderPath, embedded, bottomPadding, showTopSearch, onOpenSearch ->
         // Videos, Music and Folders each keep their own sort / list-grid choice.
@@ -1928,13 +1946,6 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             LibraryKind.Folders -> ViewPage.Folders
         }
         val pageView = layoutSettings.view(viewPage)
-        val videosView = layoutSettings.videosView
-        val musicView = layoutSettings.musicView
-        val foldersView = layoutSettings.foldersView
-        val openedAt = remember(history.entries) { history.entries.associate { it.uri to it.updatedAt } }
-        val sortedLibrary = remember(publicLibrary, videosView, musicView, foldersView, openedAt) {
-            publicLibrary.sortedFor(videosView, musicView, foldersView, openedAt)
-        }
         LibraryScreen(
             kind = kind,
             initialFolderPath = folderPath,

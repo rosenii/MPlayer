@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -34,7 +35,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -50,18 +54,23 @@ private val hanToLatin: Transliterator? by lazy {
     }
 }
 
+/** Index letter by first character: a library repeats the same few hundred characters, ICU is slow per call. */
+private val letterOfChar = ConcurrentHashMap<Char, String>()
+
 /** "A".."Z" for the first letter of [text] (Chinese by pinyin), "#" for digits, symbols and the rest. */
 internal fun indexLetter(text: String): String {
     val first = text.trim().firstOrNull() ?: return "#"
-    val latin = if (first.code < 128) first.toString() else {
-        try {
-            hanToLatin?.transliterate(first.toString()).orEmpty()
-        } catch (_: Exception) {
-            ""
+    return letterOfChar.getOrPut(first) {
+        val latin = if (first.code < 128) first.toString() else {
+            try {
+                hanToLatin?.transliterate(first.toString()).orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
         }
+        val c = latin.firstOrNull { it.isLetter() }?.uppercaseChar()
+        if (c != null && c in 'A'..'Z') c.toString() else "#"
     }
-    val c = latin.firstOrNull { it.isLetter() }?.uppercaseChar() ?: return "#"
-    return if (c in 'A'..'Z') c.toString() else "#"
 }
 
 /**
@@ -83,10 +92,14 @@ fun AlphabetIndexBar(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val order = remember(ascending) { if (ascending) listOf("#") + LETTERS else LETTERS.reversed() + "#" }
-    val firstIndex = remember(names) {
-        val map = HashMap<String, Int>()
-        names.forEachIndexed { i, n -> map.getOrPut(indexLetter(n)) { i } }
-        map
+    // Worked out in the background: on the first open of a big music library the ICU pinyin lookups held up
+    // the page's first frame (and with it the opening transition). The letters light up once it is done.
+    val firstIndex by produceState<Map<String, Int>>(emptyMap(), names) {
+        value = withContext(Dispatchers.Default) {
+            val map = HashMap<String, Int>()
+            names.forEachIndexed { i, n -> map.getOrPut(indexLetter(n)) { i } }
+            map
+        }
     }
     var barSize by remember { mutableStateOf(IntSize.Zero) }
     var active by remember { mutableIntStateOf(-1) }
