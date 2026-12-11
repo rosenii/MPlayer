@@ -680,4 +680,8 @@
     <string name="settings_nav_content">Elementos de la barra inferior</string>
     <string name="settings_nav_content_hint">Ajustes siempre se muestra. Debe quedar al menos uno entre Inicio, Medios y Red.</string>
     <string name="settings_nav_keep_one">Deja al menos uno entre Inicio, Medios y Red</string>
+    <string name="music_comments">Comentarios</string>
+    <string name="music_comments_unsupported">Esta fuente de música no tiene comentarios para esta canción</string>
+    <string name="music_comments_failed">No se pudieron cargar los comentarios</string>
+    <string name="music_comments_empty">Aún no hay comentarios</string>
 </resources>

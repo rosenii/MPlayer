@@ -675,4 +675,8 @@
     <string name="settings_nav_content">Einträge der unteren Leiste</string>
     <string name="settings_nav_content_hint">Einstellungen bleibt immer sichtbar. Mindestens einer von Start, Medien und Netzwerk muss bleiben.</string>
     <string name="settings_nav_keep_one">Mindestens einen von Start, Medien und Netzwerk beibehalten</string>
+    <string name="music_comments">Kommentare</string>
+    <string name="music_comments_unsupported">Diese Musikquelle hat keine Kommentare für diesen Titel</string>
+    <string name="music_comments_failed">Kommentare konnten nicht geladen werden</string>
+    <string name="music_comments_empty">Noch keine Kommentare</string>
 </resources>

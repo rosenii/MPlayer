@@ -670,4 +670,8 @@
     <string name="settings_nav_content">하단 바 표시 항목</string>
     <string name="settings_nav_content_hint">설정은 항상 표시됩니다. 홈, 미디어, 네트워크 중 하나는 남겨 두어야 합니다.</string>
     <string name="settings_nav_keep_one">홈, 미디어, 네트워크 중 하나는 남겨 두세요</string>
+    <string name="music_comments">댓글</string>
+    <string name="music_comments_unsupported">이 음원은 이 곡의 댓글을 지원하지 않습니다</string>
+    <string name="music_comments_failed">댓글을 불러오지 못했습니다</string>
+    <string name="music_comments_empty">아직 댓글이 없습니다</string>
 </resources>

@@ -2180,7 +2180,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                     if (source == null) {
                                         Toast.makeText(context, R.string.discover_failed, Toast.LENGTH_SHORT).show()
                                     } else {
-                                        val sheet = MusicPluginEngine.artistSheet(source, name)
+                                        // Open at once with the bare name; the page looks up the plugin's own artist
+                                        // (avatar, id) in the background instead of making the tap wait for that search.
+                                        val sheet = MusicPluginEngine.namedArtistSheet(source, name)
                                         DiscoverCache.open(sheet)
                                         closePlayer()
                                         openRoute(Route.DiscoverList(source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))

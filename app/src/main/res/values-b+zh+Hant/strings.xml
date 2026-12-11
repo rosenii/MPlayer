@@ -890,4 +890,8 @@
     <string name="discover_track_count">%1$s 首曲目</string>
     <string name="discover_duration_m">%1$d分鐘</string>
     <string name="discover_duration_hm">%1$d時%2$d分</string>
+    <string name="music_comments">評論</string>
+    <string name="music_comments_unsupported">此音源暫不支援評論</string>
+    <string name="music_comments_failed">評論載入失敗</string>
+    <string name="music_comments_empty">暫無評論</string>
 </resources>

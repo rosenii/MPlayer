@@ -88,11 +88,24 @@ fun DiscoverListScreen(sheet: PluginSheet?, onBack: () -> Unit) {
     val network = LocalMusicNetworkSearch.current
     val scope = rememberCoroutineScope()
     var state by remember(sheet) { mutableStateOf<AudioSearch>(AudioSearch.Loading) }
+    // An artist opened by name only (from the player) is looked up in the plugin here, behind the already shown page.
+    var shown by remember(sheet) { mutableStateOf(sheet) }
 
     LaunchedEffect(sheet) {
         if (sheet == null) return@LaunchedEffect
+        var target = sheet
+        if (sheet.isArtist && sheet.raw.isBlank()) {
+            target = try {
+                MusicPluginEngine.artistSheet(sheet.source, sheet.title)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                sheet
+            }
+            shown = target
+        }
         state = try {
-            val first = MusicPluginEngine.sheetSongs(sheet, 1)
+            val first = MusicPluginEngine.sheetSongs(target, 1)
             AudioSearch.Done(first.songs, if (first.isEnd) MoreResults.End else MoreResults.Idle)
         } catch (e: CancellationException) {
             throw e
@@ -102,21 +115,22 @@ fun DiscoverListScreen(sheet: PluginSheet?, onBack: () -> Unit) {
     }
 
     fun loadMore() {
-        val shown = state as? AudioSearch.Done ?: return
-        if (sheet == null || shown.more == MoreResults.Loading || shown.more == MoreResults.End) return
-        state = shown.copy(more = MoreResults.Loading)
+        val current = state as? AudioSearch.Done ?: return
+        val target = shown
+        if (target == null || current.more == MoreResults.Loading || current.more == MoreResults.End) return
+        state = current.copy(more = MoreResults.Loading)
         scope.launch {
             state = try {
-                val next = MusicPluginEngine.sheetSongs(sheet, shown.page + 1)
-                val known = shown.songs.mapTo(HashSet()) { it.id }
+                val next = MusicPluginEngine.sheetSongs(target, current.page + 1)
+                val known = current.songs.mapTo(HashSet()) { it.id }
                 val fresh = next.songs.filter { it.id !in known }
                 // A page with nothing new ends the list (some plugins ignore the page number).
                 val more = if (next.isEnd || fresh.isEmpty()) MoreResults.End else MoreResults.Idle
-                AudioSearch.Done(shown.songs + fresh, more, shown.page + 1)
+                AudioSearch.Done(current.songs + fresh, more, current.page + 1)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                shown.copy(more = MoreResults.Failed)
+                current.copy(more = MoreResults.Failed)
             }
         }
     }
@@ -164,7 +178,7 @@ fun DiscoverListScreen(sheet: PluginSheet?, onBack: () -> Unit) {
                         } else {
                             item(key = "header") {
                                 SheetHeader(
-                                    sheet = sheet,
+                                    sheet = shown ?: sheet,
                                     songs = (state as? AudioSearch.Done)?.songs.orEmpty(),
                                     hasMore = (state as? AudioSearch.Done)?.more.let { it != null && it != MoreResults.End },
                                     onPlay = { songs, shuffle -> network.playAllAudio(songs, shuffle) },

@@ -680,4 +680,8 @@
     <string name="settings_nav_content">Éléments de la barre du bas</string>
     <string name="settings_nav_content_hint">Réglages reste toujours affiché. Au moins un élément parmi Accueil, Médias et Réseau doit rester.</string>
     <string name="settings_nav_keep_one">Gardez au moins un élément parmi Accueil, Médias et Réseau</string>
+    <string name="music_comments">Commentaires</string>
+    <string name="music_comments_unsupported">Cette source musicale n’a pas de commentaires pour ce titre</string>
+    <string name="music_comments_failed">Impossible de charger les commentaires</string>
+    <string name="music_comments_empty">Aucun commentaire pour l’instant</string>
 </resources>

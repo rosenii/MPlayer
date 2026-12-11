@@ -670,4 +670,8 @@
     <string name="settings_nav_content">ボトムバーの表示内容</string>
     <string name="settings_nav_content_hint">設定は常に表示されます。ホーム・メディア・ネットワークのうち1つは残す必要があります。</string>
     <string name="settings_nav_keep_one">ホーム・メディア・ネットワークのうち1つは残してください</string>
+    <string name="music_comments">コメント</string>
+    <string name="music_comments_unsupported">この音源にはこの曲のコメントがありません</string>
+    <string name="music_comments_failed">コメントを読み込めませんでした</string>
+    <string name="music_comments_empty">コメントはまだありません</string>
 </resources>

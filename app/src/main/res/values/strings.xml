@@ -905,4 +905,8 @@
     <string name="discover_track_count">%1$s tracks</string>
     <string name="discover_duration_m">%1$d min</string>
     <string name="discover_duration_hm">%1$d h %2$d min</string>
+    <string name="music_comments">Comments</string>
+    <string name="music_comments_unsupported">This music source has no comments for this song</string>
+    <string name="music_comments_failed">Could not load comments</string>
+    <string name="music_comments_empty">No comments yet</string>
 </resources>

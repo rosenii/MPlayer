@@ -71,6 +71,21 @@ data class PluginSheet(
 /** A tag of the recommended playlists (`getRecommendSheetTags`); [raw] is the plugin's own item. */
 data class PluginTag(val id: String, val title: String, val raw: String)
 
+/** One comment of a song (a MusicFree `IComment`); [createAt] is epoch milliseconds, 0 when unknown. */
+data class PluginComment(
+    val id: String,
+    val nickName: String,
+    val avatar: String?,
+    val text: String,
+    val likes: Long,
+    val createAt: Long,
+    val location: String?,
+    val replies: List<PluginComment>,
+)
+
+/** One page of a song's comments; [isEnd] is the plugin saying there is no further page. */
+data class CommentPage(val comments: List<PluginComment>, val isEnd: Boolean)
+
 /**
  * Runs MusicFree plugin scripts in QuickJS. A plugin is a CommonJS module (`module.exports = { platform, search,
  * getMediaSource, ... }`) written for React Native, so the few node / RN modules such scripts commonly import are
@@ -266,6 +281,9 @@ object MusicPluginEngine {
     private fun artistNames(artist: String?): List<String> =
         artist.orEmpty().split(Regex("[、/&,，;；+]|\\s+feat\\.?\\s+", RegexOption.IGNORE_CASE))
             .map { it.trim() }.filter { it.isNotEmpty() && it != "null" }
+
+    /** A name-only artist page, available at once; the page itself looks up the plugin's own artist afterwards ([artistSheet]). */
+    fun namedArtistSheet(source: AudioSource, name: String): PluginSheet = namedArtist(source, name)
 
     private fun namedArtist(source: AudioSource, name: String) = PluginSheet(
         source = source, id = name, title = name, group = "", author = null, coverUrl = null,
@@ -485,6 +503,41 @@ object MusicPluginEngine {
             }
             text
         }
+    }
+
+    /**
+     * One page (1-based) of the comments of the song whose own item is [raw] (the plugin's `getMusicComments`);
+     * null when the plugin has no comments feature. A failing plugin throws [MusicPluginException]-style errors to the caller.
+     */
+    suspend fun comments(source: AudioSource, raw: String, page: Int): CommentPage? {
+        val payload = invoke(source, "getMusicComments", raw.ifBlank { "{}" } + ", " + page) ?: return null
+        if (payload == "null") return CommentPage(emptyList(), true)
+        val answer = runCatching { JSONObject(payload) }.getOrNull() ?: return CommentPage(emptyList(), true)
+        val items = answer.optJSONArray("data") ?: return CommentPage(emptyList(), true)
+        val list = (0 until items.length()).mapNotNull { i -> items.optJSONObject(i)?.let(::commentFrom) }
+        return CommentPage(list, answer.optBoolean("isEnd", false) || list.isEmpty())
+    }
+
+    private fun commentFrom(o: JSONObject): PluginComment? {
+        fun text(key: String) = o.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" }
+        val body = text("comment") ?: return null
+        val avatar = text("avatar")?.let { if (it.startsWith("//")) "https:$it" else it }
+            ?.takeIf { it.startsWith("http", ignoreCase = true) }
+        // `createAt` is milliseconds in MusicFree, but some plugins give seconds.
+        val at = o.optLong("createAt", 0L).let { if (it in 1..99_999_999_999L) it * 1000 else it }
+        val replies = o.optJSONArray("replies")?.let { arr ->
+            (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::commentFrom) }
+        }.orEmpty()
+        return PluginComment(
+            id = o.opt("id")?.toString().orEmpty(),
+            nickName = text("nickName") ?: "",
+            avatar = avatar,
+            text = body,
+            likes = o.optLong("like", 0L),
+            createAt = at,
+            location = text("location"),
+            replies = replies,
+        )
     }
 
     /** A plugin's lyric text, trimmed; null when blank (or the literal "null" some plugins stringify). */

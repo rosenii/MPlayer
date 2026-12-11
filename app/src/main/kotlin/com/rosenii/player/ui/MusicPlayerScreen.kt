@@ -105,6 +105,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Community
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
 import top.yukonga.miuix.kmp.icon.symbol.Timer
@@ -604,6 +605,9 @@ internal fun MusicPlayerScreen(
     onSleepTimerClick: () -> Unit = {},
     sleepButtonModifier: Modifier = Modifier,
     sleepContentModifier: Modifier = Modifier,
+    /** The round comments button left of the quality capsule (music-source songs only); with the sleep timer shown too, the quality capsule gives way. */
+    commentVisible: Boolean = false,
+    onCommentClick: () -> Unit = {},
     /** The round play-mode button right of the quality capsule; the whole group is centred. */
     onModeClick: () -> Unit = {},
     modeButtonModifier: Modifier = Modifier,
@@ -1159,7 +1163,8 @@ internal fun MusicPlayerScreen(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            val showQuality = quality != null || qualityAlways
+            // Sleep timer + comments + play mode already fill the row: the quality capsule is hidden then.
+            val showQuality = (quality != null || qualityAlways) && !(sleepTimerVisible && commentVisible)
             if (!queueMode) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (sleepTimerVisible) {
@@ -1180,8 +1185,26 @@ internal fun MusicPlayerScreen(
                             )
                         }
                     }
-                    if (showQuality) {
+                    if (commentVisible) {
                         if (sleepTimerVisible) Spacer(Modifier.width(SleepTimerGap))
+                        GlassIconButton(
+                            onClick = onCommentClick,
+                            backdrop = backdrop,
+                            size = QualityCapsuleHeight,
+                            style = style,
+                            material = glassMaterial,
+                            shadow = GlassShadows.Float,
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Community.toImageVector(),
+                                contentDescription = stringResource(R.string.music_comments),
+                                tint = onColor,
+                                modifier = Modifier.size(SleepTimerIconSize),
+                            )
+                        }
+                    }
+                    if (showQuality) {
+                        if (sleepTimerVisible || commentVisible) Spacer(Modifier.width(SleepTimerGap))
                         // Bottom-centre capsule: HQ / SQ / Hi-Res of the song (standard quality only for a switchable song).
                         // Tapping it opens the quality menu, which expands from the centre of this capsule.
                         GlassIconButton(
@@ -1200,7 +1223,7 @@ internal fun MusicPlayerScreen(
                         }
                     }
                     // Play mode: always there, so on its own it sits exactly in the middle.
-                    if (sleepTimerVisible || showQuality) Spacer(Modifier.width(SleepTimerGap))
+                    if (sleepTimerVisible || commentVisible || showQuality) Spacer(Modifier.width(SleepTimerGap))
                     GlassIconButton(
                         onClick = onModeClick,
                         backdrop = backdrop,

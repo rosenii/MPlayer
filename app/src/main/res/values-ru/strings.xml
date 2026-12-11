@@ -685,4 +685,8 @@
     <string name="settings_nav_content">Пункты нижней панели</string>
     <string name="settings_nav_content_hint">Настройки показываются всегда. Должен остаться хотя бы один из пунктов: Главная, Медиа, Сеть.</string>
     <string name="settings_nav_keep_one">Оставьте хотя бы один из пунктов: Главная, Медиа, Сеть</string>
+    <string name="music_comments">Комментарии</string>
+    <string name="music_comments_unsupported">Этот источник музыки не поддерживает комментарии к этому треку</string>
+    <string name="music_comments_failed">Не удалось загрузить комментарии</string>
+    <string name="music_comments_empty">Комментариев пока нет</string>
 </resources>

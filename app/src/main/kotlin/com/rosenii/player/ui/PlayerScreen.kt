@@ -147,6 +147,8 @@ import com.rosenii.player.player.applySubtitleSelection
 import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.applyVideoColor
 import com.rosenii.player.player.applyVideoDecoder
+import com.rosenii.player.network.AudioSources
+import com.rosenii.player.network.SubscriptionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -951,6 +953,16 @@ private fun PlayerContent(
     // Quality switching: only for a song of a music source (plugin), which can resolve other levels of the same song.
     val qualitySwitch = netSong?.switchQuality
     val pluginSong = searchSong != null && qualitySwitch != null && MusicPluginEngine.isAudioSiteKey(searchSong.siteKey)
+    // The song's own music source, whose plugin supplies the comments.
+    val commentSource by produceState<com.rosenii.player.network.AudioSource?>(null, searchSong?.siteKey, pluginSong) {
+        value = if (pluginSong && searchSong != null) {
+            withContext(Dispatchers.IO) {
+                MusicPluginEngine.sourceOf(searchSong.siteKey, AudioSources.list(SubscriptionStore(context).load()))
+            }
+        } else {
+            null
+        }
+    }
     var showQualityMenu by remember { mutableStateOf(false) }
     var qualityBusy by remember { mutableStateOf(false) }
     var chosenLevel by remember(searchSong?.siteKey, searchSong?.itemId) { mutableStateOf(com.rosenii.player.network.NetMusicQuality.level(musicQualityContext)) }
@@ -1307,6 +1319,7 @@ private fun PlayerContent(
 
     // ---- Music "more" menu ----------------------------------------------------------------
     var showInfoDialog by remember { mutableStateOf(false) }
+    var showComments by remember { mutableStateOf(false) }
     var showAutomixDialog by remember { mutableStateOf(false) }
     var showOffsetDialog by remember { mutableStateOf(false) }
     // Positive: lyrics show later lines earlier. Per track, so it starts at 0 for every song.
@@ -1789,6 +1802,8 @@ private fun PlayerContent(
                     onSleepTimerClick = { showSleepMenu = !showSleepMenu },
                     sleepButtonModifier = Modifier.glassPopupAnchor(sleepAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
                     sleepContentModifier = Modifier.glassPopupAnchorContent(sleepAnchor),
+                    commentVisible = pluginSong,
+                    onCommentClick = { showComments = true },
                     onModeClick = { showModeMenu = !showModeMenu },
                     modeButtonModifier = Modifier.glassPopupAnchor(modeAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
                     modeContentModifier = Modifier.glassPopupAnchorContent(modeAnchor),
@@ -1800,6 +1815,15 @@ private fun PlayerContent(
                     onArtistClick = artistClick,
                     onClose = onClose,
                 )
+                if (pluginSong && searchSong != null) {
+                    MusicCommentsSheet(
+                        show = showComments,
+                        onDismiss = { showComments = false },
+                        backdrop = backdrop,
+                        source = commentSource,
+                        raw = searchSong.extra,
+                    )
+                }
                 GlassIconDropdownMenu(
                     show = showSpeedMenu,
                     onDismissRequest = { showSpeedMenu = false },
