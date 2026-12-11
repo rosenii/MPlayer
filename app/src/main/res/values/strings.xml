@@ -899,6 +899,8 @@
     <string name="discover_unsupported">This source has no charts or recommended playlists</string>
     <string name="discover_playlist">Playlist</string>
     <string name="discover_artist">Artist</string>
+    <string name="discover_album">Album</string>
+    <string name="discover_album_missing">This source has no page for this album</string>
     <string name="discover_chart">Chart</string>
     <string name="discover_track_count">%1$s tracks</string>
     <string name="discover_duration_m">%1$d min</string>

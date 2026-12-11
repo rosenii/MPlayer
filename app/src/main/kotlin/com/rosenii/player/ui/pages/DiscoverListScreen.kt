@@ -200,6 +200,7 @@ private fun SheetHeader(
     val kind = stringResource(
         when {
             sheet.isArtist -> R.string.discover_artist
+            sheet.isAlbum -> R.string.discover_album
             sheet.isTopList -> R.string.discover_chart
             else -> R.string.discover_playlist
         },
@@ -238,7 +239,7 @@ private fun SheetHeader(
             modifier = Modifier.padding(top = 20.dp),
         )
         // An artist page is already titled with the name; the other lists show their main artists.
-        val subtitle = if (sheet.isArtist) "" else artists.ifEmpty { sheet.author.orEmpty() }
+        val subtitle = if (sheet.isArtist) "" else if (sheet.isAlbum) sheet.author.orEmpty() else artists.ifEmpty { sheet.author.orEmpty() }
         if (subtitle.isNotEmpty()) {
             Text(
                 text = subtitle,

@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -255,6 +256,8 @@ fun PlayerScreen(
     onPlaylistSelect: (PlaylistEntry) -> Unit = {},
     // Tapping the artist on a music-source song's screen: the song and the artist's name; the app opens their works page.
     onOpenArtist: ((SearchSongInfo, String) -> Unit)? = null,
+    // Tapping the album in the song info: the song, the album's name and the artist's text.
+    onOpenAlbum: ((SearchSongInfo, String, String?) -> Unit)? = null,
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
@@ -277,6 +280,7 @@ fun PlayerScreen(
             playlist = playlist,
             onPlaylistSelect = onPlaylistSelect,
             onOpenArtist = onOpenArtist,
+            onOpenAlbum = onOpenAlbum,
         )
     }
 }
@@ -350,6 +354,7 @@ private fun PlayerContent(
     playlist: VideoPlaylist?,
     onPlaylistSelect: (PlaylistEntry) -> Unit,
     onOpenArtist: ((SearchSongInfo, String) -> Unit)?,
+    onOpenAlbum: ((SearchSongInfo, String, String?) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     // While the master switch is off the Media3 options do nothing.
@@ -1928,6 +1933,23 @@ private fun PlayerContent(
                     queueSize = queueSize,
                     showInfo = showInfoDialog,
                     onDismissInfo = { showInfoDialog = false },
+                    // Only a music-source song has artist / album pages to open from its info.
+                    onArtistOpen = if (pluginSong && searchSong != null && onOpenArtist != null) {
+                        { name -> showInfoDialog = false; onOpenArtist(searchSong, name) }
+                    } else {
+                        null
+                    },
+                    onAlbumOpen = if (pluginSong && searchSong != null && onOpenAlbum != null) {
+                        { name -> showInfoDialog = false; onOpenAlbum(searchSong, name, searchSong.artist) }
+                    } else {
+                        null
+                    },
+                    songAlbum = if (pluginSong) searchSong?.let { song ->
+                        runCatching { org.json.JSONObject(song.extra).optString("album") }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+                    } else {
+                        null
+                    },
+                    songArtist = if (pluginSong) searchSong?.artist else null,
                     showAutomix = showAutomixDialog,
                     onDismissAutomix = { showAutomixDialog = false },
                     showOffset = showOffsetDialog,
@@ -3295,6 +3317,10 @@ private fun MusicMoreDialogs(
     queueSize: Int,
     showInfo: Boolean,
     onDismissInfo: () -> Unit,
+    onArtistOpen: ((String) -> Unit)?,
+    onAlbumOpen: ((String) -> Unit)?,
+    songAlbum: String?,
+    songArtist: String?,
     showAutomix: Boolean,
     onDismissAutomix: () -> Unit,
     showOffset: Boolean,
@@ -3307,6 +3333,25 @@ private fun MusicMoreDialogs(
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
             Text(text = label, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
             Text(text = value, color = MiuixTheme.colorScheme.onSurface, fontSize = 15.sp)
+        }
+    }
+
+    // A row whose value opens a page: each artist name of the text is its own link ("A、B" has two).
+    @Composable
+    fun LinkRow2(label: String, names: List<String>, onOpen: (String) -> Unit) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            Text(text = label, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                names.forEachIndexed { i, name ->
+                    if (i > 0) Text(text = "、", color = MiuixTheme.colorScheme.onSurface, fontSize = 15.sp)
+                    Text(
+                        text = name,
+                        color = MiuixTheme.colorScheme.primary,
+                        fontSize = 15.sp,
+                        modifier = Modifier.clickable { onOpen(name) },
+                    )
+                }
+            }
         }
     }
 
@@ -3325,7 +3370,7 @@ private fun MusicMoreDialogs(
             }
         }
         val artist = info?.artist ?: clean(meta.artist)
-        val album = info?.album ?: clean(meta.albumTitle)
+        val album = info?.album ?: clean(meta.albumTitle) ?: songAlbum
         val albumArtist = (info?.albumArtist ?: clean(meta.albumArtist))?.takeIf { it != artist }
         val released = formatReleaseDate(info?.date)
             ?: ymd(meta.releaseYear, meta.releaseMonth, meta.releaseDay)
@@ -3374,8 +3419,21 @@ private fun MusicMoreDialogs(
                     .padding(bottom = 24.dp),
             ) {
                 Row2(stringResource(R.string.music_info_title), title)
-                artist?.let { Row2(stringResource(R.string.music_info_artist), it) }
-                album?.let { Row2(stringResource(R.string.music_info_album), it) }
+                artist?.let { text ->
+                    val names = MusicPluginEngine.artistNamesOf(songArtist ?: text)
+                    if (onArtistOpen != null && names.isNotEmpty()) {
+                        LinkRow2(stringResource(R.string.music_info_artist), names, onArtistOpen)
+                    } else {
+                        Row2(stringResource(R.string.music_info_artist), text)
+                    }
+                }
+                album?.let { text ->
+                    if (onAlbumOpen != null) {
+                        LinkRow2(stringResource(R.string.music_info_album), listOf(text), onAlbumOpen)
+                    } else {
+                        Row2(stringResource(R.string.music_info_album), text)
+                    }
+                }
                 albumArtist?.let { Row2(stringResource(R.string.music_info_album_artist), it) }
                 released?.let { Row2(stringResource(R.string.music_info_release_date), it) }
                 lyricist?.let { Row2(stringResource(R.string.music_info_lyricist), it) }

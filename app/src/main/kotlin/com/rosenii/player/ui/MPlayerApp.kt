@@ -2183,7 +2183,22 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                         val sheet = MusicPluginEngine.artistSheet(source, name)
                                         DiscoverCache.open(sheet)
                                         closePlayer()
-                                        openRoute(Route.DiscoverList(source.key, sheet.isTopList, sheet.id, sheet.isArtist))
+                                        openRoute(Route.DiscoverList(source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
+                                    }
+                                }
+                            },
+                            onOpenAlbum = { song, album, artist ->
+                                scope.launch {
+                                    val source = withContext(Dispatchers.IO) {
+                                        MusicPluginEngine.sourceOf(song.siteKey, AudioSources.list(SubscriptionStore(context).load()))
+                                    }
+                                    val sheet = source?.let { MusicPluginEngine.albumSheet(it, album, artist) }
+                                    if (source == null || sheet == null) {
+                                        Toast.makeText(context, R.string.discover_album_missing, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        DiscoverCache.open(sheet)
+                                        closePlayer()
+                                        openRoute(Route.DiscoverList(source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
                                     }
                                 }
                             },
@@ -2230,14 +2245,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onBack = popRoute,
                         onOpenList = { sheet ->
                             DiscoverCache.open(sheet)
-                            openRoute(Route.DiscoverList(sheet.source.key, sheet.isTopList, sheet.id, sheet.isArtist))
+                            openRoute(Route.DiscoverList(sheet.source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
                         },
                     )
                 }
 
                 entry<Route.DiscoverList> { route ->
                     DiscoverListScreen(
-                        sheet = DiscoverCache.opened(route.sourceKey, route.topList, route.id, route.artist),
+                        sheet = DiscoverCache.opened(route.sourceKey, route.topList, route.id, route.artist, route.album),
                         onBack = popRoute,
                     )
                 }

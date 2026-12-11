@@ -52,7 +52,7 @@ sealed interface Route : NavKey {
     data object Discover : Route
 
     /** The songs of one chart, playlist or artist on the Discover page; the item itself stays in [DiscoverCache]. */
-    data class DiscoverList(val sourceKey: String, val topList: Boolean, val id: String, val artist: Boolean = false) : Route
+    data class DiscoverList(val sourceKey: String, val topList: Boolean, val id: String, val artist: Boolean = false, val album: Boolean = false) : Route
 
     /** Player gesture configuration, opened from Settings → Playback. */
     data object PlayerGestures : Route

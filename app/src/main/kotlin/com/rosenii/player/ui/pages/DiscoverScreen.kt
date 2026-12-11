@@ -58,6 +58,7 @@ import com.rosenii.player.network.AudioSource
 import com.rosenii.player.network.AudioSources
 import com.rosenii.player.network.MusicPluginEngine
 import com.rosenii.player.network.PluginSheet
+import com.rosenii.player.network.PluginTag
 import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.ui.LocalProUnlocked
 import com.rosenii.player.ui.NetworkInfoCard
@@ -114,28 +115,30 @@ object DiscoverCache {
     internal val topLists = HashMap<String, List<PluginSheet>>()
     internal val sheets = HashMap<String, List<PluginSheet>>()
     internal val artists = HashMap<String, List<PluginSheet>>()
+    internal val tags = HashMap<String, List<PluginTag>>()
     private val openedSheets = HashMap<String, PluginSheet>()
 
     fun open(sheet: PluginSheet) {
-        openedSheets["${sheet.source.key}|${sheet.isTopList}|${sheet.isArtist}|${sheet.id}"] = sheet
+        openedSheets["${sheet.source.key}|${sheet.isTopList}|${sheet.isArtist}|${sheet.isAlbum}|${sheet.id}"] = sheet
     }
 
-    fun opened(sourceKey: String, topList: Boolean, id: String, artist: Boolean = false): PluginSheet? =
-        openedSheets["$sourceKey|$topList|$artist|$id"]
+    fun opened(sourceKey: String, topList: Boolean, id: String, artist: Boolean = false, album: Boolean = false): PluginSheet? =
+        openedSheets["$sourceKey|$topList|$artist|$album|$id"]
 }
 
 private suspend fun loadRow(
     source: AudioSource,
     cache: HashMap<String, List<PluginSheet>>,
+    cacheKey: String = source.key,
     load: suspend (AudioSource) -> List<PluginSheet>?,
 ): SheetRow {
-    cache[source.key]?.let { return SheetRow.Done(it) }
+    cache[cacheKey]?.let { return SheetRow.Done(it) }
     return try {
         val sheets = load(source)
         if (sheets == null) {
             SheetRow.Unsupported
         } else {
-            if (sheets.isNotEmpty()) cache[source.key] = sheets
+            if (sheets.isNotEmpty()) cache[cacheKey] = sheets
             SheetRow.Done(sheets)
         }
     } catch (e: CancellationException) {
@@ -190,6 +193,11 @@ fun DiscoverScreen(
     var picks by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
     var playlists by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
     var artists by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
+    // Tags of the recommended playlists (null = the source has none); the first is the default, null chosen = default.
+    var tags by remember { mutableStateOf<List<PluginTag>?>(null) }
+    var chosenTag by remember { mutableStateOf<PluginTag?>(null) }
+    var showTagMenu by remember { mutableStateOf(false) }
+    val tagAnchor = rememberGlassPopupAnchor()
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(sources, chosenKey, attempt) {
         val all = sources ?: return@LaunchedEffect
@@ -200,6 +208,7 @@ fun DiscoverScreen(
             picks = SheetRow.Loading
             playlists = SheetRow.Loading
             artists = SheetRow.Loading
+            chosenTag = null
             coroutineScope {
                 val charts = async {
                     loadRow(source, DiscoverCache.topLists, MusicPluginEngine::topLists).also { picks = it }
@@ -215,6 +224,27 @@ fun DiscoverScreen(
                 DiscoverCache.sourceKey = source.key
                 break
             }
+        }
+    }
+
+    // The playlist tags of the source being shown.
+    LaunchedEffect(current?.key) {
+        val source = current ?: return@LaunchedEffect
+        tags = DiscoverCache.tags[source.key] ?: try {
+            MusicPluginEngine.recommendTags(source)?.also { if (it.isNotEmpty()) DiscoverCache.tags[source.key] = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+    // Picking a tag reloads the playlists row only; the default tag is what the page loaded to begin with.
+    LaunchedEffect(chosenTag) {
+        val source = current ?: return@LaunchedEffect
+        val tag = chosenTag ?: return@LaunchedEffect
+        playlists = SheetRow.Loading
+        playlists = loadRow(source, DiscoverCache.sheets, "${source.key}|tag:${tag.id}") {
+            MusicPluginEngine.recommendSheetsByTag(it, tag)
         }
     }
 
@@ -293,7 +323,22 @@ fun DiscoverScreen(
                             sheetRow("picks", R.string.discover_for_you, picks, { attempt++ }) { sheet ->
                                 PickCard(sheet, base * 0.6f) { onOpenList(sheet) }
                             }
-                            sheetRow("playlists", R.string.discover_playlists, playlists, { attempt++ }) { sheet ->
+                            sheetRow(
+                                "playlists",
+                                R.string.discover_playlists,
+                                playlists,
+                                { attempt++ },
+                                trailing = tags?.takeIf { it.size > 1 }?.let { list ->
+                                    @Composable {
+                                        TagCapsule(
+                                            label = (chosenTag ?: list.first()).title,
+                                            anchorModifier = Modifier.glassPopupAnchor(tagAnchor, cornerRadius = 16.dp, floating = true),
+                                            contentModifier = Modifier.glassPopupAnchorContent(tagAnchor),
+                                            onClick = { showTagMenu = true },
+                                        )
+                                    }
+                                },
+                            ) { sheet ->
                                 PlaylistCard(sheet, base * 0.37f) { onOpenList(sheet) }
                             }
                         }
@@ -326,6 +371,36 @@ fun DiscoverScreen(
                     }
                 }
             }
+        }
+
+        val tagList = tags?.takeIf { it.size > 1 }
+        if (tagList != null) {
+            val shown = chosenTag ?: tagList.first()
+            GlassIconDropdownMenu(
+                show = showTagMenu,
+                onDismissRequest = { showTagMenu = false },
+                anchor = tagAnchor,
+                anchorContent = { Text(text = shown.title, color = MiuixTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1) },
+                entries = listOf(
+                    DropdownEntry(
+                        tagList.take(40).map { tag ->
+                            DropdownItem(
+                                text = tag.title,
+                                selected = tag.id == shown.id,
+                                onClick = {
+                                    showTagMenu = false
+                                    // The first tag is the default: choosing it brings back the rows as first loaded.
+                                    if (tag.id != shown.id) {
+                                        if (tag.id == tagList.first().id) attempt++ else chosenTag = tag
+                                    }
+                                },
+                            )
+                        },
+                    ),
+                ),
+                backdrop = backdrop,
+                collapseOnSelection = true,
+            )
         }
 
         val menuSources = sources?.takeIf { it.size > 1 }
@@ -373,11 +448,12 @@ private fun LazyListScope.sheetRow(
     row: SheetRow,
     onRetry: () -> Unit,
     onViewAll: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
     card: @Composable (PluginSheet) -> Unit,
 ) {
     if (row == SheetRow.Unsupported) return
     item(key = key) {
-        SectionTitle(stringResource(titleRes), onViewAll)
+        SectionTitle(stringResource(titleRes), onViewAll, trailing)
         when (row) {
             SheetRow.Loading -> NetworkInfoCard(stringResource(R.string.discover_loading), loading = true)
             is SheetRow.Failed -> Box(Modifier.clickable(onClick = onRetry)) {
@@ -394,7 +470,7 @@ private fun LazyListScope.sheetRow(
 }
 
 @Composable
-private fun SectionTitle(title: String, onViewAll: (() -> Unit)? = null) {
+private fun SectionTitle(title: String, onViewAll: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -409,6 +485,7 @@ private fun SectionTitle(title: String, onViewAll: (() -> Unit)? = null) {
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
         )
+        trailing?.invoke()
         if (onViewAll != null) {
             Text(
                 text = stringResource(R.string.emby_view_all),
@@ -417,6 +494,29 @@ private fun SectionTitle(title: String, onViewAll: (() -> Unit)? = null) {
                 modifier = Modifier.clickable(onClick = onViewAll),
             )
         }
+    }
+}
+
+/** A small capsule showing the chosen playlist tag; it opens the tag menu. */
+@Composable
+private fun TagCapsule(label: String, anchorModifier: Modifier, contentModifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .then(anchorModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 14.dp).then(contentModifier),
+        )
     }
 }
 
