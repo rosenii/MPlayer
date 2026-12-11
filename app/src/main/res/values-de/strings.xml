@@ -681,7 +681,7 @@
     <string name="music_comments_empty">Noch keine Kommentare</string>
     <string name="artist_region_chinese">Chinesisch</string>
     <string name="artist_region_western">Westlich</string>
-    <string name="artist_region_japan_korea">Japan & Korea</string>
+    <string name="artist_region_japan_korea">Japan &amp; Korea</string>
     <string name="artist_search_hint">Künstler suchen</string>
     <string name="artist_search_in_source">„%1$s“ in der Musikquelle suchen</string>
 </resources>
