@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
+import com.rosenii.player.AppLog
 import org.json.JSONArray
 import org.json.JSONObject
 import org.w3c.dom.Element
@@ -367,16 +368,31 @@ class VodProvider(
      * URL is bare; the headers the stream needs are registered for it.
      */
     private suspend fun resolvePage(flag: String, page: String, extra: ParseApi?, headers: Map<String, String>): String? {
-        parseWithApis(flag, page, extra)?.let { return withInlineHeaders(it, headers) }
+        // What every service answered, kept for the debug log: a page that gives no stream is otherwise a silent failure.
+        val notes = ArrayList<String>()
+        parseWithApis(flag, page, extra, notes)?.let { return withInlineHeaders(it, headers) }
         val ordered = sniffApis.sortedBy { if (it.flags.isEmpty() || flag in it.flags) 0 else 1 }.take(MAX_SNIFF_TRIES)
         for (api in ordered) {
             val found = WebSniffer.sniff(context, api.url + page, api.headers)
             if (found != null && found.url != page) return withInlineHeaders(found.url, headers + found.headers)
+            notes += "sniff ${hostOf(api.url)}: " + if (found == null) "no stream found" else "the stream is the page itself"
         }
         val own = WebSniffer.sniff(context, page, headers.ifEmpty { siteHeaders })
         if (own != null && own.url != page) return withInlineHeaders(own.url, headers + own.headers)
+        notes += "sniff the page itself: " + if (own == null) "no stream found" else "the stream is the page itself"
+        AppLog.playback(
+            "VOD page gave no stream: ${site.name}",
+            buildString {
+                appendLine("flag: $flag")
+                appendLine("page: ${AppLog.redact(page)}")
+                appendLine("parse services: ${parseApis.size}, sniff services: ${sniffApis.size}")
+                notes.forEach { appendLine(it) }
+            },
+        )
         return null
     }
+
+    private fun hostOf(url: String): String = url.toHttpUrlOrNull()?.host ?: url.take(40)
 
     private fun isLocalProxy(url: String): Boolean {
         val host = url.toHttpUrlOrNull()?.host ?: return false
@@ -392,7 +408,10 @@ class VodProvider(
                 // A browser User-Agent like the player's: a host that turns "okhttp" away would otherwise hide that the link is a stream.
                 val request = Request.Builder().url(url).header("User-Agent", BROWSER_USER_AGENT).header("Range", "bytes=0-1023").build()
                 client.newCall(request).fetch { response ->
-                    if (!response.isSuccessful) return@fetch Kind.Other
+                    if (!response.isSuccessful) {
+                        AppLog.playback("VOD link answered HTTP ${response.code}: ${site.name}", AppLog.redact(url))
+                        return@fetch Kind.Other
+                    }
                     val type = response.header("Content-Type").orEmpty().lowercase()
                     val head = ByteArray(1024)
                     val n = response.body?.byteStream()?.read(head) ?: -1
@@ -441,19 +460,22 @@ class VodProvider(
      * Asks the parse services for the stream behind [page]: the services that list [flag] first, at most
      * [MAX_PARSE_TRIES] in all, each with a time limit. Null when none of them answers with a link.
      */
-    private suspend fun parseWithApis(flag: String, page: String, extra: ParseApi?): String? {
+    private suspend fun parseWithApis(flag: String, page: String, extra: ParseApi?, notes: MutableList<String>): String? {
         val ordered = (listOfNotNull(extra) + parseApis).sortedBy { if (it.flags.isEmpty() || flag in it.flags) 0 else 1 }
         for (api in ordered.take(MAX_PARSE_TRIES)) {
             val answer: String? = try {
                 withTimeoutOrNull(PARSE_TIMEOUT_MS) { httpGet(api.url + page, api.headers) }
+                    .also { if (it == null) notes += "parse ${hostOf(api.url)}: no answer in ${PARSE_TIMEOUT_MS / 1000}s" }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                notes += "parse ${hostOf(api.url)}: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim()
                 null
             }
             if (answer == null) continue
             val found = streamFromParse(answer)
             if (found != null && found != page) return found
+            notes += "parse ${hostOf(api.url)}: no stream in the answer"
         }
         return null
     }

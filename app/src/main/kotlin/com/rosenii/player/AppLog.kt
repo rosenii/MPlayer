@@ -122,6 +122,12 @@ object AppLog {
         queue(Category.Playback, "${error.errorCodeName}: ${error.message ?: error.javaClass.simpleName}", detail)
     }
 
+    /** A playback request that failed before the player had a stream ([error] is what went wrong). */
+    fun playbackError(title: String, error: Throwable, detail: String = "") {
+        if (!recording) return
+        queue(Category.Playback, "$title: ${summary(error)}", (if (detail.isNotEmpty()) detail + "\n\n" else "") + trace(error))
+    }
+
     /** A playback problem that did not come from the player itself (a stream that could not be resolved, ...). */
     fun playback(title: String, detail: String = "") {
         if (recording) queue(Category.Playback, title, detail)

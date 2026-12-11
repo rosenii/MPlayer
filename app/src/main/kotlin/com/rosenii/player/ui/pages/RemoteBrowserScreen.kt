@@ -303,6 +303,7 @@ fun RemoteBrowserScreen(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        com.rosenii.player.AppLog.playbackError("Could not play ${entry.title}", e)
                         Toast.makeText(context, playFailed, Toast.LENGTH_SHORT).show()
                     }
                 }

@@ -427,7 +427,8 @@ private fun EmbyBrowseScreenContent(
                         deliver(provider.playbackUrl(item))
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        com.rosenii.player.AppLog.playbackError("Could not play ${item.displayTitle}", e)
                         Toast.makeText(context, playFailed, Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -450,11 +451,13 @@ private fun EmbyBrowseScreenContent(
                     if (target != null) {
                         playItem(target)
                     } else {
+                        com.rosenii.player.AppLog.playback("Nothing to play in ${item.displayTitle}")
                         Toast.makeText(context, playFailed, Toast.LENGTH_SHORT).show()
                     }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    com.rosenii.player.AppLog.playbackError("Could not play ${item.displayTitle}", e)
                     Toast.makeText(context, playFailed, Toast.LENGTH_SHORT).show()
                 }
             }

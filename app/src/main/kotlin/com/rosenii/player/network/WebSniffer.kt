@@ -1,6 +1,7 @@
 package com.rosenii.player.network
 
 import android.annotation.SuppressLint
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -39,6 +40,19 @@ object WebSniffer {
         return MEDIA.containsMatchIn(url.substringBefore('#'))
     }
 
+    /**
+     * The cookies the page's WebView got from the stream's host (a session cookie some hosts demand) go to the jar
+     * of the player's HTTP stack, so the playlist and the segments are asked for the way the page asked.
+     */
+    private fun shareCookies(streamUrl: String) {
+        runCatching {
+            val url = streamUrl.toHttpUrlOrNull() ?: return
+            val header = android.webkit.CookieManager.getInstance().getCookie(streamUrl).orEmpty()
+            val cookies = header.split(';').mapNotNull { okhttp3.Cookie.parse(url, it.trim()) }
+            if (cookies.isNotEmpty()) SessionCookies.saveFromResponse(url, cookies)
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun sniff(
         context: Context,
@@ -54,6 +68,7 @@ object WebSniffer {
                 handler.post {
                     if (done) return@post
                     done = true
+                    result?.let { shareCookies(it.url) }
                     try {
                         web?.apply {
                             stopLoading()

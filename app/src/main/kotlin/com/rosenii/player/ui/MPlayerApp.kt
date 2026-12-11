@@ -60,6 +60,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import com.rosenii.player.AppLocale
+import com.rosenii.player.AppLog
 import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
@@ -1306,6 +1307,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            AppLog.playbackError("Could not play the song", e)
             Toast.makeText(context, e.message?.takeIf { it.isNotBlank() } ?: remotePlayFailed, Toast.LENGTH_SHORT).show()
             abandonResolving()
         }
