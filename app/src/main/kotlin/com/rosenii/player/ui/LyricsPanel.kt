@@ -83,6 +83,8 @@ internal fun LyricsPanel(
     secondaryColor: Color,
     /** Whether the song is playing: word-timed lyrics then fill smoothly between the player's position updates. */
     playing: Boolean = false,
+    /** Whether the translation / transliteration lines are shown under the lyrics. */
+    showTranslation: Boolean = true,
     progressiveBlur: Boolean = true,
     /** The player's opaque background; the blur needs it underneath the (transparent) lyrics layer. */
     background: Backdrop? = null,
@@ -120,6 +122,7 @@ internal fun LyricsPanel(
                 lyrics = state,
                 currentIndex = currentIndex,
                 position = smoothPosition,
+                showTranslation = showTranslation,
                 onSeek = onSeek,
                 onColor = onColor,
                 progressiveBlur = progressiveBlur,
@@ -163,6 +166,7 @@ private fun LyricsList(
     lyrics: LyricsState.Ready,
     currentIndex: Int,
     position: State<Long>,
+    showTranslation: Boolean,
     onSeek: (Long) -> Unit,
     onColor: Color,
     progressiveBlur: Boolean,
@@ -272,6 +276,7 @@ private fun LyricsList(
                     alpha = alpha,
                     synced = lyrics.synced,
                     position = position,
+                    showTranslation = showTranslation,
                     onColor = onColor,
                     onSeek = onSeek,
                 )
@@ -325,7 +330,7 @@ private fun LyricsList(
  * fills smoothly. Only read in a draw phase, so the frames do not recompose anything.
  */
 @Composable
-private fun rememberSmoothPosition(positionMs: Long, playing: Boolean, enabled: Boolean): State<Long> {
+internal fun rememberSmoothPosition(positionMs: Long, playing: Boolean, enabled: Boolean): State<Long> {
     val smooth = remember { mutableLongStateOf(positionMs) }
     LaunchedEffect(positionMs, playing, enabled) {
         smooth.longValue = positionMs
@@ -350,6 +355,7 @@ private fun LyricLineItem(
     alpha: Float,
     synced: Boolean,
     position: State<Long>,
+    showTranslation: Boolean,
     onColor: Color,
     onSeek: (Long) -> Unit,
 ) {
@@ -373,7 +379,7 @@ private fun LyricLineItem(
             lineHeight = 37.sp,
             textAlign = align,
         )
-        line.transliteration?.let {
+        line.transliteration?.takeIf { showTranslation }?.let {
             Text(
                 text = it,
                 color = onColor.copy(alpha = alpha * 0.62f),
@@ -383,7 +389,7 @@ private fun LyricLineItem(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             )
         }
-        line.translation?.let {
+        line.translation?.takeIf { showTranslation }?.let {
             Text(
                 text = it,
                 color = onColor.copy(alpha = alpha * 0.72f),
@@ -410,9 +416,12 @@ private fun LyricLineItem(
     }
 }
 
-/** A line's own text: plain, or filled word by word while the line is the current one. */
+/**
+ * A line's own text: plain, or filled word by word while the line is the current one. Also used for the one-line
+ * lyric above the seek bar and in the floating bar (then with [maxLines] = 1).
+ */
 @Composable
-private fun LyricText(
+internal fun LyricText(
     line: LyricLine,
     active: Boolean,
     alpha: Float,
@@ -423,6 +432,8 @@ private fun LyricText(
     lineHeight: androidx.compose.ui.unit.TextUnit,
     textAlign: TextAlign,
     modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    letterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
 ) {
     if (line.words.isEmpty()) {
         Text(
@@ -432,6 +443,9 @@ private fun LyricText(
             fontWeight = fontWeight,
             lineHeight = lineHeight,
             textAlign = textAlign,
+            letterSpacing = letterSpacing,
+            maxLines = maxLines,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = modifier.fillMaxWidth(),
         )
         return
@@ -450,7 +464,10 @@ private fun LyricText(
             fontWeight = fontWeight,
             lineHeight = lineHeight,
             textAlign = textAlign,
+            letterSpacing = letterSpacing,
         ),
+        maxLines = maxLines,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         onTextLayout = { layout = it },
         modifier = modifier
             .fillMaxWidth()

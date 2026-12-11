@@ -1,5 +1,8 @@
 package com.rosenii.player.ui
 
+import android.net.Uri
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,11 +47,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.rosenii.player.R
+import com.rosenii.player.network.SearchSongs
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -92,7 +99,7 @@ class DiscoverBarSearch(
     val onClose: () -> Unit,
 )
 
-private class BarTrack(val title: String, val artist: String?, val coverUri: String?, val playing: Boolean)
+private class BarTrack(val title: String, val artist: String?, val coverUri: String?, val playing: Boolean, val mediaUri: Uri?)
 
 /** What the player has loaded, kept up to date from its events; null while nothing is loaded. */
 @Composable
@@ -119,6 +126,7 @@ private fun rememberBarTrack(player: Player?): BarTrack? {
                     artist = meta.artist?.toString()?.takeIf { it.isNotBlank() },
                     coverUri = meta.artworkUri?.toString() ?: uri,
                     playing = p.playWhenReady && p.playbackState != Player.STATE_ENDED,
+                    mediaUri = item.localConfiguration?.uri ?: item.requestMetadata.mediaUri,
                 )
             }
         }
@@ -177,6 +185,26 @@ fun DiscoverFloatingBar(
     val onSurface = MiuixTheme.colorScheme.onSurface
     val track = rememberBarTrack(host.player)
     val searching = inlineSearch?.active == true
+    // While a song plays, its artist line shows the lyric line being sung (when the song has synced lyrics).
+    val mediaUri = track?.mediaUri
+    val remote = mediaUri?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()?.let(SearchSongs::find)
+    val lyrics = rememberLyrics(mediaUri?.takeIf { remote != null || it.scheme == "content" || it.scheme == "file" }, remote)
+    val playing = track?.playing == true
+    var lyricPosition by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(host.player, playing, mediaUri) {
+        val p = host.player ?: return@LaunchedEffect
+        lyricPosition = p.currentPosition
+        while (playing) {
+            lyricPosition = p.currentPosition
+            delay(300)
+        }
+    }
+    val barPosition = rememberSmoothPosition(lyricPosition, playing, (lyrics as? LyricsState.Ready)?.hasWords == true)
+    val lyricLine = if (playing && lyrics is LyricsState.Ready && lyrics.synced) {
+        lyrics.lines.lastOrNull { it.timeMs <= lyricPosition + 120L }?.takeIf { it.text.isNotBlank() }
+    } else {
+        null
+    }
 
     Row(
         modifier = modifier
@@ -245,31 +273,49 @@ fun DiscoverFloatingBar(
                 MediaArtwork(
                     uri = track?.coverUri,
                     isVideo = false,
-                    modifier = Modifier.size(height - 16.dp),
-                    cornerRadius = 10.dp,
-                    iconSize = 20.dp,
+                    modifier = Modifier.size(height - 14.dp),
+                    cornerRadius = 9.dp,
+                    iconSize = 18.dp,
                 )
                 Column(
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    modifier = Modifier.weight(1f).padding(start = 10.dp, end = 6.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         text = track?.title ?: stringResource(R.string.discover_bar_idle),
                         color = onSurface,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val artist = track?.artist
-                    if (artist != null) {
-                        Text(
-                            text = artist,
-                            color = onSurface.copy(alpha = 0.6f),
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    if (lyricLine != null) {
+                        Crossfade(targetState = lyricLine, animationSpec = tween(240), label = "barSubtitle") { line ->
+                            LyricText(
+                                line = line,
+                                active = true,
+                                alpha = 0.6f,
+                                position = barPosition,
+                                onColor = onSurface,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Normal,
+                                lineHeight = 14.sp,
+                                textAlign = TextAlign.Start,
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        track?.artist?.let { artist ->
+                            Text(
+                                text = artist,
+                                color = onSurface.copy(alpha = 0.6f),
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 Box(
@@ -290,7 +336,7 @@ fun DiscoverFloatingBar(
                     Icon(
                         imageVector = (if (track?.playing == true) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
                         contentDescription = stringResource(R.string.player_play),
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(22.dp),
                         tint = onSurface.copy(alpha = if (track != null) 1f else 0.35f),
                     )
                 }

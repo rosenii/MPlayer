@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -114,6 +115,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.QuotationMarks
+import top.yukonga.miuix.kmp.icon.symbol.Translate
 import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -638,6 +640,8 @@ internal fun MusicPlayerScreen(
     val album = info?.album
     val shownPosition = dragFraction?.let { (it * durationMs).toLong() } ?: positionMs
     var lyricsMode by remember { mutableStateOf(false) }
+    // The lyrics page's translate button: shows / hides the translation and transliteration lines.
+    var showTranslation by remember { mutableStateOf(true) }
     val focusProgress by animateFloatAsState(
         targetValue = if (queueMode || lyricsMode) 1f else 0f,
         animationSpec = tween(380),
@@ -870,6 +874,7 @@ internal fun MusicPlayerScreen(
                 onColor = onColor,
                 secondaryColor = accentLight,
                 playing = isPlaying,
+                showTranslation = showTranslation,
                 progressiveBlur = effects.lyricsBlur && LocalProUnlocked.current,
                 background = backdrop,
                 // Reach the screen's left / right / bottom edges (the column pads 28dp sides + nav bar).
@@ -953,7 +958,8 @@ internal fun MusicPlayerScreen(
         // One lyric line above the seek bar (opt-in); tap to open the full lyrics.
         if (effects.miniLyrics && !queueMode && lyrics is LyricsState.Ready && lyrics.synced) {
             val at = shownPosition + lyricsOffsetMs
-            val line = lyrics.lines.lastOrNull { it.timeMs <= at + 120L }?.text.orEmpty()
+            val line = lyrics.lines.lastOrNull { it.timeMs <= at + 120L }
+            val miniPosition = rememberSmoothPosition(at, isPlaying, lyrics.hasWords)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -961,16 +967,32 @@ internal fun MusicPlayerScreen(
                     .padding(bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Crossfade(targetState = line, animationSpec = tween(240), modifier = Modifier.weight(1f, fill = false), label = "miniLyric") { text ->
-                    Text(
-                        text = text.ifBlank { "♪" },
-                        color = onColor.copy(alpha = 0.6f),
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 2.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Crossfade(targetState = line, animationSpec = tween(240), modifier = Modifier.weight(1f, fill = false), label = "miniLyric") { shown ->
+                    if (shown == null || shown.text.isBlank()) {
+                        Text(
+                            text = "♪",
+                            color = onColor.copy(alpha = 0.6f),
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 2.sp,
+                            maxLines = 1,
+                        )
+                    } else {
+                        // Word-timed lyrics fill word by word here too.
+                        LyricText(
+                            line = shown,
+                            active = true,
+                            alpha = 0.6f,
+                            position = miniPosition,
+                            onColor = onColor,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 26.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                            maxLines = 1,
+                            letterSpacing = 2.sp,
+                        )
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Icon(
@@ -1386,6 +1408,35 @@ internal fun MusicPlayerScreen(
                     imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
                     contentDescription = stringResource(R.string.music_lyrics),
                     tint = accentLight,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            // Opposite the lyrics button: the translation toggle (dimmed while off or when the song has none).
+            val hasTranslation = lyrics is LyricsState.Ready && lyrics.lines.any { it.translation != null || it.transliteration != null }
+            val noTranslation = stringResource(R.string.music_lyrics_no_translation)
+            val translateContext = LocalContext.current
+            GlassIconButton(
+                onClick = {
+                    if (hasTranslation) {
+                        showTranslation = !showTranslation
+                    } else {
+                        Toast.makeText(translateContext, noTranslation, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                backdrop = backdrop,
+                size = 44.dp,
+                style = style,
+                material = glassMaterial,
+                shadow = GlassShadows.Float,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 28.dp, bottom = 18.dp),
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Translate.toImageVector(),
+                    contentDescription = stringResource(R.string.music_lyrics_translation),
+                    tint = accentLight.copy(alpha = if (hasTranslation && showTranslation) 1f else 0.45f),
                     modifier = Modifier.size(24.dp),
                 )
             }

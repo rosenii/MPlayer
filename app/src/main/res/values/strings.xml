@@ -893,6 +893,8 @@
     <string name="discover_videos">Music videos</string>
     <string name="discover_coming_soon">Coming soon</string>
     <string name="discover_new_queue">New playlist from all songs</string>
+    <string name="music_lyrics_translation">Lyrics translation</string>
+    <string name="music_lyrics_no_translation">This song has no translation</string>
     <string name="queue_new_list_count">New playlist with %1$d songs</string>
     <string name="discover_loading">Loading…</string>
     <string name="discover_failed">Could not load, tap to retry</string>
