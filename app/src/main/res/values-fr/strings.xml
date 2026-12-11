@@ -684,4 +684,9 @@
     <string name="music_comments_unsupported">Cette source musicale n’a pas de commentaires pour ce titre</string>
     <string name="music_comments_failed">Impossible de charger les commentaires</string>
     <string name="music_comments_empty">Aucun commentaire pour l’instant</string>
+    <string name="artist_region_chinese">Chinois</string>
+    <string name="artist_region_western">Occidental</string>
+    <string name="artist_region_japan_korea">Japon et Corée</string>
+    <string name="artist_search_hint">Rechercher des artistes</string>
+    <string name="artist_search_in_source">Rechercher « %1$s » dans la source musicale</string>
 </resources>

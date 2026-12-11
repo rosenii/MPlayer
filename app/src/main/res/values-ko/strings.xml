@@ -674,4 +674,9 @@
     <string name="music_comments_unsupported">이 음원은 이 곡의 댓글을 지원하지 않습니다</string>
     <string name="music_comments_failed">댓글을 불러오지 못했습니다</string>
     <string name="music_comments_empty">아직 댓글이 없습니다</string>
+    <string name="artist_region_chinese">중화권</string>
+    <string name="artist_region_western">서양</string>
+    <string name="artist_region_japan_korea">일본·한국</string>
+    <string name="artist_search_hint">아티스트 검색</string>
+    <string name="artist_search_in_source">음원에서 “%1$s” 검색</string>
 </resources>

@@ -12,8 +12,8 @@ import com.whl.quickjs.wrapper.QuickJSContext
 import com.rosenii.player.library.MediaEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -228,45 +228,31 @@ object MusicPluginEngine {
     }
 
 
+    private val artistGate = kotlinx.coroutines.sync.Semaphore(3)
+    private val artistCache = java.util.concurrent.ConcurrentHashMap<String, PluginSheet>()
+
+    /** A preset artist already looked up in [source] (see [presetArtist]); null before that. */
+    fun cachedArtist(source: AudioSource, name: String): PluginSheet? = artistCache["${source.key}|$name"]
+
     /**
-     * Popular artists of a source, taken from the artists that appear most in its charts ([charts], hot chart first):
-     * MusicFree has no "popular artists" call. Each name is looked up with the plugin's artist search for an avatar and
-     * id; a name the plugin cannot resolve stays as a name-only artist (its songs come from a song search instead).
-     * Null when there is no chart to take names from.
+     * The preset artist [name] in [source]: the plugin's own artist (avatar, id) when its artist search finds one,
+     * else a name-only artist whose songs come from a song search. Looked up three at a time and remembered.
      */
-    suspend fun hotArtists(source: AudioSource, charts: List<PluginSheet>, limit: Int = 10): List<PluginSheet>? {
-        if (charts.isEmpty()) return null
-        val ordered = charts.sortedByDescending { it.title.contains("热") || it.title.contains("熱") || it.title.contains("hot", true) }
-        val counts = LinkedHashMap<String, Int>()
-        for (chart in ordered.take(2)) {
-            val songs = try {
-                sheetSongs(chart, 1).songs
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
-            }
-            for (song in songs) {
-                for (name in artistNames(song.artist)) counts[name] = (counts[name] ?: 0) + 1
-            }
-            if (counts.size >= limit) break
+    suspend fun presetArtist(source: AudioSource, name: String): PluginSheet {
+        val key = "${source.key}|$name"
+        artistCache[key]?.let { return it }
+        val found = artistGate.withPermit {
+            kotlinx.coroutines.withTimeoutOrNull(ARTIST_LOOKUP_TIMEOUT_MS) { findArtist(source, name) }
         }
-        val names = counts.entries.withIndex()
-            .sortedWith(compareByDescending<IndexedValue<Map.Entry<String, Int>>> { it.value.value }.thenBy { it.index })
-            .map { it.value.key }
-            .take(limit)
-        if (names.isEmpty()) return emptyList()
-        val gate = kotlinx.coroutines.sync.Semaphore(3)
-        return kotlinx.coroutines.coroutineScope {
-            names.map { name ->
-                async {
-                    gate.withPermit {
-                        kotlinx.coroutines.withTimeoutOrNull(ARTIST_LOOKUP_TIMEOUT_MS) { findArtist(source, name) }
-                    } ?: namedArtist(source, name)
-                }
-            }.awaitAll()
-        }.distinctBy { it.id }
+        if (found == null) return namedArtist(source, name)
+        if (found.raw.isNotBlank()) artistCache[key] = found
+        return found
     }
+
+    /** [names] as artists of [source], in the given order ([presetArtist] for each). */
+    suspend fun presetArtists(source: AudioSource, names: List<String>): List<PluginSheet> =
+        kotlinx.coroutines.coroutineScope { names.map { async { presetArtist(source, it) } }.awaitAll() }
+            .distinctBy { it.id }
 
     /** The artist [name] of a [source] song as a page to open: the plugin's own artist when it finds one, else a name-only artist. */
     suspend fun artistSheet(source: AudioSource, name: String): PluginSheet =

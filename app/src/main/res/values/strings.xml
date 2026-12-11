@@ -909,4 +909,9 @@
     <string name="music_comments_unsupported">This music source has no comments for this song</string>
     <string name="music_comments_failed">Could not load comments</string>
     <string name="music_comments_empty">No comments yet</string>
+    <string name="artist_region_chinese">Chinese</string>
+    <string name="artist_region_western">Western</string>
+    <string name="artist_region_japan_korea">Japan & Korea</string>
+    <string name="artist_search_hint">Search artists</string>
+    <string name="artist_search_in_source">Search “%1$s” in the music source</string>
 </resources>

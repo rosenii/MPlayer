@@ -118,6 +118,7 @@ import com.rosenii.player.ui.pages.AboutScreen
 import com.rosenii.player.ui.pages.DebugScreen
 import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.FavoritesScreen
+import com.rosenii.player.ui.pages.ArtistDirectoryScreen
 import com.rosenii.player.ui.pages.DiscoverCache
 import com.rosenii.player.ui.pages.DiscoverListScreen
 import com.rosenii.player.ui.pages.DiscoverScreen
@@ -2245,7 +2246,18 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 entry<Route.Discover>(transition = NavTransitions.Expansion) {
                     DiscoverScreen(
                         onBack = popRoute,
+                        onOpenArtists = { openRoute(Route.DiscoverArtists) },
                         onOpenList = { sheet ->
+                            DiscoverCache.open(sheet)
+                            openRoute(Route.DiscoverList(sheet.source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
+                        },
+                    )
+                }
+
+                entry<Route.DiscoverArtists> {
+                    ArtistDirectoryScreen(
+                        onBack = popRoute,
+                        onOpenArtist = { sheet ->
                             DiscoverCache.open(sheet)
                             openRoute(Route.DiscoverList(sheet.source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
                         },

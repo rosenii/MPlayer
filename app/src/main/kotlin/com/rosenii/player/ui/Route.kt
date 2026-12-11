@@ -51,6 +51,9 @@ sealed interface Route : NavKey {
     /** Online discovery (recommendations, playlists, artists, music videos), opened from the Music page. */
     data object Discover : Route
 
+    /** The artist directory (preset artists by region, with search), opened from "查看全部" of the Discover page's artist row. */
+    data object DiscoverArtists : Route
+
     /** The songs of one chart, playlist or artist on the Discover page; the item itself stays in [DiscoverCache]. */
     data class DiscoverList(val sourceKey: String, val topList: Boolean, val id: String, val artist: Boolean = false, val album: Boolean = false) : Route
 

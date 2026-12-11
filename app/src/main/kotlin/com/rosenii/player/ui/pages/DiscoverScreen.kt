@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.rosenii.player.network.ArtistDirectory
 import com.rosenii.player.network.AudioSource
 import com.rosenii.player.network.AudioSources
 import com.rosenii.player.network.MusicPluginEngine
@@ -161,6 +162,7 @@ private val SheetRow.hasData: Boolean get() = this is SheetRow.Done && sheets.is
 fun DiscoverScreen(
     onBack: () -> Unit,
     onOpenList: (PluginSheet) -> Unit,
+    onOpenArtists: () -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -213,14 +215,13 @@ fun DiscoverScreen(
             artists = SheetRow.Loading
             chosenTag = null
             coroutineScope {
-                val charts = async {
-                    loadRow(source, DiscoverCache.topLists, load = MusicPluginEngine::topLists).also { picks = it }
-                }
+                launch { picks = loadRow(source, DiscoverCache.topLists, load = MusicPluginEngine::topLists) }
                 launch { playlists = loadRow(source, DiscoverCache.sheets, load = MusicPluginEngine::recommendSheets) }
-                // Popular artists are the ones most often on the charts, so they wait for the charts.
+                // Popular artists are a preset list (ArtistDirectory.hot), looked up in the source for their avatars.
                 launch {
-                    val sheets = (charts.await() as? SheetRow.Done)?.sheets.orEmpty()
-                    artists = loadRow(source, DiscoverCache.artists) { MusicPluginEngine.hotArtists(it, sheets) }
+                    artists = loadRow(source, DiscoverCache.artists) {
+                        MusicPluginEngine.presetArtists(it, ArtistDirectory.hot)
+                    }
                 }
             }
             if (picks.hasData || playlists.hasData) {
@@ -346,7 +347,7 @@ fun DiscoverScreen(
                             }
                         }
                         if (all == null || all.isNotEmpty()) {
-                            sheetRow("artists", R.string.discover_artists, artists, { attempt++ }, onViewAll = notReady) { artist ->
+                            sheetRow("artists", R.string.discover_artists, artists, { attempt++ }, onViewAll = onOpenArtists) { artist ->
                                 ArtistCard(artist, base * 0.37f) { onOpenList(artist) }
                             }
                         }
@@ -655,7 +656,7 @@ private fun PlaylistCard(sheet: PluginSheet, width: Dp, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ArtistCard(artist: PluginSheet, width: Dp, onClick: () -> Unit) {
+internal fun ArtistCard(artist: PluginSheet, width: Dp, onClick: () -> Unit) {
     Column(modifier = Modifier.width(width).clickable(onClick = onClick)) {
         DiscoverCover(artist.coverUrl, Modifier.width(width).aspectRatio(1f).coverEdge(14.dp))
         // The song count is only known when the plugin reports it; the line stays so the cards keep one height.

@@ -689,4 +689,9 @@
     <string name="music_comments_unsupported">Этот источник музыки не поддерживает комментарии к этому треку</string>
     <string name="music_comments_failed">Не удалось загрузить комментарии</string>
     <string name="music_comments_empty">Комментариев пока нет</string>
+    <string name="artist_region_chinese">Китайские</string>
+    <string name="artist_region_western">Западные</string>
+    <string name="artist_region_japan_korea">Япония и Корея</string>
+    <string name="artist_search_hint">Поиск исполнителей</string>
+    <string name="artist_search_in_source">Искать «%1$s» в источнике музыки</string>
 </resources>

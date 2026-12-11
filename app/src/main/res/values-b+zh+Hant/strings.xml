@@ -894,4 +894,9 @@
     <string name="music_comments_unsupported">此音源暫不支援評論</string>
     <string name="music_comments_failed">評論載入失敗</string>
     <string name="music_comments_empty">暫無評論</string>
+    <string name="artist_region_chinese">華語</string>
+    <string name="artist_region_western">歐美</string>
+    <string name="artist_region_japan_korea">日韓</string>
+    <string name="artist_search_hint">搜尋歌手</string>
+    <string name="artist_search_in_source">在音源中搜尋「%1$s」</string>
 </resources>
