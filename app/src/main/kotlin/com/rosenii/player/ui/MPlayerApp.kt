@@ -1915,9 +1915,25 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         }
     }
 
+    // Leaving a video pauses it; a video streamed from the network is also stopped and unloaded, because a paused
+    // player keeps downloading ahead until its buffer is full. The position is saved first, so playing it again resumes.
+    val stopVideoOnExit: (Player) -> Unit = { p ->
+        if (p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+            p.pause()
+            val item = p.currentMediaItem
+            val scheme = (item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri)?.scheme?.lowercase()
+            val streamed = scheme != null && scheme != "file" && scheme != "content" && scheme != "android.resource"
+            if (streamed) {
+                if (liveSession == null) p.saveToHistory(history)
+                p.stop()
+                p.clearMediaItems()
+            }
+        }
+    }
+
     val closePlayer: () -> Unit = {
         // Video stops with its screen; audio keeps playing in the background service.
-        player?.let { if (it.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) it.pause() }
+        player?.let(stopVideoOnExit)
         val index = backStack.indexOf(Route.Player)
         if (index >= 0) backStack.removeAt(index)
     }
@@ -2198,8 +2214,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     if (p != null) {
                         DisposableEffect(p) {
                             onDispose {
-                                // System back pops the route without going through closePlayer.
-                                if (p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) p.pause()
+                                // System back pops the route without going through closePlayer. A page opened on top of
+                                // the player (its settings) disposes this entry too, and must not unload the video.
+                                if (Route.Player !in backStack) stopVideoOnExit(p)
+                                else if (p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) p.pause()
                             }
                         }
                     }

@@ -61,6 +61,8 @@ import com.rosenii.player.R
 import com.rosenii.player.network.NetworkDataSourceFactory
 import com.rosenii.player.network.SourceCallFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -241,16 +243,27 @@ private fun ZoomableImage(bitmap: ImageBitmap, onTap: () -> Unit) {
     }
 }
 
-/** A square thumbnail of a picture of the device's library. */
+/** Pictures of network sources are fetched a few at a time, so a long folder does not open dozens of connections at once. */
+private val NetworkThumbGate = Semaphore(3)
+
+private fun isLocalSource(source: String): Boolean {
+    val scheme = Uri.parse(source).scheme
+    return scheme == ContentResolver.SCHEME_CONTENT || scheme == ContentResolver.SCHEME_FILE
+}
+
+/** A square thumbnail of a picture of the device's library, or of a network source's file (fetched with that source's credentials). */
 @Composable
 fun ImageThumb(source: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var image by remember(source) { mutableStateOf(ThumbCache.get(source)) }
     LaunchedEffect(source) {
         if (image == null) {
-            val bitmap = withContext(Dispatchers.IO) {
-                runCatching { loadImageThumb(context, source) }.getOrNull()?.asImageBitmap()
+            val load: suspend () -> androidx.compose.ui.graphics.ImageBitmap? = {
+                withContext(Dispatchers.IO) {
+                    runCatching { loadImageThumb(context, source) }.getOrNull()?.asImageBitmap()
+                }
             }
+            val bitmap = if (isLocalSource(source)) load() else NetworkThumbGate.withPermit { load() }
             if (bitmap != null) {
                 ThumbCache.put(source, bitmap)
                 image = bitmap
@@ -271,6 +284,7 @@ fun ImageThumb(source: String, modifier: Modifier = Modifier) {
 
 private fun loadImageThumb(context: Context, source: String, px: Int = 320): Bitmap? {
     val uri = Uri.parse(source)
+    if (!isLocalSource(source)) return loadNetworkThumb(context, uri, px)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         runCatching { context.contentResolver.loadThumbnail(uri, Size(px, px), null) }.getOrNull()?.let { return it }
     }
@@ -282,6 +296,29 @@ private fun loadImageThumb(context: Context, source: String, px: Int = 320): Bit
     return context.contentResolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
     }
+}
+
+/** Downloads the picture and decodes it down to roughly [px] on the short side, with the EXIF rotation applied. */
+private fun loadNetworkThumb(context: Context, uri: Uri, px: Int): Bitmap? {
+    val bytes = readNetworkBytes(context, uri)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0) return null
+    var sample = 1
+    while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= px) sample *= 2
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        ?: return null
+    val degrees = runCatching {
+        when (ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+    }.getOrDefault(0f)
+    if (degrees == 0f) return decoded
+    val matrix = Matrix().apply { postRotate(degrees) }
+    return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
 }
 
 private fun loadViewerBitmap(context: Context, source: String): Bitmap? {

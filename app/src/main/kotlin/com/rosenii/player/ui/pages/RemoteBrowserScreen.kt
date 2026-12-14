@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -65,6 +67,7 @@ import com.rosenii.player.network.RemoteProvider
 import com.rosenii.player.network.ServerCertificate
 import com.rosenii.player.network.isImage
 import com.rosenii.player.network.mediaKind
+import com.rosenii.player.ui.ImageThumb
 import com.rosenii.player.ui.ViewerImage
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.FolderItem
@@ -694,12 +697,23 @@ fun RemoteBrowserScreen(
                                     }
                                     items(imageFiles, key = { "image-file-${it.path}" }) { file ->
                                         Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                                            // The row's preview: the picture itself, fetched with the source's credentials.
+                                            val thumbSource = provider.immediatePlaybackUrl(file) ?: file.url
                                             BasicComponent(
                                                 title = file.name,
                                                 summary = listOfNotNull(
                                                     file.sizeBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) },
                                                     file.modifiedMs.takeIf { it > 0L }?.let { dateFormat.format(Date(it)) },
                                                 ).joinToString(" · ").ifEmpty { null },
+                                                startAction = {
+                                                    val shape = RoundedCornerShape(12.dp)
+                                                    val frame = Modifier.padding(end = 16.dp).size(56.dp).clip(shape)
+                                                    if (thumbSource != null) {
+                                                        ImageThumb(source = thumbSource, modifier = frame)
+                                                    } else {
+                                                        Box(modifier = frame.background(MiuixTheme.colorScheme.secondaryContainer))
+                                                    }
+                                                },
                                                 onClick = { openImage(file) },
                                             )
                                         }
