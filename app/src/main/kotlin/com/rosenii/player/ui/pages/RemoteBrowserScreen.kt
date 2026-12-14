@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -57,7 +59,9 @@ import com.rosenii.player.network.RemoteMediaKind
 import com.rosenii.player.network.CertFingerprint
 import com.rosenii.player.network.RemoteProvider
 import com.rosenii.player.network.ServerCertificate
+import com.rosenii.player.network.isImage
 import com.rosenii.player.network.mediaKind
+import com.rosenii.player.ui.ViewerImage
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.FolderItem
 import com.rosenii.player.ui.ManageDialog
@@ -75,6 +79,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -90,6 +96,11 @@ import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -135,6 +146,7 @@ fun RemoteBrowserScreen(
     onOpenFolder: (path: String) -> Unit,
     onPlay: (url: String, title: String, playlist: VideoPlaylist?) -> Unit,
     onPlayAudioQueue: ((queue: List<MediaEntry>, start: MediaEntry) -> Unit)? = null,
+    onViewImages: (images: List<ViewerImage>, startIndex: Int) -> Unit = { _, _ -> },
     favorites: List<FavoriteItem>,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     privateKeys: Set<String>,
@@ -217,6 +229,30 @@ fun RemoteBrowserScreen(
 
     // "Add": uploads local files into the folder being shown (providers that support it: WebDAV, OpenList).
     var uploading by remember { mutableStateOf(false) }
+    var showAddMenu by remember { mutableStateOf(false) }
+    val addAnchor = rememberGlassPopupAnchor()
+    var showNewFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    val createFolder: (String) -> Unit = { rawName ->
+        val name = rawName.trim().replace('/', '_')
+        if (name.isNotEmpty()) {
+            scope.launch {
+                try {
+                    provider.createFolder(path, name)
+                    refresh()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val detail = if (e is RemoteException) {
+                        context.getString(errorMessage(e.reason)) + (e.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+                    } else {
+                        e.message ?: e.javaClass.simpleName
+                    }
+                    Toast.makeText(context, context.getString(R.string.remote_new_folder_failed, detail), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty() || uploading) return@rememberLauncherForActivityResult
         scope.launch {
@@ -276,12 +312,18 @@ fun RemoteBrowserScreen(
     }
     // 隐藏非媒体文件 (the 网络源 tab's more menu) is on by default; off also lists the files that are neither video nor audio.
     val hideNonMedia = remember { NetworkBrowseSettings.hideNonMedia(context) }
+    // Pictures are viewable, so 隐藏非媒体文件 does not hide them.
+    val imageFiles = remember(entries, privateKeys) {
+        entries
+            .filter { it.isImage && favoriteKey(FavoriteKind.RemoteFile, sourceId, it.path) !in privateKeys }
+            .sortedWith(compareBy(NaturalNameComparator) { it.name })
+    }
     val otherFiles = remember(entries, privateKeys, hideNonMedia) {
         if (hideNonMedia) {
             emptyList()
         } else {
             entries
-                .filter { !it.isDirectory && it.mediaKind == null && favoriteKey(FavoriteKind.RemoteFile, sourceId, it.path) !in privateKeys }
+                .filter { !it.isDirectory && it.mediaKind == null && !it.isImage && favoriteKey(FavoriteKind.RemoteFile, sourceId, it.path) !in privateKeys }
                 .sortedWith(compareBy(NaturalNameComparator) { it.name })
         }
     }
@@ -365,6 +407,16 @@ fun RemoteBrowserScreen(
         }
     }
 
+    // Opens the viewer on the folder's pictures at [file]; a picture whose address is unknown is left out.
+    val openImage: (RemoteEntry) -> Unit = { file ->
+        val shown = imageFiles.mapNotNull { image ->
+            (provider.immediatePlaybackUrl(image) ?: image.url)?.let { ViewerImage(image.name, it) }
+        }
+        val tapped = (provider.immediatePlaybackUrl(file) ?: file.url)
+        val index = shown.indexOfFirst { it.source == tapped }
+        if (index >= 0) onViewImages(shown, index)
+    }
+
     // Item whose "Manage" dialog is open (a folder or a media file of this source).
     var managing by remember { mutableStateOf<FavoriteItem?>(null) }
     val favoriteKeys = remember(favorites) { favorites.mapTo(HashSet()) { it.key } }
@@ -423,6 +475,35 @@ fun RemoteBrowserScreen(
                         }
                     },
                     actions = {
+                        if (provider.supportsUpload) {
+                            GlassIconButton(
+                                onClick = { if (!uploading) showAddMenu = true },
+                                modifier = Modifier.glassPopupAnchor(
+                                    anchor = addAnchor,
+                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                    floating = true,
+                                ),
+                            ) {
+                                if (uploading) {
+                                    InfiniteProgressIndicator(
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        size = 22.dp,
+                                        strokeWidth = 2.dp,
+                                        orbitingDotSize = 2.5.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                                        contentDescription = stringResource(R.string.remote_upload_add),
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .glassPopupAnchorContent(addAnchor),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        }
                         GlassIconButton(onClick = refresh) {
                             if (loading) {
                                 InfiniteProgressIndicator(
@@ -438,25 +519,6 @@ fun RemoteBrowserScreen(
                                     tint = MiuixTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(26.dp),
                                 )
-                            }
-                        }
-                        if (provider.supportsUpload) {
-                            GlassIconButton(onClick = { if (!uploading) pickFiles.launch(arrayOf("*/*")) }) {
-                                if (uploading) {
-                                    InfiniteProgressIndicator(
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                        size = 22.dp,
-                                        strokeWidth = 2.dp,
-                                        orbitingDotSize = 2.5.dp,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                                        contentDescription = stringResource(R.string.remote_upload_add),
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(26.dp),
-                                    )
-                                }
                             }
                         }
                     },
@@ -521,7 +583,7 @@ fun RemoteBrowserScreen(
                             }
 
                             is RemoteLoadState.Loaded -> {
-                                if (folderRows.isEmpty() && mediaEntries.isEmpty() && otherFiles.isEmpty()) {
+                                if (folderRows.isEmpty() && mediaEntries.isEmpty() && imageFiles.isEmpty() && otherFiles.isEmpty()) {
                                     item(key = "remote-empty") {
                                         Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                                             BasicComponent(title = stringResource(R.string.library_empty_items))
@@ -553,6 +615,23 @@ fun RemoteBrowserScreen(
                                         descriptionOf = describe,
                                         showPlayNext = false,
                                     )
+                                }
+                                if (imageFiles.isNotEmpty()) {
+                                    item(key = "image-files-title") {
+                                        SmallTitle(text = stringResource(R.string.browse_images))
+                                    }
+                                    items(imageFiles, key = { "image-file-${it.path}" }) { file ->
+                                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                                            BasicComponent(
+                                                title = file.name,
+                                                summary = listOfNotNull(
+                                                    file.sizeBytes.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) },
+                                                    file.modifiedMs.takeIf { it > 0L }?.let { dateFormat.format(Date(it)) },
+                                                ).joinToString(" · ").ifEmpty { null },
+                                                onClick = { openImage(file) },
+                                            )
+                                        }
+                                    }
                                 }
                                 if (otherFiles.isNotEmpty()) {
                                     item(key = "other-files-title") {
@@ -590,6 +669,89 @@ fun RemoteBrowserScreen(
                     if (manageItem != null) onSetPrivate(manageItem, checked)
                 },
             )
+            val newFolderLabel = stringResource(R.string.remote_new_folder)
+            val uploadLabel = stringResource(R.string.remote_upload_file)
+            GlassIconDropdownMenu(
+                show = showAddMenu,
+                onDismissRequest = { showAddMenu = false },
+                anchor = addAnchor,
+                anchorContent = {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(26.dp),
+                    )
+                },
+                entries = listOf(
+                    DropdownEntry(
+                        listOf(
+                            DropdownItem(
+                                text = newFolderLabel,
+                                onClick = {
+                                    showAddMenu = false
+                                    newFolderName = ""
+                                    showNewFolder = true
+                                },
+                            ),
+                            DropdownItem(
+                                text = uploadLabel,
+                                onClick = {
+                                    showAddMenu = false
+                                    pickFiles.launch(arrayOf("*/*"))
+                                },
+                            ),
+                        ),
+                    ),
+                ),
+                backdrop = backdrop,
+                collapseOnSelection = true,
+            )
+            GlassDialog(
+                show = showNewFolder,
+                onDismissRequest = { showNewFolder = false },
+                backdrop = backdrop,
+                title = newFolderLabel,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    TextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it },
+                        label = newFolderLabel,
+                        singleLine = true,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        GlassDialogButton(
+                            onClick = { showNewFolder = false },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_cancel),
+                                style = MiuixTheme.textStyles.button,
+                            )
+                        }
+                        GlassDialogButton(
+                            onClick = {
+                                showNewFolder = false
+                                createFolder(newFolderName)
+                            },
+                            modifier = Modifier.weight(1f),
+                            role = GlassDialogButtonRole.Primary,
+                            enabled = newFolderName.isNotBlank(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_confirm),
+                                style = MiuixTheme.textStyles.button,
+                            )
+                        }
+                    }
+                }
+            }
             val certificate = pendingCertificate
             GlassDialog(
                 show = certificate != null,

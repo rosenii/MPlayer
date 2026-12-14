@@ -119,6 +119,30 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
         }
     }
 
+    /** `MKCOL`; 201 on success, 405 when something of that name already exists. */
+    override suspend fun createFolder(directory: String, name: String) {
+        val childPath = if (directory.isEmpty()) name else "$directory/$name"
+        val request = Request.Builder()
+            .url(endpoint.urlFor(childPath, directory = true))
+            .method("MKCOL", null)
+            .build()
+        try {
+            client.newCall(request).fetch { r ->
+                when (r.code) {
+                    200, 201, 204 -> Unit
+                    401 -> throw RemoteException(RemoteException.Reason.Unauthorized)
+                    403 -> throw RemoteException(RemoteException.Reason.Forbidden)
+                    405 -> throw RemoteException(RemoteException.Reason.Server, "HTTP 405")
+                    404, 409 -> throw RemoteException(RemoteException.Reason.NotFound)
+                    else -> throw RemoteException(RemoteException.Reason.Server, "HTTP ${r.code}")
+                }
+            }
+        } catch (e: IOException) {
+            if (e.isCertificateProblem()) throw RemoteException(RemoteException.Reason.Certificate, e.message, e)
+            throw RemoteException(RemoteException.Reason.Network, e.message, e)
+        }
+    }
+
     private suspend fun <T> propfind(url: HttpUrl, depth: String, read: (Response) -> T): T {
         val request = Request.Builder()
             .url(url)

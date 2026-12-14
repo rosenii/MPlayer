@@ -931,4 +931,11 @@
     <string name="remote_upload_done">已上传 %1$d 个文件</string>
     <string name="remote_upload_partial">已上传 %1$d 个，失败 %2$d 个：%3$s</string>
     <string name="remote_upload_failed">上传失败：%1$s</string>
+    <string name="remote_upload_file">上传文件</string>
+    <string name="remote_new_folder">新建文件夹</string>
+    <string name="remote_new_folder_failed">无法新建文件夹：%1$s</string>
+    <string name="browse_images">图像和写真</string>
+    <string name="images_count">%1$d 张图像</string>
+    <string name="library_empty_images">没有找到图像</string>
+    <string name="image_load_failed">无法加载这张图像</string>
 </resources>

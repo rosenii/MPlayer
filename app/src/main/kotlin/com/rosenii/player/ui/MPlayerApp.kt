@@ -119,6 +119,7 @@ import com.rosenii.player.player.playQueue
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.AboutScreen
+import com.rosenii.player.ui.pages.ImagesScreen
 import com.rosenii.player.ui.pages.DebugScreen
 import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.FavoritesScreen
@@ -297,6 +298,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // Idempotent push: a double tap must not push the same route twice (duplicate keys are rejected).
     val openRoute: (Route) -> Unit = { route -> if (route !in backStack) backStack.add(route) }
     val popRoute: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+    // What the picture viewer shows (a folder's pictures and the one opened); set right before Route.ImageViewer is pushed.
+    var imageViewerRequest by remember { mutableStateOf<ImageViewerRequest?>(null) }
+    val openImageViewer: (List<ViewerImage>, Int) -> Unit = { images, index ->
+        if (images.isNotEmpty()) {
+            imageViewerRequest = ImageViewerRequest(images, index)
+            openRoute(Route.ImageViewer)
+        }
+    }
 
     var hasMediaPermission by remember { mutableStateOf(context.hasMediaPermission()) }
     val mediaLibrary = rememberMediaLibrary(hasMediaPermission, filterShortAudio)
@@ -2109,6 +2118,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onRequestMediaPermission = requestMediaPermission,
                         onRefreshLibrary = mediaLibrary::refresh,
                         onOpenLibrary = { openRoute(Route.Library(it)) },
+                        onOpenImages = { openRoute(Route.Images) },
                         onPlayMedia = { entry ->
                             startMedia(
                                 uri = entry.uri,
@@ -2445,6 +2455,20 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     libraryPage(route.kind, route.folderPath, false, 0.dp, true) {}
                 }
 
+                entry<Route.Images> {
+                    ImagesScreen(
+                        library = publicLibrary,
+                        loading = mediaLibrary.loading,
+                        onRefreshLibrary = mediaLibrary::refresh,
+                        onBack = popRoute,
+                        onOpenImage = openImageViewer,
+                    )
+                }
+
+                entry<Route.ImageViewer> {
+                    imageViewerRequest?.let { ImageViewerScreen(it, onBack = popRoute) }
+                }
+
                 entry<Route.Private>(transition = NavTransitions.Expansion) { route ->
                     PrivateSpaceScreen(
                         store = privateStore,
@@ -2628,6 +2652,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 onOpenFolder = { folderPath -> openRoute(Route.Remote(source.id, folderPath)) },
                                 onPlay = { url, name, playlist -> startMedia(url, name, history.positionFor(url), playlist = playlist) },
                                 onPlayAudioQueue = playRemoteQueue,
+                                onViewImages = openImageViewer,
                                 certificateTrusted = source.trustedCertSha256.isNotEmpty(),
                                 onTrustCertificate = { sha256 ->
                                     // Persist the pin, then reopen the source with it so the listing reloads.

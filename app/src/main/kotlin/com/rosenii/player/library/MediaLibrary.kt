@@ -66,6 +66,8 @@ data class MediaLibrary(
     val videos: List<MediaEntry> = emptyList(),
     val music: List<MediaEntry> = emptyList(),
     val folders: List<MediaFolder> = emptyList(),
+    /** Pictures of the device (MediaStore images), newest first; kept apart from [items], which are playable. */
+    val images: List<MediaEntry> = emptyList(),
 ) {
     val isEmpty: Boolean get() = items.isEmpty()
 
@@ -102,19 +104,42 @@ data class MediaLibrary(
  */
 fun mediaPermissionSteps(): List<Array<String>> = when {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> listOf(
-        arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
+        arrayOf(
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        ),
         arrayOf(Manifest.permission.READ_MEDIA_AUDIO),
     )
 
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> listOf(
-        arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO),
+        arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_IMAGES),
     )
 
     else -> listOf(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
 }
 
 /** True when any part of the library can be read (Android 14 may grant only selected videos). */
-fun Context.hasMediaPermission(): Boolean = canReadVideos() || canReadAudio()
+fun Context.hasMediaPermission(): Boolean = canReadVideos() || canReadAudio() || canReadImages()
+
+fun Context.canReadImages(): Boolean = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+        isGranted(Manifest.permission.READ_MEDIA_IMAGES) ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                isGranted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+    }
+
+    else -> isGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+/** The permissions the pictures page asks for on its own (Android 14+ also offers "select photos"). */
+fun imagePermissionRequest(): Array<String> = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+        arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
 
 fun Context.canReadVideos(): Boolean = when {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
@@ -190,6 +215,7 @@ fun rememberMediaLibrary(permissionGranted: Boolean, filterShortAudio: Boolean =
 private fun readLibrary(context: Context, minAudioDurationMs: Long): MediaLibrary {
     val videos = if (context.canReadVideos()) queryMedia(context, isVideo = true) else emptyList()
     val music = if (context.canReadAudio()) queryMedia(context, isVideo = false, minDurationMs = minAudioDurationMs) else emptyList()
+    val images = if (context.canReadImages()) queryImages(context) else emptyList()
     val items = (videos + music).sortedByDescending { it.dateAddedMs }
     val folders = items
         .groupBy { it.folderPath }
@@ -200,6 +226,7 @@ private fun readLibrary(context: Context, minAudioDurationMs: Long): MediaLibrar
         videos = videos.sortedByDescending { it.dateAddedMs },
         music = music.sortedByDescending { it.dateAddedMs },
         folders = folders,
+        images = images,
     )
 }
 
@@ -284,6 +311,56 @@ private fun queryMedia(context: Context, isVideo: Boolean, minDurationMs: Long =
                         folderPath = if (path.isBlank()) ROOT_FOLDER_PATH else path,
                         folderName = folderName,
                         isVideo = isVideo,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+private fun queryImages(context: Context): List<MediaEntry> {
+    val collection: Uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val relativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    val folderColumn = if (relativePath) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
+    val columns = arrayOf(
+        MediaStore.MediaColumns._ID,
+        MediaStore.MediaColumns.DISPLAY_NAME,
+        MediaStore.MediaColumns.DATE_ADDED,
+        MediaStore.MediaColumns.SIZE,
+        MediaStore.MediaColumns.MIME_TYPE,
+        folderColumn,
+    )
+    val cursor = runCatching {
+        context.contentResolver.query(collection, columns, null, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC")
+    }.getOrNull() ?: return emptyList()
+    return cursor.use { c ->
+        val idIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+        val nameIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+        val dateIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+        val sizeIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+        val mimeIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+        val folderIndex = c.getColumnIndex(folderColumn)
+        buildList(c.count) {
+            while (c.moveToNext()) {
+                val id = c.getLong(idIndex)
+                if (id <= 0L) continue
+                val fileName = c.getString(nameIndex) ?: continue
+                val path = if (folderIndex >= 0) c.getString(folderIndex).toFolderPath(isRelativePath = relativePath) else ""
+                add(
+                    MediaEntry(
+                        id = id,
+                        uri = ContentUris.withAppendedId(collection, id).toString(),
+                        fileName = fileName,
+                        title = fileName.substringBeforeLast('.'),
+                        artist = null,
+                        album = null,
+                        durationMs = 0L,
+                        dateAddedMs = if (c.isNull(dateIndex)) 0L else c.getLong(dateIndex) * 1_000L,
+                        sizeBytes = if (c.isNull(sizeIndex)) 0L else c.getLong(sizeIndex),
+                        mimeType = c.getString(mimeIndex),
+                        folderPath = if (path.isBlank()) ROOT_FOLDER_PATH else path,
+                        folderName = path.substringAfterLast('/'),
+                        isVideo = false,
                     ),
                 )
             }

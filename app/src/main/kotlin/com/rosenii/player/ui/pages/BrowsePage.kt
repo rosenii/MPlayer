@@ -64,6 +64,7 @@ fun BrowsePage(
     onRequestPermission: () -> Unit,
     onRefreshLibrary: () -> Unit,
     onOpenLibrary: (LibraryKind) -> Unit,
+    onOpenImages: () -> Unit = {},
     onOpenFile: () -> Unit,
     onPlayStream: (String) -> Unit,
     onPullDown: (() -> Unit)? = null,
@@ -125,6 +126,12 @@ fun BrowsePage(
                         summary = pluralStringResource(R.plurals.media_count_folders, library.folders.size, library.folders.size),
                         icon = MiuixIcons.Symbol.Folder,
                         onClick = { onOpenLibrary(LibraryKind.Folders) },
+                    )
+                    LibraryArrow(
+                        title = stringResource(R.string.browse_images),
+                        summary = stringResource(R.string.images_count, library.images.size),
+                        icon = MiuixIcons.Symbol.File,
+                        onClick = onOpenImages,
                     )
                     LibraryArrow(
                         title = stringResource(R.string.browse_rescan),

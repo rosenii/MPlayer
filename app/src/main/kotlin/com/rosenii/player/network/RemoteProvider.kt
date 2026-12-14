@@ -41,6 +41,18 @@ val RemoteEntry.mediaKind: RemoteMediaKind?
         }
     }
 
+/** Pictures ("图像和写真"): by MIME type first, file extension second. They are viewed, not played, and never hidden as "non-media". */
+val RemoteEntry.isImage: Boolean
+    get() {
+        if (isDirectory) return false
+        if (mimeType?.lowercase()?.startsWith("image/") == true) return true
+        return name.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
+    }
+
+private val IMAGE_EXTENSIONS = setOf(
+    "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "jfif", "tif", "tiff",
+)
+
 private val VIDEO_EXTENSIONS = setOf(
     "mp4", "m4v", "mkv", "webm", "avi", "mov", "wmv", "flv", "ts", "m2ts", "mts",
     "mpg", "mpeg", "vob", "3gp", "rmvb", "rm", "ogv", "m3u8", "mpd",
@@ -120,6 +132,11 @@ interface RemoteProvider {
      * once (authentication or a redirect can make the request be sent again), each call returning a fresh stream.
      */
     suspend fun upload(directory: String, name: String, mimeType: String?, sizeBytes: Long, open: () -> InputStream) {
+        throw RemoteException(RemoteException.Reason.Unsupported)
+    }
+
+    /** Creates the directory [name] inside [directory] (relative to the source root, "" for the root). */
+    suspend fun createFolder(directory: String, name: String) {
         throw RemoteException(RemoteException.Reason.Unsupported)
     }
 }

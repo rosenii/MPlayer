@@ -258,6 +258,12 @@ class OpenListProvider(private val endpoint: OpenListEndpoint) : RemoteProvider 
         }
     }
 
+    /** `POST /api/fs/mkdir`. */
+    override suspend fun createFolder(directory: String, name: String) {
+        val target = endpoint.absolutePath(if (directory.isEmpty()) name else "$directory/$name")
+        call("fs", "mkdir", body = JSONObject().put("path", target))
+    }
+
     /** POST to `/api/<segments>` and returns `data`. Logs in first when there is a username and re-logs in once if the token expired. */
     private suspend fun call(vararg segments: String, body: JSONObject): JSONObject? {
         var retriedLogin = false

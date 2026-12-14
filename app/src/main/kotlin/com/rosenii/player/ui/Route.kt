@@ -24,6 +24,12 @@ sealed interface Route : NavKey {
      */
     data class Library(val kind: LibraryKind, val folderPath: String? = null) : Route
 
+    /** The device's pictures ("图像和写真"), opened from Browse → Media library. */
+    data object Images : Route
+
+    /** Full-screen picture viewer; what it shows lives in MPlayerApp, because a picture list cannot travel in a route key. */
+    data object ImageViewer : Route
+
     /**
      * A network source listing, opened at [path] (relative to the source root, "" for the root; a favorite
      * folder opens deeper). Only the id travels in the route; the source itself lives in MPlayerApp.

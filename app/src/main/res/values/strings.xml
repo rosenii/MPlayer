@@ -936,4 +936,11 @@
     <string name="remote_upload_done">Uploaded %1$d files</string>
     <string name="remote_upload_partial">Uploaded %1$d, failed %2$d: %3$s</string>
     <string name="remote_upload_failed">Upload failed: %1$s</string>
+    <string name="remote_upload_file">Upload files</string>
+    <string name="remote_new_folder">New folder</string>
+    <string name="remote_new_folder_failed">Couldn\'t create the folder: %1$s</string>
+    <string name="browse_images">Images &amp; Photos</string>
+    <string name="images_count">%1$d pictures</string>
+    <string name="library_empty_images">No pictures found</string>
+    <string name="image_load_failed">Can\'t load this picture</string>
 </resources>
