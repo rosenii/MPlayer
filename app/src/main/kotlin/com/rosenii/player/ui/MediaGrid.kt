@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +29,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val GRID_COLUMNS = 2
 private val GridArtworkHeight = 96.dp
+
+/**
+ * Width / height of a grid card's artwork at this screen width (two columns, 8 dp gaps, 8 dp card padding). A video row
+ * in the list shows its preview in this same shape, scaled down, so switching layouts keeps the picture's proportions.
+ */
+@Composable
+internal fun gridArtworkAspect(): Float {
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val cardWidth = (screenWidth - PageHorizontalPadding * 2 - 8.dp) / GRID_COLUMNS
+    return ((cardWidth - 16.dp) / GridArtworkHeight).coerceIn(1f, 2.2f)
+}
 
 /** Adds a media list in the layout chosen in Settings (single-column rows or two-column cards). */
 fun LazyListScope.mediaItems(

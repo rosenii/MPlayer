@@ -155,8 +155,10 @@ fun MediaRowCard(
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
-        // The text (with the usual 16 dp above and below) decides the row height; the artwork is a square
-        // as tall as the row minus a small inset, so it fills almost the whole row.
+        // The text (with the usual 16 dp above and below) decides the row height; the artwork is as tall as the
+        // row minus a small inset, so it fills almost the whole row. Music is a square; a video's preview has the
+        // grid card's proportions (a smaller copy of it).
+        val artworkAspect = if (entry.isVideo && artwork == null) gridArtworkAspect() else 1f
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -168,7 +170,7 @@ fun MediaRowCard(
                     .then(NoIntrinsics)
                     .padding(MediaRowArtworkInset)
                     .fillMaxHeight()
-                    .aspectRatio(1f),
+                    .aspectRatio(artworkAspect),
             ) {
                 if (artwork != null) {
                     artwork(Modifier.fillMaxSize(), 12.dp, 28.dp)
