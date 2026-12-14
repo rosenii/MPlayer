@@ -2647,7 +2647,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 privateKeys = privateKeys,
                                 onSetPrivate = setPrivateGated,
                                 provider = provider,
-                                fileLayout = layoutSettings.layoutFor(ViewPage.Network),
+                                fileLayout = layoutSettings.layoutFor(ViewPage.Remote),
+                                view = layoutSettings.remoteView,
+                                onViewChange = { view ->
+                                    val updated = layoutSettings.withView(ViewPage.Remote, view)
+                                    layoutSettings = updated
+                                    LayoutSettings.write(prefs, updated)
+                                },
                                 onBack = popRoute,
                                 onOpenFolder = { folderPath -> openRoute(Route.Remote(source.id, folderPath)) },
                                 onPlay = { url, name, playlist -> startMedia(url, name, history.positionFor(url), playlist = playlist) },

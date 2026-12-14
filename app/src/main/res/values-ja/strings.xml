@@ -679,4 +679,5 @@
     <string name="artist_region_japan_korea">日韓</string>
     <string name="artist_search_hint">アーティストを検索</string>
     <string name="artist_search_in_source">音源で「%1$s」を検索</string>
+    <string name="remote_upload_progress">アップロード中 %1$d/%2$d · %3$s</string>
 </resources>

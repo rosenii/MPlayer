@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,10 +40,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -66,6 +70,10 @@ import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.FolderItem
 import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.PageHorizontalPadding
+import com.rosenii.player.ui.PageView
+import com.rosenii.player.ui.PageViewMenu
+import com.rosenii.player.ui.SortKey
+import com.rosenii.player.ui.ViewPage
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.ShellHost
@@ -84,6 +92,7 @@ import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -106,11 +115,14 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.text.DateFormat
 import java.util.Date
 
@@ -154,6 +166,9 @@ fun RemoteBrowserScreen(
     initialPath: String = "",
     certificateTrusted: Boolean = false,
     onTrustCertificate: (sha256: String) -> Unit = {},
+    /** Sort / list-or-grid choice of the top-bar menu, kept by the caller (shared by every folder of every source). */
+    view: PageView = PageView.ByName,
+    onViewChange: (PageView) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -227,10 +242,18 @@ fun RemoteBrowserScreen(
         reload++
     }
 
+    val lazyState = rememberLazyListState()
+
     // "Add": uploads local files into the folder being shown (providers that support it: WebDAV, OpenList).
     var uploading by remember { mutableStateOf(false) }
+    // Shown under the top bar: the running upload's progress, then (after a failure) what failed and a retry button.
+    var uploadStatus by remember { mutableStateOf<UploadStatus?>(null) }
+    var uploadSent by remember { mutableLongStateOf(0L) }
+    var uploadFailure by remember { mutableStateOf<UploadFailure?>(null) }
     var showAddMenu by remember { mutableStateOf(false) }
     val addAnchor = rememberGlassPopupAnchor()
+    var showSortMenu by remember { mutableStateOf(false) }
+    val sortAnchor = rememberGlassPopupAnchor()
     var showNewFolder by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     val createFolder: (String) -> Unit = { rawName ->
@@ -253,26 +276,33 @@ fun RemoteBrowserScreen(
             }
         }
     }
-    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty() || uploading) return@rememberLauncherForActivityResult
+    val runUpload: (List<Uri>) -> Unit = run@{ uris ->
+        if (uris.isEmpty() || uploading) return@run
         scope.launch {
             uploading = true
-            Toast.makeText(context, context.getString(R.string.remote_uploading, uris.size), Toast.LENGTH_SHORT).show()
+            uploadFailure = null
+            lazyState.scrollToItem(0)
             var succeeded = 0
-            var failed = 0
+            val failedUris = ArrayList<Uri>()
             var firstError: String? = null
             try {
-                for (uri in uris) {
+                uris.forEachIndexed { index, uri ->
+                    uploadSent = 0L
+                    uploadStatus = UploadStatus(index + 1, uris.size, "", 0L)
                     try {
                         val info = withContext(Dispatchers.IO) { queryUploadInfo(context, uri) }
+                        uploadStatus = UploadStatus(index + 1, uris.size, info.name, info.sizeBytes)
                         provider.upload(path, info.name, info.mimeType, info.sizeBytes) {
-                            context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
+                            // The request can be sent again (authentication, a redirect): progress starts over with each stream.
+                            uploadSent = 0L
+                            val stream = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
+                            CountingInputStream(stream) { uploadSent = it }
                         }
                         succeeded++
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        failed++
+                        failedUris += uri
                         if (firstError == null) {
                             firstError = if (e is RemoteException) {
                                 context.getString(errorMessage(e.reason)) + (e.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
@@ -284,47 +314,62 @@ fun RemoteBrowserScreen(
                 }
             } finally {
                 uploading = false
+                uploadStatus = null
             }
             if (succeeded > 0) refresh()
-            val message = when {
-                failed == 0 -> context.getString(R.string.remote_upload_done, succeeded)
-                succeeded == 0 -> context.getString(R.string.remote_upload_failed, firstError.orEmpty())
-                else -> context.getString(R.string.remote_upload_partial, succeeded, failed, firstError.orEmpty())
+            if (failedUris.isEmpty()) {
+                Toast.makeText(context, context.getString(R.string.remote_upload_done, succeeded), Toast.LENGTH_SHORT).show()
+            } else {
+                uploadFailure = UploadFailure(succeeded, failedUris, firstError.orEmpty())
             }
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
+    }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        runUpload(uris)
     }
 
     // What the user is asked to type after an OtpRequired / PasswordRequired failure (a two-factor code or a folder password).
     var pendingSecret by remember { mutableStateOf<RemoteException.Reason?>(null) }
     var secretInput by remember { mutableStateOf("") }
     val entries = (loadState as? RemoteLoadState.Loaded)?.entries.orEmpty()
+    // The top-bar sort menu: names in natural order ("Episode 2" before "Episode 10"), or by modified time (newest first
+    // unless ascending). "Default" is the name order with the direction inverted, as on the Music page.
+    val sortEntries: (List<RemoteEntry>) -> List<RemoteEntry> = remember(view) {
+        { list ->
+            val byName = list.sortedWith(compareBy(NaturalNameComparator) { it.name })
+            when (view.sort) {
+                SortKey.Default -> if (view.ascending) byName.asReversed() else byName
+                SortKey.Name -> if (view.ascending) byName else byName.asReversed()
+                else -> byName.sortedBy { it.modifiedMs }.let { if (view.ascending) it else it.asReversed() }
+            }
+        }
+    }
     // Folders and files moved into the private space are hidden here like everywhere else.
-    val folders = remember(entries, privateKeys) {
+    val folders = remember(entries, privateKeys, sortEntries) {
         entries
             .filter { it.isDirectory && favoriteKey(FavoriteKind.RemoteFolder, sourceId, it.path) !in privateKeys }
-            .sortedWith(compareBy(NaturalNameComparator) { it.name })
+            .let(sortEntries)
     }
-    val files = remember(entries, privateKeys) {
+    val files = remember(entries, privateKeys, sortEntries) {
         entries
             .filter { it.mediaKind != null && favoriteKey(FavoriteKind.RemoteFile, sourceId, it.path) !in privateKeys }
-            .sortedWith(compareBy(NaturalNameComparator) { it.name })
+            .let(sortEntries)
     }
     // 隐藏非媒体文件 (the 网络源 tab's more menu) is on by default; off also lists the files that are neither video nor audio.
     val hideNonMedia = remember { NetworkBrowseSettings.hideNonMedia(context) }
     // Pictures are viewable, so 隐藏非媒体文件 does not hide them.
-    val imageFiles = remember(entries, privateKeys) {
+    val imageFiles = remember(entries, privateKeys, sortEntries) {
         entries
             .filter { it.isImage && favoriteKey(FavoriteKind.RemoteFile, sourceId, it.path) !in privateKeys }
-            .sortedWith(compareBy(NaturalNameComparator) { it.name })
+            .let(sortEntries)
     }
-    val otherFiles = remember(entries, privateKeys, hideNonMedia) {
+    val otherFiles = remember(entries, privateKeys, hideNonMedia, sortEntries) {
         if (hideNonMedia) {
             emptyList()
         } else {
             entries
                 .filter { !it.isDirectory && it.mediaKind == null && !it.isImage && favoriteKey(FavoriteKind.RemoteFile, sourceId, it.path) !in privateKeys }
-                .sortedWith(compareBy(NaturalNameComparator) { it.name })
+                .let(sortEntries)
         }
     }
     val folderRows = remember(folders) { folders.map { FolderItem(key = it.path, name = it.name) } }
@@ -446,7 +491,6 @@ fun RemoteBrowserScreen(
     val style = GlassDefaults.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
-    val lazyState = rememberLazyListState()
     val scrollBehavior = MiuixScrollBehavior()
     val contentUnderTopBar = remember(lazyState, scrollBehavior) {
         computedStateOf { lazyState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
@@ -475,6 +519,22 @@ fun RemoteBrowserScreen(
                         }
                     },
                     actions = {
+                        GlassIconButton(
+                            onClick = { showSortMenu = true },
+                            modifier = Modifier.glassPopupAnchor(
+                                anchor = sortAnchor,
+                                cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                floating = true,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                contentDescription = stringResource(R.string.sort_title),
+                                modifier = Modifier.size(28.dp).glassPopupAnchorContent(sortAnchor),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         if (provider.supportsUpload) {
                             GlassIconButton(
                                 onClick = { if (!uploading) showAddMenu = true },
@@ -528,6 +588,19 @@ fun RemoteBrowserScreen(
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(lazyState, scrollBehavior, innerPadding) {
+                        val progress = uploadStatus
+                        val failure = uploadFailure
+                        if (progress != null || failure != null) {
+                            item(key = "upload-status") {
+                                UploadBanner(
+                                    status = progress,
+                                    sent = uploadSent,
+                                    failure = failure,
+                                    onRetry = { failure?.let { runUpload(it.uris) } },
+                                    onDismiss = { uploadFailure = null },
+                                )
+                            }
+                        }
                         when (val current = loadState) {
                             RemoteLoadState.Loading -> item(key = "remote-loading") {
                                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
@@ -654,6 +727,16 @@ fun RemoteBrowserScreen(
                 }
             }
         }
+        PageViewMenu(
+            show = showSortMenu,
+            onDismissRequest = { showSortMenu = false },
+            anchor = sortAnchor,
+            backdrop = backdrop,
+            page = ViewPage.Remote,
+            effectiveLayout = fileLayout,
+            view = view,
+            onViewChange = onViewChange,
+        )
         val manageItem = managing
         ManageDialog(
             show = manageItem != null,
@@ -935,4 +1018,98 @@ private fun queryUploadInfo(context: Context, uri: Uri): UploadInfo {
     val mime = resolver.getType(uri)?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
         ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase())
     return UploadInfo(fileName, mime, size)
+}
+
+/** The file being uploaded ([index] of [total], 1-based) and its exact [size]; [name] is empty until the file is looked up. */
+private data class UploadStatus(val index: Int, val total: Int, val name: String, val size: Long)
+
+/** What is left after an upload finished with errors: the files that failed (to send again), how many went through, and why the first failed. */
+private data class UploadFailure(val succeeded: Int, val uris: List<Uri>, val error: String)
+
+/** Counts the bytes read from [input] and reports the total, at most about every 128 KB (and when the stream closes). */
+private class CountingInputStream(input: InputStream, private val onProgress: (Long) -> Unit) : FilterInputStream(input) {
+    private var total = 0L
+    private var reported = 0L
+
+    private fun add(n: Int) {
+        total += n
+        if (total - reported >= 128 * 1024) {
+            reported = total
+            onProgress(total)
+        }
+    }
+
+    override fun read(): Int = super.read().also { if (it >= 0) add(1) }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) add(it) }
+
+    override fun close() {
+        if (total != reported) onProgress(total)
+        super.close()
+    }
+}
+
+/** The card under the top bar: upload progress, or what failed with Retry / Cancel. */
+@Composable
+private fun UploadBanner(
+    status: UploadStatus?,
+    sent: Long,
+    failure: UploadFailure?,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            if (status != null) {
+                val fraction = if (status.size > 0L) (sent.toFloat() / status.size).coerceIn(0f, 1f) else 0f
+                Text(
+                    text = stringResource(R.string.remote_upload_progress, status.index, status.total, status.name),
+                    color = MiuixTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                LinearProgressIndicator(
+                    progress = fraction,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
+                if (status.size > 0L) {
+                    Text(
+                        text = "${Formatter.formatShortFileSize(context, sent.coerceAtMost(status.size))} / " +
+                            "${Formatter.formatShortFileSize(context, status.size)} · ${(fraction * 100).toInt()}%",
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            } else if (failure != null) {
+                Text(
+                    text = if (failure.succeeded > 0) {
+                        stringResource(R.string.remote_upload_partial, failure.succeeded, failure.uris.size, failure.error)
+                    } else {
+                        stringResource(R.string.remote_upload_failed, failure.error)
+                    },
+                    color = MiuixTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = stringResource(R.string.remote_retry),
+                        onClick = onRetry,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                    )
+                }
+            }
+        }
+    }
 }

@@ -30,6 +30,8 @@ data class LayoutSettings(
     val musicView: PageView = PageView.ByName,
     val foldersView: PageView = PageView(),
     val networkView: PageView = PageView(),
+    /** The shared file browser of WebDAV / OpenList / SMB / FTP sources. Starts out sorted by name, A to Z. */
+    val remoteView: PageView = PageView.ByName,
     val privateView: PageView = PageView(),
     val listenHistoryView: PageView = PageView(),
     /** Music player: animated "flowing light" colour wash instead of a still gradient. */
@@ -65,6 +67,7 @@ data class LayoutSettings(
         ViewPage.Music -> musicView
         ViewPage.Folders -> foldersView
         ViewPage.Network -> networkView
+        ViewPage.Remote -> remoteView
         ViewPage.Private -> privateView
         ViewPage.ListenHistory, ViewPage.VideoHistory -> listenHistoryView
     }
@@ -75,6 +78,7 @@ data class LayoutSettings(
         ViewPage.Music -> copy(musicView = view)
         ViewPage.Folders -> copy(foldersView = view)
         ViewPage.Network -> copy(networkView = view)
+        ViewPage.Remote -> copy(remoteView = view)
         ViewPage.Private -> copy(privateView = view)
         ViewPage.ListenHistory, ViewPage.VideoHistory -> copy(listenHistoryView = view)
     }
@@ -90,6 +94,7 @@ data class LayoutSettings(
         musicView = musicView.copy(layout = null),
         foldersView = foldersView.copy(layout = null),
         networkView = networkView.copy(layout = null),
+        remoteView = remoteView.copy(layout = null),
         privateView = privateView.copy(layout = null),
         listenHistoryView = listenHistoryView.copy(layout = null),
     )
@@ -109,6 +114,7 @@ data class LayoutSettings(
         private const val KEY_VIEW_MUSIC = "view_music"
         private const val KEY_VIEW_FOLDERS = "view_folders"
         private const val KEY_VIEW_NETWORK = "view_network"
+        private const val KEY_VIEW_REMOTE = "view_remote"
         private const val KEY_VIEW_PRIVATE = "view_private"
         private const val KEY_VIEW_LISTEN_HISTORY = "view_listen_history"
         private const val KEY_MUSIC_FLOW = "music_flow_background"
@@ -135,6 +141,7 @@ data class LayoutSettings(
             musicView = PageView.decode(prefs.getString(KEY_VIEW_MUSIC, null) ?: prefs.getString(KEY_VIEW_MEDIA, null), PageView.ByName),
             foldersView = PageView.decode(prefs.getString(KEY_VIEW_FOLDERS, null) ?: prefs.getString(KEY_VIEW_MEDIA, null)),
             networkView = PageView.decode(prefs.getString(KEY_VIEW_NETWORK, null)),
+            remoteView = PageView.decode(prefs.getString(KEY_VIEW_REMOTE, null), PageView.ByName),
             privateView = PageView.decode(prefs.getString(KEY_VIEW_PRIVATE, null)),
             listenHistoryView = PageView.decode(prefs.getString(KEY_VIEW_LISTEN_HISTORY, null)),
             musicFlowBackground = prefs.getBoolean(KEY_MUSIC_FLOW, false),
@@ -158,6 +165,7 @@ data class LayoutSettings(
                 .putString(KEY_VIEW_MUSIC, settings.musicView.encode())
                 .putString(KEY_VIEW_FOLDERS, settings.foldersView.encode())
                 .putString(KEY_VIEW_NETWORK, settings.networkView.encode())
+                .putString(KEY_VIEW_REMOTE, settings.remoteView.encode())
                 .putString(KEY_VIEW_PRIVATE, settings.privateView.encode())
                 .putString(KEY_VIEW_LISTEN_HISTORY, settings.listenHistoryView.encode())
                 .putBoolean(KEY_MUSIC_FLOW, settings.musicFlowBackground)

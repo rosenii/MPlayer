@@ -689,4 +689,5 @@
     <string name="artist_region_japan_korea">Japon et Corée</string>
     <string name="artist_search_hint">Rechercher des artistes</string>
     <string name="artist_search_in_source">Rechercher « %1$s » dans la source musicale</string>
+    <string name="remote_upload_progress">Envoi %1$d/%2$d · %3$s</string>
 </resources>
