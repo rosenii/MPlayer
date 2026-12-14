@@ -931,4 +931,9 @@
     <string name="discover_bar_idle">Not playing</string>
     <string name="discover_bar_list_search_hint">Search this list</string>
     <string name="discover_bar_search_in">Search in %1$s</string>
+    <string name="remote_upload_add">Add</string>
+    <string name="remote_uploading">Uploading %1$d files…</string>
+    <string name="remote_upload_done">Uploaded %1$d files</string>
+    <string name="remote_upload_partial">Uploaded %1$d, failed %2$d: %3$s</string>
+    <string name="remote_upload_failed">Upload failed: %1$s</string>
 </resources>

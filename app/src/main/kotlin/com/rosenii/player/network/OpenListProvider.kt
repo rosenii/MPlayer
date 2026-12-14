@@ -11,6 +11,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InputStream
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -215,6 +217,45 @@ class OpenListProvider(private val endpoint: OpenListEndpoint) : RemoteProvider 
             null
         }
         return fresh ?: entry.url ?: endpoint.downloadUrl(absolute, null).toString()
+    }
+
+    override val supportsUpload: Boolean get() = true
+
+    private val uploadClient by lazy { client.forUpload() }
+
+    /**
+     * `PUT /api/fs/put` with the target path in the `File-Path` header (percent-encoded) and the file as the body.
+     * Re-logs in once when the token expired. An existing file of the same name is replaced.
+     */
+    override suspend fun upload(directory: String, name: String, mimeType: String?, sizeBytes: Long, open: () -> InputStream) {
+        val parent = endpoint.absolutePath(directory)
+        val target = endpoint.absolutePath(if (directory.isEmpty()) name else "$directory/$name")
+        var retriedLogin = false
+        while (true) {
+            val token = if (endpoint.username.isNotEmpty()) tokenOrLogin() else null
+            val request = Request.Builder()
+                .url(endpoint.apiUrl("api", "fs", "put"))
+                .put(streamingBody(mimeType, sizeBytes, open))
+                .header("File-Path", URLEncoder.encode(target, "UTF-8").replace("+", "%20"))
+                .apply {
+                    if (token != null) header("Authorization", token)
+                    passwordFor(parent).takeIf { it.isNotEmpty() }?.let { header("Password", it) }
+                }
+                .build()
+            val answer = try {
+                uploadClient.newCall(request).fetch(::reply)
+            } catch (e: IOException) {
+                if (e.isCertificateProblem()) throw RemoteException(RemoteException.Reason.Certificate, e.message, e)
+                throw RemoteException(RemoteException.Reason.Network, e.message, e)
+            }
+            if (answer.code == 401 && token != null && !retriedLogin) {
+                OpenListSessions.removeToken(endpoint.sessionKey)
+                retriedLogin = true
+                continue
+            }
+            answer.requireOk()
+            return
+        }
     }
 
     /** POST to `/api/<segments>` and returns `data`. Logs in first when there is a username and re-logs in once if the token expired. */

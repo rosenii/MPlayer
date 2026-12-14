@@ -90,6 +90,35 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
         propfind(endpoint.urlFor("", directory = true), depth = "0") { r -> requireSuccess(r.code) }
     }
 
+    override val supportsUpload: Boolean get() = true
+
+    private val uploadClient by lazy { client.forUpload() }
+
+    /** `PUT` of the file into [directory]; WebDAV servers replace an existing file. */
+    override suspend fun upload(directory: String, name: String, mimeType: String?, sizeBytes: Long, open: () -> InputStream) {
+        val childPath = if (directory.isEmpty()) name else "$directory/$name"
+        val request = Request.Builder()
+            .url(endpoint.urlFor(childPath, directory = false))
+            .put(streamingBody(mimeType, sizeBytes, open))
+            .build()
+        try {
+            uploadClient.newCall(request).fetch { r ->
+                when (r.code) {
+                    200, 201, 204 -> Unit
+                    401 -> throw RemoteException(RemoteException.Reason.Unauthorized)
+                    // 405: the server does not accept PUT here (read-only share).
+                    403, 405 -> throw RemoteException(RemoteException.Reason.Forbidden)
+                    // 409: the parent directory does not exist.
+                    404, 409 -> throw RemoteException(RemoteException.Reason.NotFound)
+                    else -> throw RemoteException(RemoteException.Reason.Server, "HTTP ${r.code}")
+                }
+            }
+        } catch (e: IOException) {
+            if (e.isCertificateProblem()) throw RemoteException(RemoteException.Reason.Certificate, e.message, e)
+            throw RemoteException(RemoteException.Reason.Network, e.message, e)
+        }
+    }
+
     private suspend fun <T> propfind(url: HttpUrl, depth: String, read: (Response) -> T): T {
         val request = Request.Builder()
             .url(url)

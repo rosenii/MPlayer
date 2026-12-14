@@ -1,7 +1,13 @@
 package com.rosenii.player.ui.pages
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.text.format.Formatter
+import android.webkit.MimeTypeMap
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -64,7 +70,9 @@ import com.rosenii.player.ui.remoteVideoPlaylist
 import com.rosenii.player.ui.folderItems
 import com.rosenii.player.ui.mediaItems
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -84,12 +92,14 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
 
@@ -203,6 +213,50 @@ fun RemoteBrowserScreen(
     val refresh: () -> Unit = {
         cache.remove(path)
         reload++
+    }
+
+    // "Add": uploads local files into the folder being shown (providers that support it: WebDAV, OpenList).
+    var uploading by remember { mutableStateOf(false) }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty() || uploading) return@rememberLauncherForActivityResult
+        scope.launch {
+            uploading = true
+            Toast.makeText(context, context.getString(R.string.remote_uploading, uris.size), Toast.LENGTH_SHORT).show()
+            var succeeded = 0
+            var failed = 0
+            var firstError: String? = null
+            try {
+                for (uri in uris) {
+                    try {
+                        val info = withContext(Dispatchers.IO) { queryUploadInfo(context, uri) }
+                        provider.upload(path, info.name, info.mimeType, info.sizeBytes) {
+                            context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
+                        }
+                        succeeded++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed++
+                        if (firstError == null) {
+                            firstError = if (e is RemoteException) {
+                                context.getString(errorMessage(e.reason)) + (e.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+                            } else {
+                                e.message ?: e.javaClass.simpleName
+                            }
+                        }
+                    }
+                }
+            } finally {
+                uploading = false
+            }
+            if (succeeded > 0) refresh()
+            val message = when {
+                failed == 0 -> context.getString(R.string.remote_upload_done, succeeded)
+                succeeded == 0 -> context.getString(R.string.remote_upload_failed, firstError.orEmpty())
+                else -> context.getString(R.string.remote_upload_partial, succeeded, failed, firstError.orEmpty())
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
     }
 
     // What the user is asked to type after an OtpRequired / PasswordRequired failure (a two-factor code or a folder password).
@@ -384,6 +438,25 @@ fun RemoteBrowserScreen(
                                     tint = MiuixTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(26.dp),
                                 )
+                            }
+                        }
+                        if (provider.supportsUpload) {
+                            GlassIconButton(onClick = { if (!uploading) pickFiles.launch(arrayOf("*/*")) }) {
+                                if (uploading) {
+                                    InfiniteProgressIndicator(
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                        size = 22.dp,
+                                        strokeWidth = 2.dp,
+                                        orbitingDotSize = 2.5.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                                        contentDescription = stringResource(R.string.remote_upload_add),
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                }
                             }
                         }
                     },
@@ -670,4 +743,36 @@ private fun errorMessage(reason: RemoteException.Reason): Int = when (reason) {
     RemoteException.Reason.OtpRequired -> R.string.remote_error_otp_required
     RemoteException.Reason.PasswordRequired -> R.string.remote_error_password_required
     RemoteException.Reason.Unsupported -> R.string.remote_error_unsupported
+}
+
+private class UploadInfo(val name: String, val mimeType: String?, val sizeBytes: Long)
+
+/** File name, MIME type and exact byte length of a picked document (the length is counted when the provider hides it). */
+private fun queryUploadInfo(context: Context, uri: Uri): UploadInfo {
+    val resolver = context.contentResolver
+    var name: String? = null
+    var size = -1L
+    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+        if (c.moveToFirst()) {
+            c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = c.getString(it) }
+            c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !c.isNull(it) }?.let { size = c.getLong(it) }
+        }
+    }
+    val fileName = (name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file")
+        .replace('/', '_').replace('\\', '_').ifBlank { "file" }
+    if (size < 0L) {
+        size = resolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                total += n
+            }
+            total
+        } ?: throw IOException("Cannot open $uri")
+    }
+    val mime = resolver.getType(uri)?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
+        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase())
+    return UploadInfo(fileName, mime, size)
 }

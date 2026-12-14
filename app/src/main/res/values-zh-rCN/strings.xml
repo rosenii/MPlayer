@@ -926,4 +926,9 @@
     <string name="discover_bar_idle">未在播放</string>
     <string name="discover_bar_list_search_hint">在列表中搜索</string>
     <string name="discover_bar_search_in">在 %1$s 中搜索</string>
+    <string name="remote_upload_add">添加</string>
+    <string name="remote_uploading">正在上传 %1$d 个文件…</string>
+    <string name="remote_upload_done">已上传 %1$d 个文件</string>
+    <string name="remote_upload_partial">已上传 %1$d 个，失败 %2$d 个：%3$s</string>
+    <string name="remote_upload_failed">上传失败：%1$s</string>
 </resources>

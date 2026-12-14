@@ -1,5 +1,14 @@
 package com.rosenii.player.network
 
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okio.BufferedSink
+import okio.source
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
+
 /** One file or directory of a remote source. */
 data class RemoteEntry(
     val name: String,
@@ -101,7 +110,38 @@ interface RemoteProvider {
      * The caller then retries the request. Kept in memory for the lifetime of the provider only.
      */
     fun submitSecret(reason: RemoteException.Reason, secret: String, path: String) {}
+
+    /** Whether [upload] is implemented (WebDAV and OpenList); the remote browser only offers "Add" then. */
+    val supportsUpload: Boolean get() = false
+
+    /**
+     * Uploads one file into the directory [directory] (relative to the source root, "" for the root) under
+     * [name], replacing a file of the same name. [sizeBytes] is the exact length. [open] may be called more than
+     * once (authentication or a redirect can make the request be sent again), each call returning a fresh stream.
+     */
+    suspend fun upload(directory: String, name: String, mimeType: String?, sizeBytes: Long, open: () -> InputStream) {
+        throw RemoteException(RemoteException.Reason.Unsupported)
+    }
 }
+
+/** A request body that streams [open] (re-openable, never buffered in memory). */
+internal fun streamingBody(mimeType: String?, sizeBytes: Long, open: () -> InputStream): RequestBody =
+    object : RequestBody() {
+        override fun contentType(): MediaType? =
+            (mimeType ?: "application/octet-stream").toMediaTypeOrNull() ?: "application/octet-stream".toMediaTypeOrNull()
+
+        override fun contentLength(): Long = sizeBytes
+
+        override fun writeTo(sink: BufferedSink) {
+            open().use { sink.writeAll(it.source()) }
+        }
+    }
+
+/** [client] with timeouts that suit a large upload: the server may take minutes to answer after the last byte. */
+internal fun OkHttpClient.forUpload(): OkHttpClient = newBuilder()
+    .writeTimeout(2, TimeUnit.MINUTES)
+    .readTimeout(10, TimeUnit.MINUTES)
+    .build()
 
 /** Returns the provider for [source], or null when its type is not supported yet. */
 fun createRemoteProvider(source: NetworkSource): RemoteProvider? = when (source.type) {
