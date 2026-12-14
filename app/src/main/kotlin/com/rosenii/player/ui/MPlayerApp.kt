@@ -2691,9 +2691,12 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
             }
             // The update dialogs are glass dialogs, which only show inside a Scaffold (the popup host). Out here, above every
-            // page, there is none, so they get a transparent one of their own that sits on top of the navigation.
-            ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
-                UpdateDialogs(updater, backdrop = null)
+            // page, there is none, so they get a transparent one of their own. It exists only while a dialog is up: a
+            // full-screen Scaffold left over the navigation would take every touch.
+            if (updater.offer != null || updater.download != null) {
+                ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
+                    UpdateDialogs(updater, backdrop = null)
+                }
             }
         }
         }
