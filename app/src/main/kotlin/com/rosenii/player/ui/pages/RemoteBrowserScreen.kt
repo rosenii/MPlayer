@@ -525,7 +525,6 @@ fun RemoteBrowserScreen(
                 )
             },
         ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(lazyState, scrollBehavior, innerPadding) {
@@ -654,217 +653,216 @@ fun RemoteBrowserScreen(
                     }
                 }
             }
-            val manageItem = managing
-            ManageDialog(
-                show = manageItem != null,
-                onDismissRequest = { managing = null },
-                backdrop = backdrop,
-                name = manageItem?.name,
-                favorite = manageItem != null && manageItem.key in favoriteKeys,
-                onFavoriteChange = { checked ->
-                    if (manageItem != null) onSetFavorite(manageItem, checked)
-                },
-                privateSpace = manageItem != null && manageItem.key in privateKeys,
-                onPrivateChange = { checked ->
-                    if (manageItem != null) onSetPrivate(manageItem, checked)
-                },
-            )
-            val newFolderLabel = stringResource(R.string.remote_new_folder)
-            val uploadLabel = stringResource(R.string.remote_upload_file)
-            GlassIconDropdownMenu(
-                show = showAddMenu,
-                onDismissRequest = { showAddMenu = false },
-                anchor = addAnchor,
-                anchorContent = {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(26.dp),
-                    )
-                },
-                entries = listOf(
-                    DropdownEntry(
-                        listOf(
-                            DropdownItem(
-                                text = newFolderLabel,
-                                onClick = {
-                                    showAddMenu = false
-                                    newFolderName = ""
-                                    showNewFolder = true
-                                },
-                            ),
-                            DropdownItem(
-                                text = uploadLabel,
-                                onClick = {
-                                    showAddMenu = false
-                                    pickFiles.launch(arrayOf("*/*"))
-                                },
-                            ),
+        }
+        val manageItem = managing
+        ManageDialog(
+            show = manageItem != null,
+            onDismissRequest = { managing = null },
+            backdrop = backdrop,
+            name = manageItem?.name,
+            favorite = manageItem != null && manageItem.key in favoriteKeys,
+            onFavoriteChange = { checked ->
+                if (manageItem != null) onSetFavorite(manageItem, checked)
+            },
+            privateSpace = manageItem != null && manageItem.key in privateKeys,
+            onPrivateChange = { checked ->
+                if (manageItem != null) onSetPrivate(manageItem, checked)
+            },
+        )
+        val newFolderLabel = stringResource(R.string.remote_new_folder)
+        val uploadLabel = stringResource(R.string.remote_upload_file)
+        GlassIconDropdownMenu(
+            show = showAddMenu,
+            onDismissRequest = { showAddMenu = false },
+            anchor = addAnchor,
+            anchorContent = {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(26.dp),
+                )
+            },
+            entries = listOf(
+                DropdownEntry(
+                    listOf(
+                        DropdownItem(
+                            text = newFolderLabel,
+                            onClick = {
+                                showAddMenu = false
+                                newFolderName = ""
+                                showNewFolder = true
+                            },
+                        ),
+                        DropdownItem(
+                            text = uploadLabel,
+                            onClick = {
+                                showAddMenu = false
+                                pickFiles.launch(arrayOf("*/*"))
+                            },
                         ),
                     ),
                 ),
-                backdrop = backdrop,
-                collapseOnSelection = true,
-            )
-            GlassDialog(
-                show = showNewFolder,
-                onDismissRequest = { showNewFolder = false },
-                backdrop = backdrop,
-                title = newFolderLabel,
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    TextField(
-                        value = newFolderName,
-                        onValueChange = { newFolderName = it },
-                        label = newFolderLabel,
-                        singleLine = true,
-                        maxLines = 1,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ),
+            backdrop = backdrop,
+            collapseOnSelection = true,
+        )
+        GlassDialog(
+            show = showNewFolder,
+            onDismissRequest = { showNewFolder = false },
+            backdrop = backdrop,
+            title = newFolderLabel,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it },
+                    label = newFolderLabel,
+                    singleLine = true,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GlassDialogButton(
+                        onClick = { showNewFolder = false },
+                        modifier = Modifier.weight(1f),
                     ) {
-                        GlassDialogButton(
-                            onClick = { showNewFolder = false },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_cancel),
-                                style = MiuixTheme.textStyles.button,
-                            )
-                        }
-                        GlassDialogButton(
-                            onClick = {
-                                showNewFolder = false
-                                createFolder(newFolderName)
-                            },
-                            modifier = Modifier.weight(1f),
-                            role = GlassDialogButtonRole.Primary,
-                            enabled = newFolderName.isNotBlank(),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_confirm),
-                                style = MiuixTheme.textStyles.button,
-                            )
-                        }
-                    }
-                }
-            }
-            val certificate = pendingCertificate
-            GlassDialog(
-                show = certificate != null,
-                onDismissRequest = { pendingCertificate = null },
-                backdrop = backdrop,
-                title = stringResource(R.string.remote_cert_title),
-                summary = stringResource(
-                    if (certificateTrusted) R.string.remote_cert_changed_summary else R.string.remote_cert_summary,
-                ),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (certificate != null) {
-                        CertificateField(stringResource(R.string.remote_cert_subject), certificate.subject)
-                        if (!certificate.selfSigned) {
-                            CertificateField(stringResource(R.string.remote_cert_issuer), certificate.issuer)
-                        }
-                        CertificateField(
-                            stringResource(R.string.remote_cert_valid_until),
-                            DateFormat.getDateInstance(DateFormat.MEDIUM, LocalConfiguration.current.locales[0]).format(Date(certificate.notAfterMs)),
-                        )
-                        CertificateField(
-                            stringResource(R.string.remote_cert_fingerprint),
-                            CertFingerprint.pretty(certificate.sha256),
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            style = MiuixTheme.textStyles.button,
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    GlassDialogButton(
+                        onClick = {
+                            showNewFolder = false
+                            createFolder(newFolderName)
+                        },
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Primary,
+                        enabled = newFolderName.isNotBlank(),
                     ) {
-                        GlassDialogButton(
-                            onClick = { pendingCertificate = null },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_cancel),
-                                style = MiuixTheme.textStyles.button,
-                            )
-                        }
-                        GlassDialogButton(
-                            onClick = {
-                                val trusted = certificate?.sha256
-                                pendingCertificate = null
-                                if (trusted != null) onTrustCertificate(trusted)
-                            },
-                            modifier = Modifier.weight(1f),
-                            role = GlassDialogButtonRole.Primary,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.remote_cert_trust),
-                                style = MiuixTheme.textStyles.button,
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.action_confirm),
+                            style = MiuixTheme.textStyles.button,
+                        )
                     }
                 }
             }
-            val secretReason = pendingSecret
-            val isOtp = secretReason == RemoteException.Reason.OtpRequired
-            GlassDialog(
-                show = secretReason != null,
-                onDismissRequest = { pendingSecret = null },
-                backdrop = backdrop,
-                title = stringResource(if (isOtp) R.string.remote_otp_title else R.string.remote_folder_password_title),
-                summary = stringResource(if (isOtp) R.string.remote_otp_summary else R.string.remote_folder_password_summary),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    TextField(
-                        value = secretInput,
-                        // A two-factor code is digits only.
-                        onValueChange = { secretInput = if (isOtp) it.filter(Char::isDigit).take(8) else it },
-                        label = stringResource(if (isOtp) R.string.remote_otp_label else R.string.network_password),
-                        singleLine = true,
-                        maxLines = 1,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = if (isOtp) KeyboardType.NumberPassword else KeyboardType.Password,
-                        ),
-                        visualTransformation = if (isOtp) VisualTransformation.None else PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        }
+        val certificate = pendingCertificate
+        GlassDialog(
+            show = certificate != null,
+            onDismissRequest = { pendingCertificate = null },
+            backdrop = backdrop,
+            title = stringResource(R.string.remote_cert_title),
+            summary = stringResource(
+                if (certificateTrusted) R.string.remote_cert_changed_summary else R.string.remote_cert_summary,
+            ),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (certificate != null) {
+                    CertificateField(stringResource(R.string.remote_cert_subject), certificate.subject)
+                    if (!certificate.selfSigned) {
+                        CertificateField(stringResource(R.string.remote_cert_issuer), certificate.issuer)
+                    }
+                    CertificateField(
+                        stringResource(R.string.remote_cert_valid_until),
+                        DateFormat.getDateInstance(DateFormat.MEDIUM, LocalConfiguration.current.locales[0]).format(Date(certificate.notAfterMs)),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    CertificateField(
+                        stringResource(R.string.remote_cert_fingerprint),
+                        CertFingerprint.pretty(certificate.sha256),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GlassDialogButton(
+                        onClick = { pendingCertificate = null },
+                        modifier = Modifier.weight(1f),
                     ) {
-                        GlassDialogButton(
-                            onClick = { pendingSecret = null },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_cancel),
-                                style = MiuixTheme.textStyles.button,
-                            )
-                        }
-                        GlassDialogButton(
-                            onClick = {
-                                val reason = pendingSecret
-                                pendingSecret = null
-                                if (reason != null && secretInput.isNotBlank()) {
-                                    provider.submitSecret(reason, secretInput, path)
-                                    secretInput = ""
-                                    refresh()
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            role = GlassDialogButtonRole.Primary,
-                            enabled = secretInput.isNotBlank(),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_confirm),
-                                style = MiuixTheme.textStyles.button,
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            style = MiuixTheme.textStyles.button,
+                        )
+                    }
+                    GlassDialogButton(
+                        onClick = {
+                            val trusted = certificate?.sha256
+                            pendingCertificate = null
+                            if (trusted != null) onTrustCertificate(trusted)
+                        },
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Primary,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.remote_cert_trust),
+                            style = MiuixTheme.textStyles.button,
+                        )
                     }
                 }
             }
+        }
+        val secretReason = pendingSecret
+        val isOtp = secretReason == RemoteException.Reason.OtpRequired
+        GlassDialog(
+            show = secretReason != null,
+            onDismissRequest = { pendingSecret = null },
+            backdrop = backdrop,
+            title = stringResource(if (isOtp) R.string.remote_otp_title else R.string.remote_folder_password_title),
+            summary = stringResource(if (isOtp) R.string.remote_otp_summary else R.string.remote_folder_password_summary),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TextField(
+                    value = secretInput,
+                    // A two-factor code is digits only.
+                    onValueChange = { secretInput = if (isOtp) it.filter(Char::isDigit).take(8) else it },
+                    label = stringResource(if (isOtp) R.string.remote_otp_label else R.string.network_password),
+                    singleLine = true,
+                    maxLines = 1,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (isOtp) KeyboardType.NumberPassword else KeyboardType.Password,
+                    ),
+                    visualTransformation = if (isOtp) VisualTransformation.None else PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GlassDialogButton(
+                        onClick = { pendingSecret = null },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            style = MiuixTheme.textStyles.button,
+                        )
+                    }
+                    GlassDialogButton(
+                        onClick = {
+                            val reason = pendingSecret
+                            pendingSecret = null
+                            if (reason != null && secretInput.isNotBlank()) {
+                                provider.submitSecret(reason, secretInput, path)
+                                secretInput = ""
+                                refresh()
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Primary,
+                        enabled = secretInput.isNotBlank(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_confirm),
+                            style = MiuixTheme.textStyles.button,
+                        )
+                    }
+                }
             }
         }
     }
