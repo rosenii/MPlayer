@@ -53,7 +53,12 @@ class UpdateController(private val context: Context, private val scope: Coroutin
                     if (manual || !AppUpdate.isIgnored(context, result.release.version)) offer = result.release
                 UpdateCheck.UpToDate -> if (manual) toast(R.string.update_latest)
                 UpdateCheck.NoApk -> if (manual) toast(R.string.update_no_apk)
-                UpdateCheck.Failed -> if (manual) toast(R.string.update_check_failed)
+                UpdateCheck.Failed -> if (manual) {
+                    toast(R.string.update_check_failed)
+                } else {
+                    // The quiet check could not reach the server (no network yet at launch): the next start tries again.
+                    AppUpdate.autoChecked = false
+                }
             }
         }
     }

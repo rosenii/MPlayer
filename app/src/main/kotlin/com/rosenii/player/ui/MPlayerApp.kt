@@ -2052,7 +2052,6 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 updater.check(manual = false)
             }
         }
-        UpdateDialogs(updater, backdrop = null)
         // The Discover pages' floating bar: home button goes back to the app's first page, the capsule opens the player.
         val discoverBarHost = remember(player) {
             DiscoverBarHost(
@@ -2691,7 +2690,11 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     }
                 }
             }
-
+            // The update dialogs are glass dialogs, which only show inside a Scaffold (the popup host). Out here, above every
+            // page, there is none, so they get a transparent one of their own that sits on top of the navigation.
+            ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
+                UpdateDialogs(updater, backdrop = null)
+            }
         }
         }
     }
