@@ -233,7 +233,7 @@ private data class EmbyPlaybackTarget(
 /** A MediaStore write that waits for the system consent request on Android 11+. */
 private sealed interface MediaWriteRequest {
     data class Rename(val uri: Uri, val newName: String) : MediaWriteRequest
-    data class Delete(val uri: Uri) : MediaWriteRequest
+    data class Delete(val uris: List<Uri>) : MediaWriteRequest
 }
 
 /**
@@ -409,7 +409,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 is MediaWriteRequest.Rename ->
                     MediaStore.createWriteRequest(context.contentResolver, listOf(request.uri))
                 is MediaWriteRequest.Delete ->
-                    MediaStore.createDeleteRequest(context.contentResolver, listOf(request.uri))
+                    MediaStore.createDeleteRequest(context.contentResolver, request.uris)
             }
             pendingMediaWrite = request
             mediaWriteLauncher.launch(
@@ -2058,7 +2058,12 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             },
             onDeleteMedia = { entry ->
                 favoritesStore.remove(favoriteKey(FavoriteKind.LocalMedia, 0L, entry.uri))
-                requestMediaWrite(MediaWriteRequest.Delete(Uri.parse(entry.uri)))
+                requestMediaWrite(MediaWriteRequest.Delete(listOf(Uri.parse(entry.uri))))
+            },
+            // The select bar's 全部删除: one system consent request for every selected file.
+            onDeleteMediaMany = { entries ->
+                entries.forEach { favoritesStore.remove(favoriteKey(FavoriteKind.LocalMedia, 0L, it.uri)) }
+                requestMediaWrite(MediaWriteRequest.Delete(entries.map { Uri.parse(it.uri) }))
             },
             favorites = favoritesStore.items,
             onSetFavorite = favoritesStore::setFavorite,
@@ -2800,7 +2805,7 @@ private fun applyMediaWrite(context: Context, request: MediaWriteRequest): Boole
         is MediaWriteRequest.Delete -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             true
         } else {
-            context.contentResolver.delete(request.uri, null, null) > 0
+            request.uris.count { context.contentResolver.delete(it, null, null) > 0 } == request.uris.size
         }
     }
 }.getOrDefault(false)

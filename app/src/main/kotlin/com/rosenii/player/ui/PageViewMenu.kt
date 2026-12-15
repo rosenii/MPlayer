@@ -32,6 +32,10 @@ fun BoxScope.PageViewMenu(
     effectiveLayout: FileLayout,
     view: PageView,
     onViewChange: (PageView) -> Unit,
+    /** False for pages that only have a list (no list / grid choice). */
+    showLayout: Boolean = true,
+    /** Overrides the sort options the page offers. */
+    keysOverride: List<SortKey>? = null,
 ) {
     val gridLabel = stringResource(R.string.settings_file_grid)
     val listLabel = stringResource(R.string.settings_file_list)
@@ -47,7 +51,7 @@ fun BoxScope.PageViewMenu(
     )
     // Network sources, their files and private items have no "opened" time, so that option is not offered there; only the
     // listening history can be ordered by how often a song was heard.
-    val keys = when (page) {
+    val keys = keysOverride ?: when (page) {
         ViewPage.Network, ViewPage.Remote, ViewPage.Private -> listOf(SortKey.Default, SortKey.AddedDate, SortKey.Name)
         ViewPage.ListenHistory -> listOf(SortKey.Default, SortKey.OpenDate, SortKey.PlayCount, SortKey.Name)
         // Videos have no watch count.
@@ -55,8 +59,7 @@ fun BoxScope.PageViewMenu(
         else -> listOf(SortKey.Default, SortKey.OpenDate, SortKey.AddedDate, SortKey.Name)
     }
 
-    val entries = listOf(
-        DropdownEntry(
+    val layoutEntry = DropdownEntry(
             listOf(
                 DropdownItem(
                     text = gridLabel,
@@ -69,7 +72,9 @@ fun BoxScope.PageViewMenu(
                     onClick = { onViewChange(view.copy(layout = FileLayout.List)) },
                 ),
             ),
-        ),
+        )
+    val entries = listOfNotNull(
+        layoutEntry.takeIf { showLayout },
         DropdownEntry(
             listOf(
                 DropdownItem(

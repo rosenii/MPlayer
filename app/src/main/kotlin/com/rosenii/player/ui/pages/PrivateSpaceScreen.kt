@@ -52,6 +52,10 @@ import com.rosenii.player.ui.MediaGridCard
 import com.rosenii.player.ui.MediaRowCard
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
+import com.rosenii.player.ui.SelectionDeleteDialog
+import com.rosenii.player.ui.SelectionBarClearance
+import com.rosenii.player.ui.SelectionActionBar
+import androidx.compose.foundation.layout.PaddingValues
 import com.rosenii.player.ui.PageView
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.PageViewMenu
@@ -145,6 +149,7 @@ fun PrivateSpaceScreen(
 
     var selectionMode by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmingDeleteSelected by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showAddMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -209,6 +214,7 @@ fun PrivateSpaceScreen(
     LaunchedEffect(current) {
         selectionMode = false
         selectedKeys = emptySet()
+        confirmingDeleteSelected = false
         showSortMenu = false
         showAddMenu = false
         showMoreMenu = false
@@ -331,86 +337,123 @@ fun PrivateSpaceScreen(
                     },
                 )
             },
-        ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
-                    PageList(listState, scrollBehavior, innerPadding) {
-                        if (localPath != null) {
-                            item(key = "local-title") {
-                                SmallTitle(
-                                    text = pluralStringResource(
-                                        R.plurals.media_count_items,
-                                        localEntries.size,
-                                        localEntries.size,
-                                    ),
-                                )
-                            }
-                            if (localEntries.isEmpty()) {
-                                item(key = "local-empty") { PrivateEmptyCard(stringResource(R.string.library_empty_items)) }
-                            } else {
-                                mediaItems(entries = localEntries, layout = fileLayout, onClick = onPlay, showPlayNext = false)
-                            }
-                        } else {
-                            item(key = "private-title") {
-                                SmallTitle(
-                                    text = pluralStringResource(R.plurals.media_count_items, rows.size, rows.size),
-                                )
-                            }
-                            if (rows.isEmpty()) {
-                                item(key = "private-empty") {
-                                    PrivateEmptyCard(
-                                        title = stringResource(R.string.private_empty),
-                                        summary = stringResource(R.string.private_empty_summary),
+        ) { scaffoldPadding ->
+            // Select mode: the action capsules float over the end of the list.
+            val selecting = selectionMode && localPath == null
+            val innerPadding = if (selecting) {
+                PaddingValues(
+                    top = scaffoldPadding.calculateTopPadding(),
+                    bottom = scaffoldPadding.calculateBottomPadding() + SelectionBarClearance,
+                )
+            } else {
+                scaffoldPadding
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                    Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+                        PageList(listState, scrollBehavior, innerPadding) {
+                            if (localPath != null) {
+                                item(key = "local-title") {
+                                    SmallTitle(
+                                        text = pluralStringResource(
+                                            R.plurals.media_count_items,
+                                            localEntries.size,
+                                            localEntries.size,
+                                        ),
                                     )
                                 }
-                            } else if (fileLayout == FileLayout.Grid) {
-                                items(
-                                    items = rows.chunked(2),
-                                    key = { chunk -> chunk.joinToString("|") { it.key } },
-                                ) { chunk ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = PageHorizontalPadding)
-                                            .padding(bottom = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        chunk.forEach { row ->
-                                            PrivateRowView(
-                                                row = row,
-                                                grid = true,
-                                                library = library,
-                                                selectionMode = selectionMode,
-                                                selected = row.key in selectedKeys,
-                                                onClick = { if (selectionMode) toggleSelection(row.key) else openRow(row) },
-                                                onLongClick = { if (selectionMode) toggleSelection(row.key) else manageRow(row) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                        if (chunk.size < 2) {
-                                            Spacer(modifier = Modifier.weight(1f))
+                                if (localEntries.isEmpty()) {
+                                    item(key = "local-empty") { PrivateEmptyCard(stringResource(R.string.library_empty_items)) }
+                                } else {
+                                    mediaItems(entries = localEntries, layout = fileLayout, onClick = onPlay, showPlayNext = false)
+                                }
+                            } else {
+                                item(key = "private-title") {
+                                    SmallTitle(
+                                        text = pluralStringResource(R.plurals.media_count_items, rows.size, rows.size),
+                                    )
+                                }
+                                if (rows.isEmpty()) {
+                                    item(key = "private-empty") {
+                                        PrivateEmptyCard(
+                                            title = stringResource(R.string.private_empty),
+                                            summary = stringResource(R.string.private_empty_summary),
+                                        )
+                                    }
+                                } else if (fileLayout == FileLayout.Grid) {
+                                    items(
+                                        items = rows.chunked(2),
+                                        key = { chunk -> chunk.joinToString("|") { it.key } },
+                                    ) { chunk ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = PageHorizontalPadding)
+                                                .padding(bottom = 8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            chunk.forEach { row ->
+                                                PrivateRowView(
+                                                    row = row,
+                                                    grid = true,
+                                                    library = library,
+                                                    selectionMode = selectionMode,
+                                                    selected = row.key in selectedKeys,
+                                                    onClick = { if (selectionMode) toggleSelection(row.key) else openRow(row) },
+                                                    onLongClick = { if (selectionMode) toggleSelection(row.key) else manageRow(row) },
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                            if (chunk.size < 2) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
                                         }
                                     }
-                                }
-                            } else {
-                                items(rows, key = { it.key }) { row ->
-                                    PrivateRowView(
-                                        row = row,
-                                        grid = false,
-                                        library = library,
-                                        selectionMode = selectionMode,
-                                        selected = row.key in selectedKeys,
-                                        onClick = { if (selectionMode) toggleSelection(row.key) else openRow(row) },
-                                        onLongClick = { if (selectionMode) toggleSelection(row.key) else manageRow(row) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
+                                } else {
+                                    items(rows, key = { it.key }) { row ->
+                                        PrivateRowView(
+                                            row = row,
+                                            grid = false,
+                                            library = library,
+                                            selectionMode = selectionMode,
+                                            selected = row.key in selectedKeys,
+                                            onClick = { if (selectionMode) toggleSelection(row.key) else openRow(row) },
+                                            onLongClick = { if (selectionMode) toggleSelection(row.key) else manageRow(row) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                SelectionActionBar(
+                    visible = selecting,
+                    backdrop = backdrop,
+                    selectedCount = selectedKeys.size,
+                    onSelectAll = { selectedKeys = rows.mapTo(HashSet()) { it.key } },
+                    onInvert = { selectedKeys = rows.mapTo(HashSet()) { it.key } - selectedKeys },
+                    onDelete = { if (selectedKeys.isNotEmpty()) confirmingDeleteSelected = true },
+                    onCancel = {
+                        selectionMode = false
+                        selectedKeys = emptySet()
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    bottomInset = scaffoldPadding.calculateBottomPadding() + 8.dp,
+                )
             }
         }
+
+        SelectionDeleteDialog(
+            show = confirmingDeleteSelected,
+            backdrop = backdrop,
+            summary = stringResource(R.string.selection_delete_private_summary, selectedKeys.size),
+            onConfirm = {
+                confirmingDeleteSelected = false
+                removeSelected()
+            },
+            onDismiss = { confirmingDeleteSelected = false },
+        )
 
         // Top-bar menus: Sort / view, Add, More.
         PageViewMenu(

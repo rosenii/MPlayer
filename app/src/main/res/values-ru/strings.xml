@@ -166,6 +166,14 @@
     <string name="network_add">Добавить</string>
     <string name="network_more">Ещё</string>
     <string name="network_select">Выбрать</string>
+    <string name="selection_select_all">Выбрать все</string>
+    <string name="selection_invert">Инвертировать</string>
+    <string name="selection_delete_all">Удалить все</string>
+    <string name="selection_delete_title">Удалить выбранное?</string>
+    <string name="selection_delete_summary">Выбранные элементы (%1$d) будут удалены.</string>
+    <string name="selection_delete_network_summary">Выбранные сетевые источники (%1$d) будут удалены из списка.</string>
+    <string name="selection_delete_media_summary">Выбранные файлы (%1$d) будут удалены безвозвратно.</string>
+    <string name="selection_delete_private_summary">Выбранные элементы (%1$d) будут удалены из приватного пространства.</string>
     <string name="network_refresh">Обновить</string>
     <string name="network_add_title">Добавить %1$s</string>
     <string name="network_name">Название</string>

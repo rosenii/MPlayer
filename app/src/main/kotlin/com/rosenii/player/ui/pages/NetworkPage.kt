@@ -102,6 +102,7 @@ import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.PageView
 import com.rosenii.player.ui.sortedFor
 import com.rosenii.player.ui.PageHorizontalPadding
+import com.rosenii.player.ui.SelectionDeleteDialog
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.PageList
 import androidx.compose.runtime.rememberCoroutineScope
@@ -277,6 +278,9 @@ class NetworkPageState(
     var selectionMode by mutableStateOf(false)
         private set
     var selectedIds by mutableStateOf<Set<Long>>(emptySet())
+        private set
+    /** True while the 全部删除 confirmation of the selected network sources is up. */
+    var confirmingDeleteSelected by mutableStateOf(false)
         private set
     var configType by mutableStateOf<NetworkSourceType?>(null)
         private set
@@ -565,6 +569,34 @@ class NetworkPageState(
 
     fun toggleSelection(id: Long) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+
+    fun selectAll() {
+        selectedIds = sources.mapTo(HashSet()) { it.id }
+    }
+
+    fun invertSelection() {
+        selectedIds = sources.mapTo(HashSet()) { it.id } - selectedIds
+    }
+
+    fun requestDeleteSelected() {
+        if (selectedIds.isNotEmpty()) confirmingDeleteSelected = true
+    }
+
+    fun cancelDeleteSelected() {
+        confirmingDeleteSelected = false
+    }
+
+    /** Removes every selected source and leaves selection mode. */
+    fun confirmDeleteSelected() {
+        val ids = selectedIds
+        confirmingDeleteSelected = false
+        if (ids.isNotEmpty()) {
+            commit(sources.filterNot { it.id in ids })
+            ids.forEach { statuses.remove(it) }
+        }
+        selectedIds = emptySet()
+        selectionMode = false
     }
 
     fun openConfig(type: NetworkSourceType) {
@@ -2050,6 +2082,14 @@ fun BoxScope.NetworkPageOverlays(
             }
         }
     }
+
+    SelectionDeleteDialog(
+        show = state.confirmingDeleteSelected,
+        backdrop = backdrop,
+        summary = stringResource(R.string.selection_delete_network_summary, state.selectedIds.size),
+        onConfirm = { state.confirmDeleteSelected() },
+        onDismiss = { state.cancelDeleteSelected() },
+    )
 }
 
 @Composable

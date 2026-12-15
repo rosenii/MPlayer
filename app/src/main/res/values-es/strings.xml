@@ -162,6 +162,14 @@
     <string name="network_add">Añadir</string>
     <string name="network_more">Más</string>
     <string name="network_select">Seleccionar</string>
+    <string name="selection_select_all">Seleccionar todo</string>
+    <string name="selection_invert">Invertir</string>
+    <string name="selection_delete_all">Eliminar todo</string>
+    <string name="selection_delete_title">¿Eliminar los elementos seleccionados?</string>
+    <string name="selection_delete_summary">Se quitarán %1$d elementos seleccionados.</string>
+    <string name="selection_delete_network_summary">Se quitarán de la lista %1$d fuentes de red seleccionadas.</string>
+    <string name="selection_delete_media_summary">Se eliminarán permanentemente %1$d archivos seleccionados.</string>
+    <string name="selection_delete_private_summary">Se quitarán %1$d elementos seleccionados del espacio privado.</string>
     <string name="network_refresh">Actualizar</string>
     <string name="network_add_title">Añadir %1$s</string>
     <string name="network_name">Nombre</string>

@@ -154,6 +154,14 @@
     <string name="network_add">追加</string>
     <string name="network_more">その他</string>
     <string name="network_select">選択</string>
+    <string name="selection_select_all">すべて選択</string>
+    <string name="selection_invert">選択を反転</string>
+    <string name="selection_delete_all">すべて削除</string>
+    <string name="selection_delete_title">選択した項目を削除しますか？</string>
+    <string name="selection_delete_summary">選択した %1$d 件を削除します。</string>
+    <string name="selection_delete_network_summary">選択した %1$d 件のネットワークソースをリストから削除します。</string>
+    <string name="selection_delete_media_summary">選択した %1$d 件のファイルを完全に削除します。</string>
+    <string name="selection_delete_private_summary">選択した %1$d 件をプライベートスペースから削除します。</string>
     <string name="network_refresh">更新</string>
     <string name="network_add_title">%1$s を追加</string>
     <string name="network_name">名前</string>

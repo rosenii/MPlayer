@@ -54,6 +54,9 @@ import com.rosenii.player.library.toFavorite
 import com.rosenii.player.ui.AlphabetIndexBar
 import com.rosenii.player.ui.DiscoverFloatingBar
 import com.rosenii.player.ui.FloatingBarClearance
+import com.rosenii.player.ui.SelectionDeleteDialog
+import com.rosenii.player.ui.SelectionBarClearance
+import com.rosenii.player.ui.SelectionActionBar
 import com.rosenii.player.ui.SearchResultsWithFloatingBar
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.SortKey
@@ -138,6 +141,8 @@ fun LibraryScreen(
     onPlay: (MediaEntry) -> Unit,
     onRenameMedia: (MediaEntry, String) -> Unit,
     onDeleteMedia: (MediaEntry) -> Unit,
+    /** Deletes several files with one system consent request (the select bar's 全部删除). */
+    onDeleteMediaMany: (List<MediaEntry>) -> Unit = { list -> list.forEach(onDeleteMedia) },
     favorites: List<FavoriteItem>,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     privateKeys: Set<String>,
@@ -173,6 +178,7 @@ fun LibraryScreen(
     var managingFolder by remember { mutableStateOf<MediaFolder?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmingDeleteSelected by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     // Music only: the sheet that binds VOD music sites to this page's search.
@@ -244,6 +250,7 @@ fun LibraryScreen(
     LaunchedEffect(kind, folderPath) {
         selectionMode = false
         selectedUris = emptySet()
+        confirmingDeleteSelected = false
         showSortMenu = false
         showMoreMenu = false
         listState.scrollToItem(0)
@@ -333,153 +340,171 @@ fun LibraryScreen(
             // Embedded as the Home tab, the floating bottom bar covers the end of the list.
             val innerPadding = PaddingValues(
                 top = scaffoldPadding.calculateTopPadding(),
-                bottom = scaffoldPadding.calculateBottomPadding() + bottomPadding,
+                bottom = scaffoldPadding.calculateBottomPadding() + bottomPadding +
+                    // Select mode: the action capsules float over the end of the list.
+                    if (selectionMode && !showingFolderList) SelectionBarClearance else 0.dp,
             )
-            Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
-                    PageList(listState, scrollBehavior, innerPadding) {
-                        when {
-                            !hasMediaPermission -> item(key = "permission") {
-                                PermissionCard(onRequestPermission)
-                            }
-
-                            loading && library.isEmpty -> item(key = "loading") {
-                                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
-                                    BasicComponent(
-                                        title = stringResource(R.string.home_library_scanning),
-                                        endActions = { InfiniteProgressIndicator() },
-                                    )
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                    Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+                        PageList(listState, scrollBehavior, innerPadding) {
+                            when {
+                                !hasMediaPermission -> item(key = "permission") {
+                                    PermissionCard(onRequestPermission)
                                 }
-                            }
 
-                            kind == LibraryKind.Folders && folder == null -> {
-                                item(key = "folders-title") {
-                                    SmallTitle(text = pluralStringResource(R.plurals.media_count_folders, library.folders.size, library.folders.size))
-                                }
-                                if (library.folders.isEmpty()) {
-                                    item(key = "folders-empty") {
-                                        EmptyCard(stringResource(R.string.library_empty_folders))
+                                loading && library.isEmpty -> item(key = "loading") {
+                                    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                                        BasicComponent(
+                                            title = stringResource(R.string.home_library_scanning),
+                                            endActions = { InfiniteProgressIndicator() },
+                                        )
                                     }
-                                } else if (fileLayout == FileLayout.Grid) {
-                                    items(
-                                        items = library.folders.chunked(2),
-                                        key = { chunk -> "folders-${chunk.joinToString("|") { it.path }}" },
-                                    ) { chunk ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = PageHorizontalPadding)
-                                                .padding(bottom = 8.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            chunk.forEach { item ->
-                                                FolderGridCard(
-                                                    name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
-                                                    summary = pluralStringResource(R.plurals.media_count_items, item.items.size, item.items.size),
-                                                    onClick = { onOpenFolder(item.path) },
-                                                    onLongClick = { managingFolder = item },
-                                                    sourceRoute = Route.Library(LibraryKind.Folders, item.path),
-                                                    sourceKey = "library-folder-${item.path}",
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                            }
-                                            if (chunk.size < 2) {
-                                                Spacer(modifier = Modifier.weight(1f))
+                                }
+
+                                kind == LibraryKind.Folders && folder == null -> {
+                                    item(key = "folders-title") {
+                                        SmallTitle(text = pluralStringResource(R.plurals.media_count_folders, library.folders.size, library.folders.size))
+                                    }
+                                    if (library.folders.isEmpty()) {
+                                        item(key = "folders-empty") {
+                                            EmptyCard(stringResource(R.string.library_empty_folders))
+                                        }
+                                    } else if (fileLayout == FileLayout.Grid) {
+                                        items(
+                                            items = library.folders.chunked(2),
+                                            key = { chunk -> "folders-${chunk.joinToString("|") { it.path }}" },
+                                        ) { chunk ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = PageHorizontalPadding)
+                                                    .padding(bottom = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                chunk.forEach { item ->
+                                                    FolderGridCard(
+                                                        name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                                                        summary = pluralStringResource(R.plurals.media_count_items, item.items.size, item.items.size),
+                                                        onClick = { onOpenFolder(item.path) },
+                                                        onLongClick = { managingFolder = item },
+                                                        sourceRoute = Route.Library(LibraryKind.Folders, item.path),
+                                                        sourceKey = "library-folder-${item.path}",
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                                if (chunk.size < 2) {
+                                                    Spacer(modifier = Modifier.weight(1f))
+                                                }
                                             }
                                         }
-                                    }
-                                } else {
-                                    items(library.folders, key = { "folder-${it.path}" }) { item ->
-                                        FolderRowCard(
-                                            name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
-                                            summary = pluralStringResource(R.plurals.media_count_items, item.items.size, item.items.size),
-                                            onClick = { onOpenFolder(item.path) },
-                                            onLongClick = { managingFolder = item },
-                                            sourceRoute = Route.Library(LibraryKind.Folders, item.path),
-                                            sourceKey = "library-folder-${item.path}",
-                                        )
+                                    } else {
+                                        items(library.folders, key = { "folder-${it.path}" }) { item ->
+                                            FolderRowCard(
+                                                name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                                                summary = pluralStringResource(R.plurals.media_count_items, item.items.size, item.items.size),
+                                                onClick = { onOpenFolder(item.path) },
+                                                onLongClick = { managingFolder = item },
+                                                sourceRoute = Route.Library(LibraryKind.Folders, item.path),
+                                                sourceKey = "library-folder-${item.path}",
+                                            )
+                                        }
                                     }
                                 }
-                            }
 
-                            else -> {
-                                // First row of the Music page: "My favorites" (left) and the listening history (right).
-                                if (kind == LibraryKind.Music && folder == null &&
-                                    (onOpenDiscover != null || onOpenFavoriteMusic != null || onOpenListenHistory != null)
-                                ) {
-                                    item(key = "music-entries") {
-                                        MusicEntryRow(
-                                            onOpenDiscover = onOpenDiscover,
-                                            favoriteSummary = pluralStringResource(
-                                                R.plurals.media_count_music,
-                                                favoriteMusicCount,
-                                                favoriteMusicCount,
-                                            ),
-                                            onOpenFavorites = onOpenFavoriteMusic,
-                                            historySummary = pluralStringResource(
-                                                R.plurals.media_count_music,
-                                                listenHistoryCount,
-                                                listenHistoryCount,
-                                            ),
-                                            onOpenHistory = onOpenListenHistory,
+                                else -> {
+                                    // First row of the Music page: "My favorites" (left) and the listening history (right).
+                                    if (kind == LibraryKind.Music && folder == null &&
+                                        (onOpenDiscover != null || onOpenFavoriteMusic != null || onOpenListenHistory != null)
+                                    ) {
+                                        item(key = "music-entries") {
+                                            MusicEntryRow(
+                                                onOpenDiscover = onOpenDiscover,
+                                                favoriteSummary = pluralStringResource(
+                                                    R.plurals.media_count_music,
+                                                    favoriteMusicCount,
+                                                    favoriteMusicCount,
+                                                ),
+                                                onOpenFavorites = onOpenFavoriteMusic,
+                                                historySummary = pluralStringResource(
+                                                    R.plurals.media_count_music,
+                                                    listenHistoryCount,
+                                                    listenHistoryCount,
+                                                ),
+                                                onOpenHistory = onOpenListenHistory,
+                                            )
+                                        }
+                                    }
+                                    item(key = "items-title") {
+                                        val count = when (kind) {
+                                            LibraryKind.Videos -> pluralStringResource(R.plurals.media_count_videos, entries.size, entries.size)
+                                            LibraryKind.Music -> pluralStringResource(R.plurals.media_count_music, entries.size, entries.size)
+                                            LibraryKind.Folders -> pluralStringResource(R.plurals.media_count_items, entries.size, entries.size)
+                                        }
+                                        SmallTitle(text = count)
+                                    }
+                                    if (entries.isEmpty()) {
+                                        item(key = "items-empty") {
+                                            EmptyCard(
+                                                stringResource(
+                                                    when (kind) {
+                                                        LibraryKind.Videos -> R.string.library_empty_videos
+                                                        LibraryKind.Music -> R.string.library_empty_music
+                                                        LibraryKind.Folders -> R.string.library_empty_items
+                                                    },
+                                                ),
+                                            )
+                                        }
+                                    } else {
+                                        mediaItems(
+                                            entries = entries,
+                                            layout = fileLayout,
+                                            onClick = { entry ->
+                                                if (selectionMode) {
+                                                    selectedUris = if (entry.uri in selectedUris) selectedUris - entry.uri else selectedUris + entry.uri
+                                                } else {
+                                                    onPlay(entry)
+                                                }
+                                            },
+                                            onLongClick = { entry ->
+                                                editingEntry = entry
+                                                renameText = entry.fileName
+                                            },
+                                            selectedUris = if (selectionMode) selectedUris else null,
                                         )
                                     }
-                                }
-                                item(key = "items-title") {
-                                    val count = when (kind) {
-                                        LibraryKind.Videos -> pluralStringResource(R.plurals.media_count_videos, entries.size, entries.size)
-                                        LibraryKind.Music -> pluralStringResource(R.plurals.media_count_music, entries.size, entries.size)
-                                        LibraryKind.Folders -> pluralStringResource(R.plurals.media_count_items, entries.size, entries.size)
-                                    }
-                                    SmallTitle(text = count)
-                                }
-                                if (entries.isEmpty()) {
-                                    item(key = "items-empty") {
-                                        EmptyCard(
-                                            stringResource(
-                                                when (kind) {
-                                                    LibraryKind.Videos -> R.string.library_empty_videos
-                                                    LibraryKind.Music -> R.string.library_empty_music
-                                                    LibraryKind.Folders -> R.string.library_empty_items
-                                                },
-                                            ),
-                                        )
-                                    }
-                                } else {
-                                    mediaItems(
-                                        entries = entries,
-                                        layout = fileLayout,
-                                        onClick = { entry ->
-                                            if (selectionMode) {
-                                                selectedUris = if (entry.uri in selectedUris) selectedUris - entry.uri else selectedUris + entry.uri
-                                            } else {
-                                                onPlay(entry)
-                                            }
-                                        },
-                                        onLongClick = { entry ->
-                                            editingEntry = entry
-                                            renameText = entry.fileName
-                                        },
-                                        selectedUris = if (selectionMode) selectedUris else null,
-                                    )
                                 }
                             }
                         }
-                    }
-                    if (kind == LibraryKind.Music && (view.sort == SortKey.Name || view.sort == SortKey.Default) && entries.isNotEmpty() &&
-                        hasMediaPermission && !selectionMode
-                    ) {
-                        val columns = if (fileLayout == FileLayout.Grid) 2 else 1
-                        AlphabetIndexBar(
-                            names = entries.map { it.title },
-                            ascending = view.musicEffective().ascending,
-                            listState = listState,
-                            // Item 0 is the count title; grid layouts put two entries in one lazy item.
-                            lazyIndexOf = { 1 + it / columns },
-                            modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding(), bottom = innerPadding.calculateBottomPadding()),
-                        )
+                        if (kind == LibraryKind.Music && (view.sort == SortKey.Name || view.sort == SortKey.Default) && entries.isNotEmpty() &&
+                            hasMediaPermission && !selectionMode
+                        ) {
+                            val columns = if (fileLayout == FileLayout.Grid) 2 else 1
+                            AlphabetIndexBar(
+                                names = entries.map { it.title },
+                                ascending = view.musicEffective().ascending,
+                                listState = listState,
+                                // Item 0 is the count title; grid layouts put two entries in one lazy item.
+                                lazyIndexOf = { 1 + it / columns },
+                                modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding(), bottom = innerPadding.calculateBottomPadding()),
+                            )
+                        }
                     }
                 }
+                SelectionActionBar(
+                    visible = selectionMode && !showingFolderList,
+                    backdrop = backdrop,
+                    selectedCount = selectedUris.size,
+                    onSelectAll = { selectedUris = entries.mapTo(HashSet()) { it.uri } },
+                    onInvert = { selectedUris = entries.mapTo(HashSet()) { it.uri } - selectedUris },
+                    onDelete = { if (selectedUris.isNotEmpty()) confirmingDeleteSelected = true },
+                    onCancel = {
+                        selectionMode = false
+                        selectedUris = emptySet()
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    bottomInset = scaffoldPadding.calculateBottomPadding() + bottomPadding + 8.dp,
+                )
             }
         }
 
@@ -759,6 +784,20 @@ fun LibraryScreen(
             onPrivateChange = { checked ->
                 if (folderFavorite != null) onSetPrivate(folderFavorite, checked)
             },
+        )
+
+        SelectionDeleteDialog(
+            show = confirmingDeleteSelected,
+            backdrop = backdrop,
+            summary = stringResource(R.string.selection_delete_media_summary, selectedUris.size),
+            onConfirm = {
+                val doomed = entries.filter { it.uri in selectedUris }
+                confirmingDeleteSelected = false
+                selectionMode = false
+                selectedUris = emptySet()
+                if (doomed.isNotEmpty()) onDeleteMediaMany(doomed)
+            },
+            onDismiss = { confirmingDeleteSelected = false },
         )
 
         val deleteEntry = deletingEntry

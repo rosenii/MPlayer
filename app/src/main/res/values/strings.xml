@@ -162,6 +162,14 @@
     <string name="network_add">Add</string>
     <string name="network_more">More</string>
     <string name="network_select">Select</string>
+    <string name="selection_select_all">Select all</string>
+    <string name="selection_invert">Invert</string>
+    <string name="selection_delete_all">Delete all</string>
+    <string name="selection_delete_title">Delete the selected items?</string>
+    <string name="selection_delete_summary">%1$d selected items will be removed.</string>
+    <string name="selection_delete_network_summary">The %1$d selected network sources will be removed from the list.</string>
+    <string name="selection_delete_media_summary">The %1$d selected files will be permanently deleted.</string>
+    <string name="selection_delete_private_summary">The %1$d selected items will be removed from the private space.</string>
     <string name="network_refresh">Refresh</string>
     <string name="emby_search_hint">Search titles</string>
     <string name="emby_search_no_result">No results</string>
@@ -973,4 +981,5 @@
     <string name="cd_field_artist">Artist</string>
     <string name="cd_save">Save</string>
     <string name="cd_deleted">Deleted</string>
+    <string name="cd_search">Search downloads and cache</string>
 </resources>

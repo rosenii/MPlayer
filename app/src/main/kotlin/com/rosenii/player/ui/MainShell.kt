@@ -466,6 +466,20 @@ fun MainShell(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    // Select mode of the Network page: the action capsules float right above the navigation bar. The
+                    // list's bottom padding follows this bar's height, so its last rows stay reachable.
+                    if (destination == Destination.Network && networkState.selectionMode && networkState.tab != 1) {
+                        SelectionActionBar(
+                            visible = true,
+                            backdrop = backdrop,
+                            selectedCount = networkState.selectedIds.size,
+                            onSelectAll = networkState::selectAll,
+                            onInvert = networkState::invertSelection,
+                            onDelete = networkState::requestDeleteSelected,
+                            onCancel = networkState::toggleSelectionMode,
+                            horizontalPadding = 0.dp,
+                        )
+                    }
                     GlassNavigationBar(
                         items = navItems,
                         selectedIndex = visibleDestinations.indexOf(destination).coerceAtLeast(0),

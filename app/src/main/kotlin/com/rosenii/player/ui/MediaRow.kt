@@ -57,6 +57,9 @@ private val MediaRowInsets = 16.dp
 /** Gap between the artwork and the card edge (top, bottom and start): the artwork nearly fills the row. */
 private val MediaRowArtworkInset = 6.dp
 
+/** How much of the row height a video's preview takes in the list layout. */
+private const val VideoArtworkScale = 0.82f
+
 /**
  * Makes a child invisible to intrinsic measurement. The row height is taken from the text only; without
  * this the artwork bitmap's own pixel size would be counted and stretch the row.
@@ -138,6 +141,8 @@ fun MediaRowCard(
     showQualityBadge: Boolean = true,
     /** Replaces the end of the card (check box / "+"); receives the modifier carrying the end padding. */
     trailing: (@Composable (Modifier) -> Unit)? = null,
+    /** Gives a custom [artwork] of a video the video preview's proportions instead of a square. */
+    videoArtwork: Boolean = false,
     /** The page tapping the card opens, which the card expands into; a title favorite opens its detail page, not the player. */
     sourceRoute: NavKey = Route.Player,
     sourceKey: String = entry.uri,
@@ -158,7 +163,9 @@ fun MediaRowCard(
         // The text (with the usual 16 dp above and below) decides the row height; the artwork is as tall as the
         // row minus a small inset, so it fills almost the whole row. Music is a square; a video's preview has the
         // grid card's proportions (a smaller copy of it).
-        val artworkAspect = if (entry.isVideo && artwork == null) gridArtworkAspect() else 1f
+        val artworkAspect = if (entry.isVideo && (artwork == null || videoArtwork)) gridArtworkAspect() else 1f
+        // A video's preview is a bit smaller than the row's full height (same proportions, just scaled down).
+        val artworkScale = if (entry.isVideo) VideoArtworkScale else 1f
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -169,7 +176,7 @@ fun MediaRowCard(
                 modifier = Modifier
                     .then(NoIntrinsics)
                     .padding(MediaRowArtworkInset)
-                    .fillMaxHeight()
+                    .fillMaxHeight(artworkScale)
                     .aspectRatio(artworkAspect),
             ) {
                 if (artwork != null) {
