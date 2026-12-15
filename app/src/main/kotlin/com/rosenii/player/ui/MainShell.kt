@@ -468,11 +468,14 @@ fun MainShell(
                 ) {
                     // Select mode of the Network page: the action capsules float right above the navigation bar. The
                     // list's bottom padding follows this bar's height, so its last rows stay reachable.
-                    if (destination == Destination.Network && networkState.selectionMode && networkState.tab != 1) {
+                    if (destination == Destination.Network && networkState.selectionMode) {
                         SelectionActionBar(
                             visible = true,
                             backdrop = backdrop,
-                            selectedCount = networkState.selectedIds.size,
+                            selectedCount = networkState.selectedCount,
+                            deleteText = stringResource(
+                                if (networkState.selectionDisables) R.string.selection_disable_all else R.string.selection_delete_all,
+                            ),
                             onSelectAll = networkState::selectAll,
                             onInvert = networkState::invertSelection,
                             onDelete = networkState::requestDeleteSelected,

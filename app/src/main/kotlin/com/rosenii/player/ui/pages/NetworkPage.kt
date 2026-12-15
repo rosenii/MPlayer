@@ -279,6 +279,9 @@ class NetworkPageState(
         private set
     var selectedIds by mutableStateOf<Set<Long>>(emptySet())
         private set
+    /** Selected subscriptions (the 订阅源 tab's 订阅 list). */
+    var selectedSubscriptionIds by mutableStateOf<Set<Long>>(emptySet())
+        private set
     /** True while the 全部删除 confirmation of the selected network sources is up. */
     var confirmingDeleteSelected by mutableStateOf(false)
         private set
@@ -564,39 +567,140 @@ class NetworkPageState(
 
     fun toggleSelectionMode() {
         selectionMode = !selectionMode
-        if (!selectionMode) selectedIds = emptySet()
+        if (!selectionMode) {
+            selectedIds = emptySet()
+            selectedSubscriptionIds = emptySet()
+            selectedSiteOrders = emptySet()
+            selectedLiveOrders = emptySet()
+        }
     }
 
     fun toggleSelection(id: Long) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
 
+    /** The cards the select bar acts on, by what the page shows: 网络源 / 站点 / IPTV / 订阅. */
+    private enum class SelectionKind { Sources, Sites, Lives, Subscriptions }
+
+    private val selectionKind: SelectionKind
+        get() = when {
+            tab == 0 -> SelectionKind.Sources
+            subTab == SUBTAB_SITES -> SelectionKind.Sites
+            subTab == SUBTAB_SUBSCRIPTIONS -> SelectionKind.Subscriptions
+            else -> SelectionKind.Lives
+        }
+
+    /** 站点 and IPTV cards are switched off by the select bar's last button instead of being deleted. */
+    val selectionDisables: Boolean
+        get() = selectionKind == SelectionKind.Sites || selectionKind == SelectionKind.Lives
+
+    /** Selected 站点 / IPTV cards, by their stable order number. */
+    var selectedSiteOrders by mutableStateOf<Set<Long>>(emptySet())
+        private set
+    var selectedLiveOrders by mutableStateOf<Set<Long>>(emptySet())
+        private set
+
+    /** The 站点 / IPTV cards on screen (after filtering); set by the page so 全选 / 反选 act on exactly these. */
+    var selectableSites: List<VodSiteEntry> = emptyList()
+    var selectableLives: List<VodLiveEntry> = emptyList()
+
+    /** How many cards of the list on screen are selected. */
+    val selectedCount: Int
+        get() = when (selectionKind) {
+            SelectionKind.Sources -> selectedIds.size
+            SelectionKind.Sites -> selectedSiteOrders.size
+            SelectionKind.Lives -> selectedLiveOrders.size
+            SelectionKind.Subscriptions -> selectedSubscriptionIds.size
+        }
+
+    fun toggleSubscriptionSelection(id: Long) {
+        selectedSubscriptionIds =
+            if (id in selectedSubscriptionIds) selectedSubscriptionIds - id else selectedSubscriptionIds + id
+    }
+
+    fun toggleSiteSelection(order: Long) {
+        selectedSiteOrders = if (order in selectedSiteOrders) selectedSiteOrders - order else selectedSiteOrders + order
+    }
+
+    fun toggleLiveSelection(order: Long) {
+        selectedLiveOrders = if (order in selectedLiveOrders) selectedLiveOrders - order else selectedLiveOrders + order
+    }
+
     fun selectAll() {
-        selectedIds = sources.mapTo(HashSet()) { it.id }
+        when (selectionKind) {
+            SelectionKind.Sources -> selectedIds = sources.mapTo(HashSet()) { it.id }
+            SelectionKind.Sites -> selectedSiteOrders = selectableSites.mapTo(HashSet()) { it.order }
+            SelectionKind.Lives -> selectedLiveOrders = selectableLives.mapTo(HashSet()) { it.order }
+            SelectionKind.Subscriptions -> selectedSubscriptionIds = subscriptions.mapTo(HashSet()) { it.id }
+        }
     }
 
     fun invertSelection() {
-        selectedIds = sources.mapTo(HashSet()) { it.id } - selectedIds
+        when (selectionKind) {
+            SelectionKind.Sources -> selectedIds = sources.mapTo(HashSet()) { it.id } - selectedIds
+            SelectionKind.Sites -> selectedSiteOrders = selectableSites.mapTo(HashSet()) { it.order } - selectedSiteOrders
+            SelectionKind.Lives -> selectedLiveOrders = selectableLives.mapTo(HashSet()) { it.order } - selectedLiveOrders
+            SelectionKind.Subscriptions -> selectedSubscriptionIds = subscriptions.mapTo(HashSet()) { it.id } - selectedSubscriptionIds
+        }
     }
 
+    /** The select bar's last button: switches 站点 / IPTV cards off at once, asks before deleting anything else. */
     fun requestDeleteSelected() {
-        if (selectedIds.isNotEmpty()) confirmingDeleteSelected = true
+        if (selectedCount == 0) return
+        if (selectionDisables) disableSelected() else confirmingDeleteSelected = true
     }
 
     fun cancelDeleteSelected() {
         confirmingDeleteSelected = false
     }
 
-    /** Removes every selected source and leaves selection mode. */
-    fun confirmDeleteSelected() {
-        val ids = selectedIds
-        confirmingDeleteSelected = false
-        if (ids.isNotEmpty()) {
-            commit(sources.filterNot { it.id in ids })
-            ids.forEach { statuses.remove(it) }
+    /** Same as turning each selected card's switch off in its subscription, then leaves selection mode. */
+    private fun disableSelected() {
+        val count = selectedCount
+        if (selectionKind == SelectionKind.Sites) {
+            val chosen = selectableSites.filter { it.order in selectedSiteOrders }.groupBy { it.subscriptionId }
+            subscriptions = subscriptions.map { sub ->
+                val ids = chosen[sub.id]?.map { it.site.toggleId } ?: return@map sub
+                sub.copy(disabledSites = sub.disabledSites + ids)
+            }
+        } else {
+            val chosen = selectableLives.filter { it.order in selectedLiveOrders }.groupBy { it.subscriptionId }
+            subscriptions = subscriptions.map { sub ->
+                val ids = chosen[sub.id]?.map { it.live.toggleId } ?: return@map sub
+                sub.copy(disabledLives = sub.disabledLives + ids)
+            }
         }
+        subscriptionStore.save(subscriptions)
+        SourceHealth.checkMissing(appContext, subscriptions)
+        Toast.makeText(appContext, appContext.getString(R.string.selection_disabled_toast, count), Toast.LENGTH_SHORT).show()
+        clearSelection()
+    }
+
+    private fun clearSelection() {
         selectedIds = emptySet()
+        selectedSubscriptionIds = emptySet()
+        selectedSiteOrders = emptySet()
+        selectedLiveOrders = emptySet()
         selectionMode = false
+    }
+
+    /** Removes every selected source (or subscription, on the 订阅 list) and leaves selection mode. */
+    fun confirmDeleteSelected() {
+        confirmingDeleteSelected = false
+        if (selectionKind == SelectionKind.Subscriptions) {
+            val ids = selectedSubscriptionIds
+            if (ids.isNotEmpty()) {
+                subscriptions = subscriptions.filterNot { it.id in ids }
+                subscriptionStore.save(subscriptions)
+            }
+        } else {
+            val ids = selectedIds
+            if (ids.isNotEmpty()) {
+                commit(sources.filterNot { it.id in ids })
+                ids.forEach { statuses.remove(it) }
+            }
+        }
+        clearSelection()
     }
 
     fun openConfig(type: NetworkSourceType) {
@@ -811,6 +915,12 @@ fun NetworkPage(
         state.subscriptions.sortedFor(view, added = { it.id }, name = { it.name })
     }
 
+    // 全选 / 反选 of the select bar act on the 站点 / IPTV cards that are on screen.
+    SideEffect {
+        state.selectableSites = shownSites
+        state.selectableLives = shownLives
+    }
+
     // 站点 tab: the visible sites grouped by subscription, groups in the saved subscription order.
     val siteGroups = if (!state.groupSites) emptyList() else run {
         val bySubscription = shownSites.groupBy { it.subscriptionId }
@@ -862,6 +972,9 @@ fun NetworkPage(
                             sourceOf = { vodSiteModifier(it) },
                             overlay = { SiteStatusBadge(state.siteStatus(it)) },
                             titleReserve = { if (state.siteStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
+                            selectionMode = state.selectionMode,
+                            isSelected = { it.order in state.selectedSiteOrders },
+                            onToggle = { state.toggleSiteSelection(it.order) },
                         )
                     }
                     // Grouped by subscription, in the saved subscription order (long-press the handle to reorder).
@@ -928,6 +1041,9 @@ fun NetworkPage(
                                 sourceOf = { vodSiteModifier(it) },
                                 overlay = { SiteStatusBadge(state.siteStatus(it)) },
                                 titleReserve = { if (state.siteStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
+                                selectionMode = state.selectionMode,
+                                isSelected = { it.order in state.selectedSiteOrders },
+                                onToggle = { state.toggleSiteSelection(it.order) },
                             )
                         }
                     }
@@ -954,6 +1070,9 @@ fun NetworkPage(
                         sourceOf = { iptvListModifier(it) },
                         overlay = { SiteStatusBadge(state.liveStatus(it)) },
                         titleReserve = { if (state.liveStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
+                        selectionMode = state.selectionMode,
+                        isSelected = { it.order in state.selectedLiveOrders },
+                        onToggle = { state.toggleLiveSelection(it.order) },
                     )
                 }
             } else if (state.subscriptions.isEmpty()) {
@@ -1130,7 +1249,17 @@ private fun <T> LazyListScope.subscriptionItems(
     titleReserve: @Composable (T) -> androidx.compose.ui.unit.Dp = { 0.dp },
     /** Same, for the list layout (where the [overlay] sits over the card's [BasicComponent]). */
     listTitleReserve: @Composable (T) -> androidx.compose.ui.unit.Dp = { 0.dp },
+    /** Select mode: a tick box shows on each card and tapping a card ticks it ([isSelected] / [onToggle]). */
+    selectionMode: Boolean = false,
+    isSelected: (T) -> Boolean = { false },
+    onToggle: (T) -> Unit = {},
 ) {
+    val tap: (T) -> (() -> Unit)? = { entry ->
+        if (selectionMode) ({ onToggle(entry) }) else onClick?.let { { it(entry) } }
+    }
+    val press: (T) -> (() -> Unit)? = { entry ->
+        if (selectionMode) ({ onToggle(entry) }) else onLongPress?.let { { it(entry) } }
+    }
     if (!grid) {
         items(entries, key = keyOf) { entry ->
             Card(
@@ -1138,14 +1267,22 @@ private fun <T> LazyListScope.subscriptionItems(
                     .padding(horizontal = PageHorizontalPadding)
                     .padding(bottom = 8.dp)
                     .then(sourceOf(entry)),
-                onClick = onClick?.let { { it(entry) } },
-                onLongPress = onLongPress?.let { { it(entry) } },
+                onClick = tap(entry),
+                onLongPress = press(entry),
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     BasicComponent(
                         modifier = Modifier.padding(end = listTitleReserve(entry)),
                         title = title(entry),
                         summary = summary(entry),
+                        endActions = {
+                            if (selectionMode) {
+                                Checkbox(
+                                    state = if (isSelected(entry)) ToggleableState.On else ToggleableState.Off,
+                                    onClick = { onToggle(entry) },
+                                )
+                            }
+                        },
                     )
                     overlay(entry)
                 }
@@ -1164,8 +1301,8 @@ private fun <T> LazyListScope.subscriptionItems(
             chunk.forEach { entry ->
                 Card(
                     modifier = Modifier.weight(1f).then(sourceOf(entry)),
-                    onClick = onClick?.let { { it(entry) } },
-                    onLongPress = onLongPress?.let { { it(entry) } },
+                    onClick = tap(entry),
+                    onLongPress = press(entry),
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
@@ -1186,6 +1323,14 @@ private fun <T> LazyListScope.subscriptionItems(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
+                            if (selectionMode) {
+                                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                    Checkbox(
+                                        state = if (isSelected(entry)) ToggleableState.On else ToggleableState.Off,
+                                        onClick = { onToggle(entry) },
+                                    )
+                                }
+                            }
                         }
                         overlay(entry)
                     }
@@ -1442,10 +1587,27 @@ private fun SubscriptionCard(
         if (enabled) it else stringResource(R.string.subscription_disabled) + " · " + it
     }
     val titleColor = MiuixTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.5f)
+    val selecting = state.selectionMode
+    val selected = subscription.id in state.selectedSubscriptionIds
+    // Select mode: tapping (or pressing) a card ticks it instead of expanding / editing it.
+    val selectionCheckbox: @Composable () -> Unit = {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Checkbox(
+                state = if (selected) ToggleableState.On else ToggleableState.Off,
+                onClick = { state.toggleSubscriptionSelection(subscription.id) },
+            )
+        }
+    }
     Card(
         modifier = modifier,
-        onClick = { state.toggleSubscriptionExpanded(subscription.id) },
-        onLongPress = { state.openSubscriptionEdit(subscription) },
+        onClick = {
+            if (selecting) state.toggleSubscriptionSelection(subscription.id)
+            else state.toggleSubscriptionExpanded(subscription.id)
+        },
+        onLongPress = {
+            if (selecting) state.toggleSubscriptionSelection(subscription.id)
+            else state.openSubscriptionEdit(subscription)
+        },
     ) {
         Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
             if (compact) {
@@ -1492,10 +1654,11 @@ private fun SubscriptionCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
                     )
+                    if (selecting) selectionCheckbox()
                 }
             } else {
-            Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = if (remote && !expanded) 6.dp else 14.dp)) {
-                // Title top left, enable switch top right (expanded: update button just left of the switch).
+            Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = if (selecting) 8.dp else 14.dp)) {
+                // Title top left, enable switch top right, update button just left of the switch.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = subscription.name,
@@ -1506,7 +1669,7 @@ private fun SubscriptionCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                     )
-                    if (remote && expanded) {
+                    if (remote) {
                         SubscriptionUpdateButton(
                             loading = subscription.id in state.loadingSubscriptions,
                             enabled = enabled,
@@ -1527,16 +1690,7 @@ private fun SubscriptionCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(end = 4.dp),
                 )
-                // Update button bottom right when collapsed (only subscriptions that have an address to download again).
-                if (remote && !expanded) {
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                        SubscriptionUpdateButton(
-                            loading = subscription.id in state.loadingSubscriptions,
-                            enabled = enabled,
-                            onClick = { state.loadSubscription(subscription.id, toastResult = true) },
-                        )
-                    }
-                }
+                if (selecting) selectionCheckbox()
             }
             }
             if (expanded) {
@@ -2086,7 +2240,10 @@ fun BoxScope.NetworkPageOverlays(
     SelectionDeleteDialog(
         show = state.confirmingDeleteSelected,
         backdrop = backdrop,
-        summary = stringResource(R.string.selection_delete_network_summary, state.selectedIds.size),
+        summary = stringResource(
+            if (state.tab == 1) R.string.selection_delete_subscription_summary else R.string.selection_delete_network_summary,
+            state.selectedCount,
+        ),
         onConfirm = { state.confirmDeleteSelected() },
         onDismiss = { state.cancelDeleteSelected() },
     )

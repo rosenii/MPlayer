@@ -595,7 +595,14 @@ data class VodSiteEntry(
 )
 
 /** An IPTV list as shown in the IPTV tab. */
-data class VodLiveEntry(val name: String, val source: String, val live: VodLive, val order: Long)
+data class VodLiveEntry(
+    val name: String,
+    val source: String,
+    val live: VodLive,
+    val order: Long,
+    /** Id of the owning subscription, for switching the list off from the select bar. */
+    val subscriptionId: Long = 0L,
+)
 
 object VodAggregate {
     /** `url[;md5;…]` as the subscription's `spider`, made absolute against the subscription's own URL. */
@@ -641,7 +648,7 @@ object VodAggregate {
             for (subscription in subscriptions.sortedBy { it.id }) {
                 for (live in subscription.lives) {
                     val shown = subscription.enabled && live.toggleId !in subscription.disabledLives
-                    if (shown) add(VodLiveEntry(live.name, subscription.name, live, order))
+                    if (shown) add(VodLiveEntry(live.name, subscription.name, live, order, subscription.id))
                     order++
                 }
             }

@@ -165,9 +165,12 @@
     <string name="selection_select_all">Tout sélectionner</string>
     <string name="selection_invert">Inverser</string>
     <string name="selection_delete_all">Tout supprimer</string>
+    <string name="selection_disable_all">Tout désactiver</string>
+    <string name="selection_disabled_toast">%1$d désactivés</string>
     <string name="selection_delete_title">Supprimer les éléments sélectionnés ?</string>
     <string name="selection_delete_summary">%1$d éléments sélectionnés seront retirés.</string>
     <string name="selection_delete_network_summary">%1$d sources réseau sélectionnées seront retirées de la liste.</string>
+    <string name="selection_delete_subscription_summary">%1$d abonnements sélectionnés seront retirés de la liste.</string>
     <string name="selection_delete_media_summary">%1$d fichiers sélectionnés seront supprimés définitivement.</string>
     <string name="selection_delete_private_summary">%1$d éléments sélectionnés seront retirés de l’espace privé.</string>
     <string name="network_refresh">Actualiser</string>

@@ -157,9 +157,12 @@
     <string name="selection_select_all">전체 선택</string>
     <string name="selection_invert">선택 반전</string>
     <string name="selection_delete_all">모두 삭제</string>
+    <string name="selection_disable_all">모두 사용 중지</string>
+    <string name="selection_disabled_toast">%1$d개 사용 중지됨</string>
     <string name="selection_delete_title">선택한 항목을 삭제할까요?</string>
     <string name="selection_delete_summary">선택한 %1$d개 항목이 삭제됩니다.</string>
     <string name="selection_delete_network_summary">선택한 네트워크 소스 %1$d개가 목록에서 삭제됩니다.</string>
+    <string name="selection_delete_subscription_summary">선택한 구독 %1$d개가 목록에서 삭제됩니다.</string>
     <string name="selection_delete_media_summary">선택한 파일 %1$d개가 영구적으로 삭제됩니다.</string>
     <string name="selection_delete_private_summary">선택한 %1$d개 항목이 비공개 공간에서 삭제됩니다.</string>
     <string name="network_refresh">새로 고침</string>

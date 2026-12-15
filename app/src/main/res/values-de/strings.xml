@@ -161,9 +161,12 @@
     <string name="selection_select_all">Alle auswählen</string>
     <string name="selection_invert">Umkehren</string>
     <string name="selection_delete_all">Alle löschen</string>
+    <string name="selection_disable_all">Alle deaktivieren</string>
+    <string name="selection_disabled_toast">%1$d deaktiviert</string>
     <string name="selection_delete_title">Ausgewählte Elemente löschen?</string>
     <string name="selection_delete_summary">%1$d ausgewählte Elemente werden entfernt.</string>
     <string name="selection_delete_network_summary">%1$d ausgewählte Netzwerkquellen werden aus der Liste entfernt.</string>
+    <string name="selection_delete_subscription_summary">%1$d ausgewählte Abos werden aus der Liste entfernt.</string>
     <string name="selection_delete_media_summary">%1$d ausgewählte Dateien werden endgültig gelöscht.</string>
     <string name="selection_delete_private_summary">%1$d ausgewählte Elemente werden aus dem privaten Bereich entfernt.</string>
     <string name="network_refresh">Aktualisieren</string>

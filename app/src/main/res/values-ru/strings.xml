@@ -169,9 +169,12 @@
     <string name="selection_select_all">Выбрать все</string>
     <string name="selection_invert">Инвертировать</string>
     <string name="selection_delete_all">Удалить все</string>
+    <string name="selection_disable_all">Отключить все</string>
+    <string name="selection_disabled_toast">Отключено: %1$d</string>
     <string name="selection_delete_title">Удалить выбранное?</string>
     <string name="selection_delete_summary">Выбранные элементы (%1$d) будут удалены.</string>
     <string name="selection_delete_network_summary">Выбранные сетевые источники (%1$d) будут удалены из списка.</string>
+    <string name="selection_delete_subscription_summary">Выбранные подписки (%1$d) будут удалены из списка.</string>
     <string name="selection_delete_media_summary">Выбранные файлы (%1$d) будут удалены безвозвратно.</string>
     <string name="selection_delete_private_summary">Выбранные элементы (%1$d) будут удалены из приватного пространства.</string>
     <string name="network_refresh">Обновить</string>
