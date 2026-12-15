@@ -752,4 +752,13 @@
         <item quantity="many">%1$d плейлистов</item>
         <item quantity="other">%1$d плейлиста</item>
     </plurals>
+    <string name="images_view">Вид</string>
+    <string name="images_view_folder">Группировать по папкам</string>
+    <string name="images_view_date">Группировать по дате</string>
+    <string name="images_view_flat">Плиткой</string>
+    <string name="images_sort_taken">По дате съёмки</string>
+    <string name="images_sort_added">По дате добавления</string>
+    <string name="images_sort_by_taken">Сортировать по дате съёмки</string>
+    <string name="images_sort_by_added">Сортировать по дате добавления</string>
+    <string name="images_root_folder">Корень хранилища</string>
 </resources>

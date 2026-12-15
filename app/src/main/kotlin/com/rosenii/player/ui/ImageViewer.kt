@@ -12,22 +12,20 @@ import android.util.LruCache
 import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -67,8 +64,15 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.ByteArrayInputStream
@@ -92,7 +96,7 @@ private val ThumbCache = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
 }
 
-/** Full-screen picture viewer: swipe between pictures, pinch or double-tap to zoom, tap to show or hide the title bar. */
+/** Full-screen picture viewer: swipe between pictures, pinch or double-tap to zoom, tap to show or hide the glass controls. */
 @Composable
 fun ImageViewerScreen(request: ImageViewerRequest, onBack: () -> Unit) {
     val images = request.images
@@ -101,56 +105,98 @@ fun ImageViewerScreen(request: ImageViewerRequest, onBack: () -> Unit) {
         pageCount = { images.size },
     )
     var barVisible by remember { mutableStateOf(true) }
+    // The glass controls blur the picture behind them, so the pager is what the backdrop records.
+    val backdrop = rememberLayerBackdrop()
+    val style = GlassDefaults.style(true)
+    val capsule = remember { GlassShape(ViewerBarHeight / 2) }
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
             beyondViewportPageCount = 1,
             key = { index -> "$index|${images[index].source}" },
         ) { page ->
             ViewerPage(images[page], onTap = { barVisible = !barVisible })
         }
         if (barVisible) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.45f))
                     .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
+                GlassIconButton(
+                    onClick = onBack,
+                    backdrop = backdrop,
+                    size = ViewerBarHeight,
+                    style = style,
+                    shadow = GlassShadows.Float,
+                    modifier = Modifier.align(Alignment.CenterStart),
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                         contentDescription = stringResource(R.string.player_back),
                         tint = Color.White,
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
-                Text(
-                    text = images.getOrNull(pagerState.currentPage)?.title.orEmpty(),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                )
+                // Same room on both sides, so the title sits in the middle of the screen whatever the counter's width.
+                val title = images.getOrNull(pagerState.currentPage)?.title.orEmpty()
+                if (title.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = ViewerBarSideRoom)
+                            .height(ViewerBarHeight)
+                            .glassCapsule(backdrop, capsule, style),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
                 if (images.size > 1) {
-                    Text(
-                        text = "${pagerState.currentPage + 1} / ${images.size}",
-                        color = Color.White,
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .height(ViewerBarHeight)
+                            .glassCapsule(backdrop, capsule, style),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "${pagerState.currentPage + 1}/${images.size}",
+                            color = Color.White,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+private val ViewerBarHeight = 40.dp
+
+// Room kept free on each side of the title: the back button, or the widest "1234/9999" counter, plus gaps.
+private val ViewerBarSideRoom = 96.dp
+
+private fun Modifier.glassCapsule(
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    shape: GlassShape,
+    style: top.yukonga.miuix.kmp.material.GlassStyle,
+): Modifier = this.glassPanel(
+    backdrop = backdrop,
+    shape = shape,
+    style = style,
+    shadow = GlassShadows.Float,
+    fallback = Modifier.background(Color.White.copy(alpha = 0.16f), shape),
+)
 
 @Composable
 private fun ViewerPage(image: ViewerImage, onTap: () -> Unit) {

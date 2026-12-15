@@ -49,6 +49,8 @@ data class MediaEntry(
     val isVideo: Boolean,
     /** Cover address for an item that has no file to read one from (a streamed song in the history); null otherwise. */
     val artwork: String? = null,
+    /** When a picture was taken (ms; 0 = unknown). Only filled for pictures. */
+    val dateTakenMs: Long = 0L,
 )
 
 /** A folder of the media library as reported by MediaStore. */
@@ -328,6 +330,7 @@ private fun queryImages(context: Context): List<MediaEntry> {
         MediaStore.MediaColumns.DATE_ADDED,
         MediaStore.MediaColumns.SIZE,
         MediaStore.MediaColumns.MIME_TYPE,
+        MediaStore.Images.ImageColumns.DATE_TAKEN,
         folderColumn,
     )
     val cursor = runCatching {
@@ -339,6 +342,7 @@ private fun queryImages(context: Context): List<MediaEntry> {
         val dateIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
         val sizeIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
         val mimeIndex = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+        val takenIndex = c.getColumnIndex(MediaStore.Images.ImageColumns.DATE_TAKEN)
         val folderIndex = c.getColumnIndex(folderColumn)
         buildList(c.count) {
             while (c.moveToNext()) {
@@ -355,6 +359,7 @@ private fun queryImages(context: Context): List<MediaEntry> {
                         artist = null,
                         album = null,
                         durationMs = 0L,
+                        dateTakenMs = if (takenIndex >= 0 && !c.isNull(takenIndex)) c.getLong(takenIndex) else 0L,
                         dateAddedMs = if (c.isNull(dateIndex)) 0L else c.getLong(dateIndex) * 1_000L,
                         sizeBytes = if (c.isNull(sizeIndex)) 0L else c.getLong(sizeIndex),
                         mimeType = c.getString(mimeIndex),

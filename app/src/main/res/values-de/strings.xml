@@ -740,4 +740,13 @@
         <item quantity="one">%1$d Playlist</item>
         <item quantity="other">%1$d Playlists</item>
     </plurals>
+    <string name="images_view">Ansicht</string>
+    <string name="images_view_folder">Nach Ordner gruppieren</string>
+    <string name="images_view_date">Nach Datum gruppieren</string>
+    <string name="images_view_flat">Kacheln</string>
+    <string name="images_sort_taken">Nach Aufnahmedatum</string>
+    <string name="images_sort_added">Nach Hinzufügedatum</string>
+    <string name="images_sort_by_taken">Nach Aufnahmedatum sortieren</string>
+    <string name="images_sort_by_added">Nach Hinzufügedatum sortieren</string>
+    <string name="images_root_folder">Speicher-Stammordner</string>
 </resources>

@@ -734,4 +734,13 @@
     <plurals name="playlists_count">
         <item quantity="other">재생목록 %1$d개</item>
     </plurals>
+    <string name="images_view">보기</string>
+    <string name="images_view_folder">폴더별로 그룹화</string>
+    <string name="images_view_date">날짜별로 그룹화</string>
+    <string name="images_view_flat">바둑판식</string>
+    <string name="images_sort_taken">촬영 시간순</string>
+    <string name="images_sort_added">추가 시간순</string>
+    <string name="images_sort_by_taken">촬영 시간으로 정렬</string>
+    <string name="images_sort_by_added">추가 시간으로 정렬</string>
+    <string name="images_root_folder">저장소 루트</string>
 </resources>

@@ -734,4 +734,13 @@
     <plurals name="playlists_count">
         <item quantity="other">プレイリスト %1$d 件</item>
     </plurals>
+    <string name="images_view">表示</string>
+    <string name="images_view_folder">フォルダごとにグループ化</string>
+    <string name="images_view_date">日付ごとにグループ化</string>
+    <string name="images_view_flat">フラット</string>
+    <string name="images_sort_taken">撮影日時順</string>
+    <string name="images_sort_added">追加日時順</string>
+    <string name="images_sort_by_taken">撮影日時で並べ替え</string>
+    <string name="images_sort_by_added">追加日時で並べ替え</string>
+    <string name="images_root_folder">ストレージのルート</string>
 </resources>

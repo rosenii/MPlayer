@@ -959,6 +959,15 @@
     <string name="remote_new_folder_failed">无法新建文件夹：%1$s</string>
     <string name="browse_images">图像和写真</string>
     <string name="images_count">%1$d 张图像</string>
+    <string name="images_view">视图</string>
+    <string name="images_view_folder">按文件夹分组</string>
+    <string name="images_view_date">按日期分组</string>
+    <string name="images_view_flat">平铺</string>
+    <string name="images_sort_taken">按拍摄时间</string>
+    <string name="images_sort_added">按添加时间</string>
+    <string name="images_sort_by_taken">按拍摄时间排序</string>
+    <string name="images_sort_by_added">按添加时间排序</string>
+    <string name="images_root_folder">存储根目录</string>
     <string name="library_empty_images">没有找到图像</string>
     <string name="image_load_failed">无法加载这张图像</string>
     <string name="remote_upload_progress">正在上传 %1$d/%2$d · %3$s</string>

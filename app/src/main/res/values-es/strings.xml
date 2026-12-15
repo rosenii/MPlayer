@@ -745,4 +745,13 @@
         <item quantity="one">%1$d lista</item>
         <item quantity="other">%1$d listas</item>
     </plurals>
+    <string name="images_view">Vista</string>
+    <string name="images_view_folder">Agrupar por carpeta</string>
+    <string name="images_view_date">Agrupar por fecha</string>
+    <string name="images_view_flat">Mosaico</string>
+    <string name="images_sort_taken">Por fecha de captura</string>
+    <string name="images_sort_added">Por fecha de adición</string>
+    <string name="images_sort_by_taken">Ordenar por fecha de captura</string>
+    <string name="images_sort_by_added">Ordenar por fecha de adición</string>
+    <string name="images_root_folder">Raíz del almacenamiento</string>
 </resources>

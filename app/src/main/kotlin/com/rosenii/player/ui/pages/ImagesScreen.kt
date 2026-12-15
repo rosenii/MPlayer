@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.computedStateOf
@@ -26,7 +27,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
+import java.util.TimeZone
 import com.rosenii.player.R
+import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.canReadImages
 import com.rosenii.player.library.imagePermissionRequest
@@ -38,6 +43,8 @@ import com.rosenii.player.ui.ViewerImage
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -47,16 +54,22 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** "图像和写真": every picture of the device in a grid, newest first; a tap opens the viewer at that picture. */
+/** "图像和写真": every picture of the device in a grid (grouped and ordered from the top-bar menu); a tap opens the viewer at that picture. */
 @Composable
 fun ImagesScreen(
     library: MediaLibrary,
@@ -72,10 +85,47 @@ fun ImagesScreen(
         onRefreshLibrary()
     }
 
-    val images = library.images
-    val viewerImages = remember(images) { images.map { ViewerImage(it.fileName, it.uri) } }
+    var view by remember { mutableStateOf(ImagesView.load(context)) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    val sortAnchor = rememberGlassPopupAnchor()
+    val updateView: (ImagesView) -> Unit = { updated ->
+        view = updated
+        updated.save(context)
+    }
+
     val columns = if (LocalConfiguration.current.screenWidthDp >= 600) 5 else 3
-    val rows = remember(images, columns) { images.indices.toList().chunked(columns) }
+    val rootFolderLabel = stringResource(R.string.images_root_folder)
+    // The pictures ordered by the chosen key, then grouped; [images] is the order the grid (and the viewer) shows.
+    val groups = remember(library.images, view, rootFolderLabel) {
+        val sorted = library.images.sortedWith(imageComparator(view))
+        when (view.group) {
+            ImageGroup.Flat -> listOf(ImageSection("all", null, sorted))
+            ImageGroup.Folder -> sorted.groupBy { it.folderPath }.map { (path, list) ->
+                ImageSection("f:$path", path.substringAfterLast('/').ifBlank { rootFolderLabel }, list)
+            }
+            ImageGroup.Date -> {
+                val format = DateFormat.getDateInstance(DateFormat.LONG)
+                val zone = TimeZone.getDefault()
+                sorted.groupBy { (imageTime(it, view.sort) + zone.getOffset(imageTime(it, view.sort))) / DAY_MS }.map { (day, list) ->
+                    ImageSection("d:$day", format.format(Date(imageTime(list.first(), view.sort))), list)
+                }
+            }
+        }
+    }
+    val images = remember(groups) { groups.flatMap { it.items } }
+    val viewerImages = remember(images) { images.map { ViewerImage(it.fileName, it.uri) } }
+    val entries = remember(groups, columns) {
+        buildList {
+            var start = 0
+            groups.forEach { section ->
+                section.title?.let { add(ImageListEntry.Header("h-${section.key}", it, section.items.size)) }
+                section.items.indices.chunked(columns).forEach { chunk ->
+                    add(ImageListEntry.Row("r-${section.key}-${start + chunk.first()}", start + chunk.first(), chunk.size))
+                }
+                start += section.items.size
+            }
+        }
+    }
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -109,6 +159,22 @@ fun ImagesScreen(
                         }
                     },
                     actions = {
+                        GlassIconButton(
+                            onClick = { showSortMenu = true },
+                            modifier = Modifier.glassPopupAnchor(
+                                anchor = sortAnchor,
+                                cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                floating = true,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                contentDescription = stringResource(R.string.sort_title),
+                                modifier = Modifier.size(28.dp).glassPopupAnchorContent(sortAnchor),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         GlassIconButton(onClick = onRefreshLibrary) {
                             if (loading) {
                                 InfiniteProgressIndicator(
@@ -160,23 +226,25 @@ fun ImagesScreen(
                             item(key = "images-title") {
                                 SmallTitle(text = stringResource(R.string.images_count, images.size))
                             }
-                            items(rows.size, key = { "images-row-${rows[it].first()}" }) { rowIndex ->
-                                Row(
-                                    modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    val row = rows[rowIndex]
-                                    row.forEach { index ->
-                                        ImageThumb(
-                                            source = images[index].uri,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .aspectRatio(1f)
-                                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                                                .clickable { onOpenImage(viewerImages, index) },
-                                        )
+                            items(entries.size, key = { entries[it].key }) { entryIndex ->
+                                when (val entry = entries[entryIndex]) {
+                                    is ImageListEntry.Header -> SmallTitle(text = "${entry.title} (${entry.count})")
+                                    is ImageListEntry.Row -> Row(
+                                        modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        for (index in entry.start until entry.start + entry.count) {
+                                            ImageThumb(
+                                                source = images[index].uri,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .aspectRatio(1f)
+                                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                                    .clickable { onOpenImage(viewerImages, index) },
+                                            )
+                                        }
+                                        repeat(columns - entry.count) { Spacer(Modifier.weight(1f)) }
                                     }
-                                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
@@ -184,5 +252,101 @@ fun ImagesScreen(
                 }
             }
         }
+
+        val viewLabels = mapOf(
+            ImageGroup.Folder to stringResource(R.string.images_view_folder),
+            ImageGroup.Date to stringResource(R.string.images_view_date),
+            ImageGroup.Flat to stringResource(R.string.images_view_flat),
+        )
+        val sortLabels = mapOf(
+            ImageSortKey.Taken to stringResource(R.string.images_sort_taken),
+            ImageSortKey.Added to stringResource(R.string.images_sort_added),
+        )
+        val sortByLabels = mapOf(
+            ImageSortKey.Taken to stringResource(R.string.images_sort_by_taken),
+            ImageSortKey.Added to stringResource(R.string.images_sort_by_added),
+        )
+        GlassIconDropdownMenu(
+            show = showSortMenu,
+            onDismissRequest = { showSortMenu = false },
+            anchor = sortAnchor,
+            anchorContent = {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(26.dp),
+                )
+            },
+            entries = listOf(
+                DropdownEntry(
+                    listOf(
+                        DropdownItem(
+                            text = stringResource(R.string.images_view),
+                            summary = viewLabels[view.group],
+                            children = ImageGroup.entries.map { group ->
+                                DropdownItem(
+                                    text = viewLabels.getValue(group),
+                                    selected = view.group == group,
+                                    onClick = { updateView(view.copy(group = group)) },
+                                )
+                            },
+                        ),
+                    ),
+                ),
+                DropdownEntry(
+                    listOf(
+                        DropdownItem(
+                            text = sortByLabels.getValue(view.sort),
+                            children = ImageSortKey.entries.map { key ->
+                                DropdownItem(
+                                    text = sortLabels.getValue(key),
+                                    selected = view.sort == key,
+                                    onClick = { updateView(view.copy(sort = key)) },
+                                )
+                            },
+                        ),
+                    ),
+                ),
+                DropdownEntry(
+                    listOf(
+                        DropdownItem(
+                            text = stringResource(R.string.sort_ascending),
+                            selected = view.ascending,
+                            onClick = { updateView(view.copy(ascending = true)) },
+                        ),
+                        DropdownItem(
+                            text = stringResource(R.string.sort_descending),
+                            selected = !view.ascending,
+                            onClick = { updateView(view.copy(ascending = false)) },
+                        ),
+                    ),
+                ),
+            ),
+            backdrop = backdrop,
+            collapseOnSelection = false,
+        )
     }
+}
+
+private const val DAY_MS = 86_400_000L
+
+private class ImageSection(val key: String, val title: String?, val items: List<MediaEntry>)
+
+private sealed interface ImageListEntry {
+    val key: String
+
+    class Header(override val key: String, val title: String, val count: Int) : ImageListEntry
+    class Row(override val key: String, val start: Int, val count: Int) : ImageListEntry
+}
+
+/** The time a picture is ordered by; pictures without a "taken" time fall back to when they were added. */
+private fun imageTime(entry: MediaEntry, key: ImageSortKey): Long = when (key) {
+    ImageSortKey.Taken -> entry.dateTakenMs.takeIf { it > 0L } ?: entry.dateAddedMs
+    ImageSortKey.Added -> entry.dateAddedMs
+}
+
+private fun imageComparator(view: ImagesView): Comparator<MediaEntry> {
+    val ascending = compareBy<MediaEntry> { imageTime(it, view.sort) }
+    return if (view.ascending) ascending else ascending.reversed()
 }

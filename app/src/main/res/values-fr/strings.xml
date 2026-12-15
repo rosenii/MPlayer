@@ -745,4 +745,13 @@
         <item quantity="one">%1$d playlist</item>
         <item quantity="other">%1$d playlists</item>
     </plurals>
+    <string name="images_view">Affichage</string>
+    <string name="images_view_folder">Grouper par dossier</string>
+    <string name="images_view_date">Grouper par date</string>
+    <string name="images_view_flat">Mosaïque</string>
+    <string name="images_sort_taken">Par date de prise de vue</string>
+    <string name="images_sort_added">Par date d’ajout</string>
+    <string name="images_sort_by_taken">Trier par date de prise de vue</string>
+    <string name="images_sort_by_added">Trier par date d’ajout</string>
+    <string name="images_root_folder">Racine du stockage</string>
 </resources>
