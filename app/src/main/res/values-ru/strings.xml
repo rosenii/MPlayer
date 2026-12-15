@@ -718,6 +718,7 @@
     <string name="playlists_import_working">Импорт плейлиста…</string>
     <string name="playlists_import_confirm">Импортировать</string>
     <string name="playlists_import_no_link">В тексте не найдена ссылка.</string>
+    <string name="playlist_import_default_name">Импортированный плейлист</string>
     <string name="playlists_import_no_source">Ни один источник музыки не может прочитать эту ссылку. Сначала добавьте подписку на источники.</string>
     <string name="playlists_import_no_songs">Не удалось прочитать композиции по этой ссылке.</string>
     <string name="playlists_import_done">Импортировано композиций: %1$d</string>

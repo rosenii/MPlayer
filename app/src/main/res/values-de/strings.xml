@@ -708,6 +708,7 @@
     <string name="playlists_import_working">Playlist wird importiert …</string>
     <string name="playlists_import_confirm">Importieren</string>
     <string name="playlists_import_no_link">Im Text wurde kein Link gefunden.</string>
+    <string name="playlist_import_default_name">Importierte Playlist</string>
     <string name="playlists_import_no_source">Keine Musikquelle kann diesen Link lesen. Fügen Sie zuerst ein Musikquellen-Abo hinzu.</string>
     <string name="playlists_import_no_songs">Aus diesem Link konnten keine Titel gelesen werden.</string>
     <string name="playlists_import_done">%1$d Titel importiert</string>

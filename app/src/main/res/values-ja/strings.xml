@@ -703,6 +703,7 @@
     <string name="playlists_import_working">インポート中…</string>
     <string name="playlists_import_confirm">インポート</string>
     <string name="playlists_import_no_link">テキストにリンクが見つかりません。</string>
+    <string name="playlist_import_default_name">インポートしたプレイリスト</string>
     <string name="playlists_import_no_source">このリンクを読める音源がありません。先に音源の購読を追加してください。</string>
     <string name="playlists_import_no_songs">このリンクから曲を読み取れませんでした。</string>
     <string name="playlists_import_done">%1$d 曲をインポートしました</string>

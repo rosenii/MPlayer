@@ -713,6 +713,7 @@
     <string name="playlists_import_working">Importando lista…</string>
     <string name="playlists_import_confirm">Importar</string>
     <string name="playlists_import_no_link">No se encontró ningún enlace en el texto.</string>
+    <string name="playlist_import_default_name">Lista importada</string>
     <string name="playlists_import_no_source">Ninguna fuente de música puede leer este enlace. Añade primero una suscripción de fuentes.</string>
     <string name="playlists_import_no_songs">No se pudieron leer canciones de este enlace.</string>
     <string name="playlists_import_done">%1$d canciones importadas</string>

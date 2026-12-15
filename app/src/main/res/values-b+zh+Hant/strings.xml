@@ -982,6 +982,7 @@
     <string name="playlists_import_working">正在匯入歌單…</string>
     <string name="playlists_import_confirm">匯入</string>
     <string name="playlists_import_no_link">文字中沒有找到連結。</string>
+    <string name="playlist_import_default_name">匯入的歌單</string>
     <string name="playlists_import_no_source">沒有可讀取此連結的音源，請先新增音源訂閱。</string>
     <string name="playlists_import_no_songs">無法從此連結讀取歌曲，請檢查連結或音源。</string>
     <string name="playlists_import_done">已匯入 %1$d 首歌曲</string>

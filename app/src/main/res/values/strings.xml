@@ -997,6 +997,7 @@
     <string name="playlists_import_working">Importing playlist…</string>
     <string name="playlists_import_confirm">Import</string>
     <string name="playlists_import_no_link">No link found in the text.</string>
+    <string name="playlist_import_default_name">Imported playlist</string>
     <string name="playlists_import_no_source">No music source can read this link. Add a music source subscription first.</string>
     <string name="playlists_import_no_songs">Could not read songs from this link. Check the link or your music sources.</string>
     <string name="playlists_import_done">Imported %1$d songs</string>
