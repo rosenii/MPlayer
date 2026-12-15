@@ -71,7 +71,9 @@ import com.rosenii.player.library.networkSongKey
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.PlaybackHistory
+import com.rosenii.player.library.PRIVATE_ROOT
 import com.rosenii.player.library.PrivateSpaceStore
+import com.rosenii.player.library.StagedMove
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.toFavorite
 import com.rosenii.player.library.toListenRecord
@@ -237,6 +239,9 @@ private data class EmbyPlaybackTarget(
 private sealed interface MediaWriteRequest {
     data class Rename(val uri: Uri, val newName: String) : MediaWriteRequest
     data class Delete(val uris: List<Uri>) : MediaWriteRequest
+
+    /** Deleting the originals of files that were just copied into the private space ([folderPaths]: library folders moved whole). */
+    data class MovePrivate(val move: StagedMove, val folderPaths: List<String>) : MediaWriteRequest
 }
 
 /**
@@ -330,10 +335,6 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             .forEach(favoritesStore::removeSource)
     }
     val privateStore = remember(context) { PrivateSpaceStore(context) }
-    // Private space is an M Pro feature: adding items and opening the space need the unlock; removing stays allowed.
-    val setPrivateGated: (FavoriteItem, Boolean) -> Unit = { item, private ->
-        if (private && !proSettings.unlocked) context.toastProLocked() else privateStore.setPrivate(item, private)
-    }
     // Network sources that were deleted take what was imported from them out of the private space too.
     LaunchedEffect(sourceRevision) {
         val ids = withContext(Dispatchers.IO) { NetworkSourceStore(context).load().map { it.id }.toSet() }
@@ -389,13 +390,32 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // twice); it never shows songs that were moved into the private space either.
     val publicListenRecords = remember(publicRecent) { publicRecent.map { it.toListenRecord() } }
     val scope = rememberCoroutineScope()
+    // The originals of files moved into the private space are gone (or could not be deleted): tidy up.
+    fun finishPrivateMove(request: MediaWriteRequest.MovePrivate) {
+        request.move.files.forEach { favoritesStore.remove(favoriteKey(FavoriteKind.LocalMedia, 0L, it.source.toString())) }
+        request.folderPaths.forEach { favoritesStore.remove(favoriteKey(FavoriteKind.LocalFolder, 0L, it)) }
+        scope.launch {
+            // A folder that was moved out whole should not stay behind empty (best effort: the system may refuse).
+            withContext(Dispatchers.IO) { request.folderPaths.forEach(::deleteEmptyLibraryFolder) }
+            mediaLibrary.refresh()
+        }
+    }
+
     var pendingMediaWrite by remember { mutableStateOf<MediaWriteRequest?>(null) }
     val mediaWriteLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
         val pending = pendingMediaWrite
         pendingMediaWrite = null
-        if (pending != null && result.resultCode == Activity.RESULT_OK) {
+        if (pending is MediaWriteRequest.MovePrivate) {
+            if (result.resultCode == Activity.RESULT_OK) {
+                finishPrivateMove(pending)
+            } else {
+                // The originals may not be deleted: the copies go out of the private space again, so nothing is doubled.
+                scope.launch { privateStore.rollback(pending.move) }
+                Toast.makeText(context, R.string.private_move_cancelled, Toast.LENGTH_SHORT).show()
+            }
+        } else if (pending != null && result.resultCode == Activity.RESULT_OK) {
             scope.launch {
                 val applied = withContext(Dispatchers.IO) { applyMediaWrite(context, pending) }
                 if (applied) {
@@ -414,6 +434,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     MediaStore.createWriteRequest(context.contentResolver, listOf(request.uri))
                 is MediaWriteRequest.Delete ->
                     MediaStore.createDeleteRequest(context.contentResolver, request.uris)
+                is MediaWriteRequest.MovePrivate ->
+                    MediaStore.createDeleteRequest(context.contentResolver, request.move.files.map { it.source })
             }
             pendingMediaWrite = request
             mediaWriteLauncher.launch(
@@ -428,6 +450,80 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     Toast.makeText(context, R.string.media_action_failed, Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+    }
+
+    // Moving into the private space really moves: local files are copied into the app's own storage, and then the
+    // originals are deleted (after the system's consent on Android 11+), so no scanner or other app can find them.
+    // Network items cannot be moved; they are only marked, as before. [parentId] is where in the private space they go.
+    fun movePrivate(list: List<FavoriteItem>, parentId: String) {
+        if (privateStore.busy) return
+        val markers = list.filter { it.kind != FavoriteKind.LocalMedia && it.kind != FavoriteKind.LocalFolder }
+        if (markers.isNotEmpty()) privateStore.add(markers, parentId)
+        val library = mediaLibrary.library
+        val folderPaths = list.filter { it.kind == FavoriteKind.LocalFolder }.mapTo(HashSet()) { it.target }
+        val fileUris = list.filter { it.kind == FavoriteKind.LocalMedia }.mapTo(HashSet()) { it.target }
+        val folders = library.folders.filter { it.path in folderPaths }
+        val files = library.items.filter { it.uri in fileUris && it.folderPath !in folderPaths }
+        if (folders.isEmpty() && files.isEmpty()) return
+        scope.launch {
+            Toast.makeText(context, R.string.private_moving, Toast.LENGTH_SHORT).show()
+            var move = StagedMove.None
+            var failed = 0
+            val loose = privateStore.stage(files, parentId)
+            move += loose.move
+            failed += loose.failed
+            for (folder in folders) {
+                val staged = privateStore.stage(folder.items, parentId, folder.name, folder.path)
+                move += staged.move
+                failed += staged.failed
+            }
+            if (failed > 0) {
+                Toast.makeText(context, context.getString(R.string.private_move_failed, failed), Toast.LENGTH_LONG).show()
+            }
+            if (move.isEmpty) return@launch
+            val request = MediaWriteRequest.MovePrivate(move, folders.map { it.path })
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, move.files.map { it.source })
+                pendingMediaWrite = request
+                mediaWriteLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+            } else {
+                val gone = withContext(Dispatchers.IO) {
+                    move.files
+                        .filter { runCatching { context.contentResolver.delete(it.source, null, null) }.getOrDefault(0) > 0 }
+                        .mapTo(HashSet()) { it.key }
+                }
+                val stuck = move.files.mapTo(HashSet()) { it.key } - gone
+                if (stuck.isNotEmpty()) {
+                    privateStore.rollback(move, stuck)
+                    Toast.makeText(context, R.string.private_move_cancelled, Toast.LENGTH_SHORT).show()
+                }
+                finishPrivateMove(request)
+            }
+        }
+    }
+
+    // Taking things out of the private space puts the files back into the media library, in the folder they came from.
+    val restorePrivate: (Set<String>, List<String>) -> Unit = restore@{ keys, folderIds ->
+        if (privateStore.busy) return@restore
+        scope.launch {
+            Toast.makeText(context, R.string.private_restoring, Toast.LENGTH_SHORT).show()
+            val failed = privateStore.restore(keys, folderIds)
+            mediaLibrary.refresh()
+            if (failed > 0) {
+                Toast.makeText(context, context.getString(R.string.private_restore_failed, failed), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    // Private space is an M Pro feature: adding items and opening the space need the unlock; removing stays allowed.
+    val setPrivateGated: (FavoriteItem, Boolean) -> Unit = { item, private ->
+        if (!private) {
+            privateStore.setPrivate(item, false)
+        } else if (!proSettings.unlocked) {
+            context.toastProLocked()
+        } else {
+            movePrivate(listOf(item), PRIVATE_ROOT)
         }
     }
 
@@ -2590,6 +2686,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 entry<Route.Private>(transition = NavTransitions.Expansion) { route ->
                     PrivateSpaceScreen(
                         store = privateStore,
+                        busy = privateStore.busy,
+                        onImport = { picked, parentId -> movePrivate(picked, parentId) },
+                        onRestore = restorePrivate,
                         library = mediaLibrary.library,
                         fileLayout = layoutSettings.layoutFor(ViewPage.Private),
                         view = layoutSettings.privateView,
@@ -2853,8 +2952,21 @@ private fun applyMediaWrite(context: Context, request: MediaWriteRequest): Boole
         } else {
             request.uris.count { context.contentResolver.delete(it, null, null) > 0 } == request.uris.size
         }
+
+        // Handled where it starts (see movePrivate): the originals of a private move are deleted there.
+        is MediaWriteRequest.MovePrivate -> true
     }
 }.getOrDefault(false)
+
+/** Removes the library folder [relativePath] when it is empty; the system may not allow it, which is fine. */
+@Suppress("DEPRECATION")
+private fun deleteEmptyLibraryFolder(relativePath: String) {
+    if (relativePath.isBlank()) return
+    runCatching {
+        val folder = java.io.File(android.os.Environment.getExternalStorageDirectory(), relativePath)
+        if (folder.isDirectory && folder.list().isNullOrEmpty()) folder.delete()
+    }
+}
 
 private const val HISTORY_SAVE_INTERVAL_MS = 10_000L
 private const val LISTEN_TICK_MS = 1_000L

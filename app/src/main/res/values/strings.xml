@@ -172,7 +172,7 @@
     <string name="selection_delete_network_summary">The %1$d selected network sources will be removed from the list.</string>
     <string name="selection_delete_subscription_summary">The %1$d selected subscriptions will be removed from the list.</string>
     <string name="selection_delete_media_summary">The %1$d selected files will be permanently deleted.</string>
-    <string name="selection_delete_private_summary">The %1$d selected items will be removed from the private space.</string>
+    <string name="selection_delete_private_summary">The %1$d selected items will be moved out of the private space, back into your library.</string>
     <string name="network_refresh">Refresh</string>
     <string name="emby_search_hint">Search titles</string>
     <string name="emby_search_no_result">No results</string>
@@ -423,6 +423,13 @@
     <string name="private_empty">Nothing here yet</string>
     <string name="private_empty_summary">Tap Add to import media or create a folder</string>
     <string name="private_remove_selected">Remove from private space (%1$d)</string>
+    <string name="private_working">Moving files, please keep the app open…</string>
+    <string name="private_moving">Moving to the private space…</string>
+    <string name="private_restoring">Moving back to the library…</string>
+    <string name="private_move_failed">Could not move %1$d file(s).</string>
+    <string name="private_move_cancelled">The original files could not be deleted, so they were not moved.</string>
+    <string name="private_restore_failed">Could not move %1$d file(s) back; they stay in the private space.</string>
+    <string name="private_import_hint">Files are really moved here: they leave your library and other apps and the system cannot scan them. The private space index is encrypted.</string>
     <string name="manage_private">Add to private space</string>
     <string name="music_now_playing">Now playing</string>
     <string name="music_lyrics">Lyrics</string>

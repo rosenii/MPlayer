@@ -172,7 +172,7 @@
     <string name="selection_delete_network_summary">Se quitarán de la lista %1$d fuentes de red seleccionadas.</string>
     <string name="selection_delete_subscription_summary">Se quitarán de la lista %1$d suscripciones seleccionadas.</string>
     <string name="selection_delete_media_summary">Se eliminarán permanentemente %1$d archivos seleccionados.</string>
-    <string name="selection_delete_private_summary">Se quitarán %1$d elementos seleccionados del espacio privado.</string>
+    <string name="selection_delete_private_summary">Los %1$d elementos seleccionados saldrán del espacio privado y volverán a tu biblioteca.</string>
     <string name="network_refresh">Actualizar</string>
     <string name="network_add_title">Añadir %1$s</string>
     <string name="network_name">Nombre</string>
@@ -422,6 +422,13 @@
     <string name="private_empty">Todavía no hay nada aquí</string>
     <string name="private_empty_summary">Toca Añadir para importar contenido o crear una carpeta</string>
     <string name="private_remove_selected">Quitar del espacio privado (%1$d)</string>
+    <string name="private_working">Moviendo archivos; mantén la app abierta…</string>
+    <string name="private_moving">Moviendo al espacio privado…</string>
+    <string name="private_restoring">Devolviendo a la biblioteca…</string>
+    <string name="private_move_failed">No se pudieron mover %1$d archivo(s).</string>
+    <string name="private_move_cancelled">No se pudieron borrar los archivos originales, así que no se movieron.</string>
+    <string name="private_restore_failed">No se pudieron devolver %1$d archivo(s); siguen en el espacio privado.</string>
+    <string name="private_import_hint">Los archivos se mueven de verdad: desaparecen de tu biblioteca y ni el sistema ni otras apps pueden encontrarlos. El índice del espacio privado está cifrado.</string>
     <string name="manage_private">Añadir al espacio privado</string>
     <string name="music_now_playing">Reproduciendo</string>
     <string name="music_lyrics">Letra</string>

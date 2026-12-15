@@ -42,6 +42,7 @@ import com.rosenii.player.library.PRIVATE_ROOT
 import com.rosenii.player.library.PrivateFolder
 import com.rosenii.player.library.PrivateItem
 import com.rosenii.player.library.PrivateSpaceStore
+import com.rosenii.player.library.toMediaEntry
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.toFavorite
 import com.rosenii.player.ui.FileLayout
@@ -118,12 +119,18 @@ private const val LOCATION_LOCAL = "l:"
 
 /**
  * The private space: a full-screen page with the same glass top bar as the other pages. The top-right buttons
- * are Sort, Add (Import / New folder) and More (Select / Refresh), like the Network page. Everything in here is
- * hidden from the rest of the app (see [PrivateSpaceStore]).
+ * are Sort, Add (Import / New folder) and More (Select / Refresh), like the Network page. Local files that are
+ * imported are really moved in (and out again when they are removed); see [PrivateSpaceStore].
  */
 @Composable
 fun PrivateSpaceScreen(
     store: PrivateSpaceStore,
+    /** True while files are being moved in or out, which can take a while for big videos. */
+    busy: Boolean,
+    /** Moves what was picked in the import sheet into the private folder [String] (see MPlayerApp.movePrivate). */
+    onImport: (List<FavoriteItem>, String) -> Unit,
+    /** Puts the given files (keys) and everything in the given folders (ids) back into the media library. */
+    onRestore: (Set<String>, List<String>) -> Unit,
     library: MediaLibrary,
     fileLayout: FileLayout,
     view: PageView,
@@ -250,8 +257,7 @@ fun PrivateSpaceScreen(
     val removeSelected: () -> Unit = {
         val folderIds = selectedKeys.filter { it.startsWith("v:") }.map { it.removePrefix("v:") }
         val itemKeys = selectedKeys.filter { it.startsWith("i:") }.mapTo(HashSet()) { it.removePrefix("i:") }
-        folderIds.forEach(store::removeFolder)
-        store.removeAll(itemKeys)
+        onRestore(itemKeys, folderIds)
         selectedKeys = emptySet()
         selectionMode = false
     }
@@ -368,6 +374,9 @@ fun PrivateSpaceScreen(
                                     mediaItems(entries = localEntries, layout = fileLayout, onClick = onPlay, showPlayNext = false)
                                 }
                             } else {
+                                if (busy) {
+                                    item(key = "private-busy") { PrivateEmptyCard(stringResource(R.string.private_working)) }
+                                }
                                 item(key = "private-title") {
                                     SmallTitle(
                                         text = pluralStringResource(R.plurals.media_count_items, rows.size, rows.size),
@@ -572,7 +581,7 @@ fun PrivateSpaceScreen(
             backdrop = backdrop,
             library = library,
             privateKeys = privateKeys,
-            onImport = { picked -> store.add(picked, parentId) },
+            onImport = { picked -> onImport(picked, parentId) },
         )
 
         // New folder.
@@ -637,7 +646,7 @@ fun PrivateSpaceScreen(
             privateSpace = manageItem != null && manageItem.key in privateKeys,
             onPrivateChange = { checked ->
                 if (manageItem != null && !checked) {
-                    store.remove(manageItem.key)
+                    onRestore(setOf(manageItem.key), emptyList())
                     managingItem = null
                 }
             },
@@ -667,7 +676,7 @@ fun PrivateSpaceScreen(
                 ) {
                     GlassDialogButton(
                         onClick = {
-                            if (manageFolder != null) store.removeFolder(manageFolder.id)
+                            if (manageFolder != null) onRestore(emptySet(), listOf(manageFolder.id))
                             managingFolder = null
                         },
                         modifier = Modifier.weight(1f),
@@ -761,7 +770,13 @@ private fun PrivateRowView(
 
             is PrivateRow.Entry -> {
                 val item = row.entry.item
-                val resolved = resolveFavorite(item, library)
+                val file = row.entry.file
+                // A file of the vault is no longer in the media library, so its list data comes from the private index.
+                val resolved = if (file != null) {
+                    ResolvedFavorite(item = item, media = file.toMediaEntry(), description = null, folderSummary = null)
+                } else {
+                    resolveFavorite(item, library)
+                }
                 if (item.isFolder) {
                     if (grid) {
                         FolderGridCard(
@@ -906,6 +921,12 @@ private fun ImportSheet(
                         }
                     }
             }
+            Text(
+                text = stringResource(R.string.private_import_hint),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 8.dp),
+            )
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 if (shown.isEmpty()) {
                     item(key = "import-empty") {

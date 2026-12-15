@@ -168,7 +168,7 @@
     <string name="selection_delete_network_summary">%1$d ausgewählte Netzwerkquellen werden aus der Liste entfernt.</string>
     <string name="selection_delete_subscription_summary">%1$d ausgewählte Abos werden aus der Liste entfernt.</string>
     <string name="selection_delete_media_summary">%1$d ausgewählte Dateien werden endgültig gelöscht.</string>
-    <string name="selection_delete_private_summary">%1$d ausgewählte Elemente werden aus dem privaten Bereich entfernt.</string>
+    <string name="selection_delete_private_summary">%1$d ausgewählte Elemente werden aus dem privaten Bereich zurück in deine Mediathek verschoben.</string>
     <string name="network_refresh">Aktualisieren</string>
     <string name="network_add_title">%1$s hinzufügen</string>
     <string name="network_name">Name</string>
@@ -417,6 +417,13 @@
     <string name="private_empty">Hier ist noch nichts</string>
     <string name="private_empty_summary">Tippe auf „Hinzufügen“, um Medien zu importieren oder einen Ordner zu erstellen</string>
     <string name="private_remove_selected">Aus privatem Bereich entfernen (%1$d)</string>
+    <string name="private_working">Dateien werden verschoben, bitte die App geöffnet lassen…</string>
+    <string name="private_moving">Wird in den privaten Bereich verschoben…</string>
+    <string name="private_restoring">Wird zurück in die Mediathek verschoben…</string>
+    <string name="private_move_failed">%1$d Datei(en) konnten nicht verschoben werden.</string>
+    <string name="private_move_cancelled">Die Originaldateien konnten nicht gelöscht werden, daher wurde nichts verschoben.</string>
+    <string name="private_restore_failed">%1$d Datei(en) konnten nicht zurückverschoben werden und bleiben im privaten Bereich.</string>
+    <string name="private_import_hint">Dateien werden wirklich hierher verschoben: Sie verschwinden aus deiner Mediathek und können weder vom System noch von anderen Apps gefunden werden. Der Index des privaten Bereichs ist verschlüsselt.</string>
     <string name="manage_private">Zum privaten Bereich hinzufügen</string>
     <string name="music_now_playing">Wiedergabe läuft</string>
     <string name="music_lyrics">Songtext</string>

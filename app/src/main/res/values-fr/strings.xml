@@ -172,7 +172,7 @@
     <string name="selection_delete_network_summary">%1$d sources réseau sélectionnées seront retirées de la liste.</string>
     <string name="selection_delete_subscription_summary">%1$d abonnements sélectionnés seront retirés de la liste.</string>
     <string name="selection_delete_media_summary">%1$d fichiers sélectionnés seront supprimés définitivement.</string>
-    <string name="selection_delete_private_summary">%1$d éléments sélectionnés seront retirés de l’espace privé.</string>
+    <string name="selection_delete_private_summary">Les %1$d éléments sélectionnés quitteront l’espace privé et retourneront dans votre médiathèque.</string>
     <string name="network_refresh">Actualiser</string>
     <string name="network_add_title">Ajouter %1$s</string>
     <string name="network_name">Nom</string>
@@ -422,6 +422,13 @@
     <string name="private_empty">Rien ici pour le moment</string>
     <string name="private_empty_summary">Touchez Ajouter pour importer des médias ou créer un dossier</string>
     <string name="private_remove_selected">Retirer de l\'espace privé (%1$d)</string>
+    <string name="private_working">Déplacement des fichiers, gardez l’appli ouverte…</string>
+    <string name="private_moving">Déplacement vers l’espace privé…</string>
+    <string name="private_restoring">Retour vers la médiathèque…</string>
+    <string name="private_move_failed">Impossible de déplacer %1$d fichier(s).</string>
+    <string name="private_move_cancelled">Les fichiers d’origine n’ont pas pu être supprimés, ils n’ont donc pas été déplacés.</string>
+    <string name="private_restore_failed">Impossible de remettre %1$d fichier(s) en place ; ils restent dans l’espace privé.</string>
+    <string name="private_import_hint">Les fichiers sont réellement déplacés : ils disparaissent de votre médiathèque et ni le système ni les autres applis ne peuvent les trouver. L’index de l’espace privé est chiffré.</string>
     <string name="manage_private">Ajouter à l\'espace privé</string>
     <string name="music_now_playing">Lecture en cours</string>
     <string name="music_lyrics">Paroles</string>

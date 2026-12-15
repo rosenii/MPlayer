@@ -164,7 +164,7 @@
     <string name="selection_delete_network_summary">選択した %1$d 件のネットワークソースをリストから削除します。</string>
     <string name="selection_delete_subscription_summary">選択した %1$d 件の購読をリストから削除します。</string>
     <string name="selection_delete_media_summary">選択した %1$d 件のファイルを完全に削除します。</string>
-    <string name="selection_delete_private_summary">選択した %1$d 件をプライベートスペースから削除します。</string>
+    <string name="selection_delete_private_summary">選択した %1$d 件をプライベートスペースから取り出し、ライブラリに戻します。</string>
     <string name="network_refresh">更新</string>
     <string name="network_add_title">%1$s を追加</string>
     <string name="network_name">名前</string>
@@ -412,6 +412,13 @@
     <string name="private_empty">まだ何もありません</string>
     <string name="private_empty_summary">右上の「追加」からメディアをインポートするかフォルダを作成します</string>
     <string name="private_remove_selected">プライベートスペースから外す（%1$d）</string>
+    <string name="private_working">ファイルを移動中です。アプリを開いたままにしてください…</string>
+    <string name="private_moving">プライベートスペースに移動中…</string>
+    <string name="private_restoring">ライブラリに戻しています…</string>
+    <string name="private_move_failed">%1$d 件のファイルを移動できませんでした。</string>
+    <string name="private_move_cancelled">元のファイルを削除できなかったため、移動しませんでした。</string>
+    <string name="private_restore_failed">%1$d 件のファイルを戻せませんでした。プライベートスペースに残ります。</string>
+    <string name="private_import_hint">ファイルは実際に移動されます。ライブラリから消え、システムや他のアプリからは検出されません。プライベートスペースの索引は暗号化されます。</string>
     <string name="manage_private">プライベートスペースに追加</string>
     <string name="music_now_playing">再生中</string>
     <string name="music_lyrics">歌詞</string>

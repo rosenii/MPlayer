@@ -176,7 +176,7 @@
     <string name="selection_delete_network_summary">Выбранные сетевые источники (%1$d) будут удалены из списка.</string>
     <string name="selection_delete_subscription_summary">Выбранные подписки (%1$d) будут удалены из списка.</string>
     <string name="selection_delete_media_summary">Выбранные файлы (%1$d) будут удалены безвозвратно.</string>
-    <string name="selection_delete_private_summary">Выбранные элементы (%1$d) будут удалены из приватного пространства.</string>
+    <string name="selection_delete_private_summary">Выбранные элементы (%1$d) будут перенесены из личного пространства обратно в медиатеку.</string>
     <string name="network_refresh">Обновить</string>
     <string name="network_add_title">Добавить %1$s</string>
     <string name="network_name">Название</string>
@@ -427,6 +427,13 @@
     <string name="private_empty">Здесь пока ничего нет</string>
     <string name="private_empty_summary">Нажмите «Добавить», чтобы импортировать медиа или создать папку</string>
     <string name="private_remove_selected">Убрать из личного пространства (%1$d)</string>
+    <string name="private_working">Файлы переносятся, не закрывайте приложение…</string>
+    <string name="private_moving">Перенос в личное пространство…</string>
+    <string name="private_restoring">Возврат в медиатеку…</string>
+    <string name="private_move_failed">Не удалось перенести файлов: %1$d.</string>
+    <string name="private_move_cancelled">Не удалось удалить исходные файлы, поэтому они не были перенесены.</string>
+    <string name="private_restore_failed">Не удалось вернуть файлов: %1$d. Они остаются в личном пространстве.</string>
+    <string name="private_import_hint">Файлы действительно переносятся: они исчезают из медиатеки, и система и другие приложения их не находят. Индекс личного пространства зашифрован.</string>
     <string name="manage_private">Добавить в личное пространство</string>
     <string name="music_now_playing">Сейчас играет</string>
     <string name="music_lyrics">Текст</string>
