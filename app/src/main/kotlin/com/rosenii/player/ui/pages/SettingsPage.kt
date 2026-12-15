@@ -90,6 +90,7 @@ fun SettingsPage(
     proUnlocked: Boolean,
     onOpenPro: () -> Unit,
     onOpenDebug: () -> Unit,
+    onOpenCacheDownloads: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     val themeItems = listOf(
@@ -443,6 +444,11 @@ fun SettingsPage(
         item(key = "advanced-title") { SmallTitle(text = stringResource(R.string.settings_advanced)) }
         item(key = "advanced") {
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                ArrowPreference(
+                    title = stringResource(R.string.cache_downloads_title),
+                    summary = stringResource(R.string.cache_downloads_summary),
+                    onClick = onOpenCacheDownloads,
+                )
                 GlassDropdownPreference(
                     title = stringResource(R.string.settings_spider_popup),
                     summary = stringResource(R.string.settings_spider_popup_summary),

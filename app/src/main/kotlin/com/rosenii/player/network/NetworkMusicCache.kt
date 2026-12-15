@@ -278,6 +278,90 @@ object NetworkMusicCache {
         metaDir(context).deleteRecursively()
     }
 
+    // ---- Listing / editing (Settings → Cache & downloads → Cache) ------------------------------------
+
+    /** One song of the cache as the "Cache" tab shows it. */
+    data class CachedSong(
+        val key: String,
+        val title: String,
+        val artist: String,
+        val bytes: Long,
+        val fullyCached: Boolean,
+        /** Where it can be played from again; null when that is not known. */
+        val streamUrl: String?,
+        val siteKey: String,
+        val itemId: String,
+        val quality: String,
+        val extra: String,
+        val coverUrl: String?,
+    )
+
+    /**
+     * Remembers what a cached song is (name, artist, and what is needed to play it again). A name the user edited is
+     * never overwritten. Blocking disk work.
+     */
+    fun writeInfo(context: Context, key: String, info: SearchSongInfo?, title: String, artist: String?) {
+        val existing = readInfo(context, key)
+        if (existing?.optBoolean("edited") == true) return
+        val json = JSONObject()
+            .put("title", info?.title?.ifBlank { null } ?: title)
+            .put("artist", info?.artist ?: artist ?: "")
+            .put("siteKey", info?.siteKey ?: "")
+            .put("itemId", info?.itemId ?: "")
+            .put("quality", info?.quality ?: "")
+            .put("extra", info?.extra ?: "")
+            .put("coverUrl", info?.coverUrl ?: "")
+        writeMeta(context, key, "info", json.toString().toByteArray())
+    }
+
+    private fun readInfo(context: Context, key: String): JSONObject? =
+        readMeta(context, key, "info")?.let { runCatching { JSONObject(it.toString(Charsets.UTF_8)) }.getOrNull() }
+
+    /** Renames a cached song (the name and artist the list shows). */
+    fun updateInfo(context: Context, key: String, title: String, artist: String) {
+        val json = (readInfo(context, key) ?: JSONObject())
+            .put("title", title).put("artist", artist).put("edited", true)
+        writeMeta(context, key, "info", json.toString().toByteArray())
+    }
+
+    /** Every song that has audio in the cache, most recently used first. Blocking disk work. */
+    fun list(context: Context): List<CachedSong> {
+        if (limitMb(context) == 0) return emptyList()
+        val c = cacheFor(context)
+        return c.keys.toList().mapNotNull { key ->
+            val spans = c.getCachedSpans(key)
+            if (spans.isEmpty()) return@mapNotNull null
+            val bytes = spans.sumOf { it.length }
+            val total = ContentMetadata.getContentLength(c.getContentMetadata(key))
+            val full = total > 0L && c.isCached(key, 0L, total)
+            val info = readInfo(context, key)
+            val stream = readMeta(context, key, "stream")
+                ?.let { runCatching { JSONObject(it.toString(Charsets.UTF_8)).optString("url") }.getOrNull() }
+                ?.takeIf { it.isNotBlank() }
+                ?: key.removePrefix(KEY_PREFIX).takeIf { it.startsWith("http") }
+            val fallback = key.removePrefix(KEY_PREFIX).substringAfterLast('/').substringBefore('?').ifBlank { key }
+            CachedSong(
+                key = key,
+                title = info?.optString("title").orEmpty().ifBlank { runCatching { Uri.decode(fallback) }.getOrDefault(fallback) },
+                artist = info?.optString("artist").orEmpty(),
+                bytes = bytes,
+                fullyCached = full,
+                streamUrl = stream,
+                siteKey = info?.optString("siteKey").orEmpty(),
+                itemId = info?.optString("itemId").orEmpty(),
+                quality = info?.optString("quality").orEmpty(),
+                extra = info?.optString("extra").orEmpty(),
+                coverUrl = info?.optString("coverUrl")?.takeIf { it.isNotBlank() },
+            ) to spans.maxOf { it.lastTouchTimestamp }
+        }.sortedByDescending { it.second }.map { it.first }
+    }
+
+    /** Drops one song (audio and extras) from the cache. Blocking disk work. */
+    fun remove(context: Context, key: String) {
+        runCatching { cacheFor(context).removeResource(key) }
+        deleteMeta(context, key)
+    }
+
     /** Wraps [upstream]: songs marked by [keyFor] go through the cache while it is on, everything else is untouched. */
     class Factory(private val context: Context, private val upstream: DataSource.Factory) : DataSource.Factory {
         override fun createDataSource(): DataSource = Routing(context.applicationContext, upstream)

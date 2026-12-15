@@ -583,7 +583,14 @@ class PlaybackService : MediaSessionService() {
                     val builder = item.buildUpon().setUri(uri)
                     if (item.requestMetadata.extras?.getBoolean(com.rosenii.player.network.NetworkMusicCache.EXTRA) == true) {
                         // A music-source song is keyed by what it is (source, song, quality), not by its changing stream address.
-                        com.rosenii.player.network.NetworkMusicCache.keyForStream(uri)?.let { builder.setCustomCacheKey(it) }
+                        com.rosenii.player.network.NetworkMusicCache.keyForStream(uri)?.let { key ->
+                            builder.setCustomCacheKey(key)
+                            // What the song is, for Settings → Cache & downloads → Cache.
+                            val title = item.mediaMetadata.title?.toString().orEmpty()
+                            val artist = item.mediaMetadata.artist?.toString()
+                            val info = com.rosenii.player.network.SearchSongs.find(uri.toString())
+                            runCatching { com.rosenii.player.network.NetworkMusicCache.writeInfo(applicationContext, key, info, title, artist) }
+                        }
                     }
                     // A VOD link that is an HLS playlist without `.m3u8` in it: ExoPlayer needs to be told.
                     com.rosenii.player.network.PlayMime.of(uri.toString())?.let { builder.setMimeType(it) }

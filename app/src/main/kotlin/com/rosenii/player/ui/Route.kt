@@ -81,6 +81,9 @@ sealed interface Route : NavKey {
     /** Third-party components, their versions and licenses, opened from the About page. */
     data object ThirdPartyLicenses : Route
 
+    /** Downloaded videos and cached network music; opened from Settings → Advanced. [tab]: 0 downloads, 1 cache. */
+    data class CacheDownloads(val tab: Int = 0) : Route
+
     /** Debug log (recording switch, crash / playback failure / other records), opened from Settings → Advanced. */
     data object Debug : Route
 

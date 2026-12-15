@@ -119,6 +119,7 @@ import com.rosenii.player.player.playQueue
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.AboutScreen
+import com.rosenii.player.ui.pages.CacheDownloadsScreen
 import com.rosenii.player.ui.pages.ImagesScreen
 import com.rosenii.player.ui.pages.DebugScreen
 import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
@@ -1091,6 +1092,45 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         pendingPlay = PlayRequest(Uri.parse(start.uri), start.title, 0L, queue = list, continueIfPlaying = true, networkAudio = true)
         openRoute(Route.Player)
         requestNotificationPermission()
+    }
+
+    // Settings → Cache and downloads: a downloaded video plays like any local one; a cached song replays from the
+    // network music cache (registered under its own identity so the player finds its cached audio).
+    val playLocalVideo: (String, String) -> Unit = { uri, title -> startMedia(uri, title, 0L) }
+    val playCachedSong: (com.rosenii.player.network.NetworkMusicCache.CachedSong) -> Unit = cached@{ song ->
+        val url = song.streamUrl ?: return@cached
+        if (song.siteKey.isNotBlank()) {
+            SearchSongs.register(
+                url,
+                SearchSongInfo(
+                    siteKey = song.siteKey,
+                    siteName = "",
+                    itemId = song.itemId,
+                    title = song.title,
+                    artist = song.artist.ifBlank { null },
+                    coverUrl = song.coverUrl,
+                    durationMs = 0L,
+                    extra = song.extra,
+                    quality = song.quality,
+                ),
+            )
+        }
+        val entry = MediaEntry(
+            id = song.key.hashCode().toLong(),
+            uri = url,
+            fileName = song.title,
+            title = song.title,
+            artist = song.artist.ifBlank { null },
+            album = null,
+            durationMs = 0L,
+            dateAddedMs = 0L,
+            sizeBytes = 0L,
+            mimeType = null,
+            folderPath = "",
+            folderName = "",
+            isVideo = false,
+        )
+        playRemoteQueue(listOf(entry), entry)
     }
 
     // Songs resolved after the player started: queued right behind the playing one (in order). The player may
@@ -2118,6 +2158,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         proUnlocked = proSettings.unlocked,
                         onOpenPro = { openRoute(Route.ProConfig) },
                         onOpenDebug = { openRoute(Route.Debug) },
+                        onOpenCacheDownloads = { openRoute(Route.CacheDownloads()) },
                         onOpenAbout = { openRoute(Route.About) },
                         homePages = homePages,
                         onSelectHomePage = { kind ->
@@ -2442,6 +2483,15 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onChange = changeAudioOutput,
                         onOpenPro = { openRoute(Route.ProConfig) },
                         onBack = popRoute,
+                    )
+                }
+
+                entry<Route.CacheDownloads> { route ->
+                    CacheDownloadsScreen(
+                        initialTab = route.tab,
+                        onBack = popRoute,
+                        onPlayDownload = { uri, title -> playLocalVideo(uri, title) },
+                        onPlayCached = { song -> playCachedSong(song) },
                     )
                 }
 

@@ -133,6 +133,7 @@ fun MainShell(
     proUnlocked: Boolean,
     onOpenPro: () -> Unit,
     onOpenDebug: () -> Unit,
+    onOpenCacheDownloads: () -> Unit,
     onOpenAbout: () -> Unit,
     /** Pages made the app's Home from their More menu; [HomePages.active] replaces the regular Home tab. */
     homePages: HomePages,
@@ -616,6 +617,7 @@ fun MainShell(
                                 proUnlocked = proUnlocked,
                                 onOpenPro = onOpenPro,
                                 onOpenDebug = onOpenDebug,
+                                onOpenCacheDownloads = onOpenCacheDownloads,
                                 onOpenAbout = onOpenAbout,
                             )
                         }

@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Rational
 import android.widget.Toast
+import com.rosenii.player.network.VideoDownloader
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -190,6 +191,8 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -364,6 +367,7 @@ private fun PlayerContent(
     val m3 = media3.effective()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    remember(context) { VideoDownloader.load(context) }
     val view = LocalView.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val style = GlassDefaults.style(true)
@@ -568,6 +572,8 @@ private fun PlayerContent(
     var panY by remember { mutableFloatStateOf(0f) }
     val gs by rememberUpdatedState(gestures)
     val speedAnchor = rememberGlassPopupAnchor()
+    val shareAnchor = rememberGlassPopupAnchor()
+    var showShareMenu by remember { mutableStateOf(false) }
     val moreAnchor = rememberGlassPopupAnchor()
     val playlistAnchor = rememberGlassPopupAnchor()
     fun touch() {
@@ -704,8 +710,8 @@ private fun PlayerContent(
     }
 
     // Auto-hide the controls during video playback.
-    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showColorDialog, showCastSheet, showSubtitleStyleDialog, showPrimaryTrackDialog, showSecondaryTrackDialog, showVolume, dragFraction, showSurface, showPlaylist) {
-        val busy = showPlaylist || showSpeedMenu || showMoreMenu || showColorDialog || showCastSheet || showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showVolume || dragFraction != null
+    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showShareMenu, showColorDialog, showCastSheet, showSubtitleStyleDialog, showPrimaryTrackDialog, showSecondaryTrackDialog, showVolume, dragFraction, showSurface, showPlaylist) {
+        val busy = showPlaylist || showSpeedMenu || showShareMenu || showMoreMenu || showColorDialog || showCastSheet || showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showVolume || dragFraction != null
         if (controlsVisible && isPlaying && showSurface && !busy) {
             delay(AUTO_HIDE_MS)
             controlsVisible = false
@@ -1192,6 +1198,68 @@ private fun PlayerContent(
     val primarySubLabel = stringResource(R.string.subtitle_primary)
     val secondarySubLabel = stringResource(R.string.subtitle_secondary)
     val subStyleLabel = stringResource(R.string.subtitle_style)
+    // Share button (network videos): copy link / download / share the link text.
+    val shareUrl = mediaUri?.toString()?.takeIf { url ->
+        val uri = Uri.parse(url)
+        val host = uri.host?.lowercase().orEmpty()
+        (uri.scheme == "http" || uri.scheme == "https") && host.isNotEmpty() &&
+            host != "localhost" && !host.startsWith("127.") && host != "::1"
+    }
+    val shareTask = shareUrl?.let { VideoDownloader.taskFor(it) }
+    val shareCopyLabel = stringResource(R.string.share_copy_link)
+    val shareDownloadLabel = stringResource(R.string.share_download)
+    val shareShareLabel = stringResource(R.string.share_share)
+    val shareCopiedLabel = stringResource(R.string.share_link_copied)
+    val shareRetryLabel = stringResource(R.string.share_download_retry)
+    val shareDoneLabel = stringResource(R.string.share_download_done)
+    val shareStartedLabel = stringResource(R.string.share_download_started)
+    val shareDownloadingLabel = shareTask?.takeIf { it.state == VideoDownloader.State.Downloading }
+        ?.let { stringResource(R.string.share_downloading, (it.progress.coerceAtLeast(0f) * 100).toInt()) }
+    val shareEntries = remember(shareUrl, title, isLive, shareTask?.state, shareDownloadingLabel, shareCopyLabel, shareDownloadLabel, shareShareLabel) {
+        val url = shareUrl
+        val items = ArrayList<DropdownItem>()
+        items += DropdownItem(
+            text = shareCopyLabel,
+            onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("link", url))
+                Toast.makeText(context, shareCopiedLabel, Toast.LENGTH_SHORT).show()
+                showShareMenu = false
+            },
+        )
+        if (!isLive && url != null) {
+            items += DropdownItem(
+                text = when (shareTask?.state) {
+                    VideoDownloader.State.Downloading -> shareDownloadingLabel ?: shareDownloadLabel
+                    VideoDownloader.State.Failed -> shareRetryLabel
+                    VideoDownloader.State.Done -> shareDoneLabel
+                    null -> shareDownloadLabel
+                },
+                onClick = {
+                    if (shareTask?.state != VideoDownloader.State.Downloading && shareTask?.state != VideoDownloader.State.Done) {
+                        VideoDownloader.start(context, url, title)
+                        Toast.makeText(context, shareStartedLabel, Toast.LENGTH_SHORT).show()
+                    }
+                    showShareMenu = false
+                },
+            )
+        }
+        items += DropdownItem(
+            text = shareShareLabel,
+            onClick = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, url)
+                    if (title.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+                }
+                val chooser = Intent.createChooser(send, null)
+                if (activity == null) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(chooser) }
+                showShareMenu = false
+            },
+        )
+        listOf(DropdownEntry(items))
+    }
     val proUnlocked = LocalProUnlocked.current
     val primaryTrackLabel = stringResource(R.string.subtitle_primary_track)
     val secondaryTrackLabel = stringResource(R.string.subtitle_secondary_track)
@@ -2577,6 +2645,23 @@ private fun PlayerContent(
                                         showVolume = !showVolume
                                     },
                                 )
+                                if (shareUrl != null && !musicMode) {
+                                    Spacer(Modifier.width(8.dp))
+                                    PlayerIconButton(
+                                        solid = solidButtons,
+                                        onClick = {
+                                            touch()
+                                            showShareMenu = !showShareMenu
+                                        },
+                                        backdrop = uiBackdrop,
+                                        size = ButtonSize,
+                                        style = style,
+                                        shadow = GlassShadows.Float,
+                                        modifier = Modifier.glassPopupAnchor(shareAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                                    ) {
+                                        ShareButtonFace(shareTask, Modifier.glassPopupAnchorContent(shareAnchor))
+                                    }
+                                }
                                 Spacer(Modifier.weight(1f))
                                 if (!isLive) PlayerIconButton(
                                 solid = solidButtons,
@@ -2715,6 +2800,16 @@ private fun PlayerContent(
                     )
                 }
 
+                GlassIconDropdownMenu(
+                    show = showShareMenu,
+                    onDismissRequest = { showShareMenu = false },
+                    anchor = shareAnchor,
+                    anchorContent = { ShareButtonFace(shareTask, Modifier) },
+                    entries = shareEntries,
+                    backdrop = uiBackdrop,
+                    visuals = popupVisuals,
+                    collapseOnSelection = true,
+                )
                 GlassIconDropdownMenu(
                     show = showSpeedMenu,
                     onDismissRequest = { showSpeedMenu = false },
@@ -3709,5 +3804,31 @@ private fun ChoiceDialog(
                 Text(text = stringResource(R.string.action_done))
             }
         }
+    }
+}
+
+/** The share button's content: the Send icon, the download percentage while downloading, a retry icon after a failure. */
+@Composable
+private fun ShareButtonFace(task: VideoDownloader.Task?, modifier: Modifier) {
+    when (task?.state) {
+        VideoDownloader.State.Downloading -> Text(
+            text = (task?.progress ?: -1f).let { if (it < 0f) "…" else "${(it * 100).toInt()}%" },
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = modifier,
+        )
+        VideoDownloader.State.Failed -> Icon(
+            imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+            contentDescription = stringResource(R.string.share_download_retry),
+            tint = Color.White,
+            modifier = Modifier.size(ButtonIconSize).then(modifier),
+        )
+        else -> Icon(
+            imageVector = MiuixIcons.Symbol.Send.toImageVector(),
+            contentDescription = stringResource(R.string.share_button),
+            tint = Color.White,
+            modifier = Modifier.size(ButtonIconSize).then(modifier),
+        )
     }
 }
