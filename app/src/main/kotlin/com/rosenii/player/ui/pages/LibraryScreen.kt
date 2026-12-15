@@ -155,6 +155,8 @@ fun LibraryScreen(
     onOpenListenHistory: (() -> Unit)? = null,
     /** Music page only: the first card of the entry row; null hides it. */
     onOpenDiscover: (() -> Unit)? = null,
+    /** Opens the playlists page (歌单); the floating player bar's left button, which replaces its home button on the Music page. */
+    onOpenPlaylists: (() -> Unit)? = null,
     /** Shown as the app's Home tab (under the bottom bar, no back button) instead of as a pushed page. */
     embedded: Boolean = false,
     /** Extra space under the list for the floating bottom bar when [embedded]. */
@@ -232,7 +234,8 @@ fun LibraryScreen(
     val title = if (folderPath != null) folderTitle ?: kindTitle else kindTitle
 
     // The Music page pushed on top of the app (not the Home tab, which has the navigation bar) shows the same floating
-    // bar as the Discover pages: home, the now-playing capsule and search. Search then lives in the bar.
+    // bar as the Discover pages: 歌单 (playlists, where the others have home), the now-playing capsule and search. Search
+    // then lives in the bar.
     val showFloatingBar = kind == LibraryKind.Music && !embedded && folderPath == null
 
     // Every folder is its own nav page; back always leaves this page (to the folder list, Home, ...).
@@ -266,7 +269,7 @@ fun LibraryScreen(
                 .graphicsLayer { alpha = searchBarAlpha.value }
                 .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
             bottomBar = {
-                if (showFloatingBar) DiscoverFloatingBar(backdrop = backdrop, onSearch = openSearch)
+                if (showFloatingBar) DiscoverFloatingBar(backdrop = backdrop, onSearch = openSearch, onPlaylists = onOpenPlaylists)
             },
             topBar = {
                 GlassTopAppBar(
@@ -685,7 +688,11 @@ fun LibraryScreen(
                 }
                 // The music search carries the floating player bar, like the other music pages.
                 if (kind == LibraryKind.Music) {
-                    SearchResultsWithFloatingBar(onClose = { dismissSearchInput(); searchExpanded = false }, content = results)
+                    SearchResultsWithFloatingBar(
+                        onClose = { dismissSearchInput(); searchExpanded = false },
+                        onPlaylists = onOpenPlaylists,
+                        content = results,
+                    )
                 } else {
                     results()
                 }

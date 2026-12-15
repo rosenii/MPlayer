@@ -65,6 +65,7 @@ import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.FavoritesStore
+import com.rosenii.player.library.PlaylistStore
 import com.rosenii.player.library.favoriteKey
 import com.rosenii.player.library.networkSongKey
 import com.rosenii.player.library.LibraryKind
@@ -131,6 +132,8 @@ import com.rosenii.player.ui.pages.toPluginSheet
 import com.rosenii.player.ui.pages.DiscoverListScreen
 import com.rosenii.player.ui.pages.DiscoverScreen
 import com.rosenii.player.ui.pages.ListenHistoryScreen
+import com.rosenii.player.ui.pages.PlaylistDetailScreen
+import com.rosenii.player.ui.pages.PlaylistsScreen
 import com.rosenii.player.ui.pages.GestureSettingsScreen
 import com.rosenii.player.ui.pages.Media3SettingsScreen
 import com.rosenii.player.ui.pages.ProScreen
@@ -312,6 +315,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val mediaLibrary = rememberMediaLibrary(hasMediaPermission, filterShortAudio)
     val history = remember(context) { PlaybackHistory(context) }
     val favoritesStore = remember(context) { FavoritesStore(context) }
+    val playlistStore = remember(context) { PlaylistStore(context) }
     // A deleted network source takes its favorites with it.
     val sourceRevision = NetworkSourceStore.revision
     LaunchedEffect(sourceRevision) {
@@ -2075,6 +2079,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             listenHistoryCount = publicListenRecords.count { !it.isVideo },
             onOpenListenHistory = { openRoute(Route.ListenHistory(0)) },
             onOpenDiscover = { openRoute(Route.Discover) },
+            onOpenPlaylists = { openRoute(Route.Playlists) },
             embedded = embedded,
             bottomPadding = bottomPadding,
             isHomePage = kind == homePages.active,
@@ -2432,6 +2437,47 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onPlayMusicQueue = playHistoryMusic,
                         onRemove = history::remove,
                         onClear = { video -> history.clear(video) },
+                    )
+                }
+
+                entry<Route.Playlists> {
+                    PlaylistsScreen(
+                        playlists = playlistStore.playlists,
+                        fileLayout = layoutSettings.layoutFor(ViewPage.Playlists),
+                        view = layoutSettings.playlistsView,
+                        onViewChange = { view ->
+                            val updated = layoutSettings.withView(ViewPage.Playlists, view)
+                            layoutSettings = updated
+                            LayoutSettings.write(prefs, updated)
+                        },
+                        onBack = popRoute,
+                        onOpen = { openRoute(Route.PlaylistDetail(it.id)) },
+                        onCreate = { name -> playlistStore.create(name) },
+                        onImported = { result ->
+                            val playlist = playlistStore.add(result.name, result.coverUrl, result.songs, result.sourceUrl)
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.playlists_import_done, playlist.songs.size),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        onRename = { id, name -> playlistStore.rename(id, name) },
+                        onDelete = { id -> playlistStore.delete(id) },
+                    )
+                }
+
+                entry<Route.PlaylistDetail> { route ->
+                    PlaylistDetailScreen(
+                        playlist = playlistStore.get(route.id),
+                        library = publicLibrary,
+                        onBack = popRoute,
+                        onPlay = playFavoriteMusic,
+                        onRemoveSong = { key -> playlistStore.removeSong(route.id, key) },
+                        onRename = { name -> playlistStore.rename(route.id, name) },
+                        onDelete = {
+                            playlistStore.delete(route.id)
+                            popRoute()
+                        },
                     )
                 }
 

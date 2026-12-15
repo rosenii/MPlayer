@@ -100,6 +100,8 @@ data class CommentPage(val comments: List<PluginComment>, val isEnd: Boolean)
 object MusicPluginEngine {
     private const val FAVORITE_PREFIX = "audio:"
     private const val SEARCH_TIMEOUT_MS = 30_000L
+    /** Importing a shared playlist walks every page of it inside the plugin, so it gets longer than a search. */
+    private const val IMPORT_TIMEOUT_MS = 60_000L
     private const val RESOLVE_TIMEOUT_MS = 30_000L
     private const val ARTIST_LOOKUP_TIMEOUT_MS = 20_000L
     private const val LYRIC_TIMEOUT_MS = 20_000L
@@ -141,14 +143,14 @@ object MusicPluginEngine {
     }
 
     /** Calls the plugin's [method] with [args] (JavaScript source); null when the plugin does not have it. */
-    private suspend fun invoke(source: AudioSource, method: String, args: String): String? {
+    private suspend fun invoke(source: AudioSource, method: String, args: String, timeoutMs: Long = SEARCH_TIMEOUT_MS): String? {
         val job = currentCoroutineContext()[Job]
         return withContext(Dispatchers.IO) {
             val script = scriptOf(source)
             val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
                 "if (typeof p." + method + " !== 'function') { return done('" + UNSUPPORTED + "'); } " +
                 "Promise.resolve(p." + method + "(" + args + ")).then(done, fail); } catch (e) { fail(e); } })();"
-            val payload = runGuarded(script, call, SEARCH_TIMEOUT_MS) { job?.isActive != false }
+            val payload = runGuarded(script, call, timeoutMs) { job?.isActive != false }
             payload.takeUnless { it == "\"" + UNSUPPORTED + "\"" }
         }
     }
@@ -179,6 +181,18 @@ object MusicPluginEngine {
         return (0 until items.length())
             .mapNotNull { i -> items.optJSONObject(i)?.let { sheetFrom(source, it, "", isTopList = false) } }
             .distinctBy { it.id }
+    }
+
+    /**
+     * The songs of a shared playlist link, read by the plugin's `importMusicSheet` (MusicFree's own way to import a
+     * playlist from its platform). Null when the plugin cannot import playlists; empty when the link is not one of its
+     * platform's or the playlist has no songs.
+     */
+    suspend fun importSheet(source: AudioSource, urlLike: String): List<AudioSong>? {
+        val payload = invoke(source, "importMusicSheet", JSONObject.quote(urlLike), IMPORT_TIMEOUT_MS) ?: return null
+        if (payload == "null" || payload == "undefined") return emptyList()
+        if (!payload.trimStart().startsWith("[") && !payload.trimStart().startsWith("{")) return emptyList()
+        return parseSongs(source, payload)
     }
 
     /** The tags the plugin sorts its recommended playlists by (pinned ones first, then each group); null when it has none. */

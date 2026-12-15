@@ -980,4 +980,34 @@
     <string name="cd_save">保存</string>
     <string name="cd_deleted">已删除</string>
     <string name="cd_search">搜索下载和缓存</string>
+    <string name="playlists_title">歌单</string>
+    <string name="playlists_empty">还没有歌单</string>
+    <string name="playlists_empty_summary">点右上角「+」新建歌单，或从URL导入</string>
+    <string name="playlists_search">搜索歌单</string>
+    <string name="playlists_create">新建歌单</string>
+    <string name="playlists_create_confirm">新建</string>
+    <string name="playlists_import_url">从URL导入</string>
+    <string name="playlists_import_address">歌单链接</string>
+    <string name="playlists_import_hint">粘贴网易云音乐、QQ音乐、酷狗、酷我、咪咕等平台的歌单分享链接（或整段分享文字），歌曲由你的音源读取。</string>
+    <string name="playlists_import_working">正在导入歌单…</string>
+    <string name="playlists_import_confirm">导入</string>
+    <string name="playlists_import_no_link">文本中没有找到链接。</string>
+    <string name="playlists_import_no_source">没有可读取该链接的音源，请先添加音源订阅。</string>
+    <string name="playlists_import_no_songs">无法从该链接读取歌曲，请检查链接或音源。</string>
+    <string name="playlists_import_done">已导入 %1$d 首歌曲</string>
+    <string name="playlists_import_default_name">导入的歌单</string>
+    <string name="playlists_name">名称</string>
+    <string name="playlists_rename">重命名</string>
+    <string name="playlists_delete">删除歌单</string>
+    <string name="playlists_delete_summary">删除「%1$s」？歌曲文件本身不会被删除。</string>
+    <string name="playlists_songs">歌曲</string>
+    <string name="playlists_songs_empty">暂无歌曲</string>
+    <string name="playlists_songs_empty_summary">这个歌单还没有歌曲。</string>
+    <string name="playlists_remove_song_title">移除歌曲</string>
+    <string name="playlists_remove_song_summary">从歌单中移除「%1$s」？</string>
+    <string name="playlists_remove_song">移除</string>
+    <string name="discover_bar_playlists">歌单</string>
+    <plurals name="playlists_count">
+        <item quantity="other">%1$d 个歌单</item>
+    </plurals>
 </resources>

@@ -696,4 +696,35 @@
     <string name="artist_search_hint">Künstler suchen</string>
     <string name="artist_search_in_source">„%1$s“ in der Musikquelle suchen</string>
     <string name="remote_upload_progress">Hochladen %1$d/%2$d · %3$s</string>
+    <string name="playlists_title">Playlists</string>
+    <string name="playlists_empty">Noch keine Playlists</string>
+    <string name="playlists_empty_summary">Mit + eine Playlist anlegen oder per URL importieren</string>
+    <string name="playlists_search">Playlists durchsuchen</string>
+    <string name="playlists_create">Neue Playlist</string>
+    <string name="playlists_create_confirm">Erstellen</string>
+    <string name="playlists_import_url">Von URL importieren</string>
+    <string name="playlists_import_address">Playlist-Link</string>
+    <string name="playlists_import_hint">Teilen-Link (oder den ganzen Text) einer Playlist von NetEase, QQ Music, Kugou, Kuwo, Migu usw. einfügen. Die Titel liest Ihre Musikquelle.</string>
+    <string name="playlists_import_working">Playlist wird importiert …</string>
+    <string name="playlists_import_confirm">Importieren</string>
+    <string name="playlists_import_no_link">Im Text wurde kein Link gefunden.</string>
+    <string name="playlists_import_no_source">Keine Musikquelle kann diesen Link lesen. Fügen Sie zuerst ein Musikquellen-Abo hinzu.</string>
+    <string name="playlists_import_no_songs">Aus diesem Link konnten keine Titel gelesen werden.</string>
+    <string name="playlists_import_done">%1$d Titel importiert</string>
+    <string name="playlists_import_default_name">Importierte Playlist</string>
+    <string name="playlists_name">Name</string>
+    <string name="playlists_rename">Umbenennen</string>
+    <string name="playlists_delete">Playlist löschen</string>
+    <string name="playlists_delete_summary">„%1$s“ löschen? Die Titel selbst bleiben erhalten.</string>
+    <string name="playlists_songs">Titel</string>
+    <string name="playlists_songs_empty">Keine Titel</string>
+    <string name="playlists_songs_empty_summary">Diese Playlist enthält noch keine Titel.</string>
+    <string name="playlists_remove_song_title">Titel entfernen</string>
+    <string name="playlists_remove_song_summary">„%1$s“ aus der Playlist entfernen?</string>
+    <string name="playlists_remove_song">Entfernen</string>
+    <string name="discover_bar_playlists">Playlists</string>
+    <plurals name="playlists_count">
+        <item quantity="one">%1$d Playlist</item>
+        <item quantity="other">%1$d Playlists</item>
+    </plurals>
 </resources>

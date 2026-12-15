@@ -54,6 +54,12 @@ sealed interface Route : NavKey {
     /** Play history with a Music (0, with listen counts) and a Videos (1) tab; opened from the Music page and from Home's Recent title. */
     data class ListenHistory(val tab: Int = 0) : Route
 
+    /** 歌单: the user's playlists, opened from the floating player bar of the Music page. */
+    data object Playlists : Route
+
+    /** One playlist's songs; only the id travels in the route, the playlist itself lives in the playlist store. */
+    data class PlaylistDetail(val id: Long) : Route
+
     /** Online discovery (recommendations, playlists, artists, music videos), opened from the Music page. */
     data object Discover : Route
 

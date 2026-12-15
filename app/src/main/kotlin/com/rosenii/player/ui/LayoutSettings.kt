@@ -34,6 +34,8 @@ data class LayoutSettings(
     val remoteView: PageView = PageView.ByName,
     val privateView: PageView = PageView(),
     val listenHistoryView: PageView = PageView(),
+    /** The playlists page (歌单). */
+    val playlistsView: PageView = PageView(),
     /** Music player: animated "flowing light" colour wash instead of a still gradient. */
     val musicFlowBackground: Boolean = false,
     /** Music player: progressive blur above and below the current lyric line. */
@@ -70,6 +72,7 @@ data class LayoutSettings(
         ViewPage.Remote -> remoteView
         ViewPage.Private -> privateView
         ViewPage.ListenHistory, ViewPage.VideoHistory -> listenHistoryView
+        ViewPage.Playlists -> playlistsView
     }
 
     fun withView(page: ViewPage, view: PageView): LayoutSettings = when (page) {
@@ -81,6 +84,7 @@ data class LayoutSettings(
         ViewPage.Remote -> copy(remoteView = view)
         ViewPage.Private -> copy(privateView = view)
         ViewPage.ListenHistory, ViewPage.VideoHistory -> copy(listenHistoryView = view)
+        ViewPage.Playlists -> copy(playlistsView = view)
     }
 
     /** The list / grid style a page shows: its own choice from the top-bar menu, else the Settings one. */
@@ -97,6 +101,7 @@ data class LayoutSettings(
         remoteView = remoteView.copy(layout = null),
         privateView = privateView.copy(layout = null),
         listenHistoryView = listenHistoryView.copy(layout = null),
+        playlistsView = playlistsView.copy(layout = null),
     )
 
     companion object {
@@ -117,6 +122,7 @@ data class LayoutSettings(
         private const val KEY_VIEW_REMOTE = "view_remote"
         private const val KEY_VIEW_PRIVATE = "view_private"
         private const val KEY_VIEW_LISTEN_HISTORY = "view_listen_history"
+        private const val KEY_VIEW_PLAYLISTS = "view_playlists"
         private const val KEY_MUSIC_FLOW = "music_flow_background"
         private const val KEY_MUSIC_BLUR = "music_lyrics_blur"
         private const val KEY_MUSIC_MINI = "music_mini_lyrics"
@@ -144,6 +150,7 @@ data class LayoutSettings(
             remoteView = PageView.decode(prefs.getString(KEY_VIEW_REMOTE, null), PageView.ByName),
             privateView = PageView.decode(prefs.getString(KEY_VIEW_PRIVATE, null)),
             listenHistoryView = PageView.decode(prefs.getString(KEY_VIEW_LISTEN_HISTORY, null)),
+            playlistsView = PageView.decode(prefs.getString(KEY_VIEW_PLAYLISTS, null)),
             musicFlowBackground = prefs.getBoolean(KEY_MUSIC_FLOW, false),
             musicLyricsBlur = prefs.getBoolean(KEY_MUSIC_BLUR, true),
             musicMiniLyrics = prefs.getBoolean(KEY_MUSIC_MINI, false),
@@ -168,6 +175,7 @@ data class LayoutSettings(
                 .putString(KEY_VIEW_REMOTE, settings.remoteView.encode())
                 .putString(KEY_VIEW_PRIVATE, settings.privateView.encode())
                 .putString(KEY_VIEW_LISTEN_HISTORY, settings.listenHistoryView.encode())
+                .putString(KEY_VIEW_PLAYLISTS, settings.playlistsView.encode())
                 .putBoolean(KEY_MUSIC_FLOW, settings.musicFlowBackground)
                 .putBoolean(KEY_MUSIC_BLUR, settings.musicLyricsBlur)
                 .putBoolean(KEY_MUSIC_MINI, settings.musicMiniLyrics)

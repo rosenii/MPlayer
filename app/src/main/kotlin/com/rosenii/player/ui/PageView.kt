@@ -11,7 +11,7 @@ import java.util.Locale
 enum class SortKey { Default, OpenDate, AddedDate, Name, PlayCount }
 
 /** The pages whose top bar has the sort / view button (Home, Network, the Videos / Music / Folders lists, the file browser of a network source and the private space), each configured on its own. */
-enum class ViewPage { Home, Videos, Music, Folders, Network, Remote, Private, ListenHistory, VideoHistory }
+enum class ViewPage { Home, Videos, Music, Folders, Network, Remote, Private, ListenHistory, VideoHistory, Playlists }
 
 /**
  * Per-page view choice made from the top-bar menu: [layout] overrides the Settings list/grid style for

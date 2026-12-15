@@ -691,4 +691,34 @@
     <string name="artist_search_hint">アーティストを検索</string>
     <string name="artist_search_in_source">音源で「%1$s」を検索</string>
     <string name="remote_upload_progress">アップロード中 %1$d/%2$d · %3$s</string>
+    <string name="playlists_title">プレイリスト</string>
+    <string name="playlists_empty">プレイリストはまだありません</string>
+    <string name="playlists_empty_summary">「+」で作成、またはURLからインポートできます</string>
+    <string name="playlists_search">プレイリストを検索</string>
+    <string name="playlists_create">新規プレイリスト</string>
+    <string name="playlists_create_confirm">作成</string>
+    <string name="playlists_import_url">URLからインポート</string>
+    <string name="playlists_import_address">プレイリストのリンク</string>
+    <string name="playlists_import_hint">NetEase、QQミュージック、Kugou、Kuwo、Miguなどの共有リンク（または共有テキスト全体）を貼り付けてください。曲は音源が読み取ります。</string>
+    <string name="playlists_import_working">インポート中…</string>
+    <string name="playlists_import_confirm">インポート</string>
+    <string name="playlists_import_no_link">テキストにリンクが見つかりません。</string>
+    <string name="playlists_import_no_source">このリンクを読める音源がありません。先に音源の購読を追加してください。</string>
+    <string name="playlists_import_no_songs">このリンクから曲を読み取れませんでした。</string>
+    <string name="playlists_import_done">%1$d 曲をインポートしました</string>
+    <string name="playlists_import_default_name">インポートしたプレイリスト</string>
+    <string name="playlists_name">名前</string>
+    <string name="playlists_rename">名前を変更</string>
+    <string name="playlists_delete">プレイリストを削除</string>
+    <string name="playlists_delete_summary">「%1$s」を削除しますか？曲自体は削除されません。</string>
+    <string name="playlists_songs">曲</string>
+    <string name="playlists_songs_empty">曲がありません</string>
+    <string name="playlists_songs_empty_summary">このプレイリストにはまだ曲がありません。</string>
+    <string name="playlists_remove_song_title">曲を削除</string>
+    <string name="playlists_remove_song_summary">「%1$s」をプレイリストから削除しますか？</string>
+    <string name="playlists_remove_song">削除</string>
+    <string name="discover_bar_playlists">プレイリスト</string>
+    <plurals name="playlists_count">
+        <item quantity="other">プレイリスト %1$d 件</item>
+    </plurals>
 </resources>

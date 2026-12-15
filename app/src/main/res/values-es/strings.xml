@@ -701,4 +701,35 @@
     <string name="artist_search_hint">Buscar artistas</string>
     <string name="artist_search_in_source">Buscar «%1$s» en la fuente de música</string>
     <string name="remote_upload_progress">Subiendo %1$d/%2$d · %3$s</string>
+    <string name="playlists_title">Listas</string>
+    <string name="playlists_empty">Aún no hay listas</string>
+    <string name="playlists_empty_summary">Toca + para crear una lista o importarla desde una URL</string>
+    <string name="playlists_search">Buscar listas</string>
+    <string name="playlists_create">Nueva lista</string>
+    <string name="playlists_create_confirm">Crear</string>
+    <string name="playlists_import_url">Importar desde URL</string>
+    <string name="playlists_import_address">Enlace de la lista</string>
+    <string name="playlists_import_hint">Pega el enlace (o todo el texto) para compartir una lista de NetEase, QQ Music, Kugou, Kuwo, Migu y más. Las canciones las lee tu fuente de música.</string>
+    <string name="playlists_import_working">Importando lista…</string>
+    <string name="playlists_import_confirm">Importar</string>
+    <string name="playlists_import_no_link">No se encontró ningún enlace en el texto.</string>
+    <string name="playlists_import_no_source">Ninguna fuente de música puede leer este enlace. Añade primero una suscripción de fuentes.</string>
+    <string name="playlists_import_no_songs">No se pudieron leer canciones de este enlace.</string>
+    <string name="playlists_import_done">%1$d canciones importadas</string>
+    <string name="playlists_import_default_name">Lista importada</string>
+    <string name="playlists_name">Nombre</string>
+    <string name="playlists_rename">Renombrar</string>
+    <string name="playlists_delete">Eliminar lista</string>
+    <string name="playlists_delete_summary">¿Eliminar «%1$s»? Las canciones no se borran.</string>
+    <string name="playlists_songs">Canciones</string>
+    <string name="playlists_songs_empty">Sin canciones</string>
+    <string name="playlists_songs_empty_summary">Esta lista aún no tiene canciones.</string>
+    <string name="playlists_remove_song_title">Quitar canción</string>
+    <string name="playlists_remove_song_summary">¿Quitar «%1$s» de esta lista?</string>
+    <string name="playlists_remove_song">Quitar</string>
+    <string name="discover_bar_playlists">Listas</string>
+    <plurals name="playlists_count">
+        <item quantity="one">%1$d lista</item>
+        <item quantity="other">%1$d listas</item>
+    </plurals>
 </resources>

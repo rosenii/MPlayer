@@ -985,4 +985,35 @@
     <string name="cd_save">Save</string>
     <string name="cd_deleted">Deleted</string>
     <string name="cd_search">Search downloads and cache</string>
+    <string name="playlists_title">Playlists</string>
+    <string name="playlists_empty">No playlists yet</string>
+    <string name="playlists_empty_summary">Tap + to create a playlist or import one from a URL</string>
+    <string name="playlists_search">Search playlists</string>
+    <string name="playlists_create">New playlist</string>
+    <string name="playlists_create_confirm">Create</string>
+    <string name="playlists_import_url">Import from URL</string>
+    <string name="playlists_import_address">Playlist link</string>
+    <string name="playlists_import_hint">Paste the share link (or the whole share text) of a playlist from NetEase Cloud Music, QQ Music, Kugou, Kuwo, Migu and more. Songs are read by your music sources.</string>
+    <string name="playlists_import_working">Importing playlist…</string>
+    <string name="playlists_import_confirm">Import</string>
+    <string name="playlists_import_no_link">No link found in the text.</string>
+    <string name="playlists_import_no_source">No music source can read this link. Add a music source subscription first.</string>
+    <string name="playlists_import_no_songs">Could not read songs from this link. Check the link or your music sources.</string>
+    <string name="playlists_import_done">Imported %1$d songs</string>
+    <string name="playlists_import_default_name">Imported playlist</string>
+    <string name="playlists_name">Name</string>
+    <string name="playlists_rename">Rename</string>
+    <string name="playlists_delete">Delete playlist</string>
+    <string name="playlists_delete_summary">Delete \"%1$s\"? The songs themselves are not deleted.</string>
+    <string name="playlists_songs">Songs</string>
+    <string name="playlists_songs_empty">No songs</string>
+    <string name="playlists_songs_empty_summary">This playlist has no songs yet.</string>
+    <string name="playlists_remove_song_title">Remove song</string>
+    <string name="playlists_remove_song_summary">Remove \"%1$s\" from this playlist?</string>
+    <string name="playlists_remove_song">Remove</string>
+    <string name="discover_bar_playlists">Playlists</string>
+    <plurals name="playlists_count">
+        <item quantity="one">%1$d playlist</item>
+        <item quantity="other">%1$d playlists</item>
+    </plurals>
 </resources>

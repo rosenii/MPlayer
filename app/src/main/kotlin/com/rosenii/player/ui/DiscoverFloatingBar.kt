@@ -68,6 +68,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
@@ -168,6 +169,8 @@ private val HomeFillIcon: ImageVector by lazy {
  * home button (back to the app's home page), the now-playing capsule (cover, title, artist, play / pause; tapping it
  * opens the player, which expands out of the capsule) and a search button. The two round buttons are as big as the
  * top bar's buttons, so their radius matches theirs.
+ * The Music page passes [onPlaylists]: its left button is then the 歌单 button (opens the playlists page) instead of
+ * the home button.
  * Place it in a Scaffold's bottomBar, with [backdrop] being the layer backdrop of the page's content. Draws nothing
  * when the app did not provide a [DiscoverBarHost].
  */
@@ -179,8 +182,10 @@ fun DiscoverFloatingBar(
     inlineSearch: DiscoverBarSearch? = null,
     /** The right button shows a close icon and [onSearch] is what it does (the bar sits under a search overlay). */
     closeInstead: Boolean = false,
-    /** Runs before the home button leaves the page, e.g. to close a search overlay. */
+    /** Runs before the left button leaves the page, e.g. to close a search overlay. */
     onBeforeHome: (() -> Unit)? = null,
+    /** When set, the left button is the 歌单 button that calls this, instead of the home button. */
+    onPlaylists: (() -> Unit)? = null,
 ) {
     val host = LocalDiscoverBarHost.current ?: return
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -224,15 +229,18 @@ fun DiscoverFloatingBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlassIconButton(
-            onClick = { onBeforeHome?.invoke(); host.onHome() },
+            onClick = {
+                onBeforeHome?.invoke()
+                if (onPlaylists != null) onPlaylists() else host.onHome()
+            },
             backdrop = backdrop,
             size = buttonSize,
             style = style,
             shadow = GlassShadows.Float,
         ) {
             Icon(
-                imageVector = HomeFillIcon,
-                contentDescription = stringResource(R.string.discover_bar_home),
+                imageVector = if (onPlaylists != null) MiuixIcons.Symbol.Playlist.toImageVector() else HomeFillIcon,
+                contentDescription = stringResource(if (onPlaylists != null) R.string.discover_bar_playlists else R.string.discover_bar_home),
                 modifier = Modifier.size(26.dp),
                 tint = onSurface,
             )
@@ -404,10 +412,11 @@ val FloatingBarClearance = 120.dp
 
 /**
  * Wraps the results of a search overlay with the floating player bar at the bottom: the bar blurs the results under
- * it, its right button closes the search ([onClose]) and its home button closes it before going home.
+ * it, its right button closes the search ([onClose]) and its left button (home, or 歌单 when [onPlaylists] is set)
+ * closes it before leaving.
  */
 @Composable
-fun SearchResultsWithFloatingBar(onClose: () -> Unit, content: @Composable () -> Unit) {
+fun SearchResultsWithFloatingBar(onClose: () -> Unit, onPlaylists: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val backdrop = rememberLayerBackdrop()
     Box(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) { content() }
@@ -417,6 +426,7 @@ fun SearchResultsWithFloatingBar(onClose: () -> Unit, content: @Composable () ->
             modifier = Modifier.align(Alignment.BottomCenter),
             closeInstead = true,
             onBeforeHome = onClose,
+            onPlaylists = onPlaylists,
         )
     }
 }

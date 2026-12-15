@@ -706,4 +706,37 @@
     <string name="artist_search_hint">Поиск исполнителей</string>
     <string name="artist_search_in_source">Искать «%1$s» в источнике музыки</string>
     <string name="remote_upload_progress">Загрузка %1$d/%2$d · %3$s</string>
+    <string name="playlists_title">Плейлисты</string>
+    <string name="playlists_empty">Плейлистов пока нет</string>
+    <string name="playlists_empty_summary">Нажмите +, чтобы создать плейлист или импортировать по URL</string>
+    <string name="playlists_search">Поиск плейлистов</string>
+    <string name="playlists_create">Новый плейлист</string>
+    <string name="playlists_create_confirm">Создать</string>
+    <string name="playlists_import_url">Импорт по URL</string>
+    <string name="playlists_import_address">Ссылка на плейлист</string>
+    <string name="playlists_import_hint">Вставьте ссылку (или весь текст) плейлиста NetEase, QQ Music, Kugou, Kuwo, Migu и др. Композиции читает ваш источник музыки.</string>
+    <string name="playlists_import_working">Импорт плейлиста…</string>
+    <string name="playlists_import_confirm">Импортировать</string>
+    <string name="playlists_import_no_link">В тексте не найдена ссылка.</string>
+    <string name="playlists_import_no_source">Ни один источник музыки не может прочитать эту ссылку. Сначала добавьте подписку на источники.</string>
+    <string name="playlists_import_no_songs">Не удалось прочитать композиции по этой ссылке.</string>
+    <string name="playlists_import_done">Импортировано композиций: %1$d</string>
+    <string name="playlists_import_default_name">Импортированный плейлист</string>
+    <string name="playlists_name">Название</string>
+    <string name="playlists_rename">Переименовать</string>
+    <string name="playlists_delete">Удалить плейлист</string>
+    <string name="playlists_delete_summary">Удалить «%1$s»? Сами композиции не удаляются.</string>
+    <string name="playlists_songs">Композиции</string>
+    <string name="playlists_songs_empty">Нет композиций</string>
+    <string name="playlists_songs_empty_summary">В этом плейлисте пока нет композиций.</string>
+    <string name="playlists_remove_song_title">Убрать композицию</string>
+    <string name="playlists_remove_song_summary">Убрать «%1$s» из плейлиста?</string>
+    <string name="playlists_remove_song">Убрать</string>
+    <string name="discover_bar_playlists">Плейлисты</string>
+    <plurals name="playlists_count">
+        <item quantity="one">%1$d плейлист</item>
+        <item quantity="few">%1$d плейлиста</item>
+        <item quantity="many">%1$d плейлистов</item>
+        <item quantity="other">%1$d плейлиста</item>
+    </plurals>
 </resources>
