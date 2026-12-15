@@ -680,6 +680,11 @@
     <string name="settings_custom_dns_custom">Свой</string>
     <string name="settings_custom_dns_address">Адрес DNS</string>
     <string name="settings_custom_dns_hint">Адрес DNS-over-HTTPS, например https://dns.example.com/dns-query. Если указан только домен или IP, используется путь /dns-query.</string>
+    <string name="settings_private_hide">Способ скрытия в личном пространстве</string>
+    <string name="settings_private_hide_move">Реально переместить и зашифровать</string>
+    <string name="settings_private_hide_in_app">Скрыть только в этом приложении</string>
+    <string name="settings_private_hide_move_summary">Файлы копируются в зашифрованное приватное хранилище приложения и удаляются с устройства. Действует для элементов, добавленных с этого момента.</string>
+    <string name="settings_private_hide_in_app_summary">Файлы остаются на месте и скрываются только в списках этого приложения; другие приложения их видят. Действует для элементов, добавленных с этого момента.</string>
 
     <!-- In-app update -->
     <string name="update_check">Проверить обновления</string>

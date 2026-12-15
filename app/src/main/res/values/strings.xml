@@ -767,6 +767,11 @@
     <string name="settings_custom_dns_custom">Custom</string>
     <string name="settings_custom_dns_address">DNS address</string>
     <string name="settings_custom_dns_hint">A DNS-over-HTTPS address such as https://dns.example.com/dns-query. A bare domain or IP uses the /dns-query path.</string>
+    <string name="settings_private_hide">Private space hiding</string>
+    <string name="settings_private_hide_move">Move for real and encrypt</string>
+    <string name="settings_private_hide_in_app">Hide in this app only</string>
+    <string name="settings_private_hide_move_summary">Files are copied into the app’s encrypted private storage and deleted from the device. Applies to items added from now on.</string>
+    <string name="settings_private_hide_in_app_summary">Files stay where they are and are only hidden from this app’s lists; other apps can still see them. Applies to items added from now on.</string>
     <string name="audio_output_title">Audio output</string>
     <string name="audio_output_entry_summary">Focus, volume balance, equalizer and effects</string>
     <string name="audio_warning">Processing audio uses more power, and high-resolution audio is output as 16-bit while any effect, resampling or speed change is on. Some changes apply from the next playback.</string>

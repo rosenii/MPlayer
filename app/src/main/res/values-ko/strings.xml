@@ -665,6 +665,11 @@
     <string name="settings_custom_dns_custom">사용자 지정</string>
     <string name="settings_custom_dns_address">DNS 주소</string>
     <string name="settings_custom_dns_hint">https://dns.example.com/dns-query 같은 DNS-over-HTTPS 주소입니다. 도메인이나 IP만 입력하면 /dns-query 경로를 사용합니다.</string>
+    <string name="settings_private_hide">비공개 공간 숨김 방식</string>
+    <string name="settings_private_hide_move">실제로 이동하고 암호화</string>
+    <string name="settings_private_hide_in_app">이 앱 안에서만 숨기기</string>
+    <string name="settings_private_hide_move_summary">파일을 앱의 암호화된 비공개 저장소로 복사하고 기기에서 삭제합니다. 이후 추가하는 항목부터 적용됩니다.</string>
+    <string name="settings_private_hide_in_app_summary">파일은 원래 위치에 그대로 두고 이 앱의 목록에서만 숨깁니다. 다른 앱에서는 계속 보입니다. 이후 추가하는 항목부터 적용됩니다.</string>
 
     <!-- In-app update -->
     <string name="update_check">업데이트 확인</string>

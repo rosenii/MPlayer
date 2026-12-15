@@ -665,6 +665,11 @@
     <string name="settings_custom_dns_custom">カスタム</string>
     <string name="settings_custom_dns_address">DNS アドレス</string>
     <string name="settings_custom_dns_hint">https://dns.example.com/dns-query のような DNS-over-HTTPS アドレス。ドメインまたは IP のみの場合は /dns-query パスを使います。</string>
+    <string name="settings_private_hide">プライベートスペースの非表示方法</string>
+    <string name="settings_private_hide_move">実際に移動して暗号化</string>
+    <string name="settings_private_hide_in_app">このアプリ内でのみ非表示</string>
+    <string name="settings_private_hide_move_summary">ファイルはアプリの暗号化された専用ストレージにコピーされ、端末から削除されます。今後追加する項目に適用されます。</string>
+    <string name="settings_private_hide_in_app_summary">ファイルは元の場所に残り、このアプリの一覧でのみ非表示になります。他のアプリからは見えます。今後追加する項目に適用されます。</string>
 
     <!-- In-app update -->
     <string name="update_check">アップデートを確認</string>

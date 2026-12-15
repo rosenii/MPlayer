@@ -762,6 +762,11 @@
     <string name="settings_custom_dns_custom">自定义</string>
     <string name="settings_custom_dns_address">DNS 地址</string>
     <string name="settings_custom_dns_hint">填写 DNS-over-HTTPS 地址，如 https://dns.example.com/dns-query；只填域名或 IP 时使用 /dns-query 路径。</string>
+    <string name="settings_private_hide">隐私空间隐藏方式</string>
+    <string name="settings_private_hide_move">真实移动并加密隐藏</string>
+    <string name="settings_private_hide_in_app">仅在此应用内隐藏</string>
+    <string name="settings_private_hide_move_summary">文件会被移入应用的加密私有存储并从设备中删除；对之后添加的内容生效。</string>
+    <string name="settings_private_hide_in_app_summary">文件保留在原位置，仅在本应用的列表中隐藏，其他应用仍可看到；对之后添加的内容生效。</string>
     <string name="audio_output_title">音频输出</string>
     <string name="audio_output_entry_summary">音频焦点、音量平衡、均衡器与音效</string>
     <string name="audio_warning">处理音频会增加耗电；开启任一音效、重采样或倍速时，高解析度音频将以 16 位输出。部分选项下次开始播放时生效。</string>

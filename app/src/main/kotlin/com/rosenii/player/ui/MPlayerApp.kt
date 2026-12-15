@@ -458,6 +458,11 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // Network items cannot be moved; they are only marked, as before. [parentId] is where in the private space they go.
     fun movePrivate(list: List<FavoriteItem>, parentId: String) {
         if (privateStore.busy) return
+        // "Hide in this app only": nothing is copied or deleted, every item is just marked and so hidden from the app's lists.
+        if (com.rosenii.player.library.PrivateHideMode.mode(context) == com.rosenii.player.library.PrivateHideMode.Mode.InAppOnly) {
+            privateStore.add(list, parentId)
+            return
+        }
         val markers = list.filter { it.kind != FavoriteKind.LocalMedia && it.kind != FavoriteKind.LocalFolder }
         if (markers.isNotEmpty()) privateStore.add(markers, parentId)
         val library = mediaLibrary.library

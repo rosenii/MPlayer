@@ -670,6 +670,11 @@
     <string name="settings_custom_dns_custom">Benutzerdefiniert</string>
     <string name="settings_custom_dns_address">DNS-Adresse</string>
     <string name="settings_custom_dns_hint">Eine DNS-over-HTTPS-Adresse wie https://dns.example.com/dns-query. Bei reiner Domain oder IP wird der Pfad /dns-query verwendet.</string>
+    <string name="settings_private_hide">Versteckmethode des privaten Bereichs</string>
+    <string name="settings_private_hide_move">Wirklich verschieben und verschlüsseln</string>
+    <string name="settings_private_hide_in_app">Nur in dieser App ausblenden</string>
+    <string name="settings_private_hide_move_summary">Dateien werden in den verschlüsselten privaten Speicher der App kopiert und vom Gerät gelöscht. Gilt für ab jetzt hinzugefügte Elemente.</string>
+    <string name="settings_private_hide_in_app_summary">Dateien bleiben am Ort und werden nur in den Listen dieser App ausgeblendet; andere Apps sehen sie weiterhin. Gilt für ab jetzt hinzugefügte Elemente.</string>
 
     <!-- In-app update -->
     <string name="update_check">Nach Updates suchen</string>

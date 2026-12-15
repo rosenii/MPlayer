@@ -675,6 +675,11 @@
     <string name="settings_custom_dns_custom">Personalizado</string>
     <string name="settings_custom_dns_address">Dirección DNS</string>
     <string name="settings_custom_dns_hint">Una dirección DNS sobre HTTPS como https://dns.example.com/dns-query. Con solo un dominio o IP se usa la ruta /dns-query.</string>
+    <string name="settings_private_hide">Método de ocultación del espacio privado</string>
+    <string name="settings_private_hide_move">Mover de verdad y cifrar</string>
+    <string name="settings_private_hide_in_app">Ocultar solo en esta app</string>
+    <string name="settings_private_hide_move_summary">Los archivos se copian al almacenamiento privado cifrado de la app y se eliminan del dispositivo. Se aplica a lo que añadas a partir de ahora.</string>
+    <string name="settings_private_hide_in_app_summary">Los archivos se quedan donde están y solo se ocultan en las listas de esta app; otras apps aún pueden verlos. Se aplica a lo que añadas a partir de ahora.</string>
 
     <!-- In-app update -->
     <string name="update_check">Buscar actualizaciones</string>

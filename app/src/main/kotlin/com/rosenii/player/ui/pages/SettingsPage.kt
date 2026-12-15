@@ -154,6 +154,11 @@ fun SettingsPage(
         "Quad9",
         stringResource(R.string.settings_custom_dns_custom),
     )
+    var privateHideMode by remember { mutableStateOf(com.rosenii.player.library.PrivateHideMode.mode(context)) }
+    val privateHideItems = listOf(
+        stringResource(R.string.settings_private_hide_move),
+        stringResource(R.string.settings_private_hide_in_app),
+    )
     var searchQueueMode by remember { mutableStateOf(com.rosenii.player.network.SearchQueueMode.mode(context)) }
     val searchQueueModeItems = listOf(
         stringResource(R.string.settings_search_queue_current),
@@ -479,6 +484,24 @@ fun SettingsPage(
                             customDnsChoice = picked
                             com.rosenii.player.network.CustomDns.set(context, picked)
                         }
+                    },
+                    backdrop = backdrop,
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_private_hide),
+                    summary = stringResource(
+                        if (privateHideMode == com.rosenii.player.library.PrivateHideMode.Mode.RealMove) {
+                            R.string.settings_private_hide_move_summary
+                        } else {
+                            R.string.settings_private_hide_in_app_summary
+                        },
+                    ),
+                    items = privateHideItems,
+                    selectedIndex = privateHideMode.ordinal,
+                    onSelectedIndexChange = { index ->
+                        val picked = com.rosenii.player.library.PrivateHideMode.Mode.entries[index]
+                        privateHideMode = picked
+                        com.rosenii.player.library.PrivateHideMode.set(context, picked)
                     },
                     backdrop = backdrop,
                 )
