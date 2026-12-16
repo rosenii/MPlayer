@@ -452,7 +452,7 @@ object MusicPluginEngine {
         return withContext(Dispatchers.IO) {
             val script = scriptOf(song.source)
             val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                "var item = " + song.raw + "; item.platform = p.platform || item.platform; var first; var qs = " + qualityOrder(quality, preferred) + "; " +
+                "var item = " + song.raw + "; item.platform = p.platform || item.platform; " + ITEM_REPAIR + " var first; var qs = " + qualityOrder(quality, preferred) + "; " +
                 "var step = function(i){ " +
                 "if (typeof p.getMediaSource !== 'function') { return done(item.url ? { url: item.url } : null); } " +
                 "if (i >= qs.length) { return first ? fail(first) : done(null); } " +
@@ -897,6 +897,7 @@ object MusicPluginEngine {
             val client = HttpClients.forPin("").newBuilder().callTimeout(timeout, TimeUnit.MILLISECONDS)
                 .followRedirects(follow).followSslRedirects(follow).build()
             val label = "$method ${builder.build().url.let { "${it.host}${it.encodedPath}" }}"
+            note("→ $label")
             val call = client.newCall(builder.build())
             calls[id] = call
             call.enqueue(
@@ -978,6 +979,16 @@ object MusicPluginEngine {
             return ByteArray(clean.length / 2) { i -> clean.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
         }
     }
+
+    /**
+     * Aggregating plugins (e.g. netease-source) keep the platform's own id in `item._src.<platform>`; an item that lost
+     * it (an old favorite, a trimmed copy) has no candidate source and fails at once. The platform and id are also in
+     * `item.id` ("netease_123"), so the missing part is rebuilt from it. The item's shape goes to the failure trace.
+     */
+    private const val ITEM_REPAIR =
+        "if (!item._src || typeof item._src !== 'object') { var __m = /^([A-Za-z]+)_(\\d+)\$/.exec(String(item.id || '')); " +
+            "if (__m) { item._src = {}; item._src[__m[1]] = { id: __m[2] }; item._srcOrder = [__m[1]]; console.warn('item 缺少 _src，已按 id 补全'); } } " +
+            "console.warn('item id=' + item.id + ' title=' + item.title + ' _src=' + (item._src ? Object.keys(item._src).join('|') : 'none')); "
 
     /** `done` / `fail` for a call: they hand the answer (as JSON) or the error text to the app. */
     private const val UNSUPPORTED = "__unsupported__"
