@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MPlayer" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The window background is what shows until Compose draws its first frame: the app's own surface colour, not white. -->
+    <style name="Theme.MPlayer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:colorBackground">@color/window_background</item>
+    </style>
 </resources>

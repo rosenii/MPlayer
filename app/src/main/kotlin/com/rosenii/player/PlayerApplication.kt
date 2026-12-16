@@ -34,6 +34,7 @@ class PlayerApplication : SpiderAwareApplication() {
         com.rosenii.player.network.SearchSongs.attach(this)
         com.rosenii.player.network.MusicPluginEngine.cacheDir = java.io.File(cacheDir, "music-plugins").apply { mkdirs() }
         com.rosenii.player.network.CustomDns.init(this)
+        com.rosenii.player.library.PrivateSpaceStore.prewarm(this)
         // The subscriptions' doh / ads / rules / headers are in force from the start (read off the main thread).
         Thread({
             runCatching { com.rosenii.player.network.ConfigNetwork.apply(com.rosenii.player.network.SubscriptionStore(this).load()) }

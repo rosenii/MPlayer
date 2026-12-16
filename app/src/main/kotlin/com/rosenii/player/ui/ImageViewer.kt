@@ -85,10 +85,10 @@ data class ViewerImage(val title: String, val source: String)
 /** What the viewer shows: [images] (a folder's pictures) opened at [startIndex]. */
 class ImageViewerRequest(val images: List<ViewerImage>, val startIndex: Int)
 
-private const val MAX_DECODE_EDGE = 3072
+private const val MAX_DECODE_EDGE = 2560
 private const val MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
 
-private val ViewerCache = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
+private val ViewerCache = object : LruCache<String, ImageBitmap>(32 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
 }
 
@@ -113,7 +113,7 @@ fun ImageViewerScreen(request: ImageViewerRequest, onBack: () -> Unit) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = 0,
             key = { index -> "$index|${images[index].source}" },
         ) { page ->
             ViewerPage(images[page], onTap = { barVisible = !barVisible })

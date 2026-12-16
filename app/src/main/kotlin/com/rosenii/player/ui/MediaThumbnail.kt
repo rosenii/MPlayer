@@ -41,7 +41,10 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val THUMBNAIL_PX = 256
-private val ThumbnailCache = LruCache<String, ImageBitmap>(64)
+// Sized in bytes: counting entries let a few dozen full-size covers / video frames fill the whole 256 MB heap.
+private val ThumbnailCache = object : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+}
 
 /** Fixed-size square artwork used by file rows. */
 @Composable
@@ -80,7 +83,7 @@ fun MediaArtwork(
 
     LaunchedEffect(key) {
         if (image == null && uri != null) {
-            val bitmap = withContext(Dispatchers.IO) { loadThumbnail(context, uri, isVideo) }
+            val bitmap = withContext(Dispatchers.IO) { loadThumbnail(context, uri, isVideo)?.fitThumbnail() }
             if (bitmap != null) {
                 val loaded = bitmap.asImageBitmap()
                 ThumbnailCache.put(key, loaded)
@@ -122,7 +125,7 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
     }
     // A streamed song's small cover file (see NetSongMeta.coverFile): a plain image, not an audio file.
     if (!isVideo && uri.scheme == ContentResolver.SCHEME_FILE && uri.path?.contains("/net_cover/") == true) {
-        return runCatching { BitmapFactory.decodeFile(uri.path) }.getOrNull()
+        return runCatching { decodeFileSampled(uri.path.orEmpty()) }.getOrNull()
     }
     // The system's audio thumbnail letterboxes non-square artwork inside the bitmap itself (white / grey bars),
     // which no ContentScale can crop away. The embedded picture is the real artwork, so read that first and
@@ -131,7 +134,7 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
     // A cover found on the network ("Get cover & lyrics") stands in for a missing embedded one.
     if (!isVideo) {
         FetchedSongMeta.readCover(context, FetchedSongMeta.keyOfLocal(uri))?.let { bytes ->
-            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()?.let { return it }
+            runCatching { decodeBytesSampled(bytes) }.getOrNull()?.let { return it }
         }
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -143,9 +146,14 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
     return try {
         retriever.setDataSource(context, uri)
         if (isVideo) {
-            retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                // Decoded at thumbnail size: a full 4K frame alone is about 33 MB.
+                retriever.getScaledFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, THUMBNAIL_PX, THUMBNAIL_PX)
+            } else {
+                retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }
         } else {
-            retriever.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            retriever.embeddedPicture?.let { decodeBytesSampled(it) }
         }
     } catch (_: RuntimeException) {
         null
@@ -171,4 +179,37 @@ private fun loadEmbeddedArtwork(context: Context, uri: Uri): Bitmap? {
     } finally {
         runCatching { retriever.release() }
     }
+}
+
+private fun sampleFor(width: Int, height: Int): Int {
+    var sample = 1
+    val shortSide = minOf(width, height)
+    while (shortSide / (sample * 2) >= THUMBNAIL_PX) sample *= 2
+    return sample
+}
+
+private fun decodeBytesSampled(bytes: ByteArray): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0) return null
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sampleFor(bounds.outWidth, bounds.outHeight) })
+}
+
+private fun decodeFileSampled(path: String): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0) return null
+    return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sampleFor(bounds.outWidth, bounds.outHeight) })
+}
+
+/** Whatever size a provider handed back, the list only needs about [THUMBNAIL_PX] on the short side. */
+private fun Bitmap.fitThumbnail(): Bitmap {
+    val shortSide = minOf(width, height)
+    if (shortSide <= THUMBNAIL_PX * 3 / 2) return this
+    val scale = THUMBNAIL_PX.toFloat() / shortSide
+    val scaled = runCatching {
+        Bitmap.createScaledBitmap(this, (width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1), true)
+    }.getOrNull() ?: return this
+    if (scaled !== this) recycle()
+    return scaled
 }
