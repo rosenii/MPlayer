@@ -128,6 +128,9 @@ fun PlaylistsScreen(
     onImported: (PlaylistImporter.Result.Success) -> Unit,
     onRename: (Long, String) -> Unit,
     onDelete: (Long) -> Unit,
+    /** The Discover playlists / charts / albums the user favorited; shown under the user's own playlists. */
+    favoriteSheets: List<FavoriteItem> = emptyList(),
+    onOpenFavoriteSheet: (FavoriteItem) -> Unit = {},
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
     var showAddMenu by remember { mutableStateOf(false) }
@@ -146,6 +149,10 @@ fun PlaylistsScreen(
 
     val sorted = remember(playlists, view) {
         playlists.sortedFor(view, added = { it.createdAt }, name = { it.name })
+    }
+
+    val sortedFavorites = remember(favoriteSheets, view) {
+        favoriteSheets.sortedFor(view, added = { it.addedAt }, name = { it.name })
     }
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -245,7 +252,7 @@ fun PlaylistsScreen(
                                 text = pluralStringResource(R.plurals.playlists_count, sorted.size, sorted.size),
                             )
                         }
-                        if (sorted.isEmpty()) {
+                        if (sorted.isEmpty() && sortedFavorites.isEmpty()) {
                             item(key = "playlists-empty") {
                                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                                     BasicComponent(
@@ -260,6 +267,19 @@ fun PlaylistsScreen(
                                 layout = fileLayout,
                                 onClick = onOpen,
                                 onLongClick = { managing = it },
+                            )
+                        }
+                        // 收藏的歌单: under the user's own and imported playlists.
+                        if (sortedFavorites.isNotEmpty()) {
+                            item(key = "favorite-sheets-title") {
+                                SmallTitle(
+                                    text = stringResource(R.string.playlists_favorites_title, sortedFavorites.size),
+                                )
+                            }
+                            favoriteSheetItems(
+                                sheets = sortedFavorites,
+                                layout = fileLayout,
+                                onClick = onOpenFavoriteSheet,
                             )
                         }
                     }
@@ -497,6 +517,105 @@ private fun androidx.compose.foundation.lazy.LazyListScope.playlistItems(
                 }
                 if (chunk.size < 2) Spacer(modifier = Modifier.weight(1f))
             }
+        }
+    }
+}
+
+/** The favorited Discover playlists as rows or as a two-column grid, like [playlistItems]. */
+private fun androidx.compose.foundation.lazy.LazyListScope.favoriteSheetItems(
+    sheets: List<FavoriteItem>,
+    layout: FileLayout,
+    onClick: (FavoriteItem) -> Unit,
+) {
+    when (layout) {
+        FileLayout.List -> items(sheets, key = { "favorite-sheet-${it.key}" }) { sheet ->
+            FavoriteSheetRowCard(sheet = sheet, onClick = { onClick(sheet) })
+        }
+
+        FileLayout.Grid -> items(
+            items = sheets.chunked(2),
+            key = { chunk -> "favorite-sheets-${chunk.joinToString("|") { it.key }}" },
+        ) { chunk ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PageHorizontalPadding)
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                chunk.forEach { sheet ->
+                    FavoriteSheetGridCard(sheet = sheet, onClick = { onClick(sheet) }, modifier = Modifier.weight(1f))
+                }
+                if (chunk.size < 2) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** What a favorited Discover page is: a chart, an album or a playlist. */
+@Composable
+private fun favoriteSheetKind(sheet: FavoriteItem): String = stringResource(
+    when {
+        sheet.target.startsWith("t:") -> R.string.discover_chart
+        sheet.target.startsWith("a:") -> R.string.discover_album
+        else -> R.string.discover_playlist
+    },
+)
+
+@Composable
+private fun FavoriteSheetRowCard(sheet: FavoriteItem, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CoverUrlImage(url = sheet.thumbnailUri, modifier = Modifier.size(56.dp), cornerRadius = 10.dp)
+            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(
+                    text = sheet.name,
+                    color = MiuixTheme.colorScheme.onBackground,
+                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val kind = favoriteSheetKind(sheet)
+                Text(
+                    text = listOfNotNull(kind, sheet.artist?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteSheetGridCard(sheet: FavoriteItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, onClick = onClick) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            CoverUrlImage(url = sheet.thumbnailUri, modifier = Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 10.dp)
+            Text(
+                text = sheet.name,
+                color = MiuixTheme.colorScheme.onBackground,
+                fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                text = favoriteSheetKind(sheet),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

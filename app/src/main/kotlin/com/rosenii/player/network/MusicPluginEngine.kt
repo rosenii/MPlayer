@@ -446,8 +446,77 @@ object MusicPluginEngine {
         return order.joinToString(prefix = "[", postfix = "]") { JSONObject.quote(it) }
     }
 
-    /** Resolves the stream of [song] (at [quality] when given); null when the plugin has none for it. */
+    /**
+     * Resolves the stream of [song] (at [quality] when given); null when the plugin has none for it.
+     *
+     * A song imported from a platform playlist only carries the platform's plain id, while an aggregating plugin
+     * (netease-source and the like) plays the items of its own search, which hold more (`_src`, ...). When such a
+     * bare item cannot be resolved, the song is searched in the same plugin by name and artist, and the search hit
+     * (a real plugin item) is resolved instead.
+     */
     suspend fun resolve(song: AudioSong, quality: String? = null, preferred: String = "standard"): PluginMedia? {
+        var failure: MusicPluginException? = null
+        val direct = try {
+            resolveItem(song, quality, preferred)
+        } catch (e: MusicPluginException) {
+            failure = e
+            null
+        }
+        if (direct != null) return direct
+        val hit = if (hasPluginShape(song)) null else findPluginItem(song)
+        if (hit == null) {
+            failure?.let { throw it }
+            return null
+        }
+        AppLog.playback("音源取链：《${song.title}》的条目缺少插件信息，改用搜索结果", "${song.source.name}: ${song.id} -> ${hit.id}")
+        return resolveItem(hit, quality, preferred)
+    }
+
+    /** True when the song's item has what an aggregating plugin keeps (`_src`), i.e. came from the plugin itself. */
+    private fun hasPluginShape(song: AudioSong): Boolean =
+        runCatching { JSONObject(song.raw).has("_src") }.getOrDefault(false)
+
+    private fun normName(text: String?): String =
+        text.orEmpty().lowercase().filter { it.isLetterOrDigit() }
+
+    /** The plugin's own search hit for [song] (same title, a matching artist and length), or null. */
+    private suspend fun findPluginItem(song: AudioSong): AudioSong? {
+        val title = normName(song.title)
+        if (title.isEmpty()) return null
+        val artists = artistNames(song.artist).map(::normName).filter { it.isNotEmpty() }
+        val queries = listOf(
+            listOfNotNull(song.title, artistNames(song.artist).firstOrNull()).joinToString(" "),
+            song.title,
+        ).distinct()
+        for (query in queries) {
+            val songs = try {
+                search(song.source, query, 1).songs
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                continue
+            }
+            val sameTitle = songs.filter { normName(it.title) == title }
+            val ranked = sameTitle.sortedBy { hit ->
+                val hitArtists = artistNames(hit.artist).map(::normName)
+                val artistScore = if (artists.isEmpty() || hitArtists.any { h -> artists.any { a -> a in h || h in a } }) 0 else 2
+                val durationScore = if (song.durationMs > 0 && hit.durationMs > 0 &&
+                    kotlin.math.abs(song.durationMs - hit.durationMs) > 5_000
+                ) 1 else 0
+                artistScore + durationScore
+            }
+            val best = ranked.firstOrNull() ?: continue
+            // A hit whose artist does not match at all is another song of the same name.
+            val hitArtists = artistNames(best.artist).map(::normName)
+            if (artists.isNotEmpty() && hitArtists.isNotEmpty() &&
+                hitArtists.none { h -> artists.any { a -> a in h || h in a } }
+            ) continue
+            return best
+        }
+        return null
+    }
+
+    private suspend fun resolveItem(song: AudioSong, quality: String?, preferred: String): PluginMedia? {
         val job = currentCoroutineContext()[Job]
         return withContext(Dispatchers.IO) {
             val script = scriptOf(song.source)

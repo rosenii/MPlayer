@@ -1007,6 +1007,7 @@
     <string name="cd_deleted">Deleted</string>
     <string name="cd_search">Search downloads and cache</string>
     <string name="playlists_title">Playlists</string>
+    <string name="playlists_favorites_title">Favorite playlists (%1$d)</string>
     <string name="playlists_empty">No playlists yet</string>
     <string name="playlists_empty_summary">Tap + to create a playlist or import one from a URL</string>
     <string name="playlists_search">Search playlists</string>

@@ -992,6 +992,7 @@
     <string name="cd_deleted">已刪除</string>
     <string name="cd_search">搜尋下載和快取</string>
     <string name="playlists_title">歌單</string>
+    <string name="playlists_favorites_title">收藏的歌單（%1$d）</string>
     <string name="playlists_empty">還沒有歌單</string>
     <string name="playlists_empty_summary">點右上角「+」新增歌單，或從URL匯入</string>
     <string name="playlists_search">搜尋歌單</string>

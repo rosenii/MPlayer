@@ -2649,6 +2649,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         },
                         onRename = { id, name -> playlistStore.rename(id, name) },
                         onDelete = { id -> playlistStore.delete(id) },
+                        favoriteSheets = publicFavorites.filter { it.kind == FavoriteKind.DiscoverSheet },
+                        onOpenFavoriteSheet = openFavorite,
                     )
                 }
 
