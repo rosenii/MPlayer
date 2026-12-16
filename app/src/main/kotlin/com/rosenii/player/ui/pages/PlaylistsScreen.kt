@@ -1,5 +1,8 @@
 package com.rosenii.player.ui.pages
 
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
+import com.rosenii.player.ui.Route
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -352,6 +355,7 @@ fun PlaylistsScreen(
                     items(results, key = { "result-${it.id}" }) { playlist ->
                         PlaylistRowCard(
                             playlist = playlist,
+                            sourceKey = "playlist-search-${playlist.id}",
                             onClick = {
                                 dismissSearchInput()
                                 onOpen(playlist)
@@ -502,11 +506,18 @@ private fun PlaylistRowCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    sourceKey: String = "playlist-row-${playlist.id}",
 ) {
     Card(
         modifier = modifier
             .padding(horizontal = PageHorizontalPadding)
-            .padding(bottom = 8.dp),
+            .padding(bottom = 8.dp)
+            .navTransitionSource(
+                route = Route.PlaylistDetail(playlist.id),
+                cornerRadius = CardDefaults.CornerRadius,
+                containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                sourceKey = sourceKey,
+            ),
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
@@ -543,7 +554,17 @@ private fun PlaylistGridCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier, onClick = onClick, onLongPress = onLongClick) {
+    Card(
+        modifier = modifier
+            .navTransitionSource(
+                route = Route.PlaylistDetail(playlist.id),
+                cornerRadius = CardDefaults.CornerRadius,
+                containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                sourceKey = "playlist-grid-${playlist.id}",
+            ),
+        onClick = onClick,
+        onLongPress = onLongClick,
+    ) {
         Column(modifier = Modifier.padding(8.dp)) {
             PlaylistCover(
                 playlist = playlist,

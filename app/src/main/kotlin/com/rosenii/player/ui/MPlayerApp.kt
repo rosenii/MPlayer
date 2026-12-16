@@ -2574,7 +2574,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     )
                 }
 
-                entry<Route.Playlists> {
+                entry<Route.Playlists>(transition = NavTransitions.Expansion) {
                     PlaylistsScreen(
                         playlists = playlistStore.playlists,
                         fileLayout = layoutSettings.layoutFor(ViewPage.Playlists),
@@ -2600,7 +2600,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     )
                 }
 
-                entry<Route.PlaylistDetail> { route ->
+                entry<Route.PlaylistDetail>(transition = NavTransitions.Expansion) { route ->
                     PlaylistDetailScreen(
                         playlist = playlistStore.get(route.id),
                         library = publicLibrary,

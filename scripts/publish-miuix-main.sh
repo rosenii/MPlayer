@@ -8,7 +8,7 @@
 set -euo pipefail
 
 DIR="${1:-miuix-src}"
-REF="${MIUIX_REF:-e58b388ffe3ed8d29af2c4d38eedc5907a58066c}"
+REF="${MIUIX_REF:-main}"
 
 if [ ! -d "$DIR/.git" ]; then
   git clone --filter=blob:none https://github.com/compose-miuix-ui/miuix.git "$DIR"

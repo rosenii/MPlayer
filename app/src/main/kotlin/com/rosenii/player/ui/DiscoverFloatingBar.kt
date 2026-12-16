@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import androidx.compose.foundation.shape.CircleShape
 import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -242,6 +243,13 @@ fun DiscoverFloatingBar(
             size = buttonSize,
             style = style,
             shadow = GlassShadows.Float,
+            modifier = if (onPlaylists != null) Modifier.navTransitionSource(
+                                    route = Route.Playlists,
+                                    cornerRadius = 24.dp,
+                                    containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                    shape = CircleShape,
+                                    sourceKey = "discover-bar-playlists",
+                                ) else Modifier,
         ) {
             Icon(
                 imageVector = if (onPlaylists != null) MiuixIcons.Symbol.Playlist.toImageVector() else HomeFillIcon,
