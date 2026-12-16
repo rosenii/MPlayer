@@ -125,7 +125,7 @@ fun MediaEntry.toFavorite(): FavoriteItem = FavoriteItem(
 class FavoritesStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    var items by mutableStateOf(load())
+    var items by mutableStateOf(FavoritesWarmup.take() ?: load())
         private set
 
     fun isFavorite(key: String): Boolean = items.any { it.key == key }
@@ -166,34 +166,7 @@ class FavoritesStore(context: Context) {
         persist()
     }
 
-    private fun load(): List<FavoriteItem> {
-        val raw = prefs.getString(KEY_ITEMS, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList {
-                for (i in 0 until array.length()) {
-                    val json = array.optJSONObject(i) ?: continue
-                    val kind = FavoriteKind.entries.firstOrNull { it.name == json.optString(KEY_KIND) } ?: continue
-                    val target = json.optString(KEY_TARGET, "")
-                    if (target.isEmpty() && kind != FavoriteKind.RemoteFolder) continue
-                    add(
-                        FavoriteItem(
-                            kind = kind,
-                            name = json.optString(KEY_NAME, target),
-                            target = target,
-                            sourceId = json.optLong(KEY_SOURCE, 0L),
-                            isVideo = json.optBoolean(KEY_VIDEO, false),
-                            thumbnailUri = json.optString(KEY_THUMB, "").takeIf { it.isNotEmpty() },
-                            addedAt = json.optLong(KEY_ADDED, 0L),
-                            siteKey = json.optString(KEY_SITE, ""),
-                            artist = json.optString(KEY_ARTIST, "").takeIf { it.isNotEmpty() },
-                            extra = json.optString(KEY_EXTRA, ""),
-                        ),
-                    )
-                }
-            }
-        }.getOrDefault(emptyList())
-    }
+    private fun load(): List<FavoriteItem> = parseStored(prefs.getString(KEY_ITEMS, null))
 
     private fun persist() {
         val array = JSONArray()
@@ -215,7 +188,7 @@ class FavoritesStore(context: Context) {
         prefs.edit().putString(KEY_ITEMS, array.toString()).apply()
     }
 
-    private companion object {
+    companion object {
         const val PREFS_NAME = "favorites"
         const val KEY_ITEMS = "items"
         const val KEY_KIND = "kind"
@@ -228,5 +201,62 @@ class FavoritesStore(context: Context) {
         const val KEY_SITE = "site"
         const val KEY_ARTIST = "artist"
         const val KEY_EXTRA = "extra"
+
+        internal fun parseStored(raw: String?): List<FavoriteItem> {
+            if (raw == null) return emptyList()
+            return runCatching {
+                val array = JSONArray(raw)
+                buildList {
+                    for (i in 0 until array.length()) {
+                        val json = array.optJSONObject(i) ?: continue
+                        val kind = FavoriteKind.entries.firstOrNull { it.name == json.optString(KEY_KIND) } ?: continue
+                        val target = json.optString(KEY_TARGET, "")
+                        if (target.isEmpty() && kind != FavoriteKind.RemoteFolder) continue
+                        add(
+                            FavoriteItem(
+                                kind = kind,
+                                name = json.optString(KEY_NAME, target),
+                                target = target,
+                                sourceId = json.optLong(KEY_SOURCE, 0L),
+                                isVideo = json.optBoolean(KEY_VIDEO, false),
+                                thumbnailUri = json.optString(KEY_THUMB, "").takeIf { it.isNotEmpty() },
+                                addedAt = json.optLong(KEY_ADDED, 0L),
+                                siteKey = json.optString(KEY_SITE, ""),
+                                artist = json.optString(KEY_ARTIST, "").takeIf { it.isNotEmpty() },
+                                extra = json.optString(KEY_EXTRA, ""),
+                            ),
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+}
+
+/**
+ * Reads and parses the stored favorites on a background thread while the first screen is being set up (started by
+ * PlayerApplication.onCreate). The first [FavoritesStore] takes the result, waiting only if it is still running;
+ * when nothing was prewarmed the store reads them itself as before.
+ */
+object FavoritesWarmup {
+    private var warm: java.util.concurrent.FutureTask<List<FavoriteItem>>? = null
+
+    fun prewarm(context: Context) {
+        val app = context.applicationContext
+        synchronized(this) {
+            if (warm != null) return
+            val task = java.util.concurrent.FutureTask {
+                FavoritesStore.parseStored(
+                    app.getSharedPreferences(FavoritesStore.PREFS_NAME, Context.MODE_PRIVATE).getString(FavoritesStore.KEY_ITEMS, null),
+                )
+            }
+            warm = task
+            Thread(task, "favorites-warmup").apply { isDaemon = true }.start()
+        }
+    }
+
+    internal fun take(): List<FavoriteItem>? {
+        val task = synchronized(this) { warm.also { warm = null } } ?: return null
+        return runCatching { task.get() }.getOrNull()
     }
 }

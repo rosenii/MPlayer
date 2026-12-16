@@ -32,8 +32,23 @@ class PlayerApplication : SpiderAwareApplication() {
         com.rosenii.player.network.SearchSongs.attach(this)
         // The private space hides its items from every list, so its index is needed by the first screen.
         com.rosenii.player.library.PrivateSpaceWarmup.prewarm(this)
+        // The first screen reads these from the main thread: the favorites are parsed, and the preferences files
+        // that it opens are loaded from disk, in the background meanwhile.
+        com.rosenii.player.library.FavoritesWarmup.prewarm(this)
+        preloadPreferences()
         // Everything else (DNS choice, subscription rules, spider guards, plugin cache folder) waits for the first frame.
         StartupTasks.scheduleFallback(this)
+    }
+
+    /**
+     * `getSharedPreferences` loads a file on its own thread but the first `getString` waits for it, so a main-thread
+     * read right after launch pays the disk and XML cost. Asking for the files now overlaps that with the rest of
+     * the start-up; the framework hands the same loaded instance to whoever asks later.
+     */
+    private fun preloadPreferences() {
+        Thread({
+            for (name in PRELOADED_PREFS) runCatching { getSharedPreferences(name, MODE_PRIVATE) }
+        }, "prefs-preload").apply { isDaemon = true }.start()
     }
 
     // A jar's callback is registered through this wrapper, so one that throws (a dialog it cannot show, a class
@@ -146,5 +161,19 @@ class PlayerApplication : SpiderAwareApplication() {
         override fun onActivityDestroyed(activity: Activity) {
             synchronized(tracked) { tracked.removeAll { it.activity.get().let { a -> a == null || a === activity } } }
         }
+    }
+
+    private companion object {
+        /** Files the first screen reads: settings, favorites, history, music site binding, network sources / subscriptions. */
+        val PRELOADED_PREFS = listOf(
+            "settings",
+            "favorites",
+            "playback_history",
+            "listen_stats",
+            "music_binding",
+            "network_sources",
+            "network_subscriptions",
+            "network_subscription_view",
+        )
     }
 }
