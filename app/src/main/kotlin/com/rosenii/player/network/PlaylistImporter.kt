@@ -38,8 +38,13 @@ object PlaylistImporter {
         data class Failed(val reason: Failure) : Result
     }
 
-    private const val MAX_SONGS = 2000
+    private const val MAX_SONGS = 5000
+    /** Web pages are only read for their meta tags, so the start of them is enough. */
     private const val MAX_PAGE_BYTES = 512L * 1024
+    /** The platforms' playlist answers hold a song each; a big playlist is several MB, and cut JSON cannot be read. */
+    private const val MAX_API_BYTES = 32L * 1024 * 1024
+    private const val NETEASE_CHUNK = 100
+    private const val QQ_PAGE = 500
     /** Plugins that do not match the link's platform are only tried this many times before giving up. */
     private const val MAX_OTHER_SOURCES = 4
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
@@ -62,6 +67,23 @@ object PlaylistImporter {
     private data class Meta(val name: String?, val cover: String?)
 
     private class Page(val finalUrl: String, val body: String)
+
+    /** The platform a playlist came from, named for the card ("QQ音乐"); null for a hand-made playlist. */
+    fun sourceLabel(sourceUrl: String): String? {
+        if (sourceUrl.isBlank()) return null
+        val url = sourceUrl.lowercase()
+        val host = runCatching { java.net.URI(sourceUrl).host }.getOrNull()?.lowercase().orEmpty()
+        return when {
+            "qq.com" in host || "qqmusic" in url -> "QQ音乐"
+            "163.com" in host || "163cn" in host || "126.net" in host -> "网易云音乐"
+            "kugou" in host -> "酷狗音乐"
+            "kuwo" in host -> "酷我音乐"
+            "migu" in host -> "咪咕音乐"
+            "bilibili" in host || "b23.tv" in host -> "哔哩哔哩"
+            "qishui" in host || "douyin" in host -> "汽水音乐"
+            else -> host.removePrefix("www.").takeIf { it.isNotEmpty() }
+        }
+    }
 
     /** True when [text] holds an address that can be imported from. */
     fun hasLink(text: String): Boolean = linkPattern.containsMatchIn(text)
@@ -168,7 +190,7 @@ object PlaylistImporter {
         }
         if (ids.isEmpty()) return null
         val byId = HashMap<String, Track>()
-        for (chunk in ids.take(MAX_SONGS).chunked(200)) {
+        for (chunk in ids.take(MAX_SONGS).chunked(NETEASE_CHUNK)) {
             val query = java.net.URLEncoder.encode(chunk.joinToString(",", "[", "]"), "UTF-8")
             val songs = getText("https://music.163.com/api/song/detail?ids=$query", referer)
                 ?.let { jsonOf(it)?.optJSONArray("songs") } ?: continue
@@ -191,21 +213,36 @@ object PlaylistImporter {
         return ids.mapNotNull { byId[it] }.takeIf { it.isNotEmpty() }
     }
 
+    private fun qqUrl(id: String, begin: Int, num: Int): String =
+        "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0" +
+            "&nosign=1&disstid=$id&format=json&loginUin=0&hostUin=0&platform=yqq.json&needNewCode=0" +
+            "&song_begin=$begin&song_num=$num"
+
     private suspend fun qqTracks(addresses: List<String>): List<Track>? {
         val id = idOf(*addresses.toTypedArray()) ?: return null
-        val url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0" +
-            "&nosign=1&disstid=$id&format=json&loginUin=0&hostUin=0&platform=yqq.json&needNewCode=0"
-        val list = getText(url, "https://y.qq.com/")?.let { jsonOf(it) }?.optJSONArray("cdlist")?.optJSONObject(0)
-            ?.optJSONArray("songlist") ?: return null
-        return buildList {
+        val out = ArrayList<Track>()
+        val seen = HashSet<String>()
+        var total = Int.MAX_VALUE
+        var begin = 0
+        // A long playlist is read page by page: one answer for all of it may be cut short by the platform.
+        while (begin < total && out.size < MAX_SONGS) {
+            val cd = getText(qqUrl(id, begin, QQ_PAGE), "https://y.qq.com/")?.let { jsonOf(it) }
+                ?.optJSONArray("cdlist")?.optJSONObject(0) ?: break
+            total = cd.optInt("songnum", 0).takeIf { it > 0 } ?: cd.optJSONArray("songlist")?.length() ?: 0
+            val list = cd.optJSONArray("songlist") ?: break
+            if (list.length() == 0) break
+            var added = 0
             for (i in 0 until list.length()) {
                 val o = list.optJSONObject(i) ?: continue
                 val mid = o.optString("songmid").trim().takeIf { it.isNotEmpty() } ?: continue
                 val title = o.optString("songname").trim().takeIf { it.isNotEmpty() } ?: continue
                 val albumMid = o.optString("albummid").trim()
-                add(
+                val trackId = o.opt("songid")?.toString() ?: mid
+                if (!seen.add(trackId)) continue
+                added++
+                out.add(
                     Track(
-                        id = o.opt("songid")?.toString() ?: mid,
+                        id = trackId,
                         title = title,
                         artist = namesOf(o.optJSONArray("singer")),
                         album = o.optString("albumname").trim().takeIf { it.isNotEmpty() },
@@ -216,7 +253,11 @@ object PlaylistImporter {
                     ),
                 )
             }
-        }.takeIf { it.isNotEmpty() }
+            // The platform ignoring the paging (same songs again) must not loop.
+            if (added == 0) break
+            begin += list.length()
+        }
+        return out.takeIf { it.isNotEmpty() }
     }
 
     private fun namesOf(array: org.json.JSONArray?): String? {
@@ -283,7 +324,7 @@ object PlaylistImporter {
     private suspend fun getText(url: String, referer: String): String? = try {
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Referer", referer).build()
         HttpClients.forPin("").newCall(request).fetch { response ->
-            if (response.isSuccessful) response.peekBody(MAX_PAGE_BYTES).string() else null
+            if (response.isSuccessful) response.peekBody(MAX_API_BYTES).string() else null
         }
     } catch (e: CancellationException) {
         throw e
@@ -334,9 +375,7 @@ object PlaylistImporter {
 
     private suspend fun qqMeta(finalUrl: String, link: String): Meta? {
         val id = idOf(finalUrl, link) ?: return null
-        val url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0" +
-            "&nosign=1&disstid=$id&format=json&loginUin=0&hostUin=0&platform=yqq.json&needNewCode=0"
-        val cd = getText(url, "https://y.qq.com/")?.let { jsonOf(it) }?.optJSONArray("cdlist")?.optJSONObject(0)
+        val cd = getText(qqUrl(id, 0, 1), "https://y.qq.com/")?.let { jsonOf(it) }?.optJSONArray("cdlist")?.optJSONObject(0)
             ?: return null
         return Meta(
             name = cd.optString("dissname").trim().takeIf { it.isNotEmpty() },

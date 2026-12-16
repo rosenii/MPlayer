@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -545,6 +546,18 @@ private fun PlaylistRowCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            // An imported playlist names the platform it came from, at the card's right edge.
+            val source = remember(playlist.sourceUrl) { PlaylistImporter.sourceLabel(playlist.sourceUrl) }
+            if (source != null) {
+                Text(
+                    text = source,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp).widthIn(max = 96.dp),
+                )
+            }
         }
     }
 }
@@ -584,13 +597,27 @@ private fun PlaylistGridCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            Text(
-                text = pluralStringResource(R.plurals.media_count_music, playlist.songs.size, playlist.songs.size),
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = pluralStringResource(R.plurals.media_count_music, playlist.songs.size, playlist.songs.size),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                val source = remember(playlist.sourceUrl) { PlaylistImporter.sourceLabel(playlist.sourceUrl) }
+                if (source != null) {
+                    Text(
+                        text = source,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp).widthIn(max = 80.dp),
+                    )
+                }
+            }
         }
     }
 }
