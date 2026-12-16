@@ -114,6 +114,31 @@ class StagedMove(val files: List<StagedFile>, val folderIds: List<String>) {
 class StageResult(val move: StagedMove, val failed: Int)
 
 /**
+ * Reads the encrypted index on a background thread as the process starts. Opening it needs the Android Keystore,
+ * which can take a long time the first time; done on the main thread while the UI was being built it was a large part
+ * of the blank start-up screen. The first store created takes the result (waiting only if it is still running), so
+ * nothing private is ever shown before the index is known.
+ */
+object PrivateSpaceWarmup {
+    private var warm: java.util.concurrent.FutureTask<VaultIndex>? = null
+
+    fun prewarm(context: Context) {
+        val app = context.applicationContext
+        synchronized(this) {
+            if (warm != null) return
+            val task = java.util.concurrent.FutureTask { PrivateVault(app).readIndex() }
+            warm = task
+            Thread(task, "private-space-warmup").apply { isDaemon = true }.start()
+        }
+    }
+
+    internal fun take(): VaultIndex? {
+        val task = synchronized(this) { warm.also { warm = null } } ?: return null
+        return runCatching { task.get() }.getOrNull()
+    }
+}
+
+/**
  * The private space. Local videos and music are really moved into it: copied into the app's no-backup storage and
  * deleted from the device's library, so neither the system's media scanner nor any other app can find them.
  * Those files are stored as they are; what is encrypted is the index that says what they are, where they came
@@ -126,31 +151,6 @@ class StageResult(val move: StagedMove, val failed: Int)
  */
 @Stable
 class PrivateSpaceStore(context: Context) {
-    companion object {
-        private var warm: java.util.concurrent.FutureTask<VaultIndex>? = null
-
-        /**
-         * Reads the encrypted index on a background thread as the process starts. Opening it needs the Android Keystore,
-         * which can take a long time the first time; done on the main thread while the UI was being built, it was a
-         * large part of the blank start-up screen. The first store created takes the result (waiting for it only if
-         * it is still running), so nothing private is ever shown before the index is known.
-         */
-        fun prewarm(context: Context) {
-            val app = context.applicationContext
-            synchronized(this) {
-                if (warm != null) return
-                val task = java.util.concurrent.FutureTask { PrivateVault(app).readIndex() }
-                warm = task
-                Thread(task, "private-space-warmup").apply { isDaemon = true }.start()
-            }
-        }
-
-        private fun takeWarmIndex(): VaultIndex? {
-            val task = synchronized(this) { warm.also { warm = null } } ?: return null
-            return runCatching { task.get() }.getOrNull()
-        }
-    }
-
     private val app = context.applicationContext
     private val vault = PrivateVault(app)
 
@@ -378,7 +378,7 @@ class PrivateSpaceStore(context: Context) {
     // ---------------------------------------------------------------- the encrypted index
 
     private fun load() {
-        when (val index = takeWarmIndex() ?: vault.readIndex()) {
+        when (val index = PrivateSpaceWarmup.take() ?: vault.readIndex()) {
             is VaultIndex.Ok -> {
                 runCatching {
                     val root = JSONObject(index.json)
