@@ -2640,6 +2640,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             }
                         },
                         onRemoveSong = { key -> playlistStore.removeSong(route.id, key) },
+                        favorites = publicFavorites,
+                        onAddSongs = { picked -> playlistStore.addSongs(route.id, picked) },
                         onRename = { name -> playlistStore.rename(route.id, name) },
                         onDelete = {
                             playlistStore.delete(route.id)

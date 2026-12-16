@@ -35,6 +35,7 @@ import com.rosenii.player.ui.DiscoverFloatingBar
 import com.rosenii.player.ui.MediaRowCard
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
+import com.rosenii.player.ui.PlaylistAddSheet
 import com.rosenii.player.ui.ShellHost
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -80,6 +81,10 @@ fun PlaylistDetailScreen(
     /** The "+" of a music source's song; local songs use the app's own play-next action. */
     onPlayNext: (FavoriteItem) -> Unit,
     onRemoveSong: (String) -> Unit,
+    /** The favorite items the 导入 sheet's 收藏 tab offers. */
+    favorites: List<FavoriteItem>,
+    /** The songs picked in the 导入 sheet; the caller adds the ones the playlist does not hold yet. */
+    onAddSongs: (List<FavoriteItem>) -> Unit,
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -90,6 +95,7 @@ fun PlaylistDetailScreen(
 
     var showMoreMenu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<FavoriteItem?>(null) }
     val moreAnchor = rememberGlassPopupAnchor()
@@ -275,6 +281,13 @@ fun PlaylistDetailScreen(
                 DropdownEntry(
                     listOf(
                         DropdownItem(
+                            text = stringResource(R.string.playlists_import_songs),
+                            onClick = {
+                                showMoreMenu = false
+                                importing = true
+                            },
+                        ),
+                        DropdownItem(
                             text = stringResource(R.string.playlists_rename),
                             onClick = {
                                 showMoreMenu = false
@@ -293,6 +306,26 @@ fun PlaylistDetailScreen(
             ),
             backdrop = backdrop,
             collapseOnSelection = true,
+        )
+
+        val context = androidx.compose.ui.platform.LocalContext.current
+        PlaylistAddSheet(
+            show = importing,
+            onDismiss = { importing = false },
+            backdrop = backdrop,
+            library = library,
+            favorites = favorites,
+            existingKeys = remember(songs) { songs.mapTo(HashSet()) { it.key } },
+            onAdd = { picked ->
+                importing = false
+                val fresh = picked.count { pick -> songs.none { it.key == pick.key } }
+                onAddSongs(picked)
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(R.string.playlists_add_done, fresh),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            },
         )
 
         PlaylistNameDialog(

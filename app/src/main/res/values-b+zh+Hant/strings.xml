@@ -1022,4 +1022,21 @@
     <plurals name="playlists_count">
         <item quantity="other">%1$d 個歌單</item>
     </plurals>
+    <string name="playlists_import_songs">匯入</string>
+    <string name="playlists_add_title">匯入歌曲</string>
+    <string name="playlists_add_tab_local">本機</string>
+    <string name="playlists_add_tab_favorites">收藏</string>
+    <string name="playlists_add_tab_search">搜尋</string>
+    <string name="playlists_add_empty_local">裝置上沒有音樂。</string>
+    <string name="playlists_add_empty_favorites">還沒有收藏的歌曲。</string>
+    <string name="playlists_add_search_hint">搜尋歌曲</string>
+    <string name="playlists_add_search_prompt">輸入歌名或歌手，從音源搜尋。</string>
+    <string name="playlists_add_search_none">找不到相關歌曲。</string>
+    <string name="playlists_add_search_failed">搜尋失敗，請檢查音源後重試。</string>
+    <string name="playlists_add_no_source">沒有可用的音源，請先新增音源訂閱。</string>
+    <string name="playlists_add_source">音源</string>
+    <string name="playlists_add_load_more">載入更多</string>
+    <string name="playlists_add_button">新增 %1$d 首</string>
+    <string name="playlists_add_already">已在歌單中</string>
+    <string name="playlists_add_done">已新增 %1$d 首歌曲</string>
 </resources>

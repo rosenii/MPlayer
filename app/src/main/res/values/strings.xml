@@ -1038,4 +1038,21 @@
         <item quantity="one">%1$d playlist</item>
         <item quantity="other">%1$d playlists</item>
     </plurals>
+    <string name="playlists_import_songs">Import</string>
+    <string name="playlists_add_title">Import songs</string>
+    <string name="playlists_add_tab_local">Local</string>
+    <string name="playlists_add_tab_favorites">Favorites</string>
+    <string name="playlists_add_tab_search">Search</string>
+    <string name="playlists_add_empty_local">No music on this device.</string>
+    <string name="playlists_add_empty_favorites">No favorite songs yet.</string>
+    <string name="playlists_add_search_hint">Search songs</string>
+    <string name="playlists_add_search_prompt">Type a song or artist to search the music source.</string>
+    <string name="playlists_add_search_none">Nothing found.</string>
+    <string name="playlists_add_search_failed">Search failed. Check the music source and try again.</string>
+    <string name="playlists_add_no_source">No music source available. Add a music source subscription first.</string>
+    <string name="playlists_add_source">Music source</string>
+    <string name="playlists_add_load_more">Load more</string>
+    <string name="playlists_add_button">Add %1$d songs</string>
+    <string name="playlists_add_already">Already in this playlist</string>
+    <string name="playlists_add_done">Added %1$d songs</string>
 </resources>
