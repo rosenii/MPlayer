@@ -6,6 +6,7 @@ import okhttp3.Callback
 import okhttp3.Call
 import android.util.Base64
 import android.util.Log
+import com.rosenii.player.AppLog
 import com.whl.quickjs.android.QuickJSLoader
 import com.whl.quickjs.wrapper.JSCallFunction
 import com.whl.quickjs.wrapper.QuickJSContext
@@ -27,8 +28,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
+import java.security.SecureRandom
 
 /** One song found by a music-source (MusicFree) plugin; [raw] is the plugin's own item, handed back to it to resolve the stream. */
 data class AudioSong(
@@ -89,9 +89,9 @@ data class CommentPage(val comments: List<PluginComment>, val isEnd: Boolean)
 /**
  * Runs MusicFree plugin scripts in QuickJS. A plugin is a CommonJS module (`module.exports = { platform, search,
  * getMediaSource, ... }`) written for React Native, so the few node / RN modules such scripts commonly import are
- * provided here as small shims ([PRELUDE]): axios (through OkHttp), qs, he, crypto-js (hashes / HMAC / base64 /
- * hex) and a minimal Buffer. Anything else (cheerio, dayjs, ...) loads as a stub that fails with a clear message
- * only when the plugin actually calls it.
+ * provided here: axios (through OkHttp) and a minimal Buffer in [PRELUDE]; crypto-js, qs, he, dayjs, big-integer,
+ * cheerio and URL are the real libraries, bundled in resources/musicfree and loaded on first use. Anything else
+ * (webdav, ...) loads as a stub that fails with a clear message only when the plugin actually calls it.
  *
  * Every call runs in a fresh engine, bound to the thread that created it. HTTP requests are enqueued on OkHttp, so
  * those of one plugin run side by side; their answers are queued and handed to the script on the engine's thread.
@@ -112,6 +112,7 @@ object MusicPluginEngine {
     private const val MAX_LYRIC_CHARS = 1_000_000
     /** Largest HTTP answer a plugin gets (as text). */
     private const val MAX_BODY_BYTES = 8L * 1024 * 1024
+    private const val MAX_TRACE_CHARS = 3_000
     /** A downloaded plugin script is reused from disk for this long. */
     private const val SCRIPT_CACHE_MS = 24L * 60 * 60 * 1000
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
@@ -445,16 +446,25 @@ object MusicPluginEngine {
         return withContext(Dispatchers.IO) {
             val script = scriptOf(song.source)
             val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                "var item = " + song.raw + "; var qs = " + qualityOrder(quality, preferred) + "; " +
+                "var item = " + song.raw + "; item.platform = p.platform || item.platform; var first; var qs = " + qualityOrder(quality, preferred) + "; " +
                 "var step = function(i){ " +
                 "if (typeof p.getMediaSource !== 'function') { return done(item.url ? { url: item.url } : null); } " +
-                "if (i >= qs.length) { return done(null); } " +
+                "if (i >= qs.length) { return first ? fail(first) : done(null); } " +
                 "Promise.resolve(p.getMediaSource(item, qs[i])).then(function(r){ " +
                 "if (r && r.url) { done(r); } else { step(i + 1); } " +
-                "}, function(e){ if (i + 1 >= qs.length) { fail(e); } else { step(i + 1); } }); }; " +
+                "}, function(e){ first = first || e; console.warn('getMediaSource ' + qs[i] + ': ' + (e && e.message || e)); step(i + 1); }); }; " +
                 "step(0); } catch (e) { fail(e); } })();"
-            val payload = runGuarded(script, call, RESOLVE_TIMEOUT_MS) { job?.isActive != false }
-            if (payload == "null") return@withContext null
+            val trace = StringBuilder()
+            val payload = try {
+                runGuarded(script, call, RESOLVE_TIMEOUT_MS, trace) { job?.isActive != false }
+            } catch (e: MusicPluginException) {
+                AppLog.playback("音源取链失败：${song.source.name}《${song.title}》", "${e.message}\n$trace")
+                throw e
+            }
+            if (payload == "null") {
+                AppLog.playback("音源没有返回链接：${song.source.name}《${song.title}》", trace.toString())
+                return@withContext null
+            }
             val o = JSONObject(payload)
             val url = o.optString("url").trim()
             if (url.isEmpty()) return@withContext null
@@ -482,7 +492,7 @@ object MusicPluginEngine {
                 val payload = try {
                     val script = scriptOf(source)
                     val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                        "var item = " + (if (item.length() > 0) raw else "{}") + "; " +
+                        "var item = " + (if (item.length() > 0) raw else "{}") + "; item.platform = p.platform || item.platform; " +
                         "if (typeof p.getLyric !== 'function') { return done(null); } " +
                         "Promise.resolve(p.getLyric(item)).then(done, fail); } catch (e) { fail(e); } })();"
                     runGuarded(script, call, LYRIC_TIMEOUT_MS) { job?.isActive != false }
@@ -563,7 +573,7 @@ object MusicPluginEngine {
             try {
                 val script = scriptOf(source)
                 val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                    "var item = " + raw + "; " +
+                    "var item = " + raw + "; item.platform = p.platform || item.platform; " +
                     "if (typeof p.getMusicInfo !== 'function') { return done(null); } " +
                     "Promise.resolve(p.getMusicInfo(item)).then(done, fail); } catch (e) { fail(e); } })();"
                 val payload = runGuarded(script, call, LYRIC_TIMEOUT_MS) { job?.isActive != false }
@@ -704,9 +714,15 @@ object MusicPluginEngine {
     }
 
     /** [run], with running out of memory (a plugin that builds or fetches something huge) turned into a plain failure. */
-    private fun runGuarded(script: String, call: String, timeoutMs: Long, alive: () -> Boolean): String =
+    private fun runGuarded(
+        script: String,
+        call: String,
+        timeoutMs: Long,
+        trace: StringBuilder? = null,
+        alive: () -> Boolean,
+    ): String =
         try {
-            run(script, call, timeoutMs, alive)
+            run(script, call, timeoutMs, trace, alive)
         } catch (e: OutOfMemoryError) {
             throw MusicPluginException("插件占用内存过大")
         }
@@ -715,9 +731,9 @@ object MusicPluginEngine {
      * Loads [script] as the plugin, runs [call] (which ends in `done(value)` / `fail(error)`) and returns the
      * JSON that `done` was given. Throws [MusicPluginException] when the script fails or does not answer in time.
      */
-    private fun run(script: String, call: String, timeoutMs: Long, alive: () -> Boolean): String {
+    private fun run(script: String, call: String, timeoutMs: Long, trace: StringBuilder?, alive: () -> Boolean): String {
         val deadline = System.currentTimeMillis() + timeoutMs
-        val host = Host(deadline)
+        val host = Host(deadline, trace)
         nativeLibrary
         val engine = QuickJSContext.create()
         try {
@@ -728,7 +744,8 @@ object MusicPluginEngine {
             engine.evaluate(PRELUDE, "prelude.js")
             try {
                 engine.evaluate(
-                    "var __plugin = (function(){ var module = { exports: {} }; var exports = module.exports;\n" +
+                    "var __plugin = (function(){ var module = { exports: {} }; var exports = module.exports; " +
+                        "var __musicfree_require = require;\n" +
                         script + "\n;return module.exports; })();",
                     "plugin.js",
                 )
@@ -766,7 +783,7 @@ object MusicPluginEngine {
     }
 
     /** The app's side of the `host` object the scripts talk to. */
-    private class Host(private val deadline: Long) {
+    private class Host(private val deadline: Long, private val trace: StringBuilder?) {
         /** Ids of requests whose answer waits in [answers]; filled by OkHttp's threads. */
         val finished = LinkedBlockingQueue<Int>()
         private val answers = ConcurrentHashMap<Int, String>()
@@ -804,19 +821,13 @@ object MusicPluginEngine {
 
         fun call(op: String, a: String, b: String): String = try {
             when (op) {
-                "log" -> { Log.d("MusicPlugin", a); "" }
+                "log" -> { Log.d("MusicPlugin", a); note(a); "" }
+                "module" -> moduleSource(a)
+                "random" -> hex(ByteArray(a.toInt().coerceIn(0, 65_536)).also(SecureRandom()::nextBytes))
                 "done" -> { payload = a; "" }
                 "fail" -> { error = a.ifBlank { "未知错误" }; "" }
                 "http" -> send(a)
                 "take" -> answers.remove(a.toInt()).orEmpty()
-                "hash" -> hex(MessageDigest.getInstance(a).digest(unhex(b)))
-                "hmac" -> {
-                    val msg = b.substringBefore(':')
-                    val key = unhex(b.substringAfter(':', ""))
-                    val mac = Mac.getInstance(a)
-                    mac.init(SecretKeySpec(if (key.isEmpty()) ByteArray(1) else key, a))
-                    hex(mac.doFinal(unhex(msg)))
-                }
                 "utf8hex" -> hex(a.toByteArray(Charsets.UTF_8))
                 "hex2utf8" -> String(unhex(a), Charsets.UTF_8)
                 "hex2b64" -> Base64.encodeToString(unhex(a), Base64.NO_WRAP)
@@ -826,6 +837,17 @@ object MusicPluginEngine {
         } catch (e: Exception) {
             ""
         }
+
+        @Synchronized
+        private fun note(line: String) {
+            val out = trace ?: return
+            if (out.length < MAX_TRACE_CHARS) out.appendLine(line.take(300))
+        }
+
+        /** The source of a bundled library (resources/musicfree); empty when there is none of that name. */
+        private fun moduleSource(name: String): String =
+            MusicPluginEngine::class.java.classLoader?.getResourceAsStream("musicfree/$name.js")
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
 
         /** Starts a request and returns its id; every outcome, also a bad request, arrives through [finished]. */
         private fun send(requestJson: String): String {
@@ -861,14 +883,22 @@ object MusicPluginEngine {
                 else -> (body ?: "").toRequestBody(contentType?.toMediaTypeOrNull())
             }
             builder.method(method, requestBody)
-            val client = HttpClients.forPin("").newBuilder().callTimeout(timeout, TimeUnit.MILLISECONDS).build()
+            // `maxRedirects: 0` / fetch's `redirect: 'manual'`: the plugin wants the 3xx itself, to read `location`.
+            val follow = req.optBoolean("follow", true)
+            val client = HttpClients.forPin("").newBuilder().callTimeout(timeout, TimeUnit.MILLISECONDS)
+                .followRedirects(follow).followSslRedirects(follow).build()
+            val label = "$method ${builder.build().url.let { "${it.host}${it.encodedPath}" }}"
             val call = client.newCall(builder.build())
             calls[id] = call
             call.enqueue(
                 object : Callback {
-                    override fun onFailure(call: Call, e: IOException) = answer(id, failureJson(e))
+                    override fun onFailure(call: Call, e: IOException) {
+                        note("$label → ${e.message}")
+                        answer(id, failureJson(e))
+                    }
 
                     override fun onResponse(call: Call, response: Response) {
+                        note("$label → HTTP ${response.code}")
                         val json = try {
                             response.use(::responseJson)
                         } catch (e: Exception) {
@@ -887,6 +917,7 @@ object MusicPluginEngine {
             for (name in response.headers.names()) headers.put(name.lowercase(), response.headers.values(name).joinToString(", "))
             return JSONObject()
                 .put("status", response.code)
+                .put("url", response.request.url.toString())
                 .put("headers", headers)
                 .put("body", readCapped(response))
                 .toString()
@@ -935,7 +966,18 @@ var global = globalThis;
 var host = { call: function(op, a, b){ return __hostCall(op, a, b); } };
 var window = globalThis;
 var self = globalThis;
-var process = { env: {}, platform: 'android', version: 'v18.0.0' };
+var __userVariables = {};
+var env = {
+  appVersion: '0.6.0', os: 'android', lang: 'zh-CN', userVariables: __userVariables,
+  getUserVariables: function(){ return __userVariables; }, capabilities: {}
+};
+var process = { env: env, platform: 'android', version: '0.6.0' };
+var crypto = { getRandomValues: function(a){
+  var bytes = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  var hex = host.call('random', String(bytes.length), '');
+  for (var i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return a;
+} };
 var console = {};
 ['log', 'info', 'warn', 'error', 'debug'].forEach(function(k){
   console[k] = function(){ host.call('log', Array.prototype.map.call(arguments, String).join(' '), ''); };
@@ -973,6 +1015,7 @@ function __utf8hex(s){ return host.call('utf8hex', String(s), ''); }
 function __bytes(x){ return (x && typeof x === 'object' && typeof x.hex === 'string') ? x.hex : __utf8hex(x); }
 
 var Buffer = {
+  isBuffer: function(){ return false; },
   from: function(x, enc){
     var hex = enc === 'base64' ? host.call('b642hex', String(x), '') : enc === 'hex' ? String(x) : __utf8hex(x);
     return {
@@ -984,8 +1027,18 @@ var Buffer = {
     };
   }
 };
-function btoa(s){ return host.call('hex2b64', __utf8hex(s), ''); }
-function atob(s){ return host.call('hex2utf8', host.call('b642hex', String(s), ''), ''); }
+/* Like the browser's: one character per byte, not UTF-8 (binary data must survive the round trip). */
+function btoa(s){
+  var hex = '';
+  s = String(s);
+  for (var i = 0; i < s.length; i++) hex += (256 + (s.charCodeAt(i) & 255)).toString(16).slice(1);
+  return host.call('hex2b64', hex, '');
+}
+function atob(s){
+  var hex = host.call('b642hex', String(s), ''), out = '';
+  for (var i = 0; i < hex.length; i += 2) out += String.fromCharCode(parseInt(hex.substr(i, 2), 16));
+  return out;
+}
 
 function __qsStringify(obj){
   if (!obj) return '';
@@ -1023,7 +1076,7 @@ function __request(cfg){
   }
   return __send(JSON.stringify({
     url: url, method: String(cfg.method || 'get').toUpperCase(), headers: headers,
-    body: body === undefined ? null : body, timeout: cfg.timeout || 15000
+    body: body === undefined ? null : body, timeout: cfg.timeout || 15000, follow: cfg.maxRedirects !== 0
   })).then(function(raw){ return __response(cfg, raw); });
 }
 function __response(cfg, raw){
@@ -1034,7 +1087,8 @@ function __response(cfg, raw){
     var t = data.replace(/^\s+/, '');
     if (t.charAt(0) === '{' || t.charAt(0) === '[') { try { data = JSON.parse(data); } catch (e) {} }
   }
-  var out = { data: data, status: res.status, statusText: '', headers: res.headers, config: cfg, request: {} };
+  var out = { data: data, status: res.status, statusText: '', headers: res.headers, config: cfg,
+    request: { responseURL: res.url, res: { responseUrl: res.url } } };
   var ok = cfg.validateStatus ? cfg.validateStatus(res.status) : (res.status >= 200 && res.status < 300);
   if (!ok) { var err = new Error('Request failed with status code ' + res.status); err.isAxiosError = true; err.response = out; throw err; }
   return out;
@@ -1059,38 +1113,6 @@ function __makeAxios(defaults){
   return inst;
 }
 
-function __wordArray(hex){
-  return { hex: hex, toString: function(enc){ return enc && enc.stringify ? enc.stringify(this) : hex; } };
-}
-function __hash(algo){ return function(m){ return __wordArray(host.call('hash', algo, __bytes(m))); }; }
-function __hmac(algo){ return function(m, k){ return __wordArray(host.call('hmac', algo, __bytes(m) + ':' + __bytes(k))); }; }
-var __cryptoJs = {
-  MD5: __hash('MD5'), SHA1: __hash('SHA-1'), SHA256: __hash('SHA-256'), SHA512: __hash('SHA-512'),
-  HmacMD5: __hmac('HmacMD5'), HmacSHA1: __hmac('HmacSHA1'), HmacSHA256: __hmac('HmacSHA256'), HmacSHA512: __hmac('HmacSHA512'),
-  enc: {
-    Hex: { stringify: function(w){ return w.hex; }, parse: function(s){ return __wordArray(String(s)); } },
-    Utf8: { stringify: function(w){ return host.call('hex2utf8', w.hex, ''); }, parse: function(s){ return __wordArray(__utf8hex(s)); } },
-    Base64: { stringify: function(w){ return host.call('hex2b64', w.hex, ''); }, parse: function(s){ return __wordArray(host.call('b642hex', String(s), '')); } }
-  }
-};
-
-var __he = (function(){
-  var named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
-  var decode = function(s){
-    return String(s).replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, function(m, e){
-      if (e.charAt(0) === '#') {
-        var code = e.charAt(1).toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-        return isNaN(code) ? m : String.fromCodePoint(code);
-      }
-      return named[e.toLowerCase()] !== undefined ? named[e.toLowerCase()] : m;
-    });
-  };
-  var encode = function(s){
-    return String(s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
-  };
-  return { decode: decode, encode: encode, unescape: decode, escape: encode };
-})();
-
 function __unsupported(name){
   var fail = function(){ throw new Error('暂不支持插件依赖的模块「' + name + '」'); };
   return new Proxy(function(){}, {
@@ -1099,15 +1121,55 @@ function __unsupported(name){
   });
 }
 var __axios = __makeAxios({ headers: {} });
-function require(name){
-  switch (name) {
-    case 'axios': return __axios;
-    case 'qs': return { stringify: __qsStringify, parse: __qsParse };
-    case 'he': return __he;
-    case 'crypto-js': return __cryptoJs;
-    case 'buffer': return { Buffer: Buffer };
-    default: return __unsupported(name);
+var __modules = {
+  axios: __axios,
+  buffer: { Buffer: Buffer },
+  '@react-native-cookies/cookies': { get: function(){}, set: function(){}, flush: function(){} }
+};
+var __bundled = ['crypto-js', 'qs', 'he', 'dayjs', 'big-integer', 'cheerio', 'url', 'usp'];
+function __load(name){
+  if (!(name in __modules)) {
+    var module = { exports: {} };
+    Function('module', 'exports', host.call('module', name, ''))(module, module.exports);
+    var lib = module.exports;
+    if ((typeof lib === 'object' || typeof lib === 'function') && Object.isExtensible(lib) && !lib.default) lib.default = lib;
+    __modules[name] = lib;
   }
+  return __modules[name];
+}
+function require(name){
+  if (name in __modules) return __modules[name];
+  return __bundled.indexOf(name) >= 0 ? __load(name) : __unsupported(name);
+}
+/* URL / URLSearchParams are only loaded by a plugin that uses them. */
+['URL:url', 'URLSearchParams:usp'].forEach(function(pair){
+  var names = pair.split(':');
+  Object.defineProperty(globalThis, names[0], {
+    configurable: true,
+    get: function(){
+      delete globalThis[names[0]]; /* the polyfill looks for a native one first: that must not come back here */
+      var value = __load(names[1]);
+      Object.defineProperty(globalThis, names[0], { configurable: true, writable: true, value: value });
+      return value;
+    },
+    set: function(v){ Object.defineProperty(globalThis, names[0], { configurable: true, writable: true, value: v }); }
+  });
+});
+function fetch(url, init){
+  init = init || {};
+  return __send(JSON.stringify({
+    url: String(url), method: String(init.method || 'GET').toUpperCase(), headers: Object.assign({}, init.headers || {}),
+    body: init.body === undefined || init.body === null ? null : String(init.body), follow: init.redirect !== 'manual'
+  })).then(function(raw){
+    var res = JSON.parse(raw);
+    if (res.error) throw new TypeError(res.error);
+    return {
+      status: res.status, ok: res.status >= 200 && res.status < 300, url: res.url,
+      headers: { get: function(k){ var v = res.headers[String(k).toLowerCase()]; return v === undefined ? null : v; } },
+      text: function(){ return Promise.resolve(res.body); },
+      json: function(){ return Promise.resolve().then(function(){ return JSON.parse(res.body); }); }
+    };
+  });
 }
 """
 }
