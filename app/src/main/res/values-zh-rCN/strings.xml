@@ -1052,4 +1052,10 @@
     <string name="playlists_pick_title">加入到歌单</string>
     <string name="playlists_pick_empty">还没有歌单，请先在歌单页面新建。</string>
     <string name="playlists_pick_done">已加入「%1$s」</string>
+    <string name="discover_radio_bind">绑定站点/音源</string>
+    <string name="radio_bind_tab_audio">音源</string>
+    <string name="radio_bind_button">绑定%d个站点/音源</string>
+    <string name="radio_bind_done">已绑定 %d 个站点/音源</string>
+    <string name="radio_bind_empty_audio">暂无可用音源，请先在「网络 → 订阅源」中添加音源订阅</string>
+    <string name="discover_radio_unbound">绑定站点或音源后，这里显示相应内容</string>
 </resources>

@@ -743,4 +743,10 @@
     <string name="images_sort_by_taken">撮影日時で並べ替え</string>
     <string name="images_sort_by_added">追加日時で並べ替え</string>
     <string name="images_root_folder">ストレージのルート</string>
+    <string name="discover_radio_bind">サイト/音源を連携</string>
+    <string name="radio_bind_tab_audio">音源</string>
+    <string name="radio_bind_button">%d 件を連携</string>
+    <string name="radio_bind_done">%d 件を連携しました</string>
+    <string name="radio_bind_empty_audio">利用できる音源がありません。先に「ネットワーク → 購読ソース」で音源を追加してください</string>
+    <string name="discover_radio_unbound">サイトまたは音源を連携すると、ここに内容が表示されます</string>
 </resources>

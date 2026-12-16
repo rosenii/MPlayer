@@ -93,6 +93,9 @@ import com.rosenii.player.network.MusicPluginEngine
 import com.rosenii.player.network.PluginSheet
 import com.rosenii.player.network.PluginTag
 import com.rosenii.player.network.SubscriptionStore
+import com.rosenii.player.network.AudioSong
+import com.rosenii.player.network.IptvProvider
+import com.rosenii.player.network.VodLiveEntry
 import com.rosenii.player.ui.LocalProUnlocked
 import com.rosenii.player.ui.NetworkInfoCard
 import kotlinx.coroutines.CancellationException
@@ -194,6 +197,9 @@ fun DiscoverScreen(
     onOpenVod: (site: VodSiteEntry, path: String) -> Unit = { _, _ -> },
     isFavorite: (key: String) -> Boolean = { false },
     onToggleFavorite: (FavoriteItem) -> Unit = {},
+    onOpenIptv: (entry: VodLiveEntry, path: String) -> Unit = { _, _ -> },
+    onPlayChannel: (entry: VodLiveEntry, provider: IptvProvider, itemId: String) -> Unit = { _, _, _ -> },
+    onPlayAudio: (AudioSong, List<AudioSong>) -> Unit = { _, _ -> },
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = GlassDefaults.style(isDark)
@@ -400,6 +406,7 @@ fun DiscoverScreen(
                         vodShelfItem(
                             radioShelf, "radio", R.string.discover_radio, unlocked, base * 0.86f,
                             isFavorite, onToggleFavorite, onOpenVod,
+                            onOpenIptv, onPlayChannel, onPlayAudio, onOpenList,
                         )
                     }
                 }

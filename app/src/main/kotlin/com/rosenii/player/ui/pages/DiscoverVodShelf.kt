@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -44,8 +45,16 @@ import com.rosenii.player.network.EmbyItem
 import com.rosenii.player.network.VodLabels
 import com.rosenii.player.network.VodProvider
 import com.rosenii.player.network.VodSiteEntry
-import com.rosenii.player.network.bindKey
-import com.rosenii.player.network.resolveBoundSites
+import com.rosenii.player.network.AudioSong
+import com.rosenii.player.network.AudioSource
+import com.rosenii.player.network.EmbySection
+import com.rosenii.player.network.IptvProvider
+import com.rosenii.player.network.MusicPluginEngine
+import com.rosenii.player.network.MusicPluginException
+import com.rosenii.player.network.PluginSheet
+import com.rosenii.player.network.ShelfSource
+import com.rosenii.player.network.VodLiveEntry
+import com.rosenii.player.network.allShelfSources
 import com.rosenii.player.ui.MusicBindSheet
 import com.rosenii.player.ui.NetworkInfoCard
 import com.rosenii.player.ui.PageHorizontalPadding
@@ -53,6 +62,7 @@ import com.rosenii.player.ui.StarFillIcon
 import com.rosenii.player.ui.StarOutlineIcon
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -86,6 +96,8 @@ data class DiscoverVideo(
     val author: String,
     val coverUrl: String? = null,
     val itemId: String = "",
+    /** Set for a music source's song. */
+    val song: AudioSong? = null,
 )
 
 /**
@@ -97,6 +109,8 @@ data class VodShelfPage(
     val category: String,
     val videos: List<DiscoverVideo>,
     val moreCovers: List<String?>,
+    /** Set for a music source: the chart / playlist this column shows. */
+    val sheet: PluginSheet? = null,
 )
 
 sealed interface ShelfState {
@@ -106,13 +120,16 @@ sealed interface ShelfState {
     data class Done(val pages: List<VodShelfPage>) : ShelfState
 }
 
-/** Pages of a site, by its bind key; shared by the rows, which read the very same site data. */
+/** Pages of a bound source, by its key; shared by the rows, which read the very same site data. */
 internal object VodShelfCache {
     val pages = HashMap<String, List<VodShelfPage>>()
+    /** Kept so a channel tap reuses the list that was already downloaded. */
+    val iptv = HashMap<String, IptvProvider>()
 }
 
 private const val TITLES_PER_PAGE = 4
 private const val MORE_COVERS = 4
+private const val AUDIO_PAGES = 6
 private const val SHELF_LOAD_TIMEOUT_MS = 60_000L
 
 /** State of one VOD row: its bound sites, the shown one, the sheet / menu being open and what has been loaded. */
@@ -128,10 +145,13 @@ class VodShelf internal constructor(
     var showMenu by mutableStateOf(false)
     var attempt by mutableIntStateOf(0)
     var state by mutableStateOf<ShelfState>(ShelfState.Idle)
-    /** The bound sites that still exist and are on. */
-    var sites by mutableStateOf<List<VodSiteEntry>>(emptyList())
+    /** The bound sites / IPTV lists / music sources that still exist and are on. */
+    var sources by mutableStateOf<List<ShelfSource>>(emptyList())
 
-    val active: VodSiteEntry? get() = sites.firstOrNull { it.bindKey == activeKey } ?: sites.firstOrNull()
+    val active: ShelfSource? get() = sources.firstOrNull { it.key == activeKey } ?: sources.firstOrNull()
+
+    val bindLabel: Int
+        get() = if (kind == VodShelfKind.Radio) R.string.discover_radio_bind else R.string.discover_video_bind
 
     fun select(key: String) {
         activeKey = key
@@ -159,43 +179,38 @@ fun rememberVodShelf(kind: VodShelfKind, unlocked: Boolean): VodShelf {
         actor = stringResource(R.string.vod_actor),
         area = stringResource(R.string.vod_area),
     )
-    // Bound sites that still exist and are switched on (M Pro gates subscriptions, so a locked app has none).
+    val ungrouped = stringResource(R.string.iptv_ungrouped)
+    // Bound sources that still exist and are switched on (M Pro gates subscriptions, so a locked app has none).
     LaunchedEffect(shelf.bound, unlocked) {
-        shelf.sites = if (unlocked) withContext(Dispatchers.IO) { resolveBoundSites(context, shelf.bound) } else emptyList()
+        shelf.sources = if (unlocked) {
+            withContext(Dispatchers.IO) { allShelfSources(context).filter { it.key in shelf.bound } }
+        } else {
+            emptyList()
+        }
     }
-    val site = shelf.active
-    LaunchedEffect(site?.bindKey, shelf.attempt) {
-        if (site == null) {
+    val source = shelf.active
+    LaunchedEffect(source?.key, shelf.attempt) {
+        if (source == null) {
             shelf.state = ShelfState.Idle
             return@LaunchedEffect
         }
-        VodShelfCache.pages[site.bindKey]?.let {
+        VodShelfCache.pages[source.key]?.let {
             shelf.state = ShelfState.Done(it)
             return@LaunchedEffect
         }
         shelf.state = ShelfState.Loading
         shelf.state = try {
             val pages = withContext(Dispatchers.IO) {
-                val provider = VodProvider(context, site.site, site.spider, labels)
-                val home = withTimeout(SHELF_LOAD_TIMEOUT_MS) { provider.home() }
-                val coverOf = { item: EmbyItem -> provider.imageUrl(item, EmbyImageType.Primary) }
-                // Every category of the site is a page; the "latest updates" shelf (c:0) is not a category.
-                home.sections
-                    .filter { it.library.id != "c:0" }
-                    .map { section ->
-                        VodShelfPage(
-                            categoryId = section.library.id,
-                            category = section.library.name,
-                            videos = section.items.take(TITLES_PER_PAGE).map { item ->
-                                DiscoverVideo(item.displayTitle, section.library.name, coverOf(item), item.id)
-                            },
-                            moreCovers = section.items.drop(TITLES_PER_PAGE).take(MORE_COVERS).map(coverOf),
-                        )
-                    }
-                    .filter { it.videos.isNotEmpty() }
+                when (source) {
+                    is ShelfSource.Site -> sitePages(context, source.entry, labels)
+                    is ShelfSource.Iptv -> iptvPages(source, ungrouped)
+                    is ShelfSource.Audio -> audioPages(source.source)
+                }
             }
-            if (pages.isNotEmpty()) VodShelfCache.pages[site.bindKey] = pages
+            if (pages.isNotEmpty()) VodShelfCache.pages[source.key] = pages
             ShelfState.Done(pages)
+        } catch (e: TimeoutCancellationException) {
+            ShelfState.Failed
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -203,6 +218,63 @@ fun rememberVodShelf(kind: VodShelfKind, unlocked: Boolean): VodShelf {
         }
     }
     return shelf
+}
+
+private suspend fun sitePages(context: Context, site: VodSiteEntry, labels: VodLabels): List<VodShelfPage> {
+    val provider = VodProvider(context, site.site, site.spider, labels)
+    val home = withTimeout(SHELF_LOAD_TIMEOUT_MS) { provider.home() }
+    // Every category of the site is a page; the "latest updates" shelf (c:0) is not a category.
+    return columns(home.sections.filter { it.library.id != "c:0" }) { provider.imageUrl(it, EmbyImageType.Primary) }
+}
+
+/** Every group of the IPTV list is a column of its channels. */
+private suspend fun iptvPages(source: ShelfSource.Iptv, ungrouped: String): List<VodShelfPage> {
+    val provider = IptvProvider(source.entry.live, ungrouped)
+    val home = withTimeout(SHELF_LOAD_TIMEOUT_MS) { provider.home() }
+    VodShelfCache.iptv[source.key] = provider
+    return columns(home.sections) { provider.imageUrl(it, EmbyImageType.Primary) }
+}
+
+private fun columns(sections: List<EmbySection>, coverOf: (EmbyItem) -> String?): List<VodShelfPage> =
+    sections.map { section ->
+        VodShelfPage(
+            categoryId = section.library.id,
+            category = section.library.name,
+            videos = section.items.take(TITLES_PER_PAGE).map { item ->
+                DiscoverVideo(item.displayTitle, section.library.name, coverOf(item), item.id)
+            },
+            moreCovers = section.items.drop(TITLES_PER_PAGE).take(MORE_COVERS).map(coverOf),
+        )
+    }.filter { it.videos.isNotEmpty() }
+
+/** A music source: its first charts (or, without charts, its recommended playlists) are the columns. */
+private suspend fun audioPages(source: AudioSource): List<VodShelfPage> = withTimeout(SHELF_LOAD_TIMEOUT_MS) {
+    val sheets = MusicPluginEngine.topLists(source)?.takeIf { it.isNotEmpty() }
+        ?: MusicPluginEngine.recommendSheets(source).orEmpty()
+    var failed = 0
+    val pages = sheets.take(AUDIO_PAGES).mapNotNull { sheet ->
+        val songs = try {
+            MusicPluginEngine.sheetSongs(sheet, 1).songs
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed++
+            return@mapNotNull null
+        }
+        if (songs.isEmpty()) return@mapNotNull null
+        VodShelfPage(
+            categoryId = sheet.id,
+            category = sheet.title,
+            videos = songs.take(TITLES_PER_PAGE).map { song ->
+                DiscoverVideo(song.title, song.artist ?: sheet.title, song.coverUrl, song.id, song)
+            },
+            moreCovers = songs.drop(TITLES_PER_PAGE).take(MORE_COVERS).map { it.coverUrl },
+            sheet = sheet,
+        )
+    }
+    // Nothing but errors: offer a retry instead of "no results".
+    if (pages.isEmpty() && failed > 0) throw MusicPluginException("")
+    pages
 }
 
 /**
@@ -219,19 +291,25 @@ internal fun LazyListScope.vodShelfItem(
     isFavorite: (key: String) -> Boolean,
     onToggleFavorite: (FavoriteItem) -> Unit,
     onOpenVod: (site: VodSiteEntry, path: String) -> Unit,
+    onOpenIptv: (entry: VodLiveEntry, path: String) -> Unit = { _, _ -> },
+    onPlayChannel: (entry: VodLiveEntry, provider: IptvProvider, itemId: String) -> Unit = { _, _, _ -> },
+    onPlayAudio: (AudioSong, List<AudioSong>) -> Unit = { _, _ -> },
+    onOpenList: (PluginSheet) -> Unit = {},
 ) {
     item(key = key) {
-        val site = shelf.active
+        val source = shelf.active
+        val context = LocalContext.current
+        val ungrouped = stringResource(R.string.iptv_ungrouped)
         SectionTitle(
             stringResource(titleRes),
             trailing = if (unlocked) {
                 @Composable {
                     TagCapsule(
-                        label = site?.name ?: stringResource(R.string.discover_video_bind),
+                        label = source?.name ?: stringResource(shelf.bindLabel),
                         anchorModifier = Modifier.glassPopupAnchor(shelf.anchor, cornerRadius = 16.dp, floating = true),
                         contentModifier = Modifier.glassPopupAnchorContent(shelf.anchor),
                         // Nothing bound yet: straight to the sheet; otherwise the menu (switch / bind).
-                        onClick = { if (site == null) shelf.showSheet = true else shelf.showMenu = true },
+                        onClick = { if (source == null) shelf.showSheet = true else shelf.showMenu = true },
                     )
                 }
             } else {
@@ -241,8 +319,12 @@ internal fun LazyListScope.vodShelfItem(
         val shown = shelf.state
         when {
             !unlocked -> NetworkInfoCard(stringResource(R.string.discover_locked))
-            site == null -> Box(Modifier.clickable { shelf.showSheet = true }) {
-                NetworkInfoCard(stringResource(R.string.discover_video_unbound))
+            source == null -> Box(Modifier.clickable { shelf.showSheet = true }) {
+                NetworkInfoCard(
+                    stringResource(
+                        if (shelf.kind == VodShelfKind.Radio) R.string.discover_radio_unbound else R.string.discover_video_unbound,
+                    ),
+                )
             }
             shown is ShelfState.Done && shown.pages.isNotEmpty() -> {
                 // Five rows per column; a swipe snaps to the next column, which peeks in from the right.
@@ -260,20 +342,37 @@ internal fun LazyListScope.vodShelfItem(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             page.videos.forEach { video ->
-                                val favorite = FavoriteItem(
-                                    kind = FavoriteKind.VodTitle,
-                                    name = video.title,
-                                    target = video.itemId,
-                                    siteKey = site.name,
-                                    isVideo = true,
-                                    thumbnailUri = video.coverUrl,
-                                )
+                                // Only a VOD site's titles can be saved from here.
+                                val favorite = (source as? ShelfSource.Site)?.let { site ->
+                                    FavoriteItem(
+                                        kind = FavoriteKind.VodTitle,
+                                        name = video.title,
+                                        target = video.itemId,
+                                        siteKey = site.name,
+                                        isVideo = true,
+                                        thumbnailUri = video.coverUrl,
+                                    )
+                                }
                                 VodShelfRow(
                                     title = video.title,
                                     subtitle = video.author,
                                     cover = { DiscoverCover(video.coverUrl, Modifier.width(100.dp).height(56.dp).coverEdge(10.dp)) },
-                                    onClick = { onOpenVod(site, video.itemId) },
-                                    trailing = {
+                                    onClick = {
+                                        when (source) {
+                                            is ShelfSource.Site -> onOpenVod(source.entry, video.itemId)
+                                            is ShelfSource.Iptv -> {
+                                                val provider = VodShelfCache.iptv.getOrPut(source.key) {
+                                                    IptvProvider(source.entry.live, ungrouped)
+                                                }
+                                                onPlayChannel(source.entry, provider, video.itemId)
+                                            }
+                                            is ShelfSource.Audio -> video.song?.let { song ->
+                                                onPlayAudio(song, page.videos.mapNotNull { it.song })
+                                            }
+                                        }
+                                    },
+                                    trailing = trailing@{
+                                        if (favorite == null) return@trailing
                                         val saved = isFavorite(favorite.key)
                                         IconButton(onClick = { onToggleFavorite(favorite) }) {
                                             Icon(
@@ -290,7 +389,13 @@ internal fun LazyListScope.vodShelfItem(
                                 title = stringResource(R.string.discover_more),
                                 subtitle = page.category,
                                 cover = { CollageCover(page.moreCovers, Modifier.width(100.dp).height(56.dp)) },
-                                onClick = { onOpenVod(site, page.categoryId) },
+                                onClick = {
+                                    when (source) {
+                                        is ShelfSource.Site -> onOpenVod(source.entry, page.categoryId)
+                                        is ShelfSource.Iptv -> onOpenIptv(source.entry, page.categoryId)
+                                        is ShelfSource.Audio -> page.sheet?.let(onOpenList)
+                                    }
+                                },
                                 trailing = {
                                     Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                         Icon(
@@ -318,22 +423,22 @@ internal fun LazyListScope.vodShelfItem(
 /** The capsule's menu (the bound sites to switch between, a divider, then the bind sheet again) and the bind sheet itself. */
 @Composable
 internal fun BoxScope.VodShelfPopups(shelf: VodShelf, unlocked: Boolean, backdrop: Backdrop) {
-    val site = shelf.active
-    if (unlocked && site != null) {
+    val source = shelf.active
+    if (unlocked && source != null) {
         GlassIconDropdownMenu(
             show = shelf.showMenu,
             onDismissRequest = { shelf.showMenu = false },
             anchor = shelf.anchor,
-            anchorContent = { Text(text = site.name, color = MiuixTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1) },
+            anchorContent = { Text(text = source.name, color = MiuixTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1) },
             entries = listOf(
                 DropdownEntry(
-                    shelf.sites.map { entry ->
+                    shelf.sources.map { entry ->
                         DropdownItem(
                             text = entry.name,
-                            selected = entry.bindKey == site.bindKey,
+                            selected = entry.key == source.key,
                             onClick = {
                                 shelf.showMenu = false
-                                shelf.select(entry.bindKey)
+                                shelf.select(entry.key)
                             },
                         )
                     },
@@ -341,7 +446,7 @@ internal fun BoxScope.VodShelfPopups(shelf: VodShelf, unlocked: Boolean, backdro
                 DropdownEntry(
                     listOf(
                         DropdownItem(
-                            text = stringResource(R.string.discover_video_bind),
+                            text = stringResource(shelf.bindLabel),
                             selected = false,
                             onClick = {
                                 shelf.showMenu = false
@@ -355,13 +460,14 @@ internal fun BoxScope.VodShelfPopups(shelf: VodShelf, unlocked: Boolean, backdro
             collapseOnSelection = true,
         )
     }
-    // The same bind sheet as the music page's.
+    // The music page's bind sheet; 广播电台 gets the 订阅源 / 音源 tabs.
     MusicBindSheet(
         show = shelf.showSheet,
         onDismiss = { shelf.showSheet = false },
         backdrop = backdrop,
         boundKeys = shelf.bound,
         onConfirm = shelf::confirm,
+        radio = shelf.kind == VodShelfKind.Radio,
     )
 }
 

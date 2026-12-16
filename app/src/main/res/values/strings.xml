@@ -1058,4 +1058,10 @@
     <string name="playlists_pick_title">Add to playlist</string>
     <string name="playlists_pick_empty">No playlists yet. Create one on the Playlists page first.</string>
     <string name="playlists_pick_done">Added to “%1$s”</string>
+    <string name="discover_radio_bind">Bind sites / sources</string>
+    <string name="radio_bind_tab_audio">Sources</string>
+    <string name="radio_bind_button">Bind %d</string>
+    <string name="radio_bind_done">Bound %d</string>
+    <string name="radio_bind_empty_audio">No music sources yet. Add a music-source subscription in Network → Subscriptions first.</string>
+    <string name="discover_radio_unbound">Bind sites or music sources to fill this row</string>
 </resources>

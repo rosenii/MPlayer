@@ -754,4 +754,10 @@
     <string name="images_sort_by_taken">Trier par date de prise de vue</string>
     <string name="images_sort_by_added">Trier par date d’ajout</string>
     <string name="images_root_folder">Racine du stockage</string>
+    <string name="discover_radio_bind">Lier sites / sources</string>
+    <string name="radio_bind_tab_audio">Sources</string>
+    <string name="radio_bind_button">Lier %d</string>
+    <string name="radio_bind_done">%d lié(s)</string>
+    <string name="radio_bind_empty_audio">Aucune source musicale. Ajoutez d\'abord un abonnement de sources dans Réseau → Abonnements.</string>
+    <string name="discover_radio_unbound">Liez des sites ou des sources musicales pour remplir cette rangée</string>
 </resources>

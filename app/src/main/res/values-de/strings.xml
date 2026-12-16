@@ -749,4 +749,10 @@
     <string name="images_sort_by_taken">Nach Aufnahmedatum sortieren</string>
     <string name="images_sort_by_added">Nach Hinzufügedatum sortieren</string>
     <string name="images_root_folder">Speicher-Stammordner</string>
+    <string name="discover_radio_bind">Seiten / Quellen verknüpfen</string>
+    <string name="radio_bind_tab_audio">Musikquellen</string>
+    <string name="radio_bind_button">%d verknüpfen</string>
+    <string name="radio_bind_done">%d verknüpft</string>
+    <string name="radio_bind_empty_audio">Noch keine Musikquellen. Füge zuerst unter Netzwerk → Abonnements ein Musikquellen-Abonnement hinzu.</string>
+    <string name="discover_radio_unbound">Verknüpfe Seiten oder Musikquellen, um diese Zeile zu füllen</string>
 </resources>

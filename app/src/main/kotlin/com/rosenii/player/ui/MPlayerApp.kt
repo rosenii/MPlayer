@@ -2539,6 +2539,42 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 openRoute(Route.Vod(siteEntry.name, path))
                             }
                         },
+                        onOpenIptv = { listEntry, path ->
+                            if (!proSettings.unlocked) {
+                                context.toastProLocked()
+                            } else {
+                                val key = VodLiveChecker.key(listEntry)
+                                iptvLists[key] = listEntry
+                                openRoute(Route.Iptv(key, path))
+                            }
+                        },
+                        onPlayChannel = { listEntry, provider, itemId ->
+                            if (!proSettings.unlocked) {
+                                context.toastProLocked()
+                            } else {
+                                scope.launch {
+                                    val channels = try {
+                                        provider.channels()
+                                    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        emptyList()
+                                    }
+                                    val index = itemId.removePrefix("ch:").toIntOrNull() ?: -1
+                                    val url = channels.getOrNull(index)?.urls?.firstOrNull()
+                                    if (url == null) {
+                                        Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
+                                        return@launch
+                                    }
+                                    embyPlayback = null
+                                    liveSession = LiveSession(listEntry.name, channels, index)
+                                    pendingPlay = PlayRequest(Uri.parse(url), channels[index].name, 0L)
+                                    openRoute(Route.Player)
+                                    requestNotificationPermission()
+                                }
+                            }
+                        },
+                        onPlayAudio = { song, siblings -> latestMusicAudioPlay(song, siblings) },
                         isFavorite = favoritesStore::isFavorite,
                         onToggleFavorite = { favoritesStore.setFavorite(it, !favoritesStore.isFavorite(it.key)) },
                     )
