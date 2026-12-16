@@ -29,16 +29,11 @@ class PlayerApplication : SpiderAwareApplication() {
         super.registerActivityLifecycleCallbacks(tracker)
         CrashLog.install(this)
         SpiderCrashGuard.install()
-        SpiderPopupGuard.init(this)
-        com.rosenii.player.network.SpiderToastGuard.install()
         com.rosenii.player.network.SearchSongs.attach(this)
-        com.rosenii.player.network.MusicPluginEngine.cacheDir = java.io.File(cacheDir, "music-plugins").apply { mkdirs() }
-        com.rosenii.player.network.CustomDns.init(this)
+        // The private space hides its items from every list, so its index is needed by the first screen.
         com.rosenii.player.library.PrivateSpaceWarmup.prewarm(this)
-        // The subscriptions' doh / ads / rules / headers are in force from the start (read off the main thread).
-        Thread({
-            runCatching { com.rosenii.player.network.ConfigNetwork.apply(com.rosenii.player.network.SubscriptionStore(this).load()) }
-        }, "config-network").start()
+        // Everything else (DNS choice, subscription rules, spider guards, plugin cache folder) waits for the first frame.
+        StartupTasks.scheduleFallback(this)
     }
 
     // A jar's callback is registered through this wrapper, so one that throws (a dialog it cannot show, a class

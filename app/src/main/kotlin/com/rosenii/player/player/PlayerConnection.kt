@@ -8,9 +8,12 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -29,7 +32,14 @@ import com.rosenii.player.network.SearchSongs
 fun rememberMediaController(): State<Player?> {
     val context = LocalContext.current
     val state = remember { mutableStateOf<Player?>(null) }
-    DisposableEffect(context) {
+    // Connecting starts the playback service (it builds the player); that waits until the first frame is drawn.
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        ready = true
+    }
+    DisposableEffect(context, ready) {
+        if (!ready) return@DisposableEffect onDispose { }
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         future.addListener(

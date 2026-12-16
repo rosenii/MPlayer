@@ -41,6 +41,15 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleIntent(intent)
         setContent { MPlayerApp(openPlayerRequest = openPlayerRequest, externalOpen = externalOpen) }
         if (savedInstanceState == null) showLastCrash()
+        // The deferred start-up work (see StartupTasks) begins once the first frame is on screen.
+        val decor = window.decorView
+        decor.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                decor.viewTreeObserver.removeOnPreDrawListener(this)
+                decor.post { StartupTasks.runAfterFirstFrame(applicationContext) }
+                return true
+            }
+        })
     }
 
     /** The previous run ended in a crash: its stack trace is offered for copying (to be sent along with a bug report). */

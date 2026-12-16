@@ -136,6 +136,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        // Started without an activity (media button, restored session): the deferred start-up work is due now.
+        StartupTasks.runAfterFirstFrame(this)
         val settings = Media3Settings.read(prefs)
         output = readOutput()
         videoDecoder = decoderFromPref(prefs.getInt(DecoderChoice.PREF, -1))

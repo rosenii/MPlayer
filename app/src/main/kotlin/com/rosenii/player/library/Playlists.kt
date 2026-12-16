@@ -1,6 +1,8 @@
 package com.rosenii.player.library
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -39,8 +41,31 @@ data class Playlist(
 class PlaylistStore(context: Context) {
     private val file = File(context.applicationContext.filesDir, FILE_NAME)
 
-    var playlists by mutableStateOf(load())
+    /**
+     * Empty until the file has been read: it can hold thousands of songs, and reading it on the main thread delayed
+     * the cold start. Playlists made before that moment are kept and joined with the stored ones ([merge]).
+     */
+    var playlists by mutableStateOf<List<Playlist>>(emptyList())
         private set
+
+    /** False until [merge] ran; nothing is written before, so the stored playlists cannot be overwritten. */
+    @Volatile
+    private var loaded = false
+
+    init {
+        writer.execute {
+            val stored = load()
+            Handler(Looper.getMainLooper()).post { merge(stored) }
+        }
+    }
+
+    private fun merge(stored: List<Playlist>) {
+        val known = stored.mapTo(HashSet()) { it.id }
+        val madeMeanwhile = playlists.filter { it.id !in known }
+        playlists = madeMeanwhile + stored
+        loaded = true
+        if (madeMeanwhile.isNotEmpty()) persist()
+    }
 
     fun get(id: Long): Playlist? = playlists.firstOrNull { it.id == id }
 
@@ -140,6 +165,7 @@ class PlaylistStore(context: Context) {
     }
 
     private fun persist() {
+        if (!loaded) return
         val snapshot = playlists
         // One writer thread keeps the writes in order; the file is replaced as a whole, so a crash never leaves half of it.
         writer.execute {

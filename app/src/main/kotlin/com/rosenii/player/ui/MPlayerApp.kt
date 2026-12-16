@@ -244,6 +244,9 @@ private sealed interface MediaWriteRequest {
     data class MovePrivate(val move: StagedMove, val folderPaths: List<String>) : MediaWriteRequest
 }
 
+/** Work that is not needed to show the first screen (clean-ups, the update check) starts this long after it. */
+private const val STARTUP_HOUSEKEEPING_DELAY_MS = 3_000L
+
 /**
  * App root: owns theme, permission, library, playback history and the player nav page.
  *
@@ -323,7 +326,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val playlistStore = remember(context) { PlaylistStore(context) }
     // A deleted network source takes its favorites with it.
     val sourceRevision = NetworkSourceStore.revision
+    val firstFavoritesCleanup = remember { booleanArrayOf(true) }
     LaunchedEffect(sourceRevision) {
+        // The first pass is housekeeping: it waits until the start-up is over.
+        if (firstFavoritesCleanup[0]) {
+            firstFavoritesCleanup[0] = false
+            kotlinx.coroutines.delay(STARTUP_HOUSEKEEPING_DELAY_MS)
+        }
         val ids = withContext(Dispatchers.IO) { NetworkSourceStore(context).load().map { it.id }.toSet() }
         favoritesStore.items
             .filter {
@@ -336,7 +345,12 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     }
     val privateStore = remember(context) { PrivateSpaceStore(context) }
     // Network sources that were deleted take what was imported from them out of the private space too.
+    val firstPrivateCleanup = remember { booleanArrayOf(true) }
     LaunchedEffect(sourceRevision) {
+        if (firstPrivateCleanup[0]) {
+            firstPrivateCleanup[0] = false
+            kotlinx.coroutines.delay(STARTUP_HOUSEKEEPING_DELAY_MS)
+        }
         val ids = withContext(Dispatchers.IO) { NetworkSourceStore(context).load().map { it.id }.toSet() }
         privateStore.items
             .filter {
@@ -2230,7 +2244,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         androidx.compose.runtime.LaunchedEffect(Unit) {
             if (!com.rosenii.player.update.AppUpdate.autoChecked && externalOpen == null) {
                 com.rosenii.player.update.AppUpdate.autoChecked = true
-                kotlinx.coroutines.delay(1500)
+                kotlinx.coroutines.delay(STARTUP_HOUSEKEEPING_DELAY_MS)
                 updater.check(manual = false)
             }
         }

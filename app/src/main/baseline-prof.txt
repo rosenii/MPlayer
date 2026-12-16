@@ -1,0 +1,4 @@
+# Baseline profile: the app's own classes are compiled ahead of time on install, which shortens the cold start
+# (AGP packs this file into the APK; androidx.profileinstaller, a dependency of Compose, installs it).
+HSPLcom/rosenii/player/**;->**(**)**
+Lcom/rosenii/player/**;
