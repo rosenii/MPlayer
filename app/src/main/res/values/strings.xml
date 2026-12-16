@@ -1055,4 +1055,7 @@
     <string name="playlists_add_button">Add %1$d songs</string>
     <string name="playlists_add_already">Already in this playlist</string>
     <string name="playlists_add_done">Added %1$d songs</string>
+    <string name="playlists_pick_title">Add to playlist</string>
+    <string name="playlists_pick_empty">No playlists yet. Create one on the Playlists page first.</string>
+    <string name="playlists_pick_done">Added to “%1$s”</string>
 </resources>

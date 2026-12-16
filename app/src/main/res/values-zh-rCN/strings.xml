@@ -1049,4 +1049,7 @@
     <string name="playlists_add_button">添加 %1$d 首</string>
     <string name="playlists_add_already">已在歌单中</string>
     <string name="playlists_add_done">已添加 %1$d 首歌曲</string>
+    <string name="playlists_pick_title">加入到歌单</string>
+    <string name="playlists_pick_empty">还没有歌单，请先在歌单页面新建。</string>
+    <string name="playlists_pick_done">已加入「%1$s」</string>
 </resources>

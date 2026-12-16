@@ -167,6 +167,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.symbol.DisplayBrightness
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import com.rosenii.player.network.FetchedSongMeta
@@ -264,6 +265,9 @@ fun PlayerScreen(
     onOpenArtist: ((SearchSongInfo, String) -> Unit)? = null,
     // Tapping the album in the song info: the song, the album's name and the artist's text.
     onOpenAlbum: ((SearchSongInfo, String, String?) -> Unit)? = null,
+    // 加入到歌单 of the music screen's More menu: the user's playlists, and adding the playing song to one (null = not offered).
+    userPlaylists: List<com.rosenii.player.library.Playlist> = emptyList(),
+    onAddToPlaylist: ((com.rosenii.player.library.Playlist, com.rosenii.player.library.FavoriteItem) -> Unit)? = null,
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     MiuixTheme(controller = controller) {
@@ -287,6 +291,8 @@ fun PlayerScreen(
             onPlaylistSelect = onPlaylistSelect,
             onOpenArtist = onOpenArtist,
             onOpenAlbum = onOpenAlbum,
+            userPlaylists = userPlaylists,
+            onAddToPlaylist = onAddToPlaylist,
         )
     }
 }
@@ -361,6 +367,8 @@ private fun PlayerContent(
     onPlaylistSelect: (PlaylistEntry) -> Unit,
     onOpenArtist: ((SearchSongInfo, String) -> Unit)?,
     onOpenAlbum: ((SearchSongInfo, String, String?) -> Unit)?,
+    userPlaylists: List<com.rosenii.player.library.Playlist>,
+    onAddToPlaylist: ((com.rosenii.player.library.Playlist, com.rosenii.player.library.FavoriteItem) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     // While the master switch is off the Media3 options do nothing.
@@ -1389,6 +1397,7 @@ private fun PlayerContent(
     // ---- Music "more" menu ----------------------------------------------------------------
     var showInfoDialog by remember { mutableStateOf(false) }
     var showComments by remember { mutableStateOf(false) }
+    var showPlaylistPick by remember { mutableStateOf(false) }
     var showAutomixDialog by remember { mutableStateOf(false) }
     var showOffsetDialog by remember { mutableStateOf(false) }
     // Positive: lyrics show later lines earlier. Per track, so it starts at 0 for every song.
@@ -1572,6 +1581,31 @@ private fun PlayerContent(
     // touched). Started from the menu, and by itself (Settings → Music playback) for a song that has neither tags nor
     // a cover: [auto] tells the two apart, an automatic one is tried once per song and never shows a toast.
     val fetchMetaLabel = stringResource(R.string.music_fetch_meta)
+    val addToPlaylistLabel = stringResource(R.string.playlists_pick_title)
+    // The song that is playing as a playlist song: a streamed one by its site and id, a local file by its address.
+    val playlistSong: com.rosenii.player.library.FavoriteItem? = if (!musicMode) {
+        null
+    } else if (remoteSong != null) {
+        com.rosenii.player.library.FavoriteItem(
+            kind = com.rosenii.player.library.FavoriteKind.NetworkSong,
+            name = remoteSong.title,
+            target = remoteSong.itemId,
+            thumbnailUri = remoteSong.coverUrl,
+            siteKey = remoteSong.siteKey,
+            artist = remoteSong.artist,
+            extra = remoteSong.extra,
+        )
+    } else {
+        favoriteUri?.let {
+            com.rosenii.player.library.FavoriteItem(
+                kind = com.rosenii.player.library.FavoriteKind.LocalMedia,
+                name = musicTitle,
+                target = it,
+                isVideo = false,
+            )
+        }
+    }
+    val canAddToPlaylist = onAddToPlaylist != null && playlistSong != null
     val fetchMetaScope = rememberCoroutineScope()
     // Songs being searched right now, and those of them the user asked for from the menu (they get the toasts).
     val fetchingMeta = remember { mutableSetOf<String>() }
@@ -1637,7 +1671,7 @@ private fun PlayerContent(
     }
     val musicMoreEntries = remember(
         keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels, sleepCustomLabel,
-        automixLabel, offsetLabel, keepOnLabel, fetchMetaLabel,
+        automixLabel, offsetLabel, keepOnLabel, fetchMetaLabel, addToPlaylistLabel, canAddToPlaylist,
         castDevice, castDevices, castSearching, castLocalNet, castTitleLabel, castThisDeviceLabel, castSearchingLabel,
         castNoneLabel, castRefreshLabel, castPermissionLabel, proUnlocked, bluetoothOutputs, bluetoothActiveId, bluetoothLabel,
     ) {
@@ -1716,10 +1750,14 @@ private fun PlayerContent(
         }
         listOf(
             DropdownEntry(
-                listOf(
-                    DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }),
-                    DropdownItem(text = fetchMetaLabel, icon = menuIcon(MiuixIcons.Symbol.Search), onClick = { startFetchNow(false) }),
-                ),
+                buildList {
+                    add(DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }))
+                    add(DropdownItem(text = fetchMetaLabel, icon = menuIcon(MiuixIcons.Symbol.Search), onClick = { startFetchNow(false) }))
+                    // Right under 获取封面和歌词.
+                    if (canAddToPlaylist) {
+                        add(DropdownItem(text = addToPlaylistLabel, icon = menuIcon(MiuixIcons.Symbol.Add), onClick = { showPlaylistPick = true }))
+                    }
+                },
             ),
             DropdownEntry(
                 listOf(
@@ -1922,6 +1960,20 @@ private fun PlayerContent(
                     onArtistClick = artistClick,
                     onClose = onClose,
                 )
+                if (onAddToPlaylist != null && playlistSong != null) {
+                    PlaylistPickSheet(
+                        show = showPlaylistPick,
+                        onDismiss = { showPlaylistPick = false },
+                        backdrop = backdrop,
+                        playlists = userPlaylists,
+                        holdsSong = { list -> list.songs.any { it.key == playlistSong.key } },
+                        onPick = { list ->
+                            showPlaylistPick = false
+                            onAddToPlaylist(list, playlistSong)
+                            Toast.makeText(context, context.getString(R.string.playlists_pick_done, list.name), Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                }
                 if (pluginSong && searchSong != null) {
                     MusicCommentsSheet(
                         show = showComments,

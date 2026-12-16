@@ -2492,6 +2492,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 }
                             },
                             netSong = netSongActions,
+                            userPlaylists = playlistStore.playlists,
+                            onAddToPlaylist = { target, song -> playlistStore.addSongs(target.id, listOf(song)) },
                             // The music screen's star: only for local files, which is what the Home favorites hold.
                             isFavorite = { uri -> favoritesStore.isFavorite(favoriteKey(FavoriteKind.LocalMedia, 0L, uri)) },
                             onSetFavorite = { uri, name, favorite ->
