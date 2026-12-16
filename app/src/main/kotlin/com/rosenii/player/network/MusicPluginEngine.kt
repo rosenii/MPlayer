@@ -112,6 +112,12 @@ object MusicPluginEngine {
     private const val MAX_LYRIC_CHARS = 1_000_000
     /** Largest HTTP answer a plugin gets (as text). */
     private const val MAX_BODY_BYTES = 8L * 1024 * 1024
+    /**
+     * Largest part of a binary (`responseType: 'arraybuffer'`) answer to a `Range` request that a plugin gets. Plugins
+     * probe a stream's first bytes this way (file magic, size); a server that ignores `Range` and starts sending the
+     * whole file is cut off here instead of being downloaded or failing the probe.
+     */
+    private const val MAX_RANGE_BODY_BYTES = 256L * 1024
     private const val MAX_TRACE_CHARS = 3_000
     /** A downloaded plugin script is reused from disk for this long. */
     private const val SCRIPT_CACHE_MS = 24L * 60 * 60 * 1000
@@ -855,6 +861,7 @@ object MusicPluginEngine {
             try {
                 start(id, requestJson)
             } catch (e: Exception) {
+                note("请求未发出：${e.message ?: e}")
                 answer(id, failureJson(e))
             }
             return id.toString()
@@ -877,6 +884,8 @@ object MusicPluginEngine {
                 }
             }
             if (!hasUserAgent) builder.header("User-Agent", USER_AGENT)
+            val binary = req.optBoolean("binary", false)
+            val ranged = req.optJSONObject("headers")?.keys()?.asSequence()?.any { it.equals("range", ignoreCase = true) } == true
             val body = if (req.isNull("body")) null else req.optString("body")
             val requestBody = when {
                 method == "GET" || method == "HEAD" -> null
@@ -900,7 +909,7 @@ object MusicPluginEngine {
                     override fun onResponse(call: Call, response: Response) {
                         note("$label → HTTP ${response.code}")
                         val json = try {
-                            response.use(::responseJson)
+                            response.use { responseJson(it, binary, ranged) }
                         } catch (e: Exception) {
                             failureJson(e)
                         } catch (e: OutOfMemoryError) {
@@ -912,15 +921,32 @@ object MusicPluginEngine {
             )
         }
 
-        private fun responseJson(response: Response): String {
+        private fun responseJson(response: Response, binary: Boolean, ranged: Boolean): String {
             val headers = JSONObject()
             for (name in response.headers.names()) headers.put(name.lowercase(), response.headers.values(name).joinToString(", "))
-            return JSONObject()
+            val answer = JSONObject()
                 .put("status", response.code)
                 .put("url", response.request.url.toString())
                 .put("headers", headers)
-                .put("body", readCapped(response))
-                .toString()
+            // `responseType: 'arraybuffer'`: the bytes themselves (Base64), not text: decoding a media file's first
+            // bytes as UTF-8 destroys them, and the plugins' file-type checks (ID3 / fLaC / MPEG frame) read them.
+            if (binary) answer.put("bodyB64", readBytesCapped(response, ranged)) else answer.put("body", readCapped(response))
+            return answer.toString()
+        }
+
+        /**
+         * The body's bytes as Base64. An answer to a `Range` request is cut at [MAX_RANGE_BODY_BYTES] (see there); any
+         * other answer is capped like [readCapped].
+         */
+        private fun readBytesCapped(response: Response, ranged: Boolean): String {
+            val body = response.body ?: return ""
+            val limit = if (ranged) MAX_RANGE_BODY_BYTES else MAX_BODY_BYTES
+            if (!ranged && body.contentLength() > MAX_BODY_BYTES) throw IOException("响应数据过大")
+            val source = body.source()
+            source.request(limit + 1)
+            if (!ranged && source.buffer.size > MAX_BODY_BYTES) throw IOException("响应数据过大")
+            val bytes = source.buffer.readByteArray(minOf(source.buffer.size, limit))
+            return Base64.encodeToString(bytes, Base64.NO_WRAP)
         }
 
         /**
@@ -1076,20 +1102,40 @@ function __request(cfg){
   }
   return __send(JSON.stringify({
     url: url, method: String(cfg.method || 'get').toUpperCase(), headers: headers,
-    body: body === undefined ? null : body, timeout: cfg.timeout || 15000, follow: cfg.maxRedirects !== 0
+    body: body === undefined ? null : body, timeout: cfg.timeout || 15000, follow: cfg.maxRedirects !== 0,
+    binary: cfg.responseType === 'arraybuffer'
   })).then(function(raw){ return __response(cfg, raw); });
+}
+/* Base64 text to an ArrayBuffer of exactly the decoded bytes (what axios gives for responseType 'arraybuffer'). */
+var __B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+var __b64Index = null;
+function __b64ToArrayBuffer(text){
+  if (!__b64Index) { __b64Index = {}; for (var k = 0; k < 64; k++) __b64Index[__B64.charCodeAt(k)] = k; }
+  var s = String(text), n = s.length;
+  while (n > 0 && s.charCodeAt(n - 1) === 61) n--;
+  var out = new Uint8Array(Math.floor(n * 3 / 4)), p = 0, buf = 0, bits = 0;
+  for (var i = 0; i < n; i++) {
+    var v = __b64Index[s.charCodeAt(i)];
+    if (v === undefined) continue;
+    buf = (buf << 6) | v; bits += 6;
+    if (bits >= 8) { bits -= 8; if (p < out.length) out[p++] = (buf >> bits) & 255; buf &= (1 << bits) - 1; }
+  }
+  return out.buffer;
 }
 function __response(cfg, raw){
   var res = JSON.parse(raw);
   if (res.error) { var ne = new Error(res.error); ne.isAxiosError = true; throw ne; }
   var data = res.body;
-  if (cfg.responseType !== 'text' && typeof data === 'string') {
+  if (res.bodyB64 !== undefined) { data = __b64ToArrayBuffer(res.bodyB64); }
+  else if (cfg.responseType !== 'text' && typeof data === 'string') {
     var t = data.replace(/^\s+/, '');
     if (t.charAt(0) === '{' || t.charAt(0) === '[') { try { data = JSON.parse(data); } catch (e) {} }
   }
   var out = { data: data, status: res.status, statusText: '', headers: res.headers, config: cfg,
     request: { responseURL: res.url, res: { responseUrl: res.url } } };
-  var ok = cfg.validateStatus ? cfg.validateStatus(res.status) : (res.status >= 200 && res.status < 300);
+  /* axios: a validateStatus of null / false accepts every status (plugins use it to read a 3xx's `location`). */
+  var vs = cfg.validateStatus;
+  var ok = (vs === null || vs === false) ? true : typeof vs === 'function' ? vs(res.status) : (res.status >= 200 && res.status < 300);
   if (!ok) { var err = new Error('Request failed with status code ' + res.status); err.isAxiosError = true; err.response = out; throw err; }
   return out;
 }
