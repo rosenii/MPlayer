@@ -186,6 +186,8 @@ fun DiscoverFloatingBar(
     onBeforeHome: (() -> Unit)? = null,
     /** When set, the left button is the 歌单 button that calls this, instead of the home button. */
     onPlaylists: (() -> Unit)? = null,
+    /** The bar sits inside a parent that already provides the side margins and the system-bar insets (above the navigation bar). */
+    stacked: Boolean = false,
 ) {
     val host = LocalDiscoverBarHost.current ?: return
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -221,10 +223,13 @@ fun DiscoverFloatingBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 12.dp),
+            .then(
+                if (stacked) {
+                    Modifier
+                } else {
+                    Modifier.navigationBarsPadding().imePadding().padding(horizontal = 24.dp).padding(bottom = 12.dp)
+                },
+            ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -409,6 +414,9 @@ private fun InlineSearchField(search: DiscoverBarSearch, onSurface: Color) {
 
 /** How much room a list needs under its last item so the floating bar does not cover it. */
 val FloatingBarClearance = 120.dp
+
+/** True while the Music page, as the Home tab, shows the floating player bar: its 歌单 and search buttons are then in the bar, not the top bar. */
+val LocalMusicHomeBar = androidx.compose.runtime.compositionLocalOf { false }
 
 /**
  * Wraps the results of a search overlay with the floating player bar at the bottom: the bar blurs the results under

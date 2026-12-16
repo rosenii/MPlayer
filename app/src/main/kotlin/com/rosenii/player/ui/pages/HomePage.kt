@@ -446,8 +446,21 @@ internal fun favoriteArtwork(item: FavoriteItem): (@Composable (Modifier, androi
         item.kind == FavoriteKind.DiscoverSheet || item.kind == FavoriteKind.DiscoverArtist
     ) {
         { modifier, cornerRadius, iconSize ->
+            val context = androidx.compose.ui.platform.LocalContext.current
             com.rosenii.player.ui.CoverUrlImage(
                 url = item.thumbnailUri,
+                resolveKey = "lazy:${item.key}",
+                resolveUrl = if (item.kind == FavoriteKind.NetworkSong && item.thumbnailUri == null &&
+                    com.rosenii.player.network.MusicPluginEngine.isAudioSiteKey(item.siteKey)
+                ) {
+                    {
+                        com.rosenii.player.network.NetSongMeta.lazyCoverUrl(
+                            context, item.siteKey, item.target, item.name, item.artist, item.extra,
+                        )
+                    }
+                } else {
+                    null
+                },
                 modifier = modifier,
                 cornerRadius = cornerRadius,
                 iconSize = iconSize,

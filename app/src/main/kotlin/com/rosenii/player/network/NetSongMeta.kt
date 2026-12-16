@@ -13,6 +13,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
@@ -50,6 +53,39 @@ object NetSongMeta {
             runCatching { lyricsText(app, info) }
             runCatching { coverBytes(app, info) }
         }
+    }
+
+    private val coverUrls = ConcurrentHashMap<String, String>()
+    private val coverGate = Semaphore(2)
+
+    @Volatile
+    private var sourcesAt = 0L
+
+    @Volatile
+    private var sourcesCache: List<AudioSource> = emptyList()
+
+    private fun enabledSources(context: Context): List<AudioSource> {
+        val now = System.currentTimeMillis()
+        if (now - sourcesAt > 30_000L) {
+            sourcesCache = AudioSources.list(SubscriptionStore(context).load())
+            sourcesAt = now
+        }
+        return sourcesCache
+    }
+
+    /**
+     * The cover address of a streamed song that was saved without one (an imported playlist keeps only names), asked of
+     * its music source the first time its row is shown, two at a time; the answer, even "none", is remembered.
+     */
+    suspend fun lazyCoverUrl(context: Context, siteKey: String, itemId: String, title: String, artist: String?, extra: String): String? {
+        val key = "$siteKey\u0000$itemId"
+        coverUrls[key]?.let { return it.ifEmpty { null } }
+        val url = coverGate.withPermit {
+            val source = MusicPluginEngine.sourceOf(siteKey, enabledSources(context)) ?: return@withPermit null
+            normalize(MusicPluginEngine.artwork(source, MusicPluginEngine.songFromFavorite(source, itemId, title, artist, null, extra).raw))
+        }
+        coverUrls[key] = url.orEmpty()
+        return url
     }
 
     /** The plugin source a [info] song came from; null for songs of VOD sites or when the source was removed / switched off. */

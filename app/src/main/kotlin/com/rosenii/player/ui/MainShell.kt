@@ -138,6 +138,8 @@ fun MainShell(
     /** Pages made the app's Home from their More menu; [HomePages.active] replaces the regular Home tab. */
     homePages: HomePages,
     onSelectHomePage: (LibraryKind?) -> Unit,
+    /** Opens the playlists page (歌单). */
+    onOpenPlaylists: () -> Unit = {},
     /** The Home tab's content for a page set as Home: the library page without back button, above [Dp] of bottom bar. */
     homePageContent: @Composable (LibraryKind, Dp, Boolean, () -> Unit) -> Unit,
     library: MediaLibrary,
@@ -254,7 +256,11 @@ fun MainShell(
     val searchAvailable = destination == Destination.Home || destination == Destination.Browse || networkSearch
     // While audio plays (music, or a video played as audio only) the bottom search button turns into a
     // spinning cover that reopens the player, and search moves to the top bar.
-    val coverMode = searchAvailable && nowPlaying != null
+    // The Music page as the Home tab shows the floating player bar above the navigation bar, but only while music plays
+    // (a video played as audio does not count). The bar has the 歌单 and search buttons, so the top bar and the
+    // navigation bar's round button give theirs up.
+    val musicHomeBar = homeTabIsPage && homeKind == LibraryKind.Music && nowPlaying != null && !nowPlaying.isVideo
+    val coverMode = searchAvailable && nowPlaying != null && !musicHomeBar
     val openSearch: () -> Unit = {
         searchTarget = selected
         searchKindName = if (homeTabIsPage) homeKind?.name else null
@@ -483,6 +489,14 @@ fun MainShell(
                             horizontalPadding = 0.dp,
                         )
                     }
+                    if (musicHomeBar) {
+                        DiscoverFloatingBar(
+                            backdrop = backdrop,
+                            onSearch = openSearch,
+                            onPlaylists = onOpenPlaylists,
+                            stacked = true,
+                        )
+                    }
                     GlassNavigationBar(
                         items = navItems,
                         selectedIndex = visibleDestinations.indexOf(destination).coerceAtLeast(0),
@@ -492,12 +506,12 @@ fun MainShell(
                             // Only once a page was set as Home: without one there is nothing to switch between.
                             enabled = proUnlocked && homePages.pages.isNotEmpty() && visibleDestinations.first() == Destination.Home,
                             itemCount = navItems.size,
-                            hasTrailingAction = nowPlaying != null || searchAvailable,
+                            hasTrailingAction = !musicHomeBar && (nowPlaying != null || searchAvailable),
                             onLongPress = { showHomeSwitcher = true },
                         ),
                         style = style,
                         // The spinning cover is always available while audio plays, including Network / Settings.
-                        trailingAction = if (nowPlaying != null) ({
+                        trailingAction = if (musicHomeBar) null else if (nowPlaying != null) ({
                             GlassIconButton(
                                 onClick = onOpenPlayer,
                                 backdrop = backdrop,
@@ -555,7 +569,9 @@ fun MainShell(
                         when (Destination.entries[page]) {
                             Destination.Home -> if (homeKind != null) {
                                 // The page's own top bar carries the search button only while the bottom one is the cover button.
-                                homePageContent(homeKind, innerPadding.calculateBottomPadding(), coverMode, openSearch)
+                                androidx.compose.runtime.CompositionLocalProvider(LocalMusicHomeBar provides musicHomeBar) {
+                                    homePageContent(homeKind, innerPadding.calculateBottomPadding(), coverMode, openSearch)
+                                }
                             } else HomePage(
                                 state = homeList,
                                 scrollBehavior = homeScroll,

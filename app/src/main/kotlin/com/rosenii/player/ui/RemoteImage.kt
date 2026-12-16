@@ -120,14 +120,19 @@ internal fun CoverUrlImage(
     iconSize: Dp = 28.dp,
     /** Key of a cover found for a song ("Get cover & lyrics"): it is shown first, since it exists only for songs without a cover of their own. */
     fetchedCoverKey: String? = null,
+    /** Asked for the address when [url] is null, only once the image is on screen (a list row that was scrolled to). */
+    resolveUrl: (suspend () -> String?)? = null,
+    /** Identity of the row when the address comes from [resolveUrl], so rows without an address do not share one cache entry. */
+    resolveKey: String? = null,
 ) {
     val context = LocalContext.current
     EmbyCache.init(context)
     val fetchedVersion = if (fetchedCoverKey != null) com.rosenii.player.network.FetchedSongMeta.version else 0
-    val key = url.orEmpty() + (fetchedCoverKey?.let { "|$it|$fetchedVersion" } ?: "")
+    val key = (url ?: resolveKey).orEmpty() + (fetchedCoverKey?.let { "|$it|$fetchedVersion" } ?: "")
     var image by remember(key) { mutableStateOf(RemoteImageCache.get(key)) }
     LaunchedEffect(key) {
-        if (image == null && (url != null || fetchedCoverKey != null)) {
+        if (image == null && (url != null || fetchedCoverKey != null || resolveUrl != null)) {
+            val url = url ?: resolveUrl?.invoke()
             val decoded = withContext(Dispatchers.IO) {
                 val fetched = fetchedCoverKey
                     ?.let { com.rosenii.player.network.FetchedSongMeta.readCover(context, it) }

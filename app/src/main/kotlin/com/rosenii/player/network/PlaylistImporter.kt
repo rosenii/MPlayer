@@ -68,8 +68,10 @@ object PlaylistImporter {
 
     suspend fun import(context: Context, input: String): Result = withContext(Dispatchers.IO) {
         val link = linkPattern.find(input)?.value ?: return@withContext Result.Failed(Failure.NoLink)
-        val nameHint = namePatterns.firstNotNullOfOrNull { it.find(input)?.groupValues?.get(1)?.trim() }
-            ?.takeIf { it.isNotEmpty() }
+        val nameHint = (
+            namePatterns.firstNotNullOfOrNull { it.find(input)?.groupValues?.get(1)?.trim() }
+                ?: shareTextName(input, link)
+            )?.takeIf { it.isNotEmpty() }
 
         val sources = AudioSources.list(SubscriptionStore(context).load())
         if (sources.isEmpty()) return@withContext Result.Failed(Failure.NoSource)
@@ -79,7 +81,10 @@ object PlaylistImporter {
         val addresses = listOf(finalUrl, link).distinct()
         val meta = metaOf(finalUrl, link, page?.body)
 
-        val songs = songsOf(sources, addresses)
+        // The platform's own list gives every song's name, artist and album at once, quickly and without the plugin
+        // having to walk the playlist; the plugin of that platform only comes in when a song is played. Platforms
+        // without such a reader (and any failure of it) fall back to the plugins' own playlist import.
+        val songs = platformSongs(sources, addresses).ifEmpty { songsOf(sources, addresses) }
         if (songs.isEmpty()) return@withContext Result.Failed(Failure.NoSongs)
 
         Result.Success(
@@ -88,6 +93,136 @@ object PlaylistImporter {
             songs = songs,
             sourceUrl = finalUrl,
         )
+    }
+
+    /** "分享歌单: soul% alocalman https://…": what NetEase's share text puts between the label and the link. */
+    private fun shareTextName(input: String, link: String): String? {
+        val before = input.substringBefore(link).trim()
+        val name = before.substringAfter("分享歌单", before).trimStart(':', '：', ' ').trim()
+        return name.takeIf { it.isNotEmpty() && it.length <= 80 && before.contains("歌单") }
+    }
+
+    private class Track(
+        val id: String,
+        val title: String,
+        val artist: String?,
+        val album: String?,
+        val durationSec: Double,
+        val cover: String?,
+        /** QQ Music's own song id (its plugin plays by it); null elsewhere. */
+        val mid: String? = null,
+    )
+
+    /**
+     * The songs of the playlist as the platform lists them (name, artist, album; no stream and no plugin call), as
+     * items of the music source that matches the platform by name. Empty when the platform has no reader here, no source
+     * of the platform is installed, or the platform did not answer.
+     */
+    private suspend fun platformSongs(sources: List<AudioSource>, addresses: List<String>): List<FavoriteItem> {
+        val haystack = addresses.joinToString(" ").lowercase()
+        val words = platforms.firstOrNull { (hosts, _) -> hosts.any { it in haystack } }?.second ?: return emptyList()
+        val source = sources.firstOrNull { source -> words.any { it in source.name.lowercase() } } ?: return emptyList()
+        val tracks = when {
+            "163.com" in haystack || "163cn" in haystack -> neteaseTracks(addresses)
+            "qq.com" in haystack -> qqTracks(addresses)
+            else -> null
+        }.orEmpty().distinctBy { it.id }.take(MAX_SONGS)
+        val siteKey = MusicPluginEngine.siteKeyOf(source)
+        return tracks.map { track ->
+            // The plugin's own item shape, as much of it as playing needs (NetEase plays by `id`, QQ Music by `songmid`).
+            val raw = JSONObject().put("id", track.mid ?: track.id).put("title", track.title)
+                .put("duration", track.durationSec)
+                .also { o ->
+                    track.artist?.let { o.put("artist", it) }
+                    track.album?.let { o.put("album", it) }
+                    track.cover?.let { o.put("artwork", it) }
+                    track.mid?.let { o.put("songmid", it) }
+                }
+            FavoriteItem(
+                kind = FavoriteKind.NetworkSong,
+                name = track.title,
+                target = track.mid ?: track.id,
+                // Only an address that came with the list itself; the picture is downloaded when the row is shown.
+                thumbnailUri = track.cover,
+                siteKey = siteKey,
+                artist = track.artist,
+                extra = raw.toString(),
+            )
+        }
+    }
+
+    private suspend fun neteaseTracks(addresses: List<String>): List<Track>? {
+        val id = idOf(*addresses.toTypedArray()) ?: return null
+        val referer = "https://music.163.com/"
+        val playlist = getText("https://music.163.com/api/v6/playlist/detail?id=$id&n=0&s=0", referer)
+            ?.let { jsonOf(it)?.optJSONObject("playlist") }
+            ?: getText("https://music.163.com/api/playlist/detail?id=$id", referer)?.let { jsonOf(it)?.optJSONObject("result") }
+            ?: return null
+        val ids = ArrayList<String>()
+        playlist.optJSONArray("trackIds")?.let { array ->
+            for (i in 0 until array.length()) array.optJSONObject(i)?.opt("id")?.toString()?.let(ids::add)
+        }
+        val inline = playlist.optJSONArray("tracks")
+        if (ids.isEmpty() && inline != null) {
+            for (i in 0 until inline.length()) inline.optJSONObject(i)?.opt("id")?.toString()?.let(ids::add)
+        }
+        if (ids.isEmpty()) return null
+        val byId = HashMap<String, Track>()
+        for (chunk in ids.take(MAX_SONGS).chunked(200)) {
+            val query = java.net.URLEncoder.encode(chunk.joinToString(",", "[", "]"), "UTF-8")
+            val songs = getText("https://music.163.com/api/song/detail?ids=$query", referer)
+                ?.let { jsonOf(it)?.optJSONArray("songs") } ?: continue
+            for (i in 0 until songs.length()) {
+                val o = songs.optJSONObject(i) ?: continue
+                val songId = o.opt("id")?.toString() ?: continue
+                val title = o.optString("name").trim().takeIf { it.isNotEmpty() } ?: continue
+                val artists = o.optJSONArray("artists") ?: o.optJSONArray("ar")
+                val album = o.optJSONObject("album") ?: o.optJSONObject("al")
+                byId[songId] = Track(
+                    id = songId,
+                    title = title,
+                    artist = namesOf(artists),
+                    album = album?.optString("name")?.trim()?.takeIf { it.isNotEmpty() },
+                    durationSec = (o.optLong("duration", o.optLong("dt", 0L))) / 1000.0,
+                    cover = secure(album?.optString("picUrl")),
+                )
+            }
+        }
+        return ids.mapNotNull { byId[it] }.takeIf { it.isNotEmpty() }
+    }
+
+    private suspend fun qqTracks(addresses: List<String>): List<Track>? {
+        val id = idOf(*addresses.toTypedArray()) ?: return null
+        val url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0" +
+            "&nosign=1&disstid=$id&format=json&loginUin=0&hostUin=0&platform=yqq.json&needNewCode=0"
+        val list = getText(url, "https://y.qq.com/")?.let { jsonOf(it) }?.optJSONArray("cdlist")?.optJSONObject(0)
+            ?.optJSONArray("songlist") ?: return null
+        return buildList {
+            for (i in 0 until list.length()) {
+                val o = list.optJSONObject(i) ?: continue
+                val mid = o.optString("songmid").trim().takeIf { it.isNotEmpty() } ?: continue
+                val title = o.optString("songname").trim().takeIf { it.isNotEmpty() } ?: continue
+                val albumMid = o.optString("albummid").trim()
+                add(
+                    Track(
+                        id = o.opt("songid")?.toString() ?: mid,
+                        title = title,
+                        artist = namesOf(o.optJSONArray("singer")),
+                        album = o.optString("albumname").trim().takeIf { it.isNotEmpty() },
+                        durationSec = o.optDouble("interval", 0.0),
+                        cover = albumMid.takeIf { it.isNotEmpty() && it != "0000" }
+                            ?.let { "https://y.gtimg.cn/music/photo_new/T002R300x300M000$it.jpg" },
+                        mid = mid,
+                    ),
+                )
+            }
+        }.takeIf { it.isNotEmpty() }
+    }
+
+    private fun namesOf(array: org.json.JSONArray?): String? {
+        if (array == null) return null
+        val names = (0 until array.length()).mapNotNull { array.optJSONObject(it)?.optString("name")?.trim()?.takeIf { n -> n.isNotEmpty() } }
+        return names.joinToString("/").takeIf { it.isNotEmpty() }
     }
 
     /** The sources whose names fit the link's platform first, then a few of the others. */

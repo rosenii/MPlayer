@@ -2272,6 +2272,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onOpenCacheDownloads = { openRoute(Route.CacheDownloads()) },
                         onOpenAbout = { openRoute(Route.About) },
                         homePages = homePages,
+                        onOpenPlaylists = { openRoute(Route.Playlists) },
                         onSelectHomePage = { kind ->
                             val updated = homePages.select(kind)
                             homePages = updated
@@ -2476,6 +2477,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 entry<Route.Discover>(transition = NavTransitions.Expansion) {
                     DiscoverScreen(
                         onBack = popRoute,
+                        onOpenPlaylists = { openRoute(Route.Playlists) },
                         onOpenArtists = { openRoute(Route.DiscoverArtists) },
                         onOpenList = { sheet ->
                             DiscoverCache.open(sheet)

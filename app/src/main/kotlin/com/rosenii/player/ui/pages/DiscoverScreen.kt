@@ -187,6 +187,8 @@ private val SheetRow.hasData: Boolean get() = this is SheetRow.Done && sheets.is
 @Composable
 fun DiscoverScreen(
     onBack: () -> Unit,
+    /** Opens the playlists page (歌单): the floating player bar's left button. */
+    onOpenPlaylists: (() -> Unit)? = null,
     onOpenList: (PluginSheet) -> Unit,
     onOpenArtists: () -> Unit,
     onOpenVod: (site: VodSiteEntry, path: String) -> Unit = { _, _ -> },
@@ -293,7 +295,7 @@ fun DiscoverScreen(
                 .fillMaxSize()
                 .graphicsLayer { alpha = searchBarAlpha.value }
                 .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
-            bottomBar = { DiscoverFloatingBar(backdrop = backdrop, onSearch = { searchExpanded = true }) },
+            bottomBar = { DiscoverFloatingBar(backdrop = backdrop, onSearch = { searchExpanded = true }, onPlaylists = onOpenPlaylists) },
             topBar = {
                 GlassTopAppBar(
                     title = stringResource(R.string.discover_title),

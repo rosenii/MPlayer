@@ -106,6 +106,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.More
@@ -286,6 +287,17 @@ fun LibraryScreen(
                                 Icon(
                                     imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                                     contentDescription = stringResource(R.string.player_back),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
+                        } else if (kind == LibraryKind.Music && folderPath == null && onOpenPlaylists != null && !com.rosenii.player.ui.LocalMusicHomeBar.current) {
+                            // The Music page as the Home tab has no floating player bar (the navigation bar is there), so
+                            // its 歌单 button sits at the top left instead.
+                            GlassIconButton(onClick = onOpenPlaylists) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
+                                    contentDescription = stringResource(R.string.discover_bar_playlists),
                                     tint = MiuixTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(28.dp),
                                 )
