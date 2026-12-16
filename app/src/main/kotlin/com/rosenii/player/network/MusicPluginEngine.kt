@@ -118,7 +118,7 @@ object MusicPluginEngine {
      * whole file is cut off here instead of being downloaded or failing the probe.
      */
     private const val MAX_RANGE_BODY_BYTES = 256L * 1024
-    private const val MAX_TRACE_CHARS = 3_000
+    private const val MAX_TRACE_CHARS = 9_000
     /** A downloaded plugin script is reused from disk for this long. */
     private const val SCRIPT_CACHE_MS = 24L * 60 * 60 * 1000
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
@@ -820,6 +820,8 @@ object MusicPluginEngine {
             val message = e.message ?: e.toString()
             if (payload != null || error != null || "UnhandledPromiseRejectionException" in message) {
                 Log.d("MusicPlugin", message)
+                // Swallowed on purpose, but the reason a call failed may be in here: keep it in the failure trace.
+                if (payload == null && error == null) note("引擎异常(已忽略): ${message.take(160)}")
                 return
             }
             throw MusicPluginException("插件执行失败：" + message.take(200))
@@ -847,7 +849,7 @@ object MusicPluginEngine {
         @Synchronized
         private fun note(line: String) {
             val out = trace ?: return
-            if (out.length < MAX_TRACE_CHARS) out.appendLine(line.take(300))
+            if (out.length < MAX_TRACE_CHARS) out.appendLine(line.take(200))
         }
 
         /** The source of a bundled library (resources/musicfree); empty when there is none of that name. */
@@ -1115,7 +1117,10 @@ function __request(cfg){
     url: url, method: String(cfg.method || 'get').toUpperCase(), headers: headers,
     body: body === undefined ? null : body, timeout: cfg.timeout || 15000, follow: cfg.maxRedirects !== 0,
     binary: cfg.responseType === 'arraybuffer'
-  })).then(function(raw){ return __response(cfg, raw); });
+  })).then(function(raw){ return __response(cfg, raw); }).catch(function(e){
+    console.warn('请求失败 ' + String(cfg.method || 'get').toUpperCase() + ' ' + String(url).replace(/^https?:\/\//, '').slice(0, 60) + ' : ' + (e && e.message || e));
+    throw e;
+  });
 }
 /* Base64 text to an ArrayBuffer of exactly the decoded bytes (what axios gives for responseType 'arraybuffer'). */
 var __B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';

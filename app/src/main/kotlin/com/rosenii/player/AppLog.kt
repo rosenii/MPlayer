@@ -49,7 +49,7 @@ object AppLog {
     private const val PREFS = "settings"
     private const val FILE_NAME = "app-log.jsonl"
     private const val MAX_FILE_BYTES = 512 * 1024L
-    private const val MAX_DETAIL_CHARS = 6_000
+    private const val MAX_DETAIL_CHARS = 12_000
     private const val MAX_TITLE_CHARS = 200
 
     private val lock = Any()
