@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -140,6 +141,8 @@ fun MediaGridCard(
         modifier = modifier.navTransitionSource(
             route = sourceRoute,
             cornerRadius = CardDefaults.CornerRadius,
+            // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+            shape = RoundedCornerShape(CardDefaults.CornerRadius),
             containerColor = MiuixTheme.colorScheme.surfaceContainer,
             sourceKey = sourceKey,
         ),

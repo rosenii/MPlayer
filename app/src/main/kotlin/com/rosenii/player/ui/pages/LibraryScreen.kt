@@ -963,6 +963,8 @@ private fun MusicEntryCard(
         modifier = modifier.navTransitionSource(
             route = route,
             cornerRadius = CardDefaults.CornerRadius,
+            // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+            shape = RoundedCornerShape(CardDefaults.CornerRadius),
             containerColor = MiuixTheme.colorScheme.surfaceContainer,
             sourceKey = sourceKey,
         ),

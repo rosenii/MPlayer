@@ -2173,6 +2173,8 @@ private fun embyCategorySource(item: EmbyItem, sourceId: Long): Modifier =
     Modifier.navTransitionSource(
         route = LocalEmbyItemRoute.current(item.id),
         cornerRadius = 14.dp,
+        // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+        shape = RoundedCornerShape(14.dp),
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
         sourceKey = "emby-category-${item.id}",
     )
@@ -2182,6 +2184,8 @@ private fun embyDetailSource(item: EmbyItem, sourceId: Long): Modifier =
     Modifier.navTransitionSource(
         route = LocalEmbyItemRoute.current(item.id),
         cornerRadius = 12.dp,
+        // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+        shape = RoundedCornerShape(12.dp),
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
         sourceKey = "emby-detail-${item.id}",
     )
@@ -2199,6 +2203,8 @@ private fun embyPlayerSource(item: EmbyItem): Modifier =
     Modifier.navTransitionSource(
         route = Route.Player,
         cornerRadius = 12.dp,
+        // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+        shape = RoundedCornerShape(12.dp),
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
         sourceKey = "emby-play-${item.id}",
     )

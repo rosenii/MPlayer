@@ -515,6 +515,8 @@ private fun PlaylistRowCard(
             .navTransitionSource(
                 route = Route.PlaylistDetail(playlist.id),
                 cornerRadius = CardDefaults.CornerRadius,
+                // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+                shape = RoundedCornerShape(CardDefaults.CornerRadius),
                 containerColor = MiuixTheme.colorScheme.surfaceContainer,
                 sourceKey = sourceKey,
             ),
@@ -559,6 +561,8 @@ private fun PlaylistGridCard(
             .navTransitionSource(
                 route = Route.PlaylistDetail(playlist.id),
                 cornerRadius = CardDefaults.CornerRadius,
+                // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+                shape = RoundedCornerShape(CardDefaults.CornerRadius),
                 containerColor = MiuixTheme.colorScheme.surfaceContainer,
                 sourceKey = "playlist-grid-${playlist.id}",
             ),

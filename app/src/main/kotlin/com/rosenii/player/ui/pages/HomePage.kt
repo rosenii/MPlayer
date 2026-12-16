@@ -615,6 +615,8 @@ private fun RecentGridCard(
         modifier = modifier.navTransitionSource(
             route = Route.Player,
             cornerRadius = CardDefaults.CornerRadius,
+            // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+            shape = RoundedCornerShape(CardDefaults.CornerRadius),
             containerColor = MiuixTheme.colorScheme.surfaceContainer,
             sourceKey = entry.uri,
         ),
@@ -689,6 +691,8 @@ private fun RecentRow(
             .navTransitionSource(
                 route = Route.Player,
                 cornerRadius = CardDefaults.CornerRadius,
+                // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+                shape = RoundedCornerShape(CardDefaults.CornerRadius),
                 containerColor = MiuixTheme.colorScheme.surfaceContainer,
                 sourceKey = entry.uri,
             )

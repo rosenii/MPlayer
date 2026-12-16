@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -1809,6 +1810,8 @@ private fun vodSiteModifier(entry: VodSiteEntry): Modifier =
     Modifier.navTransitionSource(
         route = Route.Vod(entry.name),
         cornerRadius = CardDefaults.CornerRadius,
+        // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+        shape = RoundedCornerShape(CardDefaults.CornerRadius),
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
         sourceKey = "vod-site-${entry.name}",
     )
@@ -1819,6 +1822,8 @@ private fun iptvListModifier(entry: VodLiveEntry): Modifier =
     Modifier.navTransitionSource(
         route = Route.Iptv(VodLiveChecker.key(entry)),
         cornerRadius = CardDefaults.CornerRadius,
+        // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+        shape = RoundedCornerShape(CardDefaults.CornerRadius),
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
         sourceKey = "iptv-list-${VodLiveChecker.key(entry)}",
     )
@@ -1829,6 +1834,8 @@ private fun networkSourceModifier(source: NetworkSource): Modifier =
         Modifier.navTransitionSource(
             route = Route.Remote(source.id),
             cornerRadius = CardDefaults.CornerRadius,
+            // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+            shape = RoundedCornerShape(CardDefaults.CornerRadius),
             containerColor = MiuixTheme.colorScheme.surfaceContainer,
             sourceKey = "network-source-${source.id}",
         )
