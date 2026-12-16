@@ -145,9 +145,20 @@ object SourceHealth {
         else -> VodSiteStatus.Unavailable
     }
 
-    /** The app's one check after a cold start, in the background; later calls do nothing. */
+    /** How long after the start-up the check of the saved sites and IPTV lists waits: it is network and CPU work. */
+    private const val COLD_START_DELAY_MS = 4_000L
+
+    /**
+     * The app's one check after a cold start, in the background and a few seconds after the start-up is done (the
+     * sites' list is only worked out then too); later calls do nothing.
+     */
     fun checkOnColdStart(context: Context, subscriptions: List<Subscription>) {
-        if (coldStarted.compareAndSet(false, true)) checkMissing(context, subscriptions)
+        if (!coldStarted.compareAndSet(false, true)) return
+        val app = context.applicationContext
+        scope.launch {
+            kotlinx.coroutines.delay(COLD_START_DELAY_MS)
+            runCatching { checkMissing(app, subscriptions) }
+        }
     }
 
     /**

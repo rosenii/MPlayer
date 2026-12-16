@@ -113,6 +113,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Switch
@@ -182,13 +183,13 @@ class NetworkPageState(
     private val scope: CoroutineScope,
     private val appContext: Context,
 ) {
-    var sources by mutableStateOf(store.load())
+    var sources by mutableStateOf<List<NetworkSource>>(emptyList())
         private set
     /** 0 = 网络源 (the configured servers), 1 = 订阅源 (subscriptions). */
     var tab by mutableIntStateOf(0)
     /** Under 订阅源: 0 = 站点, 1 = IPTV, 2 = 订阅 (where imported subscriptions live). */
     var subTab by mutableIntStateOf(SUBTAB_SITES)
-    var subscriptions by mutableStateOf(subscriptionStore.load())
+    var subscriptions by mutableStateOf<List<Subscription>>(emptyList())
         private set
     /** What a 站点 card shows: green / red dot, or "暂不支持" for site types this app cannot run. */
     fun siteStatus(entry: VodSiteEntry): VodSiteStatus = SourceHealth.siteStatus(entry)
@@ -306,9 +307,29 @@ class NetworkPageState(
 
     private var seenRevision = NetworkSourceStore.revision
 
-    init {
+    /** True once the stored sources and subscriptions were read (see [loadInitial]). */
+    private var loaded = false
+
+    /**
+     * Reads the stored sources and subscriptions. Nothing of this is needed for the first frame (the Network tab is
+     * not the one on display), and parsing them (a subscription holds every site's configuration) took part of the
+     * cold start, so it waits for the first frame and runs on a background thread. The check of the saved sites and
+     * IPTV lists is scheduled from here too, and waits a few seconds more ([SourceHealth.checkOnColdStart]).
+     */
+    suspend fun loadInitial() {
+        if (loaded) return
+        withFrameNanos { }
+        val sourceRevision = NetworkSourceStore.revision
+        val subscriptionRevision = SubscriptionStore.revision
+        val stored = withContext(Dispatchers.IO) { store.load() to subscriptionStore.load() }
+        if (loaded) return
+        loaded = true
+        // Whatever was changed on this page in the meantime (it takes a tap) is newer than what was read.
+        if (sources.isEmpty()) sources = stored.first
+        if (subscriptions.isEmpty()) subscriptions = stored.second
+        seenRevision = sourceRevision
+        seenSubscriptionRevision = subscriptionRevision
         NetworkAuthRegistry.update(sources)
-        // Once per cold start, in the background: check every site and IPTV list that was saved.
         SourceHealth.checkOnColdStart(appContext, subscriptions)
     }
 
@@ -843,6 +864,8 @@ fun rememberNetworkPageState(appScope: Boolean = false): NetworkPageState {
             savedSubTab = subTab
         }
     }
+    // The stored sources and subscriptions are read after the first frame, off the main thread.
+    LaunchedEffect(state) { state.loadInitial() }
     val revision = NetworkSourceStore.revision
     LaunchedEffect(revision) { state.syncWithStore() }
     // Read inside the effect (not here) so a save does not recompose every caller.

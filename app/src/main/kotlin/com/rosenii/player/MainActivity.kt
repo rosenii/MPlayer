@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         decor.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 decor.viewTreeObserver.removeOnPreDrawListener(this)
-                decor.post { StartupTasks.runAfterFirstFrame(applicationContext) }
+                decor.post { StartupTasks.runAfterFirstFrame(applicationContext, delayMs = 1_500L) }
                 return true
             }
         })

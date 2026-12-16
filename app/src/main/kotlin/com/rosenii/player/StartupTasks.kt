@@ -32,7 +32,7 @@ object StartupTasks {
     }
 
     /** Starts the deferred work (once, whoever asks first). Cheap to call from the main thread. */
-    fun runAfterFirstFrame(context: Context) {
+    fun runAfterFirstFrame(context: Context, delayMs: Long = 0L) {
         if (started) return
         synchronized(this) {
             if (started) return
@@ -40,6 +40,10 @@ object StartupTasks {
         }
         val app = context.applicationContext
         Thread({
+            // Started by the activity: the first screen is still settling, so the network layer's set-up waits a
+            // moment (nothing requests anything yet; the site checks wait longer). A playback service started alone
+            // passes no delay: its first stream may need the DNS choice.
+            if (delayMs > 0) runCatching { Thread.sleep(delayMs) }
             // Order matters little; the DNS choice and the subscriptions' rules come first as they affect requests.
             runCatching { CustomDns.init(app) }
             runCatching { MusicPluginEngine.cacheDir = File(app.cacheDir, "music-plugins").apply { mkdirs() } }
