@@ -3,7 +3,6 @@ package com.rosenii.player.ui.pages
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,13 +17,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
@@ -32,6 +29,9 @@ import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.Playlist
 import com.rosenii.player.library.hasQualityBadge
+import com.rosenii.player.network.MusicPluginEngine
+import com.rosenii.player.ui.DiscoverBarSearch
+import com.rosenii.player.ui.DiscoverFloatingBar
 import com.rosenii.player.ui.MediaRowCard
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -43,7 +43,6 @@ import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -66,7 +65,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * One playlist: its cover and size on top, then its songs in list order. Tapping a song plays the playlist from it
+ * One playlist, laid out like a Discover list: the centred cover header on top, then its songs in list order. Tapping a song plays the playlist from it
  * (the songs after it become the queue, exactly like the Music tab of "My favorites"); long-pressing offers taking the
  * song out of the playlist. The top bar's More menu renames or deletes the playlist.
  */
@@ -76,6 +75,10 @@ fun PlaylistDetailScreen(
     library: MediaLibrary,
     onBack: () -> Unit,
     onPlay: (List<FavoriteItem>, FavoriteItem) -> Unit,
+    /** The "+" under the cover: a new play queue of these songs, without leaving the page. */
+    onNewQueue: (List<FavoriteItem>) -> Unit,
+    /** The "+" of a music source's song; local songs use the app's own play-next action. */
+    onPlayNext: (FavoriteItem) -> Unit,
     onRemoveSong: (String) -> Unit,
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
@@ -102,12 +105,63 @@ fun PlaylistDetailScreen(
     }
     val songs = shown.songs
 
+    // The floating bar's search filters the rows; the header buttons always take the whole list.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = searching) { searching = false; searchQuery = "" }
+    val searchHint = stringResource(R.string.discover_bar_list_search_hint)
+    val barSearch = remember(searching, searchQuery, searchHint) {
+        DiscoverBarSearch(
+            active = searching,
+            query = searchQuery,
+            hint = searchHint,
+            onQueryChange = { searchQuery = it },
+            onClose = { searching = false; searchQuery = "" },
+        )
+    }
+
+    // Looked up once per change: a playlist can hold thousands of songs.
+    val byUri = remember(library) { library.items.associateBy { it.uri } }
+    fun artistOf(item: FavoriteItem): String? = byUri[item.target]?.artist ?: item.artist
+    // A local song whose file was deleted is not queued.
+    val playable = remember(songs, byUri) { songs.filter { it.kind != FavoriteKind.LocalMedia || it.target in byUri } }
+    val needle = searchQuery.trim()
+    val visible = remember(songs, byUri, needle) {
+        if (needle.isEmpty()) {
+            songs
+        } else {
+            songs.filter { it.name.contains(needle, ignoreCase = true) || artistOf(it).orEmpty().contains(needle, ignoreCase = true) }
+        }
+    }
+    val artists = remember(songs, byUri) {
+        songs.mapNotNull { artistOf(it)?.takeIf(String::isNotBlank) }.groupingBy { it }.eachCount().entries
+            .sortedByDescending { it.value }.take(4).joinToString("、") { it.key }
+    }
+    // Streamed songs do not all carry a length; a partial total would mislead, so it is left out then.
+    val durations = songs.map { byUri[it.target]?.durationMs ?: 0L }
+    val minutes = if (durations.all { it > 0L }) (durations.sum() / 60_000L).toInt() else 0
+    val duration = when {
+        minutes <= 0 -> null
+        minutes < 60 -> stringResource(R.string.discover_duration_m, minutes)
+        else -> stringResource(R.string.discover_duration_hm, minutes / 60, minutes % 60)
+    }
+    val info = listOfNotNull(
+        stringResource(R.string.discover_playlist),
+        stringResource(R.string.discover_track_count, "${songs.size}"),
+        duration,
+    ).joinToString(" · ")
+
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            bottomBar = {
+                DiscoverFloatingBar(backdrop = backdrop, onSearch = { searching = true }, inlineSearch = barSearch)
+            },
             topBar = {
+                // No title here: the header under the bar carries it.
                 GlassTopAppBar(
-                    title = shown.name,
+                    title = "",
+                    expandable = false,
                     isContentScrolled = contentUnderTopBar.value,
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
@@ -151,33 +205,19 @@ fun PlaylistDetailScreen(
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(listState, scrollBehavior, innerPadding) {
                         item(key = "playlist-header") {
-                            Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 6.dp, bottom = 8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    PlaylistCover(playlist = shown, modifier = Modifier.size(88.dp), cornerRadius = 12.dp)
-                                    Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {
-                                        Text(
-                                            text = shown.name,
-                                            color = MiuixTheme.colorScheme.onBackground,
-                                            fontSize = MiuixTheme.textStyles.title4.fontSize,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = pluralStringResource(R.plurals.media_count_music, songs.size, songs.size),
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                            fontSize = MiuixTheme.textStyles.body2.fontSize,
-                                            modifier = Modifier.padding(top = 4.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        item(key = "playlist-songs-title") {
-                            SmallTitle(text = stringResource(R.string.playlists_songs))
+                            SongListHeader(
+                                cover = { modifier -> PlaylistCover(playlist = shown, modifier = modifier, cornerRadius = 20.dp) },
+                                title = shown.name,
+                                subtitle = artists,
+                                info = info,
+                                enabled = playable.isNotEmpty(),
+                                onShuffle = {
+                                    val mixed = playable.shuffled()
+                                    onPlay(mixed, mixed.first())
+                                },
+                                onPlay = { onPlay(playable, playable.first()) },
+                                onNewQueue = { onNewQueue(playable) },
+                            )
                         }
                         if (songs.isEmpty()) {
                             item(key = "playlist-empty") {
@@ -189,7 +229,7 @@ fun PlaylistDetailScreen(
                                 }
                             }
                         } else {
-                            items(songs, key = { it.key }) { item ->
+                            items(visible, key = { it.key }) { item ->
                                 val favorite = resolveFavorite(item, library)
                                 val media = favorite.media
                                 if (media != null) {
@@ -199,8 +239,14 @@ fun PlaylistDetailScreen(
                                         onLongClick = { removing = item },
                                         description = favorite.description,
                                         artwork = favoriteArtwork(item),
-                                        // "Play next" queues a local file; a streamed song is resolved only when it is played.
-                                        showPlayNext = item.kind == FavoriteKind.LocalMedia,
+                                        // A streamed song of a music source is resolved first; site songs have no "+".
+                                        showPlayNext = item.kind == FavoriteKind.LocalMedia ||
+                                            MusicPluginEngine.isAudioSiteKey(item.siteKey),
+                                        onPlayNext = if (item.kind == FavoriteKind.LocalMedia) {
+                                            null
+                                        } else {
+                                            { _ -> onPlayNext(item) }
+                                        },
                                         showQualityBadge = item.kind.hasQualityBadge,
                                         sourceRoute = favoriteMediaRoute(item),
                                         sourceKey = favoriteMediaKey("playlist", item, media),

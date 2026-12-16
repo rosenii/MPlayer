@@ -273,7 +273,6 @@ private fun SheetHeader(
     onPlay: (List<AudioSong>, Boolean) -> Unit,
     onNewQueue: (List<AudioSong>) -> Unit,
 ) {
-    val coverSize = (minOf(LocalConfiguration.current.screenWidthDp, 480) * 0.72f).dp
     val onSurface = MiuixTheme.colorScheme.onBackground
     // The artists with the most songs in the list.
     val artists = remember(songs) {
@@ -297,21 +296,53 @@ private fun SheetHeader(
         else -> stringResource(R.string.discover_duration_hm, minutes / 60, minutes % 60)
     }
 
+    // An artist page is already titled with the name; the other lists show their main artists.
+    val subtitle = if (sheet.isArtist) "" else if (sheet.isAlbum) sheet.author.orEmpty() else artists.ifEmpty { sheet.author.orEmpty() }
+    SongListHeader(
+        cover = { modifier ->
+            CoverUrlImage(
+                url = sheet.coverUrl ?: songs.firstOrNull()?.coverUrl,
+                modifier = modifier,
+                cornerRadius = 20.dp,
+                iconSize = 64.dp,
+            )
+        },
+        title = sheet.title,
+        subtitle = subtitle,
+        info = listOfNotNull(kind, count.takeIf { songs.isNotEmpty() }, duration).joinToString(" · "),
+        enabled = songs.isNotEmpty(),
+        onShuffle = { onPlay(songs, true) },
+        onPlay = { onPlay(songs, false) },
+        onNewQueue = { onNewQueue(songs) },
+    )
+}
+
+/** The centred header of a song list: large cover, title, artists, size and the shuffle / play / add buttons. */
+@Composable
+internal fun SongListHeader(
+    cover: @Composable (Modifier) -> Unit,
+    title: String,
+    subtitle: String,
+    info: String,
+    enabled: Boolean,
+    onShuffle: () -> Unit,
+    onPlay: () -> Unit,
+    onNewQueue: () -> Unit,
+) {
+    val coverSize = (minOf(LocalConfiguration.current.screenWidthDp, 480) * 0.72f).dp
+    val onSurface = MiuixTheme.colorScheme.onBackground
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding).padding(bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CoverUrlImage(
-            url = sheet.coverUrl ?: songs.firstOrNull()?.coverUrl,
-            modifier = Modifier
+        cover(
+            Modifier
                 .size(coverSize)
                 .shadow(16.dp, RoundedCornerShape(20.dp))
                 .border(1.dp, onSurface.copy(alpha = 0.12f), RoundedCornerShape(20.dp)),
-            cornerRadius = 20.dp,
-            iconSize = 64.dp,
         )
         Text(
-            text = sheet.title,
+            text = title,
             color = onSurface,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
@@ -320,8 +351,6 @@ private fun SheetHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 20.dp),
         )
-        // An artist page is already titled with the name; the other lists show their main artists.
-        val subtitle = if (sheet.isArtist) "" else if (sheet.isAlbum) sheet.author.orEmpty() else artists.ifEmpty { sheet.author.orEmpty() }
         if (subtitle.isNotEmpty()) {
             Text(
                 text = subtitle,
@@ -334,7 +363,7 @@ private fun SheetHeader(
             )
         }
         Text(
-            text = listOfNotNull(kind, count.takeIf { songs.isNotEmpty() }, duration).joinToString(" · "),
+            text = info,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 4.dp),
@@ -346,11 +375,11 @@ private fun SheetHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            GlassIconButton(onClick = { if (songs.isNotEmpty()) onPlay(songs, true) }) {
+            GlassIconButton(onClick = { if (enabled) onShuffle() }) {
                 Icon(
                     imageVector = ShuffleIcon,
                     contentDescription = stringResource(R.string.music_mode_shuffle),
-                    tint = onSurface.copy(alpha = if (songs.isNotEmpty()) 1f else 0.4f),
+                    tint = onSurface.copy(alpha = if (enabled) 1f else 0.4f),
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -359,8 +388,8 @@ private fun SheetHeader(
                     .weight(1f)
                     .height(buttonSize)
                     .clip(CircleShape)
-                    .background(onSurface.copy(alpha = if (songs.isNotEmpty()) 1f else 0.4f))
-                    .clickable(enabled = songs.isNotEmpty()) { onPlay(songs, false) },
+                    .background(onSurface.copy(alpha = if (enabled) 1f else 0.4f))
+                    .clickable(enabled = enabled, onClick = onPlay),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -379,11 +408,11 @@ private fun SheetHeader(
                 )
             }
             // The "+": a new play queue of all the songs of this page (the loaded ones), without leaving it.
-            GlassIconButton(onClick = { if (songs.isNotEmpty()) onNewQueue(songs) }) {
+            GlassIconButton(onClick = { if (enabled) onNewQueue() }) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.Add.toImageVector(),
                     contentDescription = stringResource(R.string.discover_new_queue),
-                    tint = onSurface.copy(alpha = if (songs.isNotEmpty()) 1f else 0.4f),
+                    tint = onSurface.copy(alpha = if (enabled) 1f else 0.4f),
                     modifier = Modifier.size(24.dp),
                 )
             }

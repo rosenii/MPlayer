@@ -13,6 +13,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.core.Animatable
+import top.yukonga.miuix.kmp.glass.GlassMotion
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -261,6 +271,34 @@ fun MainShell(
     // navigation bar's round button give theirs up.
     val musicHomeBar = homeTabIsPage && homeKind == LibraryKind.Music && nowPlaying != null && !nowPlaying.isVideo
     val coverMode = searchAvailable && nowPlaying != null && !musicHomeBar
+    // Browsing down the list folds that bar into the spinning cover beside the navigation bar; scrolling back restores it.
+    var barCollapsed by remember { mutableStateOf(false) }
+    LaunchedEffect(musicHomeBar) { if (!musicHomeBar) barCollapsed = false }
+    val coverInNavBar = !musicHomeBar || barCollapsed
+    // The navigation bar animates its trailing button with this same spring, so the two move as one.
+    val barCollapse = animateFloatAsState(
+        targetValue = if (musicHomeBar && barCollapsed) 1f else 0f,
+        animationSpec = GlassMotion.navShowHide(),
+        label = "musicBarCollapse",
+    )
+    val collapseThreshold = with(LocalDensity.current) { 24.dp.toPx() }
+    val barScrollConnection = remember(collapseThreshold) {
+        object : NestedScrollConnection {
+            // Distance dragged in one direction; turning around starts over, so a jittery finger does not flicker.
+            private var travel = 0f
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // Only what the list really scrolled under the finger: not flings, not pulls past an edge.
+                if (source == NestedScrollSource.UserInput && consumed.y != 0f) {
+                    if (travel * consumed.y < 0f) travel = 0f
+                    travel += consumed.y
+                    if (travel <= -collapseThreshold) barCollapsed = true
+                    if (travel >= collapseThreshold) barCollapsed = false
+                }
+                return Offset.Zero
+            }
+        }
+    }
     val openSearch: () -> Unit = {
         searchTarget = selected
         searchKindName = if (homeTabIsPage) homeKind?.name else null
@@ -495,6 +533,7 @@ fun MainShell(
                             onSearch = openSearch,
                             onPlaylists = onOpenPlaylists,
                             stacked = true,
+                            modifier = Modifier.collapseIntoCover { barCollapse.value },
                         )
                     }
                     GlassNavigationBar(
@@ -506,12 +545,12 @@ fun MainShell(
                             // Only once a page was set as Home: without one there is nothing to switch between.
                             enabled = proUnlocked && homePages.pages.isNotEmpty() && visibleDestinations.first() == Destination.Home,
                             itemCount = navItems.size,
-                            hasTrailingAction = !musicHomeBar && (nowPlaying != null || searchAvailable),
+                            hasTrailingAction = coverInNavBar && (nowPlaying != null || searchAvailable),
                             onLongPress = { showHomeSwitcher = true },
                         ),
                         style = style,
                         // The spinning cover is always available while audio plays, including Network / Settings.
-                        trailingAction = if (musicHomeBar) null else if (nowPlaying != null) ({
+                        trailingAction = if (!coverInNavBar) null else if (nowPlaying != null) ({
                             GlassIconButton(
                                 onClick = onOpenPlayer,
                                 backdrop = backdrop,
@@ -552,7 +591,8 @@ fun MainShell(
                 }
             },
         ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            val barScroll = if (musicHomeBar) Modifier.nestedScroll(barScrollConnection) else Modifier
+            Box(modifier = Modifier.fillMaxSize().then(barScroll).layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     HorizontalPager(
                         state = pagerState,
@@ -851,6 +891,31 @@ data class NowPlaying(
     /** False while paused: the cover keeps its angle but stops turning. */
     val spinning: Boolean,
 )
+
+/**
+ * Shrinks the floating player bar into the spot of the cover button at the right end of the navigation bar below it
+ * ([progress] 0 = shown, 1 = gone). The bar keeps its layout height, so the list above never jumps; once gone it is
+ * not placed, so it takes no touches.
+ */
+private fun Modifier.collapseIntoCover(progress: () -> Float): Modifier = this
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) {
+            if (progress() < 0.99f) placeable.place(0, 0)
+        }
+    }
+    .graphicsLayer {
+        val p = progress().coerceIn(0f, 1f)
+        val coverRadius = GlassNavigationBarDefaults.Height.toPx() / 2f
+        transformOrigin = TransformOrigin(if (size.width > 0f) 1f - coverRadius / size.width else 1f, 0.5f)
+        scaleX = 1f - 0.84f * p
+        scaleY = scaleX
+        // From this bar's centre to the cover's: half this bar, the 12 dp gap, half the navigation bar.
+        translationY = p * (size.height / 2f + 12.dp.toPx() + coverRadius)
+        alpha = (1f - 1.25f * p).coerceAtLeast(0f)
+        // Keeps the glass buttons' shadows from being clipped by an offscreen layer while fading.
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    }
 
 /** Round cover of the playing audio. Turns clockwise at a constant speed while [NowPlaying.spinning]. */
 @Composable

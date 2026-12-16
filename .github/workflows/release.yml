@@ -40,7 +40,7 @@ jobs:
 
       - name: Resolve Miuix main commit
         id: miuix
-        run: echo "sha=$(git ls-remote https://github.com/compose-miuix-ui/miuix.git refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "sha=e58b388ffe3ed8d29af2c4d38eedc5907a58066c" >> "$GITHUB_OUTPUT"
 
       - name: Cache Miuix (main) build
         id: miuix-cache

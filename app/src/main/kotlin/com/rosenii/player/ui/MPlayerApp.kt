@@ -1039,6 +1039,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val sourceMissing = stringResource(R.string.favorite_source_missing)
     // Filled in below, once the music-site playback machinery it needs has been declared.
     val netSongOpener = remember { arrayOfNulls<(FavoriteItem, List<FavoriteItem>) -> Unit>(1) }
+    // Set for one netSongOpener call that must start the queue without opening the player.
+    val netSongStay = remember { booleanArrayOf(false) }
     // Uri the last network-music queue started with: what the favorites queued behind it wait for.
     val lastNetStart = remember { arrayOfNulls<String>(1) }
     // The song a search result tap started or joined (null until it is resolved), and the favorites' follower queue
@@ -1733,7 +1735,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 },
             ),
         )
-        openRoute(Route.Player)
+        if (!netSongStay[0]) openRoute(Route.Player)
+        netSongStay[0] = false
         resolveJob = scope.launch {
             try {
                 // Completely cached: played from the cache, no site / plugin needed (works offline).
@@ -1809,6 +1812,34 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
             }
         }
+    }
+
+    // The "+" of a playlist page: a new play queue of all its songs; the page stays where it is.
+    val queueFavorites: (List<FavoriteItem>) -> Unit = queue@{ items ->
+        val byUri = mediaLibrary.library.items.associateBy { it.uri }
+        val list = items.filter {
+            if (it.kind == FavoriteKind.LocalMedia) it.target in byUri else proSettings.unlocked
+        }
+        val start = list.firstOrNull()
+        if (start == null) {
+            if (items.isNotEmpty()) context.toastProLocked()
+            return@queue
+        }
+        if (start.kind == FavoriteKind.NetworkSong) {
+            netSongStay[0] = true
+            netSongOpener[0]?.invoke(start, list.drop(1))
+        } else {
+            val first = byUri[start.target] ?: return@queue
+            val leading = list.takeWhile { it.kind == FavoriteKind.LocalMedia }
+            resolveJob?.cancel()
+            resolvingPlay = false
+            AudioFeed.clear()
+            embyPlayback = null
+            pendingPlay = PlayRequest(Uri.parse(first.uri), first.title, 0L, queue = leading.mapNotNull { byUri[it.target] })
+            requestNotificationPermission()
+            queueFavoriteFollowers(list.drop(leading.size), first.uri)
+        }
+        Toast.makeText(context, context.getString(R.string.queue_new_list_count, list.size), Toast.LENGTH_SHORT).show()
     }
 
     // A song tapped in the Music tab of the Play history: like the favorites, the history list (local songs and
@@ -2575,6 +2606,25 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         library = publicLibrary,
                         onBack = popRoute,
                         onPlay = playFavoriteMusic,
+                        onNewQueue = queueFavorites,
+                        onPlayNext = playNext@{ item ->
+                            if (!proSettings.unlocked) {
+                                context.toastProLocked()
+                                return@playNext
+                            }
+                            scope.launch {
+                                val source = withContext(Dispatchers.IO) {
+                                    MusicPluginEngine.sourceOf(item.siteKey, AudioSources.list(SubscriptionStore(context).load()))
+                                }
+                                if (source == null) {
+                                    Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    musicAudioPlayNext(
+                                        MusicPluginEngine.songFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra),
+                                    )
+                                }
+                            }
+                        },
                         onRemoveSong = { key -> playlistStore.removeSong(route.id, key) },
                         onRename = { name -> playlistStore.rename(route.id, name) },
                         onDelete = {
