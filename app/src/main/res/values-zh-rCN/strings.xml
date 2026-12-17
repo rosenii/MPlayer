@@ -1059,4 +1059,7 @@
     <string name="radio_bind_done">已绑定 %d 个站点/音源</string>
     <string name="radio_bind_empty_audio">暂无可用音源，请先在「网络 → 订阅源」中添加音源订阅</string>
     <string name="discover_radio_unbound">绑定站点或音源后，这里显示相应内容</string>
+    <string name="local_quality_hq">高品质</string>
+    <string name="local_quality_sq">超高品质</string>
+    <string name="local_quality_hires">Hi-Res 无损品质</string>
 </resources>

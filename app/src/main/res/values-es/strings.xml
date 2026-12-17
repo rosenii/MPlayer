@@ -760,4 +760,7 @@
     <string name="radio_bind_done">%d vinculados</string>
     <string name="radio_bind_empty_audio">Aún no hay fuentes de música. Añade primero una suscripción de fuentes en Red → Suscripciones.</string>
     <string name="discover_radio_unbound">Vincula sitios o fuentes de música para llenar esta fila</string>
+    <string name="local_quality_hq">Alta calidad</string>
+    <string name="local_quality_sq">Calidad ultra</string>
+    <string name="local_quality_hires">Hi-Res sin pérdidas</string>
 </resources>

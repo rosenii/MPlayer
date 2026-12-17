@@ -987,6 +987,13 @@ private fun PlayerContent(
     // song (local file or site) has just the one quality it plays at, shown as a single, selected row.
     val qualityFailedText = stringResource(R.string.music_quality_failed)
     val qualityStandardLabel = stringResource(R.string.music_quality_standard)
+    // What the menu calls the tier of a local file (the button itself keeps the short HQ / SQ / Hi-Res mark).
+    val localQualityLabels = mapOf(
+        AudioQuality.HQ to stringResource(R.string.local_quality_hq),
+        AudioQuality.SQ to stringResource(R.string.local_quality_sq),
+        AudioQuality.HR to stringResource(R.string.local_quality_hires),
+    )
+    val isLocalSong = mediaUri?.scheme == "content" || mediaUri?.scheme == "file"
     val qualityLevelLabels = listOf(
         "low" to stringResource(R.string.music_quality_low),
         "standard" to qualityStandardLabel,
@@ -994,7 +1001,7 @@ private fun PlayerContent(
         "super" to stringResource(R.string.music_quality_super),
         "lossless" to stringResource(R.string.music_quality_lossless),
     )
-    val qualityEntries = remember(pluginSong, searchSong, qualitySwitch, chosenLevel, qualityBusy, musicQuality, qualityLevelLabels) {
+    val qualityEntries = remember(pluginSong, searchSong, qualitySwitch, chosenLevel, qualityBusy, musicQuality, qualityLevelLabels, localQualityLabels, isLocalSong) {
         if (pluginSong && searchSong != null && qualitySwitch != null) {
             listOf(
                 DropdownEntry(
@@ -1029,7 +1036,8 @@ private fun PlayerContent(
                 DropdownEntry(
                     listOf(
                         DropdownItem(
-                            text = qualityText(tier, qualityStandardLabel),
+                            text = localQualityLabels[tier]?.takeIf { isLocalSong }
+                                ?: qualityText(tier, qualityStandardLabel),
                             selected = true,
                             onClick = { showQualityMenu = false },
                         ),

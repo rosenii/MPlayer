@@ -749,4 +749,7 @@
     <string name="radio_bind_done">%d 件を連携しました</string>
     <string name="radio_bind_empty_audio">利用できる音源がありません。先に「ネットワーク → 購読ソース」で音源を追加してください</string>
     <string name="discover_radio_unbound">サイトまたは音源を連携すると、ここに内容が表示されます</string>
+    <string name="local_quality_hq">高音質</string>
+    <string name="local_quality_sq">超高音質</string>
+    <string name="local_quality_hires">ハイレゾロスレス</string>
 </resources>

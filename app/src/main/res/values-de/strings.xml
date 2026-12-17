@@ -755,4 +755,7 @@
     <string name="radio_bind_done">%d verknüpft</string>
     <string name="radio_bind_empty_audio">Noch keine Musikquellen. Füge zuerst unter Netzwerk → Abonnements ein Musikquellen-Abonnement hinzu.</string>
     <string name="discover_radio_unbound">Verknüpfe Seiten oder Musikquellen, um diese Zeile zu füllen</string>
+    <string name="local_quality_hq">Hohe Qualität</string>
+    <string name="local_quality_sq">Ultra-Qualität</string>
+    <string name="local_quality_hires">Hi-Res verlustfrei</string>
 </resources>

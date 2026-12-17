@@ -767,4 +767,7 @@
     <string name="radio_bind_done">Привязано: %d</string>
     <string name="radio_bind_empty_audio">Нет музыкальных источников. Сначала добавьте подписку на источники в разделе «Сеть → Подписки».</string>
     <string name="discover_radio_unbound">Привяжите сайты или источники, чтобы заполнить этот ряд</string>
+    <string name="local_quality_hq">Высокое качество</string>
+    <string name="local_quality_sq">Сверхвысокое качество</string>
+    <string name="local_quality_hires">Hi-Res без потерь</string>
 </resources>

@@ -31,8 +31,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Sound quality tiers shown on a music card, lowest to highest (below [HQ] is standard quality: no mark):
  * - [HQ] (blue): lossy at 256 kbps or more (e.g. ogg / mp3 at 320 kbps)
- * - [SQ] (green): lossless (flac and the like) up to CD / 48 kHz quality
- * - [HR] (gold): lossless with a sample rate of 88.2 kHz and up (Hi-Res)
+ * - [SQ] (green): lossless (flac and the like) that is not Hi-Res
+ * - [HR] (gold): lossless with 24 bit or more and a sample rate of 96 kHz or more (Hi-Res)
  * The codes are stored on disk; they changed meaning with the 2nd cache file, so keep them stable from here.
  */
 enum class AudioQuality(val code: Int, val label: String, val color: Color) {
@@ -65,7 +65,7 @@ data class AudioDetails(
 
 /**
  * Works out the [AudioQuality] of a local audio file from its header ([MediaExtractor]) and the file's size and
- * length, and remembers it: in memory for the session and in `filesDir/audio_quality_v2.tsv` across launches. The
+ * length, and remembers it: in memory for the session and in `filesDir/audio_quality_v4.tsv` across launches. The
  * key holds size and added time, so a replaced file is probed again. Network sources are never probed.
  */
 object AudioQualityStore {
@@ -117,7 +117,11 @@ object AudioQualityStore {
         if (loaded) return
         synchronized(fileLock) {
             if (loaded) return
-            val f = File(context.applicationContext.filesDir, "audio_quality_v2.tsv")
+            val dir = context.applicationContext.filesDir
+            // Older files hold verdicts made by earlier Hi-Res rules: probe again.
+            File(dir, "audio_quality_v2.tsv").delete()
+            File(dir, "audio_quality_v3.tsv").delete()
+            val f = File(dir, "audio_quality_v4.tsv")
             file = f
             if (f.isFile) {
                 runCatching {
@@ -175,6 +179,8 @@ object AudioQualityStore {
                     break
                 }
             }
+            // Not every platform extractor reports the depth of a FLAC track: its own header always does.
+            if (facts.bitDepth == 0 && facts.mime == "audio/flac") facts = facts.copy(bitDepth = flacBitDepth(context, uri))
             facts
         } catch (_: Exception) {
             // Formats the platform cannot open (APE, DSD ...) still get a verdict from the extension and size.
@@ -183,6 +189,20 @@ object AudioQualityStore {
             runCatching { extractor.release() }
         }
     }
+
+    /** Bits per sample from a FLAC file's STREAMINFO block; 0 when the file does not start with one. */
+    private fun flacBitDepth(context: Context, uri: Uri): Int = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val head = ByteArray(22)
+            java.io.DataInputStream(input).readFully(head)
+            if (String(head, 0, 4, Charsets.US_ASCII) != "fLaC") {
+                0
+            } else {
+                // 5 bits (stored minus one): the lowest bit of byte 20 and the upper half of byte 21.
+                (((head[20].toInt() and 0x01) shl 4) or ((head[21].toInt() and 0xF0) ushr 4)) + 1
+            }
+        } ?: 0
+    }.getOrDefault(0)
 
     private class Verdict(val code: Int, val kbps: Int)
 
@@ -202,8 +222,8 @@ object AudioQualityStore {
             return Verdict(code, kbps)
         }
 
-        // SQ covers lossless up to 24-bit / 48 kHz; only a high sample rate counts as Hi-Res.
-        val hiRes = facts.sampleRate >= 88_200
+        // Hi-Res needs both: 24 bit or more and 96 kHz or more.
+        val hiRes = facts.bitDepth >= 24 && facts.sampleRate >= 96_000
         return Verdict(if (hiRes) AudioQuality.HR.code else AudioQuality.SQ.code, kbps)
     }
 
