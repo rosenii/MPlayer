@@ -364,6 +364,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     // Everything in the private space is hidden from Home, Media, search, favorites and recents.
     val privateItems = privateStore.items
+    // Read in the background: until it is there nothing is listed, so hidden items never flash on screen.
+    val privateReady = privateStore.ready
     val privateKeys = remember(privateItems) { privateItems.mapTo(HashSet()) { it.item.key } }
     val hiddenFolderPaths = remember(privateItems) {
         privateItems.filter { it.item.kind == FavoriteKind.LocalFolder }.mapTo(HashSet()) { it.item.target }
@@ -374,8 +376,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             mediaLibrary.library.items.forEach { if (it.folderPath in hiddenFolderPaths) add(it.uri) }
         }
     }
-    val publicLibrary = remember(mediaLibrary.library, hiddenUris, hiddenFolderPaths) {
-        val full = mediaLibrary.library
+    val publicLibrary = remember(mediaLibrary.library, hiddenUris, hiddenFolderPaths, privateReady) {
+        val full = if (privateReady) mediaLibrary.library else MediaLibrary()
         if (hiddenUris.isEmpty() && hiddenFolderPaths.isEmpty()) {
             full
         } else {
@@ -390,15 +392,15 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             )
         }
     }
-    val publicFavorites = remember(favoritesStore.items, privateKeys, hiddenUris, hiddenFolderPaths) {
+    val publicFavorites = remember(favoritesStore.items, privateKeys, hiddenUris, hiddenFolderPaths, privateReady) {
         favoritesStore.items.filter {
-            it.key !in privateKeys &&
+            privateReady && it.key !in privateKeys &&
                 !(it.kind == FavoriteKind.LocalMedia && it.target in hiddenUris) &&
                 !(it.kind == FavoriteKind.LocalFolder && it.target in hiddenFolderPaths)
         }
     }
-    val publicRecent = remember(history.entries, hiddenUris) {
-        history.entries.filter { it.uri !in hiddenUris }
+    val publicRecent = remember(history.entries, hiddenUris, privateReady) {
+        history.entries.filter { privateReady && it.uri !in hiddenUris }
     }
     // The Play history page is another view of the same records as Home's "recently played" (so nothing is listed
     // twice); it never shows songs that were moved into the private space either.

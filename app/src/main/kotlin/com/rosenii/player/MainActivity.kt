@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val createdAt = sinceProcessStart()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -46,10 +47,22 @@ class MainActivity : ComponentActivity() {
         decor.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 decor.viewTreeObserver.removeOnPreDrawListener(this)
+                if (savedInstanceState == null) decor.post { logColdStart(createdAt) }
                 decor.post { StartupTasks.runAfterFirstFrame(applicationContext, delayMs = 1_500L) }
                 return true
             }
         })
+    }
+
+    private fun sinceProcessStart(): Long =
+        android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
+
+    /** Into Settings → Debug, once per process, so a slow start can be told apart: before or after onCreate. */
+    private fun logColdStart(createdAt: Long) {
+        // A process that was already running (the playback service) says nothing about a cold start.
+        if (coldStartLogged || createdAt > 10_000L) return
+        coldStartLogged = true
+        AppLog.other("冷启动: 首帧 ${sinceProcessStart()}ms", "Activity onCreate 开始: ${createdAt}ms (从进程启动算起)")
     }
 
     /** The previous run ended in a crash: its stack trace is offered for copying (to be sent along with a bug report). */
@@ -129,6 +142,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private var coldStartLogged = false
+
         /** Set on the media session's content intent: open the player page on whatever is playing. */
         const val ACTION_OPEN_PLAYER = "com.rosenii.player.action.OPEN_PLAYER"
     }

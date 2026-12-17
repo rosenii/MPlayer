@@ -2,6 +2,8 @@ package com.rosenii.player.library
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -132,6 +134,9 @@ object PrivateSpaceWarmup {
         }
     }
 
+    /** The index when it has been read already; null (and it stays to be taken) when that is still running. */
+    internal fun takeIfDone(): VaultIndex? = if (synchronized(this) { warm?.isDone == true }) take() else null
+
     internal fun take(): VaultIndex? {
         val task = synchronized(this) { warm.also { warm = null } } ?: return null
         return runCatching { task.get() }.getOrNull()
@@ -168,6 +173,13 @@ class PrivateSpaceStore(context: Context) {
 
     /** True while files are being copied in or out, which can take a while for big videos. */
     var busy by mutableStateOf(false)
+        private set
+
+    /**
+     * False until the index was read. Until then nothing is known to be public, so the app shows no favorites,
+     * recents or media, and nothing is written over the stored index.
+     */
+    var ready by mutableStateOf(false)
         private set
 
     init {
@@ -377,8 +389,28 @@ class PrivateSpaceStore(context: Context) {
 
     // ---------------------------------------------------------------- the encrypted index
 
+    /**
+     * Never waits on the main thread: decrypting the index goes through the Android Keystore, which can take hundreds
+     * of milliseconds on a cold start and held up the first frame.
+     */
     private fun load() {
-        when (val index = PrivateSpaceWarmup.take() ?: vault.readIndex()) {
+        PrivateSpaceWarmup.takeIfDone()?.let {
+            applyIndex(it)
+            return
+        }
+        busy = true
+        writer.execute {
+            // A failure leaves [ready] false: showing nothing is better than showing what should be hidden.
+            val index = runCatching { PrivateSpaceWarmup.take() ?: vault.readIndex() }.getOrNull() ?: return@execute
+            Handler(Looper.getMainLooper()).post {
+                applyIndex(index)
+                busy = false
+            }
+        }
+    }
+
+    private fun applyIndex(index: VaultIndex) {
+        when (index) {
             is VaultIndex.Ok -> {
                 runCatching {
                     val root = JSONObject(index.json)
@@ -396,6 +428,7 @@ class PrivateSpaceStore(context: Context) {
             // The key is gone, so the old index is useless; it is kept aside and the vault files are left alone.
             VaultIndex.Unreadable -> vault.setUnreadableIndexAside()
         }
+        ready = true
     }
 
     /** Older versions only marked things as private, in plain SharedPreferences. They move into the index once. */
@@ -545,12 +578,14 @@ class PrivateSpaceStore(context: Context) {
 
     /** Saves in the background; for changes that do not move any file. */
     private fun persist() {
+        if (!ready) return
         val json = snapshot()
         writer.execute { vault.writeIndex(json) }
     }
 
     /** Saves and waits, for changes that something irreversible (deleting an original) depends on. */
     private suspend fun persistNow(): Boolean {
+        if (!ready) return false
         val json = snapshot()
         return withContext(Dispatchers.IO) { writer.submit(Callable { vault.writeIndex(json) }).get() }
     }
