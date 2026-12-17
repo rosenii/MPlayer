@@ -16,9 +16,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** The three entry points of the local media library. */
@@ -187,6 +189,24 @@ class MediaLibraryController internal constructor(private val context: Context) 
         generation++
     }
 
+    /** False until the start-up is over: only the first scan of the process waits, later ones run at once. */
+    private var startupSettled = false
+
+    /**
+     * Holds the first scan back until the first screen is on display, so that neither the MediaStore queries nor the
+     * rebuilding of every list that follows them compete with the cold start. [loading] is already set while it
+     * waits, so the pages show their loading state and not an empty library.
+     */
+    internal suspend fun awaitStartup() {
+        if (startupSettled) return
+        loading = true
+        // The first callback runs before its frame is drawn; the second one means that frame is out.
+        withFrameNanos { }
+        withFrameNanos { }
+        delay(STARTUP_SCAN_DELAY_MS)
+        startupSettled = true
+    }
+
     internal suspend fun load() {
         loading = true
         library = withContext(Dispatchers.IO) { readLibrary(context, minAudioDurationMs) }
@@ -206,6 +226,7 @@ fun rememberMediaLibrary(permissionGranted: Boolean, filterShortAudio: Boolean =
     LaunchedEffect(permissionGranted, controller.generation, filterShortAudio) {
         controller.minAudioDurationMs = if (filterShortAudio) SHORT_AUDIO_LIMIT_MS else 0L
         if (permissionGranted) {
+            controller.awaitStartup()
             controller.load()
         } else {
             controller.clear()
@@ -380,6 +401,9 @@ private fun String?.toFolderPath(isRelativePath: Boolean): String {
     val withoutStorage = directory.substringAfter("emulated/0/", directory)
     return withoutStorage.trimStart('/').trimEnd('/')
 }
+
+/** How long after the first frame the first media scan starts. */
+private const val STARTUP_SCAN_DELAY_MS = 500L
 
 /** Audio shorter than this is hidden when the "filter short audio" setting is on. */
 const val SHORT_AUDIO_LIMIT_MS = 60_000L
