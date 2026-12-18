@@ -35,6 +35,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -2258,10 +2259,12 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         val provider = remember(siteEntry, labels) { VodProvider(context, siteEntry.site, siteEntry.spider, labels) }
         val siteName = siteEntry.name
         // The home page's「选择站点」capsule: switches to another site of the subscriptions in place.
-        val siteSwitcher = if (path.isBlank()) {
-            val subs = remember(siteName) { SubscriptionStore(context).load() }
-            val groups = remember(subs, privateKeys) { siteAggregateGroups(subs, privateKeys) }
-            SiteSwitcher(groups, siteName) { choice ->
+        // The subscriptions are read off the main thread: parsing them on the page's first frame held up its opening
+        // animation (the page stalled, then jumped in). The capsule / row appear as soon as they are ready.
+        val loadedSites by rememberSubscriptionSites(context, privateKeys, siteName)
+        val siteSwitcher = if (path.isBlank()) loadedSites?.let { loaded ->
+            val subs = loaded.subs
+            SiteSwitcher(loaded.groups, siteName) { choice ->
                 AggregateSelection.set(context, AggregateKind.Site, choice.key)
                 if (choice.key != siteName) {
                     VodAggregate.sites(subs).firstOrNull { it.name == choice.key }?.let { picked ->
@@ -2278,16 +2281,15 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             null
         }
         // A title's detail page: the「站点」row offers the other sites of the same subscription that have the title.
-        val detailSites = if (path.isNotBlank()) {
-            val subs = remember(siteName) { SubscriptionStore(context).load() }
-            remember(siteName, subs, privateKeys) {
+        val detailSites = if (path.isNotBlank()) loadedSites?.let { loaded ->
+            remember(siteName, loaded) {
                 DetailSites(
                     current = siteName,
                     find = { title, onFound ->
-                        val names = siteAggregateGroups(subs, privateKeys)
+                        val names = loaded.groups
                             .firstOrNull { it.id == siteEntry.subscriptionId }
                             ?.choices?.map { it.key }.orEmpty().toSet() - siteName
-                        val others = VodAggregate.sites(subs).filter { it.name in names }
+                        val others = withContext(Dispatchers.Default) { VodAggregate.sites(loaded.subs) }.filter { it.name in names }
                         val wanted = normalizeVodTitle(title)
                         val gate = kotlinx.coroutines.sync.Semaphore(3)
                         kotlinx.coroutines.coroutineScope {
@@ -2375,10 +2377,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     // 聚合 as the app's Home tab: the home page of the site the 聚合 card shows (and of whichever the capsule switches to).
     val aggregatePage: @Composable (Boolean, Dp) -> Unit = aggregatePage@{ embedded, bottomPadding ->
-        val subs = remember { SubscriptionStore(context).load() }
-        val groups = remember(subs, privateKeys) { siteAggregateGroups(subs, privateKeys) }
-        val key = groups.resolve(AggregateSelection.get(context, AggregateKind.Site))?.key
-        val picked = remember(subs, key) { key?.let { k -> VodAggregate.sites(subs).firstOrNull { it.name == k } } }
+        val loaded = rememberSubscriptionSites(context, privateKeys, Unit).value ?: return@aggregatePage
+        val key = loaded.groups.resolve(AggregateSelection.get(context, AggregateKind.Site))?.key
+        val picked = remember(loaded, key) { key?.let { k -> VodAggregate.sites(loaded.subs).firstOrNull { it.name == k } } }
         if (picked == null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(text = stringResource(R.string.aggregate_none), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
@@ -3324,3 +3325,19 @@ object RenderMode {
 private val keepPagesBelowTransition: NavTransition = object : NavTransition by NavTransitions.MiuixDefault {
     override val opaqueDepth: Float = 2f
 }
+
+/** The subscriptions with their usable sites grouped by subscription ([siteAggregateGroups]). */
+private class SubscriptionSites(
+    val subs: List<com.rosenii.player.network.Subscription>,
+    val groups: List<com.rosenii.player.ui.pages.AggregateGroup>,
+)
+
+/** Reads [SubscriptionSites] on a background thread; null until it is ready. Re-read when [key] or [privateKeys] change. */
+@Composable
+private fun rememberSubscriptionSites(context: Context, privateKeys: Set<String>, key: Any): State<SubscriptionSites?> =
+    produceState<SubscriptionSites?>(null, key, privateKeys) {
+        value = withContext(Dispatchers.Default) {
+            val subs = SubscriptionStore(context).load()
+            SubscriptionSites(subs, siteAggregateGroups(subs, privateKeys))
+        }
+    }
