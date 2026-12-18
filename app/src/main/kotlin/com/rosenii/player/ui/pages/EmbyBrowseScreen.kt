@@ -1991,6 +1991,10 @@ private fun EmbyHeroScaffold(
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
     val switchAnchor = rememberGlassPopupAnchor()
     var showSwitchMenu by remember { mutableStateOf(false) }
+    // The capsule shows the name of the site this page is on.
+    val switcherLabel = siteSwitcher?.let { sw ->
+        sw.groups.flatMap { it.choices }.firstOrNull { it.key == sw.selectedKey }?.name ?: sw.selectedKey?.substringBefore('|')
+    }
     // The menu has to share a box with its capsule's popup layer, outside the layer that holds the page content.
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -2019,7 +2023,11 @@ private fun EmbyHeroScaffold(
                             }
                             if (siteSwitcher != null) {
                                 Spacer(Modifier.width(8.dp))
-                                SelectSiteTopBarButton(onClick = { showSwitchMenu = true }, anchor = switchAnchor)
+                                SelectSiteTopBarButton(
+                                    label = switcherLabel.orEmpty(),
+                                    onClick = { showSwitchMenu = true },
+                                    anchor = switchAnchor,
+                                )
                             }
                         }
                     },
@@ -2071,6 +2079,7 @@ private fun EmbyHeroScaffold(
                 groups = siteSwitcher.groups,
                 selectedKey = siteSwitcher.selectedKey,
                 onSelect = siteSwitcher.onSelect,
+                label = switcherLabel,
             )
         }
     }

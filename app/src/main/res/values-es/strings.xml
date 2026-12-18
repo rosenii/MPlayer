@@ -768,6 +768,7 @@
     <string name="aggregate_select_site">Elegir sitio</string>
     <string name="aggregate_load_more">Toca para cargar más</string>
     <string name="aggregate_none">Sin sitio</string>
+    <string name="aggregate_add_subscription">Añadir suscripción</string>
     <string name="radio_bind_tab_audio">Fuentes</string>
     <string name="radio_bind_button">Vincular %d</string>
     <string name="radio_bind_done">%d vinculados</string>

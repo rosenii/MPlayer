@@ -1073,6 +1073,7 @@
     <string name="aggregate_select_site">Select site</string>
     <string name="aggregate_load_more">Tap to load more</string>
     <string name="aggregate_none">No site</string>
+    <string name="aggregate_add_subscription">Add subscription</string>
     <string name="radio_bind_tab_audio">Sources</string>
     <string name="radio_bind_button">Bind %d</string>
     <string name="radio_bind_done">Bound %d</string>

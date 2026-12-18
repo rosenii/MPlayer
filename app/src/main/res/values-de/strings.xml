@@ -763,6 +763,7 @@
     <string name="aggregate_select_site">Seite wählen</string>
     <string name="aggregate_load_more">Tippen für mehr</string>
     <string name="aggregate_none">Keine Seite</string>
+    <string name="aggregate_add_subscription">Abo hinzufügen</string>
     <string name="radio_bind_tab_audio">Musikquellen</string>
     <string name="radio_bind_button">%d verknüpfen</string>
     <string name="radio_bind_done">%d verknüpft</string>

@@ -242,12 +242,12 @@ class NetworkPageState(
         viewPrefs.edit().putBoolean("group_sites", groupSites).apply()
     }
 
-    /** Subscription ids whose group is folded in the 站点 tab; every group starts expanded. */
-    var collapsedSiteGroups by mutableStateOf<Set<Long>>(emptySet())
+    /** Subscription ids whose group is opened in the 站点 tab; every group starts folded. */
+    var expandedSiteGroups by mutableStateOf<Set<Long>>(emptySet())
         private set
 
     fun toggleSiteGroup(id: Long) {
-        collapsedSiteGroups = if (id in collapsedSiteGroups) collapsedSiteGroups - id else collapsedSiteGroups + id
+        expandedSiteGroups = if (id in expandedSiteGroups) expandedSiteGroups - id else expandedSiteGroups + id
     }
 
     /** Ordinals of the [SubscriptionKind] groups folded in the 订阅 tab; every group starts expanded. */
@@ -1029,7 +1029,7 @@ fun NetworkPage(
                     ),
                 )
             }
-            if (state.subTab == 0 && aggregateSites.isNotEmpty() && !state.selectionMode) {
+            if (state.subTab == 0 && (aggregateSites.isNotEmpty() || state.subscriptions.isEmpty()) && !state.selectionMode) {
                 item(key = "aggregate-site") {
                     val choice = aggregateSites.resolve(AggregateSelection.get(context, AggregateKind.Site))
                     val entry = choice?.let { c -> siteEntries.firstOrNull { it.name == c.key } }
@@ -1038,11 +1038,13 @@ fun NetworkPage(
                         siteName = choice?.name,
                         cover = cover,
                         onClick = { entry?.let(onOpenSite) },
+                        noSubscription = state.subscriptions.isEmpty(),
+                        onAddSubscription = { state.openSubscriptionAdd() },
                         onPick = { state.aggregateMenu = AggregateKind.Site },
                         anchor = state.aggregateAnchor,
                     )
                 }
-            } else if (state.subTab == 1 && aggregateLives.isNotEmpty() && !state.selectionMode) {
+            } else if (state.subTab == 1 && (aggregateLives.isNotEmpty() || state.subscriptions.isEmpty()) && !state.selectionMode) {
                 item(key = "aggregate-iptv") {
                     val choice = aggregateLives.resolve(AggregateSelection.get(context, AggregateKind.Iptv))
                     val entry = choice?.let { c -> liveEntries.firstOrNull { VodLiveChecker.key(it) == c.key } }
@@ -1051,6 +1053,8 @@ fun NetworkPage(
                         siteName = choice?.name,
                         cover = cover,
                         onClick = { entry?.let(onOpenLive) },
+                        noSubscription = state.subscriptions.isEmpty(),
+                        onAddSubscription = { state.openSubscriptionAdd() },
                         onPick = { state.aggregateMenu = AggregateKind.Iptv },
                         anchor = state.aggregateAnchor,
                     )
@@ -1082,7 +1086,7 @@ fun NetworkPage(
                     siteGroups.forEach { group ->
                         val sid = group.id
                         // While a group is being dragged every group is folded, so all headers have the same height.
-                        val folded = draggingGroup != null || sid in state.collapsedSiteGroups
+                        val folded = draggingGroup != null || sid !in state.expandedSiteGroups
                         item(key = "site-group-$sid") {
                             val dragging = draggingGroup == sid
                             SiteGroupHeader(
@@ -2385,6 +2389,8 @@ fun BoxScope.NetworkPageOverlays(
         selectedKey = (if (aggregateKind == AggregateKind.Iptv) state.aggregateLiveGroups else state.aggregateSiteGroups)
             .resolve(AggregateSelection.get(aggregateContext, aggregateKind))?.key,
         onSelect = { choice -> AggregateSelection.set(aggregateContext, aggregateKind, choice.key) },
+        label = (if (aggregateKind == AggregateKind.Iptv) state.aggregateLiveGroups else state.aggregateSiteGroups)
+            .resolve(AggregateSelection.get(aggregateContext, aggregateKind))?.name,
     )
 }
 

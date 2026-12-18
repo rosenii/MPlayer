@@ -263,6 +263,9 @@ fun AggregateCard(
     onPick: () -> Unit,
     anchor: GlassPopupAnchor,
     modifier: Modifier = Modifier,
+    /** No subscription at all: the capsule reads「添加订阅」and opens the add dialog ([onAddSubscription]). */
+    noSubscription: Boolean = false,
+    onAddSubscription: () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(CardDefaults.CornerRadius)
     Card(
@@ -310,7 +313,8 @@ fun AggregateCard(
                 )
             }
             SelectSiteCapsule(
-                onClick = onPick,
+                label = if (noSubscription) stringResource(R.string.aggregate_add_subscription) else siteName ?: stringResource(R.string.aggregate_select_site),
+                onClick = if (noSubscription) onAddSubscription else onPick,
                 anchor = anchor,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp),
             )
@@ -353,7 +357,7 @@ private fun CoverCollage(cover: AggregateCover) {
 
 /** The「选择站点」capsule in the card's bottom-right corner; it is the anchor the picker menu unfolds from. */
 @Composable
-fun SelectSiteCapsule(onClick: () -> Unit, anchor: GlassPopupAnchor, modifier: Modifier = Modifier) {
+fun SelectSiteCapsule(label: String, onClick: () -> Unit, anchor: GlassPopupAnchor, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .height(32.dp)
@@ -365,7 +369,7 @@ fun SelectSiteCapsule(onClick: () -> Unit, anchor: GlassPopupAnchor, modifier: M
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = stringResource(R.string.aggregate_select_site),
+            text = label,
             color = Color.White,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
@@ -378,17 +382,17 @@ fun SelectSiteCapsule(onClick: () -> Unit, anchor: GlassPopupAnchor, modifier: M
 
 /** The same capsule as a glass button, for the top bar of a site's home page (right of the back button). */
 @Composable
-fun SelectSiteTopBarButton(onClick: () -> Unit, anchor: GlassPopupAnchor, modifier: Modifier = Modifier) {
+fun SelectSiteTopBarButton(label: String, onClick: () -> Unit, anchor: GlassPopupAnchor, modifier: Modifier = Modifier) {
     val size = GlassTopAppBarDefaults.ButtonSize
     GlassIconButton(
         onClick = onClick,
         modifier = modifier
-            .width(100.dp)
+            .width((label.length * 14 + 32).dp.coerceIn(size + 24.dp, 168.dp))
             .height(size)
             .glassPopupAnchor(anchor, cornerRadius = size / 2, floating = true),
     ) {
         Text(
-            text = stringResource(R.string.aggregate_select_site),
+            text = label,
             color = MiuixTheme.colorScheme.onSurface,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
@@ -417,6 +421,8 @@ fun BoxScope.AggregateMenu(
     groups: List<AggregateGroup>,
     selectedKey: String?,
     onSelect: (AggregateChoice) -> Unit,
+    /** The text of the capsule the menu unfolds from: the chosen site's name. */
+    label: String? = null,
 ) {
     var limit by remember { mutableIntStateOf(GROUP_PAGE) }
     LaunchedEffect(show) { if (!show) limit = GROUP_PAGE }
@@ -424,7 +430,7 @@ fun BoxScope.AggregateMenu(
     val dismiss by rememberUpdatedState(onDismissRequest)
     val select by rememberUpdatedState(onSelect)
     val moreLabel = stringResource(R.string.aggregate_load_more)
-    val label = stringResource(R.string.aggregate_select_site)
+    val anchorLabel = label ?: stringResource(R.string.aggregate_select_site)
     val entries = remember(groups, selectedKey, limit, moreLabel) {
         val rows = buildList {
             groups.filter { it.choices.isNotEmpty() }.take(limit).forEach { group ->
@@ -458,7 +464,7 @@ fun BoxScope.AggregateMenu(
         onDismissRequest = onDismissRequest,
         anchor = anchor,
         anchorContent = {
-            Text(text = label, color = MiuixTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(text = anchorLabel, color = MiuixTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         },
         entries = entries,
         backdrop = backdrop,

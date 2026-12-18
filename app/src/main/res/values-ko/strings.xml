@@ -757,6 +757,7 @@
     <string name="aggregate_select_site">사이트 선택</string>
     <string name="aggregate_load_more">탭하여 더 보기</string>
     <string name="aggregate_none">사이트 없음</string>
+    <string name="aggregate_add_subscription">구독 추가</string>
     <string name="radio_bind_tab_audio">음원</string>
     <string name="radio_bind_button">%d개 연결</string>
     <string name="radio_bind_done">%d개를 연결했습니다</string>
