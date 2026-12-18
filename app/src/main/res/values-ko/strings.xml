@@ -469,6 +469,13 @@
     <string name="player_subtitles">자막</string>
     <string name="subtitle_primary">주 자막</string>
     <string name="subtitle_secondary">보조 자막</string>
+    <string name="danmaku">탄막</string>
+    <string name="danmaku_show">탄막 표시</string>
+    <string name="danmaku_settings">탄막 설정</string>
+    <string name="danmaku_opacity">불투명도</string>
+    <string name="danmaku_size">크기</string>
+    <string name="danmaku_speed">속도</string>
+    <string name="danmaku_area">표시 영역</string>
     <string name="subtitle_style">자막 스타일</string>
     <string name="subtitle_primary_track">주 자막 트랙</string>
     <string name="subtitle_secondary_track">보조 자막 트랙</string>

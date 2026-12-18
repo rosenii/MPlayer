@@ -479,6 +479,13 @@
     <string name="player_subtitles">Subtítulos</string>
     <string name="subtitle_primary">Subtítulo principal</string>
     <string name="subtitle_secondary">Subtítulo secundario</string>
+    <string name="danmaku">Danmaku</string>
+    <string name="danmaku_show">Mostrar danmaku</string>
+    <string name="danmaku_settings">Ajustes de danmaku</string>
+    <string name="danmaku_opacity">Opacidad</string>
+    <string name="danmaku_size">Tamaño</string>
+    <string name="danmaku_speed">Velocidad</string>
+    <string name="danmaku_area">Zona visible</string>
     <string name="subtitle_style">Estilo de subtítulos</string>
     <string name="subtitle_primary_track">Pista principal</string>
     <string name="subtitle_secondary_track">Pista secundaria</string>

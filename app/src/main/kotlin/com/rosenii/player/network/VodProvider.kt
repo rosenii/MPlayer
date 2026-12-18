@@ -344,6 +344,8 @@ class VodProvider(
             throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)
         }
         val headers = readHeaders(o.opt("header"))
+        // A comment (弹幕) file the site announced for this stream; the player looks it up by the play address.
+        val danmaku = com.rosenii.player.player.DanmakuRegistry.fromAnswer(o)
         val url = when (val value = o.opt("url")) {
             is JSONArray -> (0 until value.length()).map { value.optString(it) }.firstOrNull { it.startsWith("http") || it.startsWith("proxy://") }
             else -> o.optString("url").takeIf { it.isNotBlank() }
@@ -353,13 +355,15 @@ class VodProvider(
         // the answer's own `playUrl` when that is a parse service address.
         if (o.optInt("parse") == 1 || o.optInt("jx") == 1) {
             val own = prefix.takeIf { it.startsWith("http") }?.let { ParseApi(it, emptyMap(), emptySet()) }
-            return resolvePage(flag, url ?: id, own, headers)
+            val resolved = resolvePage(flag, url ?: id, own, headers)
                 ?: throw RemoteException(RemoteException.Reason.Unsupported, "parse")
+            com.rosenii.player.player.DanmakuRegistry.register(resolved, danmaku)
+            return resolved
         }
         val direct = url ?: throw RemoteException(RemoteException.Reason.NotFound)
         // Without parse, a `playUrl` is a prefix for a link the answer gives without a scheme.
         val full = if (prefix.isNotEmpty() && !direct.startsWith("http") && !direct.startsWith("proxy://")) prefix + direct else direct
-        return playable(flag, full, headers)
+        return playable(flag, full, headers).also { com.rosenii.player.player.DanmakuRegistry.register(it, danmaku) }
     }
 
     /**

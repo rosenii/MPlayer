@@ -541,6 +541,13 @@
     <string name="player_subtitles">字幕</string>
     <string name="subtitle_primary">主字幕</string>
     <string name="subtitle_secondary">次字幕</string>
+    <string name="danmaku">弹幕</string>
+    <string name="danmaku_show">显示弹幕</string>
+    <string name="danmaku_settings">弹幕设置</string>
+    <string name="danmaku_opacity">不透明度</string>
+    <string name="danmaku_size">字号</string>
+    <string name="danmaku_speed">速度</string>
+    <string name="danmaku_area">显示区域</string>
     <string name="subtitle_style">字幕样式</string>
     <string name="subtitle_primary_track">主字幕轨道</string>
     <string name="subtitle_secondary_track">次字幕轨道</string>

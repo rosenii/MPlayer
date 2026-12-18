@@ -129,6 +129,10 @@ import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.rosenii.player.R
 import com.rosenii.player.network.CastDevice
 import com.rosenii.player.network.DlnaCast
+import com.rosenii.player.player.DanmakuItem
+import com.rosenii.player.player.DanmakuLoader
+import com.rosenii.player.player.DanmakuRegistry
+import com.rosenii.player.player.DanmakuSettings
 import com.rosenii.player.network.SearchSongInfo
 import com.rosenii.player.network.MusicPluginEngine
 import com.rosenii.player.network.SearchSongs
@@ -557,6 +561,19 @@ private fun PlayerContent(
         subtitleStyle = new
         new.save(settingsPrefs)
     }
+    // Bullet comments (弹幕): a subscription site's play answer can name a comment file for the stream.
+    var danmakuSettings by remember { mutableStateOf(DanmakuSettings.read(settingsPrefs)) }
+    fun updateDanmakuSettings(new: DanmakuSettings) {
+        danmakuSettings = new
+        new.save(settingsPrefs)
+    }
+    var showDanmakuDialog by remember { mutableStateOf(false) }
+    val danmakuUrl = mediaUri?.toString()?.let(DanmakuRegistry::of)
+    var danmaku by remember { mutableStateOf<List<DanmakuItem>>(emptyList()) }
+    LaunchedEffect(danmakuUrl) {
+        danmaku = emptyList()
+        if (danmakuUrl != null) danmaku = DanmakuLoader.load(danmakuUrl)
+    }
     val textTrackKey = textTracks.map { it.group.mediaTrackGroup }
     LaunchedEffect(textTrackKey) {
         primaryTrack = if (textTracks.isEmpty()) -1 else textTracks.indexOfFirst { it.selected }.takeIf { it >= 0 } ?: 0
@@ -727,8 +744,8 @@ private fun PlayerContent(
     }
 
     // Auto-hide the controls during video playback.
-    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showShareMenu, showColorDialog, showCastSheet, showSubtitleStyleDialog, showPrimaryTrackDialog, showSecondaryTrackDialog, showVolume, dragFraction, showSurface, showPlaylist) {
-        val busy = showPlaylist || showSpeedMenu || showShareMenu || showMoreMenu || showColorDialog || showCastSheet || showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showVolume || dragFraction != null
+    LaunchedEffect(controlsVisible, isPlaying, interaction, showSpeedMenu, showMoreMenu, showShareMenu, showColorDialog, showCastSheet, showSubtitleStyleDialog, showDanmakuDialog, showPrimaryTrackDialog, showSecondaryTrackDialog, showVolume, dragFraction, showSurface, showPlaylist) {
+        val busy = showPlaylist || showSpeedMenu || showShareMenu || showMoreMenu || showColorDialog || showCastSheet || showSubtitleStyleDialog || showDanmakuDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showVolume || dragFraction != null
         if (controlsVisible && isPlaying && showSurface && !busy) {
             delay(AUTO_HIDE_MS)
             controlsVisible = false
@@ -1362,11 +1379,15 @@ private fun PlayerContent(
     val secondaryTrackLabel = stringResource(R.string.subtitle_secondary_track)
     val subNoneLabel = stringResource(R.string.subtitle_none)
     val subFallback = stringResource(R.string.subtitle_track_n)
+    val danmakuLabel = stringResource(R.string.danmaku)
+    val danmakuShowLabel = stringResource(R.string.danmaku_show)
+    val danmakuSettingsLabel = stringResource(R.string.danmaku_settings)
     val moreEntries = remember(
         videoMode, modeLabels, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, playModeLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel, decoderLabel, decoderNames, castLabel, videoDecoder, isLandscape,
         audioTracks, channelMode, audioDelayMs, audioLabel, trackLabel, channelsLabel, delayLabel, channelNames, trackFallback,
         subtitleStyle.primaryOn, subtitleStyle.secondaryOn, textTrackKey, primaryTrack, secondaryTrack,
         subtitlesLabel, primarySubLabel, secondarySubLabel, subStyleLabel, primaryTrackLabel, secondaryTrackLabel, subNoneLabel, subFallback,
+        danmakuUrl != null, danmakuSettings, danmakuLabel, danmakuShowLabel, danmakuSettingsLabel,
     ) {
         val aspectItem = DropdownItem(
             text = aspectTitle,
@@ -1428,6 +1449,18 @@ private fun PlayerContent(
                 ),
             ),
         )
+        // Only for a stream whose site announced comments.
+        val danmakuItem = if (danmakuUrl == null) null else DropdownItem(
+            text = danmakuLabel,
+            children = listOf(
+                DropdownItem(
+                    text = danmakuShowLabel,
+                    selected = danmakuSettings.on,
+                    onClick = { updateDanmakuSettings(danmakuSettings.copy(on = !danmakuSettings.on)) },
+                ),
+                DropdownItem(text = danmakuSettingsLabel, onClick = { showDanmakuDialog = true }),
+            ),
+        )
         val decoderItem = DropdownItem(
             text = decoderLabel,
             summary = decoderNames[videoDecoder],
@@ -1461,7 +1494,7 @@ private fun PlayerContent(
         // Order: aspect ratio, audio, subtitles, decoder, play mode | colour equalizer, skip intro/outro, keep screen on.
         // Cast lives in the control row (left of listen-only) in both orientations, not in this menu.
         listOf(
-            DropdownEntry(listOf(aspectItem, audioItem, subtitleItem, decoderItem, playModeItem)),
+            DropdownEntry(listOfNotNull(aspectItem, audioItem, subtitleItem, danmakuItem, decoderItem, playModeItem)),
             DropdownEntry(
                 listOf(
                     DropdownItem(text = colorLabel, onClick = { showColorDialog = true }),
@@ -2530,6 +2563,9 @@ private fun PlayerContent(
 
             if (showSurface) {
                 SubtitleOverlay(style = subtitleStyle, lift = subtitleLift)
+                if (danmakuSettings.on && danmaku.isNotEmpty()) {
+                    DanmakuOverlay(items = danmaku, player = player, settings = danmakuSettings)
+                }
             }
 
             if (!inPip) {
@@ -3044,7 +3080,7 @@ private fun PlayerContent(
                 // Only composed while a dialog is up (plus a short grace period for its exit animation): the
                 // Scaffold covers the whole screen and would otherwise swallow every touch meant for the player.
                 val anyDialog = showAudioTrackDialog || showChannelDialog || showAudioDelayDialog ||
-                    showSubtitleStyleDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showColorDialog || showCastSheet
+                    showSubtitleStyleDialog || showDanmakuDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showColorDialog || showCastSheet
                 var dialogHostAlive by remember { mutableStateOf(false) }
                 LaunchedEffect(anyDialog) {
                     if (anyDialog) {
@@ -3102,6 +3138,13 @@ private fun PlayerContent(
                         backdrop = uiBackdrop,
                         style = subtitleStyle,
                         onStyleChange = { updateSubtitleStyle(it) },
+                    )
+                    DanmakuSettingsDialog(
+                        show = showDanmakuDialog,
+                        onDismiss = { showDanmakuDialog = false },
+                        backdrop = uiBackdrop,
+                        settings = danmakuSettings,
+                        onChange = { updateDanmakuSettings(it) },
                     )
                     ChoiceDialog(
                         show = showPrimaryTrackDialog,
