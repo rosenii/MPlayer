@@ -144,7 +144,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.ShortVideo
 import top.yukonga.miuix.kmp.icon.symbol.Tv
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Router
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
@@ -1046,6 +1048,9 @@ fun NetworkPage(
                                 dot = siteGroupColor(group.entries.map { state.siteStatus(it) }),
                                 folded = folded,
                                 onToggle = { state.toggleSiteGroup(sid) },
+                                onLongClick = {
+                                    state.subscriptions.firstOrNull { it.id == sid }?.let { state.openSubscriptionEdit(it) }
+                                },
                                 handle = Modifier.pointerInput(sid) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
@@ -1432,6 +1437,7 @@ private fun siteGroupColor(statuses: List<VodSiteStatus>): Color {
  * Header of one subscription's group in the 站点 tab: drag handle (long press, then drag to reorder), status dot,
  * name, site count, and a round button with a chevron. The whole row folds / unfolds the group.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SiteGroupHeader(
     name: String,
@@ -1443,14 +1449,27 @@ private fun SiteGroupHeader(
     modifier: Modifier = Modifier,
     /** The 订阅 tab's type groups have a fixed order, so they show no drag handle. */
     showHandle: Boolean = true,
+    /** Long press on the title row; null = none. The 站点 tab's groups open the subscription's edit dialog with it. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val dotColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val haptic = LocalHapticFeedback.current
     val rotation by animateFloatAsState(if (folded) 0f else 90f, label = "siteGroupChevron")
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(SiteGroupHeaderHeight)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle)
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onLongClick = onLongClick?.let { action ->
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        action()
+                    }
+                },
+                onClick = onToggle,
+            )
             .padding(horizontal = PageHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
