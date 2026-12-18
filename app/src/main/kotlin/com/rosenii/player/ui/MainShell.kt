@@ -526,6 +526,9 @@ fun MainShell(
                             onInvert = networkState::invertSelection,
                             onDelete = networkState::requestDeleteSelected,
                             onCancel = networkState::toggleSelectionMode,
+                            // On the 订阅 list the last capsule switches the selected subscriptions off instead of cancelling.
+                            endText = if (networkState.selectionOnSubscriptions) stringResource(R.string.selection_disable_all) else null,
+                            onEnd = if (networkState.selectionOnSubscriptions) networkState::disableSelectedSubscriptions else null,
                             horizontalPadding = 0.dp,
                         )
                     }
@@ -768,6 +771,18 @@ fun MainShell(
             privateSpace = manageFavorite != null && manageFavorite.key in privateKeys,
             onPrivateChange = { checked ->
                 if (manageFavorite != null) onSetPrivate(manageFavorite, checked)
+            },
+            // 订阅源 站点 / IPTV cards only. They are listed only while enabled, so the switch always starts off; turning it
+            // on switches the card off in its subscription and closes the dialog.
+            onDisabledChange = if (manageFavorite != null && destination == Destination.Network && networkState.canDisable(manageFavorite)) {
+                { on ->
+                    if (on) {
+                        networkState.disableManaged(manageFavorite)
+                        managingFavorite = null
+                    }
+                }
+            } else {
+                null
             },
         )
 

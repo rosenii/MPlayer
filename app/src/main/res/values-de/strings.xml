@@ -425,6 +425,7 @@
     <string name="private_restore_failed">%1$d Datei(en) konnten nicht zurückverschoben werden und bleiben im privaten Bereich.</string>
     <string name="private_import_hint">Dateien werden wirklich hierher verschoben: Sie verschwinden aus deiner Mediathek und können weder vom System noch von anderen Apps gefunden werden. Der Index des privaten Bereichs ist verschlüsselt.</string>
     <string name="manage_private">Zum privaten Bereich hinzufügen</string>
+    <string name="manage_disable">Deaktivieren</string>
     <string name="music_now_playing">Wiedergabe läuft</string>
     <string name="music_lyrics">Songtext</string>
     <string name="music_lyrics_empty">Kein Songtext</string>
@@ -461,6 +462,7 @@
     <string name="library_play_all">Alle abspielen</string>
     <string name="library_play_all_next">Alle als Nächstes</string>
     <string name="library_play_next_selected">Als Nächstes (%1$d)</string>
+    <string name="library_private_selected">Zum privaten Bereich hinzufügen (%1$d)</string>
     <string name="queue_added_next">Als Nächstes hinzugefügt</string>
     <string name="queue_added_next_count">%1$d Titel als Nächstes hinzugefügt</string>
     <string name="library_play_next">Als Nächstes abspielen</string>

@@ -562,6 +562,26 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         }
     }
 
+    // The more menu's 加入到隐私空间 on a selection: the same gate and the same move, for all files at once.
+    val setPrivateGatedMany: (List<FavoriteItem>) -> Unit = { items ->
+        if (items.isEmpty()) {
+            // nothing selected
+        } else if (!proSettings.unlocked) {
+            context.toastProLocked()
+        } else {
+            movePrivate(items, PRIVATE_ROOT)
+        }
+    }
+    val setPrivateImageMany: (List<FavoriteItem>) -> Unit = { items ->
+        if (items.isEmpty()) {
+            // nothing selected
+        } else if (!proSettings.unlocked) {
+            context.toastProLocked()
+        } else if (!privateStore.busy) {
+            privateStore.add(items, PRIVATE_ROOT)
+        }
+    }
+
     // Steps still to ask (videos, then music on Android 14+); each result launches the next one.
     val pendingPermissionSteps = remember { mutableListOf<Array<String>>() }
     var nextPermissionStep by remember { mutableStateOf<Array<String>?>(null) }
@@ -2195,6 +2215,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             onOpenImage = openImageViewer,
             privateKeys = privateKeys,
             onSetPrivate = setPrivateImage,
+            onSetPrivateMany = setPrivateImageMany,
             onRenameMedia = { entry, newName ->
                 requestMediaWrite(MediaWriteRequest.Rename(Uri.parse(entry.uri), newName))
             },
@@ -2269,6 +2290,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             onSetFavorite = favoritesStore::setFavorite,
             privateKeys = privateKeys,
             onSetPrivate = setPrivateGated,
+            onSetPrivateMany = setPrivateGatedMany,
             // The Music page's first row: the favorited songs, opening "My favorites" on its Music tab.
             favoriteMusicCount = publicFavorites.count { !it.isFolder && !it.isVideo },
             onOpenFavoriteMusic = { openRoute(Route.Favorites(0)) },

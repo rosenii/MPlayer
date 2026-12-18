@@ -422,6 +422,7 @@
     <string name="private_restore_failed">有 %1$d 個檔案未能移回，仍保留在隱私空間。</string>
     <string name="private_import_hint">檔案會被真實移入隱私空間：從媒體庫中消失，系統和其他應用程式都掃描不到。隱私空間的目錄索引已加密。</string>
     <string name="manage_private">加入隱私空間</string>
+    <string name="manage_disable">停用</string>
     <string name="music_now_playing">正在播放</string>
     <string name="music_lyrics">歌詞</string>
     <string name="music_lyrics_empty">暫無歌詞</string>
@@ -448,6 +449,7 @@
     <string name="library_play_all">播放全部</string>
     <string name="library_play_all_next">全部下一首播放</string>
     <string name="library_play_next_selected">下一首播放（%1$d）</string>
+    <string name="library_private_selected">加入到隱私空間（%1$d）</string>
     <string name="queue_added_next">已加入下一首播放</string>
     <string name="queue_added_next_count">已加入 %1$d 首至下一首播放</string>
     <string name="library_play_next">下一首播放</string>

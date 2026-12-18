@@ -431,6 +431,7 @@
     <string name="private_restore_failed">Could not move %1$d file(s) back; they stay in the private space.</string>
     <string name="private_import_hint">Files are really moved here: they leave your library and other apps and the system cannot scan them. The private space index is encrypted.</string>
     <string name="manage_private">Add to private space</string>
+    <string name="manage_disable">Disable</string>
     <string name="music_now_playing">Now playing</string>
     <string name="music_lyrics">Lyrics</string>
     <string name="music_lyrics_empty">No lyrics</string>
@@ -457,6 +458,7 @@
     <string name="library_play_all">Play all</string>
     <string name="library_play_all_next">Play all next</string>
     <string name="library_play_next_selected">Play next (%1$d)</string>
+    <string name="library_private_selected">Add to private space (%1$d)</string>
     <string name="queue_added_next">Added to play next</string>
     <string name="queue_added_next_count">Added %1$d songs to play next</string>
     <string name="library_play_next">Play next</string>

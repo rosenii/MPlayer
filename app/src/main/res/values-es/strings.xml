@@ -430,6 +430,7 @@
     <string name="private_restore_failed">No se pudieron devolver %1$d archivo(s); siguen en el espacio privado.</string>
     <string name="private_import_hint">Los archivos se mueven de verdad: desaparecen de tu biblioteca y ni el sistema ni otras apps pueden encontrarlos. El índice del espacio privado está cifrado.</string>
     <string name="manage_private">Añadir al espacio privado</string>
+    <string name="manage_disable">Desactivar</string>
     <string name="music_now_playing">Reproduciendo</string>
     <string name="music_lyrics">Letra</string>
     <string name="music_lyrics_empty">Sin letra</string>
@@ -466,6 +467,7 @@
     <string name="library_play_all">Reproducir todo</string>
     <string name="library_play_all_next">Todo a continuación</string>
     <string name="library_play_next_selected">Reproducir a continuación (%1$d)</string>
+    <string name="library_private_selected">Añadir al espacio privado (%1$d)</string>
     <string name="queue_added_next">Añadido para reproducir a continuación</string>
     <string name="queue_added_next_count">%1$d canciones añadidas a continuación</string>
     <string name="library_play_next">Reproducir a continuación</string>

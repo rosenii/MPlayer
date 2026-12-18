@@ -616,6 +616,38 @@ class NetworkPageState(
     val selectionDisables: Boolean
         get() = selectionKind == SelectionKind.Sites || selectionKind == SelectionKind.Lives
 
+    /** True on the 订阅 list: the select bar's last capsule is 全部停用 there, instead of 取消. */
+    val selectionOnSubscriptions: Boolean
+        get() = selectionKind == SelectionKind.Subscriptions
+
+    /** Switches every selected subscription off (like each card's own switch), then leaves selection mode. */
+    fun disableSelectedSubscriptions() {
+        val ids = selectedSubscriptionIds
+        if (ids.isEmpty()) return
+        subscriptions = subscriptions.map { if (it.id in ids) it.copy(enabled = false) else it }
+        ids.forEach { subscriptionIssues.remove(it) }
+        subscriptionStore.save(subscriptions)
+        SourceHealth.checkMissing(appContext, subscriptions)
+        Toast.makeText(appContext, appContext.getString(R.string.selection_disabled_toast, ids.size), Toast.LENGTH_SHORT).show()
+        clearSelection()
+    }
+
+    /** Whether the 管理 dialog of [item] offers the 停用 switch: only 站点 and IPTV cards do. */
+    fun canDisable(item: FavoriteItem): Boolean = item.kind == FavoriteKind.VodSite || item.kind == FavoriteKind.VodLive
+
+    /** The 管理 dialog's 停用 switch: the card is switched off in its subscription (and so leaves the list). */
+    fun disableManaged(item: FavoriteItem) {
+        when (item.kind) {
+            FavoriteKind.VodSite ->
+                VodAggregate.sites(subscriptions).firstOrNull { it.name == item.target }
+                    ?.let { setSiteEnabled(it.subscriptionId, it.site, false) }
+            FavoriteKind.VodLive ->
+                VodAggregate.lives(subscriptions).firstOrNull { it.live.url == item.target }
+                    ?.let { setLiveEnabled(it.subscriptionId, it.live, false) }
+            else -> Unit
+        }
+    }
+
     /** Selected 站点 / IPTV cards, by their stable order number. */
     var selectedSiteOrders by mutableStateOf<Set<Long>>(emptySet())
         private set

@@ -430,6 +430,7 @@
     <string name="private_restore_failed">Impossible de remettre %1$d fichier(s) en place ; ils restent dans l’espace privé.</string>
     <string name="private_import_hint">Les fichiers sont réellement déplacés : ils disparaissent de votre médiathèque et ni le système ni les autres applis ne peuvent les trouver. L’index de l’espace privé est chiffré.</string>
     <string name="manage_private">Ajouter à l\'espace privé</string>
+    <string name="manage_disable">Désactiver</string>
     <string name="music_now_playing">Lecture en cours</string>
     <string name="music_lyrics">Paroles</string>
     <string name="music_lyrics_empty">Aucune parole</string>
@@ -466,6 +467,7 @@
     <string name="library_play_all">Tout lire</string>
     <string name="library_play_all_next">Tout lire ensuite</string>
     <string name="library_play_next_selected">Lire ensuite (%1$d)</string>
+    <string name="library_private_selected">Ajouter à l\'espace privé (%1$d)</string>
     <string name="queue_added_next">Ajouté pour la lecture suivante</string>
     <string name="queue_added_next_count">%1$d titres ajoutés pour la lecture suivante</string>
     <string name="library_play_next">Lire ensuite</string>

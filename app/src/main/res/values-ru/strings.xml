@@ -435,6 +435,7 @@
     <string name="private_restore_failed">Не удалось вернуть файлов: %1$d. Они остаются в личном пространстве.</string>
     <string name="private_import_hint">Файлы действительно переносятся: они исчезают из медиатеки, и система и другие приложения их не находят. Индекс личного пространства зашифрован.</string>
     <string name="manage_private">Добавить в личное пространство</string>
+    <string name="manage_disable">Отключить</string>
     <string name="music_now_playing">Сейчас играет</string>
     <string name="music_lyrics">Текст</string>
     <string name="music_lyrics_empty">Нет текста</string>
@@ -471,6 +472,7 @@
     <string name="library_play_all">Воспроизвести всё</string>
     <string name="library_play_all_next">Всё следующим</string>
     <string name="library_play_next_selected">Следующим (%1$d)</string>
+    <string name="library_private_selected">Добавить в личное пространство (%1$d)</string>
     <string name="queue_added_next">Добавлено следующим</string>
     <string name="queue_added_next_count">Добавлено треков: %1$d</string>
     <string name="library_play_next">Воспроизвести следующим</string>

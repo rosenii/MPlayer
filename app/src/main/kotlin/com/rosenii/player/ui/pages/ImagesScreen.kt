@@ -112,6 +112,8 @@ fun ImagesScreen(
     /** Keys of the pictures hidden in the private space (the manage dialog's switch). */
     privateKeys: Set<String> = emptySet(),
     onSetPrivate: (FavoriteItem, Boolean) -> Unit = { _, _ -> },
+    /** The more menu's 加入到隐私空间 for the selected pictures, all in one go. */
+    onSetPrivateMany: (List<FavoriteItem>) -> Unit = { list -> list.forEach { onSetPrivate(it, true) } },
     onRenameMedia: (MediaEntry, String) -> Unit = { _, _ -> },
     onDeleteMedia: (MediaEntry) -> Unit = {},
     /** Deletes several pictures with one system consent request (the select bar's 全部删除). */
@@ -446,6 +448,7 @@ fun ImagesScreen(
         val selectLabel = stringResource(R.string.network_select)
         val refreshLabel = stringResource(R.string.network_refresh)
         val setHomeLabel = stringResource(R.string.home_page_set)
+        val privateSelectedLabel = stringResource(R.string.library_private_selected, selectedUris.size)
         val unsetHomeLabel = stringResource(R.string.home_page_unset)
         // The same menu as the Videos page: select and refresh, then (its own group) set as the app's Home.
         val moreEntries = buildList {
@@ -480,6 +483,23 @@ fun ImagesScreen(
                                 onClick = {
                                     showMoreMenu = false
                                     toggle()
+                                },
+                            ),
+                        ),
+                    ),
+                )
+            }
+            if (selectionMode && selectedUris.isNotEmpty()) {
+                add(
+                    DropdownEntry(
+                        listOf(
+                            DropdownItem(
+                                text = privateSelectedLabel,
+                                onClick = {
+                                    showMoreMenu = false
+                                    onSetPrivateMany(images.filter { it.uri in selectedUris }.map { it.toFavorite() })
+                                    selectionMode = false
+                                    selectedUris = emptySet()
                                 },
                             ),
                         ),

@@ -37,6 +37,9 @@ fun ManageDialog(
     onFavoriteChange: ((Boolean) -> Unit)? = null,
     privateSpace: Boolean = false,
     onPrivateChange: ((Boolean) -> Unit)? = null,
+    /** 站点 / IPTV cards only: a 停用 switch (off by default) that switches the card off in its subscription. */
+    disabled: Boolean = false,
+    onDisabledChange: ((Boolean) -> Unit)? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     GlassDialog(
@@ -52,6 +55,14 @@ fun ManageDialog(
             }
             if (onFavoriteChange != null) {
                 FavoriteSwitchRow(checked = favorite, onCheckedChange = onFavoriteChange)
+            }
+            if (onDisabledChange != null) {
+                SwitchPreference(
+                    title = stringResource(R.string.manage_disable),
+                    checked = disabled,
+                    onCheckedChange = onDisabledChange,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
             }
             if (content != null) {
                 content()

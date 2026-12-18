@@ -149,6 +149,8 @@ fun LibraryScreen(
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     privateKeys: Set<String>,
     onSetPrivate: (FavoriteItem, Boolean) -> Unit,
+    /** The more menu's 加入到隐私空间 for the selected files: all of them in one go (a move handles one batch at a time). */
+    onSetPrivateMany: (List<FavoriteItem>) -> Unit = { list -> list.forEach { onSetPrivate(it, true) } },
     /** Music page only: how many songs are favorited, shown on the first row; null [onOpenFavoriteMusic] hides the row. */
     favoriteMusicCount: Int = 0,
     onOpenFavoriteMusic: (() -> Unit)? = null,
@@ -554,6 +556,7 @@ fun LibraryScreen(
             val selectLabel = stringResource(R.string.network_select)
             val refreshLabel = stringResource(R.string.network_refresh)
             val playNextSelectedLabel = stringResource(R.string.library_play_next_selected, selectedUris.size)
+            val privateSelectedLabel = stringResource(R.string.library_private_selected, selectedUris.size)
             val setHomeLabel = stringResource(R.string.home_page_set)
             val unsetHomeLabel = stringResource(R.string.home_page_unset)
             val bindMusicLabel = stringResource(R.string.music_bind_menu)
@@ -644,6 +647,15 @@ fun LibraryScreen(
                                     onClick = {
                                         showMoreMenu = false
                                         onPlayAllNext(entries.filter { it.uri in selectedUris })
+                                        selectionMode = false
+                                        selectedUris = emptySet()
+                                    },
+                                ),
+                                DropdownItem(
+                                    text = privateSelectedLabel,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onSetPrivateMany(entries.filter { it.uri in selectedUris }.map { it.toFavorite() })
                                         selectionMode = false
                                         selectedUris = emptySet()
                                     },

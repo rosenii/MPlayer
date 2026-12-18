@@ -420,6 +420,7 @@
     <string name="private_restore_failed">%1$d 件のファイルを戻せませんでした。プライベートスペースに残ります。</string>
     <string name="private_import_hint">ファイルは実際に移動されます。ライブラリから消え、システムや他のアプリからは検出されません。プライベートスペースの索引は暗号化されます。</string>
     <string name="manage_private">プライベートスペースに追加</string>
+    <string name="manage_disable">無効にする</string>
     <string name="music_now_playing">再生中</string>
     <string name="music_lyrics">歌詞</string>
     <string name="music_lyrics_empty">歌詞がありません</string>
@@ -456,6 +457,7 @@
     <string name="library_play_all">すべて再生</string>
     <string name="library_play_all_next">すべて次に再生</string>
     <string name="library_play_next_selected">次に再生 (%1$d)</string>
+    <string name="library_private_selected">プライベートスペースに追加 (%1$d)</string>
     <string name="queue_added_next">次に再生に追加しました</string>
     <string name="queue_added_next_count">%1$d 曲を次に再生に追加しました</string>
     <string name="library_play_next">次に再生</string>

@@ -70,6 +70,9 @@ fun SelectionActionBar(
     horizontalPadding: Dp = 16.dp,
     /** The destructive capsule's label: 全部删除, or 全部停用 where items are switched off instead. */
     deleteText: String = stringResource(R.string.selection_delete_all),
+    /** When set, the last capsule is this action (inert while nothing is selected) instead of 取消, e.g. 全部停用. */
+    endText: String? = null,
+    onEnd: (() -> Unit)? = null,
 ) {
     // A transition state, so the bar also animates in when a page composes it already visible.
     val visibleState = remember { MutableTransitionState(false) }
@@ -113,13 +116,24 @@ fun SelectionActionBar(
                 onClick = onDelete,
                 modifier = Modifier.weight(1.3f),
             )
-            SelectionCapsule(
-                text = stringResource(R.string.action_cancel),
-                backdrop = backdrop,
-                style = style,
-                onClick = onCancel,
-                modifier = Modifier.weight(1f),
-            )
+            if (endText != null && onEnd != null) {
+                SelectionCapsule(
+                    text = endText,
+                    backdrop = backdrop,
+                    style = style,
+                    enabled = selectedCount > 0,
+                    onClick = onEnd,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                SelectionCapsule(
+                    text = stringResource(R.string.action_cancel),
+                    backdrop = backdrop,
+                    style = style,
+                    onClick = onCancel,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
