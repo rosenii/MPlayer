@@ -766,4 +766,7 @@
     <string name="local_quality_hq">고음질</string>
     <string name="local_quality_sq">초고음질</string>
     <string name="local_quality_hires">Hi-Res 무손실 음질</string>
+    <string name="settings_custom_home">홈 사용자 지정</string>
+    <string name="settings_custom_home_summary">홈 탭에 표시할 페이지 선택</string>
+    <string name="settings_custom_home_no_emby">먼저 Emby 소스를 추가하세요</string>
 </resources>

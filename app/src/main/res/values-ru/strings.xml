@@ -784,4 +784,7 @@
     <string name="local_quality_hq">Высокое качество</string>
     <string name="local_quality_sq">Сверхвысокое качество</string>
     <string name="local_quality_hires">Hi-Res без потерь</string>
+    <string name="settings_custom_home">Своя главная</string>
+    <string name="settings_custom_home_summary">Выберите страницу для вкладки «Главная»</string>
+    <string name="settings_custom_home_no_emby">Сначала добавьте источник Emby</string>
 </resources>

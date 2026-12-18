@@ -766,4 +766,7 @@
     <string name="local_quality_hq">高音質</string>
     <string name="local_quality_sq">超高音質</string>
     <string name="local_quality_hires">ハイレゾロスレス</string>
+    <string name="settings_custom_home">ホームのカスタマイズ</string>
+    <string name="settings_custom_home_summary">ホームタブに表示するページを選択</string>
+    <string name="settings_custom_home_no_emby">先に Emby ソースを追加してください</string>
 </resources>

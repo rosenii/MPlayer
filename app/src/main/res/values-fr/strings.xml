@@ -777,4 +777,7 @@
     <string name="local_quality_hq">Haute qualité</string>
     <string name="local_quality_sq">Qualité ultra</string>
     <string name="local_quality_hires">Hi-Res sans perte</string>
+    <string name="settings_custom_home">Accueil personnalisé</string>
+    <string name="settings_custom_home_summary">Choisir la page affichée par l’onglet Accueil</string>
+    <string name="settings_custom_home_no_emby">Ajoutez d’abord une source Emby</string>
 </resources>

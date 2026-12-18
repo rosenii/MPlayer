@@ -40,6 +40,8 @@ import com.rosenii.player.ui.SkipSettingsDialog
 import com.rosenii.player.ui.SubtitleStyleDialog
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.Destination
+import com.rosenii.player.ui.HomePages
+import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.ui.LayoutSettings
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
@@ -92,6 +94,8 @@ fun SettingsPage(
     onOpenDebug: () -> Unit,
     onOpenCacheDownloads: () -> Unit,
     onOpenAbout: () -> Unit,
+    homePages: HomePages = HomePages(),
+    onPickAppHome: (LibraryKind?) -> Unit = {},
 ) {
     val themeItems = listOf(
         stringResource(R.string.settings_theme_system),
@@ -107,6 +111,26 @@ fun SettingsPage(
         stringResource(R.string.settings_file_list),
         stringResource(R.string.settings_file_grid),
     )
+    // 自定义首页: which page the Home tab shows. null = the regular Home.
+    val appHomeKinds = listOf(
+        null,
+        LibraryKind.Music,
+        LibraryKind.Videos,
+        LibraryKind.Folders,
+        LibraryKind.Images,
+        LibraryKind.Aggregate,
+        LibraryKind.Emby,
+    )
+    val appHomeItems = listOf(
+        stringResource(R.string.home_default),
+        stringResource(R.string.browse_music),
+        stringResource(R.string.browse_videos),
+        stringResource(R.string.browse_folders),
+        stringResource(R.string.browse_images),
+        stringResource(R.string.aggregate_title),
+        "Emby",
+    )
+    val appHomeSelected = appHomeKinds.indexOf(homePages.active.takeIf { proUnlocked }).coerceAtLeast(0)
     var showHomeContentSheet by remember { mutableStateOf(false) }
     var showNavContentSheet by remember { mutableStateOf(false) }
 
@@ -284,6 +308,14 @@ fun SettingsPage(
                     onSelectedIndexChange = { index ->
                         onLayoutChange(layout.withFileLayout(FileLayout.entries[index]))
                     },
+                    backdrop = backdrop,
+                )
+                GlassDropdownPreference(
+                    title = stringResource(R.string.settings_custom_home),
+                    summary = stringResource(R.string.settings_custom_home_summary),
+                    items = appHomeItems,
+                    selectedIndex = appHomeSelected,
+                    onSelectedIndexChange = { onPickAppHome(appHomeKinds[it]) },
                     backdrop = backdrop,
                 )
                 ArrowPreference(

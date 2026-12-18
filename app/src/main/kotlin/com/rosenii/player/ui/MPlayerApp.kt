@@ -2222,6 +2222,37 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         }
     }
 
+    // 设置-布局-自定义首页: pick the page the Home tab shows (null = the regular Home). Same rules as 设为应用首页
+    // in a page's More menu: Pro only, and the list of pages is kept so the bottom bar's long-press menu still works.
+    val pickAppHome: (LibraryKind?) -> Unit = pick@{ kind ->
+        if (kind == null) {
+            val updated = homePages.select(null)
+            homePages = updated
+            updated.write(prefs)
+            return@pick
+        }
+        if (!proSettings.unlocked) {
+            context.toastProLocked()
+            return@pick
+        }
+        if (kind == LibraryKind.Emby) {
+            val current = NetworkSourceStore(context).load()
+            val valid = current.any { it.id == homeEmbySource && it.type == NetworkSourceType.Emby }
+            if (!valid) {
+                val first = current.firstOrNull { it.type == NetworkSourceType.Emby }
+                if (first == null) {
+                    Toast.makeText(context, R.string.settings_custom_home_no_emby, Toast.LENGTH_SHORT).show()
+                    return@pick
+                }
+                homeEmbySource = first.id
+                prefs.edit().putLong("home_emby_source", first.id).apply()
+            }
+        }
+        val updated = homePages.set(kind)
+        homePages = updated
+        updated.write(prefs)
+    }
+
     // The Videos / Music / Folders page. Pushed on the nav stack from Home / Media, and, when it was set as the app's
     // Home from its More menu, embedded as the Home tab ([embedded]) above [bottomPadding] of bottom bar.
     // The library ordered by each page's own sort choice. Done here, once and on a background thread, and not inside
@@ -2647,6 +2678,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onOpenCacheDownloads = { openRoute(Route.CacheDownloads()) },
                         onOpenAbout = { openRoute(Route.About) },
                         homePages = homePages,
+                        onPickAppHome = pickAppHome,
                         onOpenPlaylists = { openRoute(Route.Playlists) },
                         onSelectHomePage = { kind ->
                             val updated = homePages.select(kind)

@@ -148,6 +148,8 @@ fun MainShell(
     /** Pages made the app's Home from their More menu; [HomePages.active] replaces the regular Home tab. */
     homePages: HomePages,
     onSelectHomePage: (LibraryKind?) -> Unit,
+    /** 设置-布局-自定义首页: makes [LibraryKind] (null = regular Home) the Home tab. */
+    onPickAppHome: (LibraryKind?) -> Unit = {},
     /** Opens the playlists page (歌单). */
     onOpenPlaylists: () -> Unit = {},
     /** The Home tab's content for a page set as Home: the library page without back button, above [Dp] of bottom bar. */
@@ -697,6 +699,8 @@ fun MainShell(
                                 onOpenDebug = onOpenDebug,
                                 onOpenCacheDownloads = onOpenCacheDownloads,
                                 onOpenAbout = onOpenAbout,
+                                homePages = homePages,
+                                onPickAppHome = onPickAppHome,
                             )
                         }
                     }

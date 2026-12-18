@@ -1076,4 +1076,7 @@
     <string name="local_quality_hq">高品质</string>
     <string name="local_quality_sq">超高品质</string>
     <string name="local_quality_hires">Hi-Res 无损品质</string>
+    <string name="settings_custom_home">自定义首页</string>
+    <string name="settings_custom_home_summary">选择应用首页显示的页面</string>
+    <string name="settings_custom_home_no_emby">请先添加 Emby 源</string>
 </resources>

@@ -772,4 +772,7 @@
     <string name="local_quality_hq">Hohe Qualität</string>
     <string name="local_quality_sq">Ultra-Qualität</string>
     <string name="local_quality_hires">Hi-Res verlustfrei</string>
+    <string name="settings_custom_home">Startseite anpassen</string>
+    <string name="settings_custom_home_summary">Seite wählen, die der Start-Tab zeigt</string>
+    <string name="settings_custom_home_no_emby">Füge zuerst eine Emby-Quelle hinzu</string>
 </resources>

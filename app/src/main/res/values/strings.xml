@@ -1082,4 +1082,7 @@
     <string name="local_quality_hq">High quality</string>
     <string name="local_quality_sq">Ultra quality</string>
     <string name="local_quality_hires">Hi-Res lossless</string>
+    <string name="settings_custom_home">Custom home</string>
+    <string name="settings_custom_home_summary">Choose the page the Home tab shows</string>
+    <string name="settings_custom_home_no_emby">Add an Emby source first</string>
 </resources>

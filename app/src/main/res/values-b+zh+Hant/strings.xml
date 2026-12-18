@@ -1066,4 +1066,7 @@
     <string name="local_quality_hq">高品質</string>
     <string name="local_quality_sq">超高品質</string>
     <string name="local_quality_hires">Hi-Res 無損品質</string>
+    <string name="settings_custom_home">自訂首頁</string>
+    <string name="settings_custom_home_summary">選擇應用程式首頁顯示的頁面</string>
+    <string name="settings_custom_home_no_emby">請先新增 Emby 來源</string>
 </resources>
