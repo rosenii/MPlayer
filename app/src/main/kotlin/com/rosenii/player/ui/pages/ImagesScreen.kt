@@ -97,6 +97,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import com.rosenii.player.ui.Route
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** "图像和写真": every picture of the device in a grid (grouped and ordered from the top-bar menu); a tap opens the viewer at that picture. */
@@ -361,6 +363,14 @@ fun ImagesScreen(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .aspectRatio(1f)
+                                                    // The viewer expands out of this thumbnail and collapses back into it (一镜到底).
+                                                    .navTransitionSource(
+                                                        route = Route.ImageViewer,
+                                                        cornerRadius = corner,
+                                                        shape = RoundedCornerShape(corner),
+                                                        containerColor = MiuixTheme.colorScheme.secondaryContainer,
+                                                        sourceKey = "image-${image.uri}",
+                                                    )
                                                     .clip(RoundedCornerShape(corner))
                                                     .pointerInput(image.uri, selectionMode, index) {
                                                         detectTapGestures(

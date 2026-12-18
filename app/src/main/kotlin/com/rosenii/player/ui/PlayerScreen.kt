@@ -74,6 +74,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -154,6 +155,7 @@ import com.rosenii.player.network.AudioSources
 import com.rosenii.player.network.SubscriptionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -1183,6 +1185,42 @@ private fun PlayerContent(
     // Where the playing video sits in the list, for the swipe hint when there is nothing to switch to.
     val currentPlace = if (playlistNav) playlistIndex + 1 to (playlist?.entries?.size ?: 0) else queueIndex + 1 to queueSize
     val currentPlaceNow by rememberUpdatedState(currentPlace)
+    // Vertical offset of the video page during the centre swipe: it follows the finger, then (like a short-video feed)
+    // the old page slides out, the media switches, and the new page slides in from the opposite side.
+    var switchY by remember { mutableFloatStateOf(0f) }
+    val switchScope = rememberCoroutineScope()
+    var switchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val playSwitchAnimation: (Float, Float, () -> Unit) -> Unit = { dir, height, change ->
+        switchJob?.cancel()
+        switchJob = switchScope.launch {
+            androidx.compose.animation.core.animate(
+                initialValue = switchY,
+                targetValue = dir * height,
+                animationSpec = androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing),
+            ) { value, _ -> switchY = value }
+            val before = mediaUri
+            change()
+            // Keep the page off screen until the new item is there, so the old frame never slides back in.
+            kotlinx.coroutines.withTimeoutOrNull(600) { snapshotFlow { mediaUri }.first { it != before } }
+            kotlinx.coroutines.withTimeoutOrNull(500) { snapshotFlow { tracksStale }.first { !it } }
+            switchY = -dir * height
+            androidx.compose.animation.core.animate(
+                initialValue = -dir * height,
+                targetValue = 0f,
+                animationSpec = androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.LinearOutSlowInEasing),
+            ) { value, _ -> switchY = value }
+        }
+    }
+    val springBackSwitch: () -> Unit = {
+        switchJob?.cancel()
+        switchJob = switchScope.launch {
+            androidx.compose.animation.core.animate(
+                initialValue = switchY,
+                targetValue = 0f,
+                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f),
+            ) { value, _ -> switchY = value }
+        }
+    }
     // ---- Play mode (single loop / list loop / shuffle / stop at the end) -----------------------
     var videoMode by remember {
         mutableStateOf(
@@ -2274,11 +2312,17 @@ private fun PlayerContent(
                                 }
                                 DragMode.Switch -> {
                                     val threshold = 72.dp.toPx()
-                                    if (liveNow != null) {
-                                        // Swipe up = next channel, down = previous.
-                                        if (totalY < -threshold) switchChannel(1) else if (totalY > threshold) switchChannel(-1)
-                                    } else if (abs(totalY) >= threshold) {
-                                        switchByGestureNow(totalY < 0f)
+                                    val up = totalY < 0f
+                                    val live = liveNow
+                                    val hasTarget = if (live != null) live.channels.size > 1 else switchTargetNow(up) != null
+                                    if (abs(totalY) >= threshold && hasTarget) {
+                                        val dir = if (up) -1f else 1f
+                                        playSwitchAnimation(dir, size.height.toFloat()) {
+                                            // Swipe up = next (channel), down = previous.
+                                            if (live != null) switchChannel(if (up) 1 else -1) else switchByGestureNow(up)
+                                        }
+                                    } else {
+                                        springBackSwitch()
                                     }
                                 }
                                 else -> Unit
@@ -2293,10 +2337,15 @@ private fun PlayerContent(
                                 startX = offset.x
                                 startY = offset.y
                                 lastTickSecond = -1L
+                                switchJob?.cancel()
+                                switchY = 0f
                                 mode = if (boostRestoreSpeed != null) DragMode.Ignored else DragMode.Undecided
                             },
                             onDragEnd = { finish() },
-                            onDragCancel = { reset() },
+                            onDragCancel = {
+                                if (mode == DragMode.Switch) springBackSwitch()
+                                reset()
+                            },
                             onDrag = { change, amount ->
                                 if (mode == DragMode.Ignored) return@detectDragGestures
                                 change.consume()
@@ -2365,7 +2414,14 @@ private fun PlayerContent(
                                         }
                                         touch()
                                     }
-                                    DragMode.Switch -> if (liveNow == null) {
+                                    DragMode.Switch -> {
+                                        val dragUp = totalY < 0f
+                                        val live = liveNow
+                                        val dragHasTarget = if (live != null) live.channels.size > 1 else switchTargetNow(dragUp) != null
+                                        // The page follows the finger; with nothing to switch to it only stretches a little.
+                                        val limit = size.height * 0.12f
+                                        switchY = if (dragHasTarget) totalY * 0.9f else (totalY * 0.25f).coerceIn(-limit, limit)
+                                        if (live == null) {
                                         val up = totalY < 0f
                                         val target = switchTargetNow(up)
                                         val armed = target != null && abs(totalY) >= 72.dp.toPx()
@@ -2380,6 +2436,7 @@ private fun PlayerContent(
                                             armed = armed,
                                         )
                                         touch()
+                                        }
                                     }
                                     DragMode.Brightness -> {
                                         val level = (startLevel - totalY / levelHeight).coerceIn(MIN_BRIGHTNESS, 1f)
@@ -2442,7 +2499,10 @@ private fun PlayerContent(
                 // to the glass shader, which blends the video edge with "nothing" and produces
                 // coloured fringes and smudges next to the video.
                 Box(
-                    modifier = Modifier.fillMaxSize().background(Color.Black),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationY = switchY }
+                        .background(Color.Black),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showSurface) {

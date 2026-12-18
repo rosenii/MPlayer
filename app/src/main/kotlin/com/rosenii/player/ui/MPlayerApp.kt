@@ -2836,7 +2836,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     imagesPage(false, 0.dp)
                 }
 
-                entry<Route.ImageViewer> {
+                entry<Route.ImageViewer>(transition = NavTransitions.Expansion) {
                     imageViewerRequest?.let { ImageViewerScreen(it, onBack = popRoute) }
                 }
 
