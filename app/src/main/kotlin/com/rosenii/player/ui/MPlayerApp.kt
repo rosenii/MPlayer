@@ -127,6 +127,9 @@ import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.AboutScreen
 import com.rosenii.player.ui.pages.AggregateKind
 import com.rosenii.player.ui.pages.AppHomeAction
+import com.rosenii.player.ui.pages.DetailSiteMatch
+import com.rosenii.player.ui.pages.DetailSites
+import com.rosenii.player.ui.pages.normalizeVodTitle
 import com.rosenii.player.ui.pages.resolve
 import com.rosenii.player.ui.pages.AggregateSelection
 import com.rosenii.player.ui.pages.SiteSwitcher
@@ -166,6 +169,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -2273,6 +2277,51 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         } else {
             null
         }
+        // A title's detail page: the「站点」row offers the other sites of the same subscription that have the title.
+        val detailSites = if (path.isNotBlank()) {
+            val subs = remember(siteName) { SubscriptionStore(context).load() }
+            remember(siteName, subs, privateKeys) {
+                DetailSites(
+                    current = siteName,
+                    find = { title, onFound ->
+                        val names = siteAggregateGroups(subs, privateKeys)
+                            .firstOrNull { it.id == siteEntry.subscriptionId }
+                            ?.choices?.map { it.key }.orEmpty().toSet() - siteName
+                        val others = VodAggregate.sites(subs).filter { it.name in names }
+                        val wanted = normalizeVodTitle(title)
+                        val gate = kotlinx.coroutines.sync.Semaphore(3)
+                        kotlinx.coroutines.coroutineScope {
+                            others.map { other ->
+                                async {
+                                    gate.withPermit {
+                                        val hit = try {
+                                            kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                                                VodProvider(context, other.site, other.spider, labels).search(title)
+                                            }?.firstOrNull { normalizeVodTitle(it.displayTitle) == wanted }
+                                        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                        if (hit != null) {
+                                            vodSites[other.name] = other
+                                            onFound(DetailSiteMatch(other.name, hit.id))
+                                        }
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+                    },
+                    onSelect = { match ->
+                        // Replaces this page: the title opens on the chosen site, and back returns to where this one came from.
+                        popRoute()
+                        openRoute(Route.Vod(match.site, match.itemId))
+                    },
+                )
+            }
+        } else {
+            null
+        }
         EmbyBrowseScreen(
             siteSwitcher = siteSwitcher,
             title = siteName,
@@ -2311,6 +2360,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             onToggleFavorite = { favoritesStore.setFavorite(it, !favoritesStore.isFavorite(it.key)) },
             embedded = embedded,
             bottomPadding = bottomPadding,
+            detailSites = detailSites,
             // The home page's「更多」menu: 刷新 / 设为应用首页.
             appHome = if (path.isBlank()) {
                 AppHomeAction(

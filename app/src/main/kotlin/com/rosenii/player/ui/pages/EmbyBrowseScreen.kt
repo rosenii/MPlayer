@@ -41,6 +41,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -225,6 +226,8 @@ fun EmbyBrowseScreen(
     bottomPadding: Dp = 0.dp,
     /** Home pages only: adds a「更多」button (刷新 / 设为应用首页) to the top bar. Null = the plain refresh button. */
     appHome: AppHomeAction? = null,
+    /** A VOD title's detail page: the other sites of the same subscription that have this title (shown above the lines). */
+    detailSites: DetailSites? = null,
 ) {
     CompositionLocalProvider(LocalEmbyItemRoute provides (routeOf ?: { id -> Route.Remote(sourceId, id) })) {
         EmbyBrowseScreenContent(
@@ -246,9 +249,28 @@ fun EmbyBrowseScreen(
             embedded = embedded,
             bottomPadding = bottomPadding,
             appHome = appHome,
+            detailSites = detailSites,
         )
     }
 }
+
+/** A site of the same subscription that has the title the detail page shows: [itemId] is the title's id on that site. */
+@Immutable
+class DetailSiteMatch(val site: String, val itemId: String)
+
+/**
+ * The detail page's「站点」row: [find] searches the other sites of this site's subscription for the title and calls
+ * `onFound` for each one that has it; [onSelect] opens the title on the chosen site in place of this page.
+ */
+@Immutable
+class DetailSites(
+    val current: String,
+    val find: suspend (title: String, onFound: (DetailSiteMatch) -> Unit) -> Unit,
+    val onSelect: (DetailSiteMatch) -> Unit,
+)
+
+/** A title for comparing across sites: lower case, letters and digits only. */
+fun normalizeVodTitle(title: String): String = title.lowercase().filter { it.isLetterOrDigit() }
 
 /** What the home page's「更多」menu needs for「设为应用首页」: whether this page is the app's Home now, and the toggle. */
 @Immutable
@@ -277,6 +299,7 @@ private fun EmbyBrowseScreenContent(
     embedded: Boolean = false,
     bottomPadding: Dp = 0.dp,
     appHome: AppHomeAction? = null,
+    detailSites: DetailSites? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -606,6 +629,7 @@ private fun EmbyBrowseScreenContent(
                     onOpenFolder = openFolder,
                     onPlay = playItem,
                     onPlayOrResolve = playOrResolve,
+                    detailSites = detailSites,
                     favorited = favoriteOf?.invoke(current.detail.item)?.let { isFavorite(it.key) } ?: false,
                     onToggleFavorite = favoriteOf?.let { make ->
                         {
@@ -1357,11 +1381,24 @@ private fun EmbyDetailView(
     onOpenFolder: (EmbyItem) -> Unit,
     onPlay: (EmbyItem) -> Unit,
     onPlayOrResolve: (EmbyItem) -> Unit,
+    detailSites: DetailSites? = null,
     favorited: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
 ) {
     EmbyStatusBarIcons(darkBackground = false)
     val item = detail.item
+    // Other sites of the subscription that have this title; they appear one by one as their searches finish.
+    val siteMatches = remember(item.name, detailSites?.current) { mutableStateListOf<DetailSiteMatch>() }
+    if (detailSites != null) {
+        LaunchedEffect(item.name, detailSites.current) {
+            try {
+                detailSites.find(item.name) { match -> if (siteMatches.none { it.site == match.site }) siteMatches.add(match) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
     val listState = rememberLazyListState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -1445,6 +1482,39 @@ private fun EmbyDetailView(
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable { overviewExpanded = !overviewExpanded },
                         )
+                    }
+                }
+            }
+            if (detailSites != null && siteMatches.isNotEmpty()) {
+                item(key = "emby-detail-sites") {
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
+                        Text(
+                            text = stringResource(R.string.network_subtab_sites),
+                            color = MiuixTheme.colorScheme.onSurface,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
+                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            // This page's site first (selected), then the others that have the title.
+                            item(key = "site-current") {
+                                TextButton(
+                                    text = detailSites.current,
+                                    onClick = {},
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                )
+                            }
+                            items(siteMatches.toList(), key = { "site-${it.site}" }) { match ->
+                                TextButton(
+                                    text = match.site,
+                                    onClick = { detailSites.onSelect(match) },
+                                    colors = ButtonDefaults.textButtonColors(),
+                                )
+                            }
+                        }
                     }
                 }
             }
