@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -315,6 +316,9 @@ private sealed interface GestureHud {
     data class Volume(val fraction: Float) : GestureHud
     data class Seek(val targetMs: Long, val deltaMs: Long, val durationMs: Long) : GestureHud
     data class Speed(val speed: Float) : GestureHud
+
+    /** Centre swipe: [title] of the video it would switch to (null when there is none), [armed] once the swipe is long enough. */
+    data class Switch(val up: Boolean, val title: String?, val position: Int, val total: Int, val armed: Boolean) : GestureHud
 }
 
 /** How the video is framed inside the screen. [ratio] is the fixed width/height for the forced-ratio modes. */
@@ -345,6 +349,9 @@ private fun Modifier.videoFrame(mode: AspectMode, videoRatio: Float): Modifier =
     val placeable = measurable.measure(Constraints.fixed(tw.coerceAtLeast(1), th.coerceAtLeast(1)))
     layout(w, h) { placeable.place((w - tw) / 2, (h - th) / 2) }
 }
+
+/** The video a centre swipe would switch to, and its place (1-based) in the list. */
+private data class SwitchTarget(val title: String, val position: Int, val total: Int)
 
 private enum class DragMode { Undecided, Seek, Brightness, Volume, Switch, Ignored }
 
@@ -1140,6 +1147,42 @@ private fun PlayerContent(
         touch()
         selectPlaylistEntry(target)
     }
+    // The centre swipe switches video through the app's own playlist when there is one (the player then holds only
+    // the video on screen), otherwise through the player's queue. Swipe up = next, down = previous; no wrap-around.
+    val switchTarget: (Boolean) -> SwitchTarget? = { up ->
+        val step = if (up) 1 else -1
+        val list = playlist
+        if (playlistNav && list != null) {
+            if (playlistIndex < 0) {
+                null
+            } else {
+                list.entries.getOrNull(playlistIndex + step)
+                    ?.let { SwitchTarget(it.title, playlistIndex + step + 1, list.entries.size) }
+            }
+        } else if ((up && player.hasNextMediaItem()) || (!up && player.hasPreviousMediaItem())) {
+            val index = if (up) player.nextMediaItemIndex else player.previousMediaItemIndex
+            SwitchTarget(player.getMediaItemAt(index).mediaMetadata.title?.toString().orEmpty(), index + 1, player.mediaItemCount)
+        } else {
+            null
+        }
+    }
+    val switchByGesture: (Boolean) -> Unit = { up ->
+        if (switchTarget(up) != null) {
+            if (playlistNav) {
+                switchPlaylist(if (up) 1 else -1)
+            } else if (up) {
+                player.seekToNextMediaItem()
+            } else {
+                player.seekToPreviousMediaItem()
+            }
+        }
+    }
+    // The gesture handlers live for the whole screen, so they read these through updated state.
+    val switchTargetNow by rememberUpdatedState(switchTarget)
+    val switchByGestureNow by rememberUpdatedState(switchByGesture)
+    // Where the playing video sits in the list, for the swipe hint when there is nothing to switch to.
+    val currentPlace = if (playlistNav) playlistIndex + 1 to (playlist?.entries?.size ?: 0) else queueIndex + 1 to queueSize
+    val currentPlaceNow by rememberUpdatedState(currentPlace)
     // ---- Play mode (single loop / list loop / shuffle / stop at the end) -----------------------
     var videoMode by remember {
         mutableStateOf(
@@ -2214,10 +2257,12 @@ private fun PlayerContent(
                         var startLevel = 0f
                         var seekTarget = 0L
                         var lastTickSecond = -1L
+                        var switchArmed = false
 
                         fun reset() {
                             mode = DragMode.Ignored
-                            if (hud is GestureHud.Seek) hud = null
+                            switchArmed = false
+                            if (hud is GestureHud.Seek || hud is GestureHud.Switch) hud = null
                             hudActive = false
                         }
 
@@ -2232,10 +2277,8 @@ private fun PlayerContent(
                                     if (liveNow != null) {
                                         // Swipe up = next channel, down = previous.
                                         if (totalY < -threshold) switchChannel(1) else if (totalY > threshold) switchChannel(-1)
-                                    } else if (totalY < -threshold && player.hasNextMediaItem()) {
-                                        player.seekToNextMediaItem()
-                                    } else if (totalY > threshold && player.hasPreviousMediaItem()) {
-                                        player.seekToPreviousMediaItem()
+                                    } else if (abs(totalY) >= threshold) {
+                                        switchByGestureNow(totalY < 0f)
                                     }
                                 }
                                 else -> Unit
@@ -2320,6 +2363,22 @@ private fun PlayerContent(
                                             lastTickSecond = seekTarget / 1000
                                             tick(gs.hapticSwipeSeek)
                                         }
+                                        touch()
+                                    }
+                                    DragMode.Switch -> if (liveNow == null) {
+                                        val up = totalY < 0f
+                                        val target = switchTargetNow(up)
+                                        val armed = target != null && abs(totalY) >= 72.dp.toPx()
+                                        if (armed && !switchArmed) tick(gs.hapticSwipeSeek)
+                                        switchArmed = armed
+                                        val (place, total) = currentPlaceNow
+                                        hud = GestureHud.Switch(
+                                            up = up,
+                                            title = target?.title,
+                                            position = target?.position ?: place,
+                                            total = target?.total ?: total,
+                                            armed = armed,
+                                        )
                                         touch()
                                     }
                                     DragMode.Brightness -> {
@@ -3120,6 +3179,16 @@ private fun GestureHudPill(
                     fontWeight = FontWeight.Medium,
                 )
             }
+            is GestureHud.Switch -> Text(
+                text = (if (hud.up) "\u25B2 " else "\u25BC ") + (hud.title?.takeIf { it.isNotBlank() }?.let { "$it  " }.orEmpty()) +
+                    "${hud.position} / ${hud.total}",
+                color = Color.White.copy(alpha = if (hud.armed) 1f else 0.6f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 240.dp),
+            )
             is GestureHud.Speed -> Text(
                 text = "${speedLabel(hud.speed)}  \u25B6\u25B6",
                 color = Color.White,

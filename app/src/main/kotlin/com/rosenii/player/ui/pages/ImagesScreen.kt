@@ -13,6 +13,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.computedStateOf
@@ -93,7 +102,26 @@ fun ImagesScreen(
         updated.save(context)
     }
 
-    val columns = if (LocalConfiguration.current.screenWidthDp >= 600) 5 else 3
+    val defaultColumns = if (LocalConfiguration.current.screenWidthDp >= 600) 5 else 3
+    // Pictures per row: pinch the grid to change it (1..16); the choice is remembered.
+    var columns by remember { mutableStateOf(ImagesView.loadColumns(context, defaultColumns)) }
+    val gap = when {
+        columns <= 4 -> 4.dp
+        columns <= 8 -> 3.dp
+        else -> 2.dp
+    }
+    val corner = when {
+        columns <= 4 -> 8.dp
+        columns <= 8 -> 4.dp
+        else -> 2.dp
+    }
+    // A dense grid needs smaller thumbnails: there are many more on screen at once.
+    val thumbPx = when {
+        columns <= 3 -> 320
+        columns <= 6 -> 200
+        columns <= 10 -> 128
+        else -> 96
+    }
     val rootFolderLabel = stringResource(R.string.images_root_folder)
     // The pictures ordered by the chosen key, then grouped; [images] is the order the grid (and the viewer) shows.
     val groups = remember(library.images, view, rootFolderLabel) {
@@ -132,6 +160,22 @@ fun ImagesScreen(
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val lazyState = rememberLazyListState()
+    val entriesNow by rememberUpdatedState(entries)
+    val columnsNow by rememberUpdatedState(columns)
+    // The first picture on screen when the column count changes: the grid is scrolled back to it afterwards.
+    var anchorImage by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(entries) {
+        val anchor = anchorImage ?: return@LaunchedEffect
+        anchorImage = null
+        val row = entries.indexOfFirst { it is ImageListEntry.Row && anchor in it.start until it.start + it.count }
+        // Item 0 of the list is the count title.
+        if (row >= 0) lazyState.scrollToItem(row + 1)
+    }
+    fun firstVisibleImage(): Int? {
+        val from = lazyState.firstVisibleItemIndex - 1
+        if (from < 0) return 0
+        return entriesNow.drop(from).firstNotNullOfOrNull { (it as? ImageListEntry.Row)?.start }
+    }
     val scrollBehavior = MiuixScrollBehavior()
     val contentUnderTopBar = remember(lazyState, scrollBehavior) {
         computedStateOf { lazyState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
@@ -197,7 +241,36 @@ fun ImagesScreen(
             },
         ) { innerPadding ->
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MiuixTheme.colorScheme.surface)
+                        .pointerInput(Unit) {
+                            // Two fingers change the column count: spreading them makes the pictures bigger (fewer per
+                            // row), pinching makes them smaller. Watched before the list, which keeps its own scrolling.
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                val startColumns = columnsNow
+                                var scale = 1f
+                                var pinching = false
+                                do {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.changes.count { it.pressed } >= 2) {
+                                        pinching = true
+                                        scale *= event.calculateZoom()
+                                        val target = (startColumns / scale).roundToInt().coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+                                        if (target != columnsNow) {
+                                            if (anchorImage == null) anchorImage = firstVisibleImage()
+                                            columns = target
+                                        }
+                                    }
+                                    // Also after one finger has lifted: no scroll, fling or tap may follow a pinch.
+                                    if (pinching) event.changes.forEach { it.consume() }
+                                } while (event.changes.any { it.pressed })
+                                if (pinching) ImagesView.saveColumns(context, columnsNow)
+                            }
+                        },
+                ) {
                     PageList(lazyState, scrollBehavior, innerPadding) {
                         if (!granted) {
                             item(key = "images-permission") {
@@ -230,16 +303,17 @@ fun ImagesScreen(
                                 when (val entry = entries[entryIndex]) {
                                     is ImageListEntry.Header -> SmallTitle(text = "${entry.title} (${entry.count})")
                                     is ImageListEntry.Row -> Row(
-                                        modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = gap),
+                                        horizontalArrangement = Arrangement.spacedBy(gap),
                                     ) {
                                         for (index in entry.start until entry.start + entry.count) {
                                             ImageThumb(
                                                 source = images[index].uri,
+                                                px = thumbPx,
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .aspectRatio(1f)
-                                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                                    .clip(RoundedCornerShape(corner))
                                                     .clickable { onOpenImage(viewerImages, index) },
                                             )
                                         }

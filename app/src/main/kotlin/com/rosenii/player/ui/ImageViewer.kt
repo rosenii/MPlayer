@@ -12,6 +12,8 @@ import android.util.LruCache
 import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -66,7 +69,6 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -125,13 +127,16 @@ fun ImageViewerScreen(request: ImageViewerRequest, onBack: () -> Unit) {
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                GlassIconButton(
-                    onClick = onBack,
-                    backdrop = backdrop,
-                    size = ViewerBarHeight,
-                    style = style,
-                    shadow = GlassShadows.Float,
-                    modifier = Modifier.align(Alignment.CenterStart),
+                // The same glass panel as the title and the counter (a GlassIconButton draws a lighter material), so the
+                // three controls look alike.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(ViewerBarHeight)
+                        .glassCapsule(backdrop, capsule, style)
+                        .clip(CircleShape)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Back.toImageVector(),
@@ -299,19 +304,21 @@ private fun isLocalSource(source: String): Boolean {
 
 /** A square thumbnail of a picture of the device's library, or of a network source's file (fetched with that source's credentials). */
 @Composable
-fun ImageThumb(source: String, modifier: Modifier = Modifier) {
+fun ImageThumb(source: String, modifier: Modifier = Modifier, px: Int = 320) {
     val context = LocalContext.current
-    var image by remember(source) { mutableStateOf(ThumbCache.get(source)) }
-    LaunchedEffect(source) {
+    // Smaller thumbnails for a dense grid keep many of them in the cache; each size is cached on its own.
+    val cacheKey = "$source@$px"
+    var image by remember(cacheKey) { mutableStateOf(ThumbCache.get(cacheKey)) }
+    LaunchedEffect(cacheKey) {
         if (image == null) {
             val load: suspend () -> androidx.compose.ui.graphics.ImageBitmap? = {
                 withContext(Dispatchers.IO) {
-                    runCatching { loadImageThumb(context, source) }.getOrNull()?.asImageBitmap()
+                    runCatching { loadImageThumb(context, source, px) }.getOrNull()?.asImageBitmap()
                 }
             }
             val bitmap = if (isLocalSource(source)) load() else NetworkThumbGate.withPermit { load() }
             if (bitmap != null) {
-                ThumbCache.put(source, bitmap)
+                ThumbCache.put(cacheKey, bitmap)
                 image = bitmap
             }
         }

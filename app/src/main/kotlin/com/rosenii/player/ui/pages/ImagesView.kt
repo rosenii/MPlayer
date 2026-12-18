@@ -3,6 +3,9 @@ package com.rosenii.player.ui.pages
 import android.content.Context
 import androidx.compose.runtime.Immutable
 
+const val MIN_COLUMNS = 1
+const val MAX_COLUMNS = 16
+
 enum class ImageGroup { Folder, Date, Flat }
 
 enum class ImageSortKey { Taken, Added }
@@ -23,6 +26,16 @@ data class ImagesView(
 
         private fun prefs(context: Context) =
             context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+        private const val KEY_COLUMNS = "images_columns"
+
+        /** Pictures per row of the grid, [default] until the user pinched it to something else. */
+        fun loadColumns(context: Context, default: Int): Int =
+            prefs(context).getInt(KEY_COLUMNS, default).coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+
+        fun saveColumns(context: Context, columns: Int) {
+            prefs(context).edit().putInt(KEY_COLUMNS, columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)).apply()
+        }
 
         fun load(context: Context): ImagesView {
             val parts = prefs(context).getString(KEY, null)?.split(',') ?: return ImagesView()
