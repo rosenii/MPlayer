@@ -297,6 +297,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     var proSettings by remember { mutableStateOf(ProSettings.read(prefs)) }
     // Pages set as the app's Home from their More menu; long-pressing Home in the bottom bar switches between them.
     var homePages by remember { mutableStateOf(HomePages.read(prefs)) }
+    // The Emby source whose home page is the Home tab while LibraryKind.Emby is the app's Home.
+    var homeEmbySource by remember { mutableStateOf(prefs.getLong("home_emby_source", -1L)) }
     val player by rememberMediaController()
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
     // A site song was tapped and its stream is being resolved: the player page is already open (so it expands
@@ -2201,6 +2203,25 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         ).show()
     }
 
+    // 设为应用首页 from an Emby source's home page. Only one Emby source is the Home at a time: setting another source
+    // moves it; setting the one that is the Home takes it off.
+    val toggleEmbyHome: (Long) -> Unit = { sourceId ->
+        if (LibraryKind.Emby == homePages.active && homeEmbySource != sourceId) {
+            // Another Emby source was the Home: this one takes over.
+            homeEmbySource = sourceId
+            prefs.edit().putLong("home_emby_source", sourceId).apply()
+            Toast.makeText(context, R.string.home_page_set_toast, Toast.LENGTH_SHORT).show()
+        } else if (!proSettings.unlocked && LibraryKind.Emby != homePages.active) {
+            context.toastProLocked()
+        } else {
+            if (LibraryKind.Emby != homePages.active) {
+                homeEmbySource = sourceId
+                prefs.edit().putLong("home_emby_source", sourceId).apply()
+            }
+            toggleHomePage(LibraryKind.Emby)
+        }
+    }
+
     // The Videos / Music / Folders page. Pushed on the nav stack from Home / Media, and, when it was set as the app's
     // Home from its More menu, embedded as the Home tab ([embedded]) above [bottomPadding] of bottom bar.
     // The library ordered by each page's own sort choice. Done here, once and on a background thread, and not inside
@@ -2391,6 +2412,76 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         androidx.compose.runtime.key(picked.name) { vodSitePage(picked, "", embedded, bottomPadding) }
     }
 
+    // An Emby source's pages (its home, and what it opens): the Route.Remote page, and, when it was set as the app's Home
+    // ([embedded]), its home as the Home tab above [bottomPadding] of bottom bar.
+    val embySourcePage: @Composable (NetworkSource, EmbyProvider, String, Boolean, Dp) -> Unit =
+        { source, emby, path, embedded, bottomPadding ->
+            EmbyBrowseScreen(
+                title = source.name,
+                provider = emby,
+                sourceId = source.id,
+                onBack = popRoute,
+                onOpenFolder = { itemId -> openRoute(Route.Remote(source.id, itemId)) },
+                onPlay = { itemId, url, name, startMs, playlist ->
+                    embyPlayback = EmbyPlaybackTarget(
+                        sourceId = source.id,
+                        itemId = itemId,
+                        url = url,
+                        playSessionId = UUID.randomUUID().toString(),
+                    )
+                    startMedia(url, name, startMs, playlist = playlist)
+                },
+                initialPath = path,
+                favoriteOf = { item ->
+                    FavoriteItem(
+                        kind = FavoriteKind.EmbyTitle,
+                        name = item.displayTitle,
+                        target = item.id,
+                        sourceId = source.id,
+                        isVideo = true,
+                        thumbnailUri = emby.imageUrl(item, EmbyImageType.Primary),
+                    )
+                },
+                isFavorite = favoritesStore::isFavorite,
+                onToggleFavorite = { favoritesStore.setFavorite(it, !favoritesStore.isFavorite(it.key)) },
+                certificateTrusted = source.trustedCertSha256.isNotEmpty(),
+                onTrustCertificate = { sha256 ->
+                    NetworkSourceStore(context).setTrustedCert(source.id, sha256)
+                        ?.let {
+                            remoteSources[source.id] = it
+                            NetworkAuthRegistry.update(NetworkSourceStore(context).load())
+                        }
+                },
+                embedded = embedded,
+                bottomPadding = bottomPadding,
+                // The home page's「更多」menu: 刷新 / 设为应用首页.
+                appHome = if (path.isBlank()) {
+                    AppHomeAction(
+                        isAppHome = LibraryKind.Emby == homePages.active && homeEmbySource == source.id,
+                        onToggle = { toggleEmbyHome(source.id) },
+                    )
+                } else {
+                    null
+                },
+            )
+        }
+
+    // The Emby source set as the app's Home, as the Home tab.
+    val embyHomePage: @Composable (Boolean, Dp) -> Unit = embyHomePage@{ embedded, bottomPadding ->
+        val id = homeEmbySource
+        val source = remoteSources[id] ?: remember(id) { NetworkSourceStore(context).load().firstOrNull { it.id == id } }
+        val emby = source?.takeIf { it.type == NetworkSourceType.Emby }?.let { remember(it) { createRemoteProvider(it) } as? EmbyProvider }
+        if (source == null || emby == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(text = stringResource(R.string.aggregate_none), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            }
+            return@embyHomePage
+        }
+        // Pages opened from here (Route.Remote(id, item)) look their source up by id.
+        SideEffect { remoteSources[source.id] = source }
+        androidx.compose.runtime.key(source.id) { embySourcePage(source, emby, "", embedded, bottomPadding) }
+    }
+
     val libraryPage: @Composable (LibraryKind, String?, Boolean, Dp, Boolean, () -> Unit) -> Unit =
         libraryPage@{ kind, folderPath, embedded, bottomPadding, showTopSearch, onOpenSearch ->
         if (kind == LibraryKind.Images) {
@@ -2401,11 +2492,15 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             aggregatePage(embedded, bottomPadding)
             return@libraryPage
         }
+        if (kind == LibraryKind.Emby) {
+            embyHomePage(embedded, bottomPadding)
+            return@libraryPage
+        }
         // Videos, Music and Folders each keep their own sort / list-grid choice.
         val viewPage = when (kind) {
             LibraryKind.Videos -> ViewPage.Videos
             LibraryKind.Music -> ViewPage.Music
-            LibraryKind.Folders, LibraryKind.Images, LibraryKind.Aggregate -> ViewPage.Folders
+            LibraryKind.Folders, LibraryKind.Images, LibraryKind.Aggregate, LibraryKind.Emby -> ViewPage.Folders
         }
         val pageView = layoutSettings.view(viewPage)
         LibraryScreen(
@@ -3132,43 +3227,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     if (source != null && provider != null) {
                         val emby = provider as? EmbyProvider
                         if (source.type == NetworkSourceType.Emby && emby != null) {
-                            EmbyBrowseScreen(
-                                title = source.name,
-                                provider = emby,
-                                sourceId = source.id,
-                                onBack = popRoute,
-                                onOpenFolder = { itemId -> openRoute(Route.Remote(source.id, itemId)) },
-                                onPlay = { itemId, url, name, startMs, playlist ->
-                                    embyPlayback = EmbyPlaybackTarget(
-                                        sourceId = source.id,
-                                        itemId = itemId,
-                                        url = url,
-                                        playSessionId = UUID.randomUUID().toString(),
-                                    )
-                                    startMedia(url, name, startMs, playlist = playlist)
-                                },
-                                initialPath = route.path,
-                                favoriteOf = { item ->
-                                    FavoriteItem(
-                                        kind = FavoriteKind.EmbyTitle,
-                                        name = item.displayTitle,
-                                        target = item.id,
-                                        sourceId = source.id,
-                                        isVideo = true,
-                                        thumbnailUri = emby.imageUrl(item, EmbyImageType.Primary),
-                                    )
-                                },
-                                isFavorite = favoritesStore::isFavorite,
-                                onToggleFavorite = { favoritesStore.setFavorite(it, !favoritesStore.isFavorite(it.key)) },
-                                certificateTrusted = source.trustedCertSha256.isNotEmpty(),
-                                onTrustCertificate = { sha256 ->
-                                    NetworkSourceStore(context).setTrustedCert(source.id, sha256)
-                                        ?.let {
-                                            remoteSources[source.id] = it
-                                            NetworkAuthRegistry.update(NetworkSourceStore(context).load())
-                                        }
-                                },
-                            )
+                            embySourcePage(source, emby, route.path, false, 0.dp)
                         } else {
                             RemoteBrowserScreen(
                                 title = source.name,

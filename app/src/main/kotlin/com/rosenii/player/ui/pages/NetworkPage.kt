@@ -1036,6 +1036,7 @@ fun NetworkPage(
                     val cover by rememberSiteCover(entry)
                     AggregateCard(
                         siteName = choice?.name,
+                        groupName = aggregateSites.firstOrNull { g -> g.choices.any { it.key == choice?.key } }?.name,
                         cover = cover,
                         onClick = { entry?.let(onOpenSite) },
                         noSubscription = state.subscriptions.isEmpty(),
@@ -1053,6 +1054,7 @@ fun NetworkPage(
                     val cover by rememberLiveCover(entry)
                     AggregateCard(
                         siteName = choice?.name,
+                        groupName = aggregateLives.firstOrNull { g -> g.choices.any { it.key == choice?.key } }?.name,
                         cover = cover,
                         onClick = { entry?.let(onOpenLive) },
                         noSubscription = state.subscriptions.isEmpty(),

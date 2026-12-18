@@ -264,7 +264,7 @@ fun MainShell(
     val networkSearch = destination == Destination.Network && networkState.tab == 1 &&
         networkState.subTab == SUBTAB_SITES && proUnlocked
     // The Images page has no search of its own, so as the Home tab it offers none either; the 聚合 page has its own search button.
-    val searchAvailable = (destination == Destination.Home && homeKind != LibraryKind.Images && homeKind != LibraryKind.Aggregate) ||
+    val searchAvailable = (destination == Destination.Home && homeKind != LibraryKind.Images && homeKind != LibraryKind.Aggregate && homeKind != LibraryKind.Emby) ||
         destination == Destination.Browse || networkSearch
     // While audio plays (music, or a video played as audio only) the bottom search button turns into a
     // spinning cover that reopens the player, and search moves to the top bar.
@@ -742,11 +742,11 @@ fun MainShell(
                     )
                     homePages.pages.forEach { kind ->
                         HomeChoiceRow(
-                            title = stringResource(
+                            title = if (kind == LibraryKind.Emby) "Emby" else stringResource(
                                 when (kind) {
                                     LibraryKind.Videos -> R.string.browse_videos
                                     LibraryKind.Music -> R.string.browse_music
-                                    LibraryKind.Folders -> R.string.browse_folders
+                                    LibraryKind.Folders, LibraryKind.Emby -> R.string.browse_folders
                                     LibraryKind.Images -> R.string.browse_images
                                     LibraryKind.Aggregate -> R.string.aggregate_title
                                 },

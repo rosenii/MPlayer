@@ -72,6 +72,9 @@ import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
@@ -260,6 +263,8 @@ private val CoverShifts = floatArrayOf(-0.10f, 0.04f, -0.04f, 0.08f)
 @Composable
 fun AggregateCard(
     siteName: String?,
+    /** The subscription the chosen site belongs to; shown under the title at the top left. */
+    groupName: String?,
     cover: AggregateCover?,
     onClick: () -> Unit,
     onPick: () -> Unit,
@@ -298,25 +303,29 @@ fun AggregateCard(
             ),
         onClick = onClick,
     ) {
+        // The capsule is glass: it samples the collage and scrims below it.
+        val backdrop = rememberLayerBackdrop()
         Box(modifier = Modifier.fillMaxSize().clip(shape)) {
             val primary = MiuixTheme.colorScheme.primary
-            Box(
-                modifier = Modifier.fillMaxSize().background(
-                    Brush.linearGradient(listOf(primary.copy(alpha = 0.55f), primary.copy(alpha = 0.18f))),
-                ),
-            )
-            if (cover != null) CoverCollage(cover)
-            // A scrim keeps the white text readable over any cover: dark on the left and at the bottom.
-            Box(
-                modifier = Modifier.fillMaxSize().background(
-                    Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.62f), Color.Black.copy(alpha = 0.12f))),
-                ),
-            )
-            Box(
-                modifier = Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.38f))),
-                ),
-            )
+            Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                Box(
+                    modifier = Modifier.fillMaxSize().background(
+                        Brush.linearGradient(listOf(primary.copy(alpha = 0.55f), primary.copy(alpha = 0.18f))),
+                    ),
+                )
+                if (cover != null) CoverCollage(cover)
+                // A scrim keeps the white text readable over any cover: dark on the left and at the bottom.
+                Box(
+                    modifier = Modifier.fillMaxSize().background(
+                        Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.62f), Color.Black.copy(alpha = 0.12f))),
+                    ),
+                )
+                Box(
+                    modifier = Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.38f))),
+                    ),
+                )
+            }
             Column(modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp).fillMaxWidth(0.62f)) {
                 Text(
                     text = stringResource(R.string.aggregate_title),
@@ -326,7 +335,7 @@ fun AggregateCard(
                     maxLines = 1,
                 )
                 Text(
-                    text = siteName ?: stringResource(R.string.aggregate_none),
+                    text = groupName ?: stringResource(R.string.aggregate_none),
                     color = Color.White.copy(alpha = 0.78f),
                     fontSize = MiuixTheme.textStyles.body2.fontSize,
                     maxLines = 2,
@@ -338,6 +347,7 @@ fun AggregateCard(
                 label = if (noSubscription) stringResource(R.string.aggregate_add_subscription) else siteName ?: stringResource(R.string.aggregate_select_site),
                 onClick = if (noSubscription) onAddSubscription else onPick,
                 anchor = anchor,
+                backdrop = backdrop,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp),
             )
         }
@@ -379,16 +389,25 @@ private fun CoverCollage(cover: AggregateCover) {
 
 /** The「选择站点」capsule in the card's bottom-right corner; it is the anchor the picker menu unfolds from. */
 @Composable
-fun SelectSiteCapsule(label: String, onClick: () -> Unit, anchor: GlassPopupAnchor, modifier: Modifier = Modifier) {
-    Box(
+fun SelectSiteCapsule(
+    label: String,
+    onClick: () -> Unit,
+    anchor: GlassPopupAnchor,
+    modifier: Modifier = Modifier,
+    /** What the glass samples: the card's collage. */
+    backdrop: Backdrop? = null,
+) {
+    // Always the dark glass: the capsule sits on the card's dark scrim, whatever the app theme is.
+    val style = remember { GlassDefaults.style(true) }
+    GlassIconButton(
+        onClick = onClick,
+        backdrop = backdrop,
+        style = style,
+        size = 32.dp,
         modifier = modifier
+            .width((label.length * 14 + 28).dp.coerceIn(88.dp, 160.dp))
             .height(32.dp)
-            .widthIn(min = 88.dp, max = 160.dp)
-            .glassPopupAnchor(anchor, cornerRadius = 16.dp, floating = true)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.26f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .glassPopupAnchor(anchor, cornerRadius = 16.dp, floating = true),
     ) {
         Text(
             text = label,

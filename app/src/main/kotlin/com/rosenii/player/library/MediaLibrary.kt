@@ -34,6 +34,9 @@ enum class LibraryKind {
 
     /** 聚合: the chosen subscription site's home page; only ever the Home tab's page (it is not a library list). */
     Aggregate,
+
+    /** An Emby source's home page; only ever the Home tab's page. Which source is kept apart (see MPlayerApp's home_emby_source). */
+    Emby,
 }
 
 /**
@@ -101,7 +104,7 @@ data class MediaLibrary(
         LibraryKind.Music -> copy(items = music)
         LibraryKind.Folders -> this
         LibraryKind.Images -> copy(items = images)
-        LibraryKind.Aggregate -> this
+        LibraryKind.Aggregate, LibraryKind.Emby -> this
     }
 
     private companion object {
