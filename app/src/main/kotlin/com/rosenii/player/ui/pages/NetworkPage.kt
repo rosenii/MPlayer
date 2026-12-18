@@ -180,6 +180,8 @@ enum class SourceStatus { Connected, Failed }
 class NetworkPageState(
     val addAnchor: GlassPopupAnchor,
     val moreAnchor: GlassPopupAnchor,
+    /** The anchor the「聚合」card's capsule gives its picker menu (made by [rememberGlassPopupAnchor], which animates its value fade). */
+    val aggregateAnchor: GlassPopupAnchor,
     private val store: NetworkSourceStore,
     private val subscriptionStore: SubscriptionStore,
     private val scope: CoroutineScope,
@@ -191,6 +193,11 @@ class NetworkPageState(
     var tab by mutableIntStateOf(0)
     /** Under 订阅源: 0 = 站点, 1 = IPTV, 2 = 订阅 (where imported subscriptions live). */
     var subTab by mutableIntStateOf(SUBTAB_SITES)
+    /** The「聚合」card's picker menu: which section's menu is open (null = closed); the capsule it unfolds from is [aggregateAnchor]. */
+    var aggregateMenu by mutableStateOf<AggregateKind?>(null)
+    /** The menus' content, kept here by the page for [NetworkPageOverlays] (which has no private-item set of its own). */
+    var aggregateSiteGroups by mutableStateOf<List<AggregateGroup>>(emptyList())
+    var aggregateLiveGroups by mutableStateOf<List<AggregateGroup>>(emptyList())
     var subscriptions by mutableStateOf<List<Subscription>>(emptyList())
         private set
     /** What a 站点 card shows: green / red dot, or "暂不支持" for site types this app cannot run. */
@@ -875,6 +882,7 @@ fun rememberNetworkPageState(appScope: Boolean = false): NetworkPageState {
     val context = LocalContext.current
     val addAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
+    val aggregateAnchor = rememberGlassPopupAnchor()
     val composeScope = rememberCoroutineScope()
     // The music page adds subscriptions from a dialog that closes at once: their download must outlive that page.
     val scope = if (appScope) AppSubscriptionScope else composeScope
@@ -884,7 +892,7 @@ fun rememberNetworkPageState(appScope: Boolean = false): NetworkPageState {
     var savedTab by rememberSaveable { mutableIntStateOf(0) }
     var savedSubTab by rememberSaveable { mutableIntStateOf(SUBTAB_SITES) }
     val state = remember {
-        NetworkPageState(addAnchor, moreAnchor, NetworkSourceStore(context), SubscriptionStore(context), scope, context.applicationContext)
+        NetworkPageState(addAnchor, moreAnchor, aggregateAnchor, NetworkSourceStore(context), SubscriptionStore(context), scope, context.applicationContext)
             .also {
                 it.tab = savedTab
                 it.subTab = savedSubTab
@@ -1000,6 +1008,14 @@ fun NetworkPage(
         if (after != null) dragOffset += (before - after).toFloat()
     }
 
+    // 聚合: the usable sites / IPTV lists by subscription, for the card's menu.
+    val aggregateSites = if (state.tab == 1 && state.subTab == SUBTAB_SITES) siteAggregateGroups(state.subscriptions, privateKeys) else emptyList()
+    val aggregateLives = if (state.tab == 1 && state.subTab == 1) liveAggregateGroups(state.subscriptions, privateKeys) else emptyList()
+    SideEffect {
+        state.aggregateSiteGroups = aggregateSites
+        state.aggregateLiveGroups = aggregateLives
+    }
+
     PageList(listState, scrollBehavior, contentPadding) {
         if (state.tab == 1) {
             item(key = "subscription-title") {
@@ -1012,6 +1028,33 @@ fun NetworkPage(
                         },
                     ),
                 )
+            }
+            if (state.subTab == 0 && aggregateSites.isNotEmpty() && !state.selectionMode) {
+                item(key = "aggregate-site") {
+                    val choice = aggregateSites.resolve(AggregateSelection.get(context, AggregateKind.Site))
+                    val entry = choice?.let { c -> siteEntries.firstOrNull { it.name == c.key } }
+                    val cover by rememberSiteCover(entry)
+                    AggregateCard(
+                        siteName = choice?.name,
+                        cover = cover,
+                        onClick = { entry?.let(onOpenSite) },
+                        onPick = { state.aggregateMenu = AggregateKind.Site },
+                        anchor = state.aggregateAnchor,
+                    )
+                }
+            } else if (state.subTab == 1 && aggregateLives.isNotEmpty() && !state.selectionMode) {
+                item(key = "aggregate-iptv") {
+                    val choice = aggregateLives.resolve(AggregateSelection.get(context, AggregateKind.Iptv))
+                    val entry = choice?.let { c -> liveEntries.firstOrNull { VodLiveChecker.key(it) == c.key } }
+                    val cover by rememberLiveCover(entry)
+                    AggregateCard(
+                        siteName = choice?.name,
+                        cover = cover,
+                        onClick = { entry?.let(onOpenLive) },
+                        onPick = { state.aggregateMenu = AggregateKind.Iptv },
+                        anchor = state.aggregateAnchor,
+                    )
+                }
             }
             if (state.subTab == 0) {
                 // 站点: the `sites` of every subscription; repeated names get _1, _2, …
@@ -1597,7 +1640,7 @@ private fun StatusDot(status: SourceStatus, modifier: Modifier = Modifier) {
     )
 }
 
-private fun siteFavorite(entry: VodSiteEntry): FavoriteItem =
+internal fun siteFavorite(entry: VodSiteEntry): FavoriteItem =
     FavoriteItem(kind = FavoriteKind.VodSite, name = entry.name, target = entry.name)
 
 /**
@@ -1612,7 +1655,7 @@ fun subscriptionSearchGroups(state: NetworkPageState, privateKeys: Set<String>):
     return state.subscriptions.mapNotNull { sub -> valid[sub.id]?.let { SearchSiteGroup(sub.id, sub.name, it) } }
 }
 
-private fun liveFavorite(entry: VodLiveEntry): FavoriteItem =
+internal fun liveFavorite(entry: VodLiveEntry): FavoriteItem =
     FavoriteItem(kind = FavoriteKind.VodLive, name = entry.name, target = entry.live.url)
 
 /**
@@ -2327,6 +2370,21 @@ fun BoxScope.NetworkPageOverlays(
         ),
         onConfirm = { state.confirmDeleteSelected() },
         onDismiss = { state.cancelDeleteSelected() },
+    )
+
+    // 聚合 card's「选择站点」menu. The kind is kept while the menu folds away, so its rows do not change mid-animation.
+    val aggregateContext = LocalContext.current
+    var aggregateKind by remember { mutableStateOf(AggregateKind.Site) }
+    state.aggregateMenu?.let { aggregateKind = it }
+    AggregateMenu(
+        show = state.aggregateMenu != null,
+        onDismissRequest = { state.aggregateMenu = null },
+        anchor = state.aggregateAnchor,
+        backdrop = backdrop,
+        groups = if (aggregateKind == AggregateKind.Iptv) state.aggregateLiveGroups else state.aggregateSiteGroups,
+        selectedKey = (if (aggregateKind == AggregateKind.Iptv) state.aggregateLiveGroups else state.aggregateSiteGroups)
+            .resolve(AggregateSelection.get(aggregateContext, aggregateKind))?.key,
+        onSelect = { choice -> AggregateSelection.set(aggregateContext, aggregateKind, choice.key) },
     )
 }
 

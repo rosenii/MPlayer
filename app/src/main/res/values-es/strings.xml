@@ -764,6 +764,10 @@
     <string name="images_sort_by_added">Ordenar por fecha de adición</string>
     <string name="images_root_folder">Raíz del almacenamiento</string>
     <string name="discover_radio_bind">Vincular sitios / fuentes</string>
+    <string name="aggregate_title">Agregado</string>
+    <string name="aggregate_select_site">Elegir sitio</string>
+    <string name="aggregate_load_more">Toca para cargar más</string>
+    <string name="aggregate_none">Sin sitio</string>
     <string name="radio_bind_tab_audio">Fuentes</string>
     <string name="radio_bind_button">Vincular %d</string>
     <string name="radio_bind_done">%d vinculados</string>

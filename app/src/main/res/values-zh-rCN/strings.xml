@@ -1063,6 +1063,10 @@
     <string name="playlists_pick_empty">还没有歌单，请先在歌单页面新建。</string>
     <string name="playlists_pick_done">已加入「%1$s」</string>
     <string name="discover_radio_bind">绑定站点/音源</string>
+    <string name="aggregate_title">聚合</string>
+    <string name="aggregate_select_site">选择站点</string>
+    <string name="aggregate_load_more">点击加载更多</string>
+    <string name="aggregate_none">暂无站点</string>
     <string name="radio_bind_tab_audio">音源</string>
     <string name="radio_bind_button">绑定%d个站点/音源</string>
     <string name="radio_bind_done">已绑定 %d 个站点/音源</string>

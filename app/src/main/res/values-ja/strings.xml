@@ -753,6 +753,10 @@
     <string name="images_sort_by_added">追加日時で並べ替え</string>
     <string name="images_root_folder">ストレージのルート</string>
     <string name="discover_radio_bind">サイト/音源を連携</string>
+    <string name="aggregate_title">集約</string>
+    <string name="aggregate_select_site">サイトを選択</string>
+    <string name="aggregate_load_more">タップしてさらに読み込む</string>
+    <string name="aggregate_none">サイトなし</string>
     <string name="radio_bind_tab_audio">音源</string>
     <string name="radio_bind_button">%d 件を連携</string>
     <string name="radio_bind_done">%d 件を連携しました</string>

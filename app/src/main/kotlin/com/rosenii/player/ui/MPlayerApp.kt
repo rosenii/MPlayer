@@ -122,6 +122,11 @@ import com.rosenii.player.player.playQueue
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.AboutScreen
+import com.rosenii.player.ui.pages.AggregateKind
+import com.rosenii.player.ui.pages.AggregateSelection
+import com.rosenii.player.ui.pages.SiteSwitcher
+import com.rosenii.player.ui.pages.liveAggregateGroups
+import com.rosenii.player.ui.pages.siteAggregateGroups
 import com.rosenii.player.ui.pages.CacheDownloadsScreen
 import com.rosenii.player.ui.pages.ImagesScreen
 import com.rosenii.player.ui.pages.DebugScreen
@@ -2905,7 +2910,25 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             area = stringResource(R.string.vod_area),
                         )
                         val provider = remember(siteEntry, labels) { VodProvider(context, siteEntry.site, siteEntry.spider, labels) }
+                        // The home page's「选择站点」capsule: switches to another site of the subscriptions in place.
+                        val siteSwitcher = if (route.path.isBlank()) {
+                            val subs = remember(route) { SubscriptionStore(context).load() }
+                            val groups = remember(subs, privateKeys) { siteAggregateGroups(subs, privateKeys) }
+                            SiteSwitcher(groups, route.site) { choice ->
+                                AggregateSelection.set(context, AggregateKind.Site, choice.key)
+                                if (choice.key != route.site) {
+                                    VodAggregate.sites(subs).firstOrNull { it.name == choice.key }?.let { picked ->
+                                        vodSites[picked.name] = picked
+                                        popRoute()
+                                        openRoute(Route.Vod(picked.name))
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        }
                         EmbyBrowseScreen(
+                            siteSwitcher = siteSwitcher,
                             title = route.site,
                             provider = provider,
                             // Negative, so it never matches a configured network source's id.
@@ -2949,7 +2972,24 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     if (listEntry != null) {
                         val ungrouped = stringResource(R.string.iptv_ungrouped)
                         val provider = remember(listEntry, ungrouped) { IptvProvider(listEntry.live, ungrouped) }
+                        val siteSwitcher = if (route.path.isBlank()) {
+                            val subs = remember(route) { SubscriptionStore(context).load() }
+                            val groups = remember(subs, privateKeys) { liveAggregateGroups(subs, privateKeys) }
+                            SiteSwitcher(groups, route.key) { choice ->
+                                AggregateSelection.set(context, AggregateKind.Iptv, choice.key)
+                                if (choice.key != route.key) {
+                                    VodAggregate.lives(subs).firstOrNull { VodLiveChecker.key(it) == choice.key }?.let { picked ->
+                                        iptvLists[choice.key] = picked
+                                        popRoute()
+                                        openRoute(Route.Iptv(choice.key))
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        }
                         EmbyBrowseScreen(
+                            siteSwitcher = siteSwitcher,
                             title = listEntry.name,
                             provider = provider,
                             sourceId = -1L - (route.key.hashCode().toLong() and 0x7fffffffL),

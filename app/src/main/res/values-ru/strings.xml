@@ -771,6 +771,10 @@
     <string name="images_sort_by_added">Сортировать по дате добавления</string>
     <string name="images_root_folder">Корень хранилища</string>
     <string name="discover_radio_bind">Привязать сайты / источники</string>
+    <string name="aggregate_title">Сводка</string>
+    <string name="aggregate_select_site">Выбрать сайт</string>
+    <string name="aggregate_load_more">Нажмите, чтобы загрузить ещё</string>
+    <string name="aggregate_none">Нет сайта</string>
     <string name="radio_bind_tab_audio">Источники</string>
     <string name="radio_bind_button">Привязать: %d</string>
     <string name="radio_bind_done">Привязано: %d</string>

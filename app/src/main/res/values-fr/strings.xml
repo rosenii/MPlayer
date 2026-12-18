@@ -764,6 +764,10 @@
     <string name="images_sort_by_added">Trier par date d’ajout</string>
     <string name="images_root_folder">Racine du stockage</string>
     <string name="discover_radio_bind">Lier sites / sources</string>
+    <string name="aggregate_title">Agrégé</string>
+    <string name="aggregate_select_site">Choisir un site</string>
+    <string name="aggregate_load_more">Appuyer pour en charger plus</string>
+    <string name="aggregate_none">Aucun site</string>
     <string name="radio_bind_tab_audio">Sources</string>
     <string name="radio_bind_button">Lier %d</string>
     <string name="radio_bind_done">%d lié(s)</string>

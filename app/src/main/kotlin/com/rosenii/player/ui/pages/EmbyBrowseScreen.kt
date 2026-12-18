@@ -140,6 +140,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -206,6 +207,8 @@ fun EmbyBrowseScreen(
     favoriteOf: ((EmbyItem) -> FavoriteItem)? = null,
     isFavorite: (key: String) -> Boolean = { false },
     onToggleFavorite: (FavoriteItem) -> Unit = {},
+    /** A site's home page: the「选择站点」capsule right of the back button, to switch to another site. Null = none. */
+    siteSwitcher: SiteSwitcher? = null,
 ) {
     CompositionLocalProvider(LocalEmbyItemRoute provides (routeOf ?: { id -> Route.Remote(sourceId, id) })) {
         EmbyBrowseScreenContent(
@@ -223,6 +226,7 @@ fun EmbyBrowseScreen(
             favoriteOf = favoriteOf,
             isFavorite = isFavorite,
             onToggleFavorite = onToggleFavorite,
+            siteSwitcher = siteSwitcher,
         )
     }
 }
@@ -246,6 +250,7 @@ private fun EmbyBrowseScreenContent(
     favoriteOf: ((EmbyItem) -> FavoriteItem)? = null,
     isFavorite: (key: String) -> Boolean = { false },
     onToggleFavorite: (FavoriteItem) -> Unit = {},
+    siteSwitcher: SiteSwitcher? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -545,6 +550,7 @@ private fun EmbyBrowseScreenContent(
                     onOpenDetail = openFolder,
                     onSearch = { searchExpanded = true },
                     searchExpanded = searchExpanded,
+                    siteSwitcher = siteSwitcher,
                 )
 
                 is EmbyLoad.Children -> EmbyCategoryView(
@@ -706,6 +712,7 @@ private fun EmbyHomeView(
     onOpenDetail: (EmbyItem) -> Unit,
     onSearch: () -> Unit,
     searchExpanded: Boolean,
+    siteSwitcher: SiteSwitcher? = null,
 ) {
     EmbyStatusBarIcons(darkBackground = false)
     val listState = rememberLazyListState()
@@ -730,6 +737,7 @@ private fun EmbyHomeView(
         onRefresh = onRefresh,
         onSearch = onSearch,
         searchExpanded = searchExpanded,
+        siteSwitcher = siteSwitcher,
     ) {
         LazyColumn(
             state = listState,
@@ -1971,6 +1979,8 @@ private fun EmbyHeroScaffold(
     searchExpanded: Boolean = false,
     favorited: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
+    /** Home pages only:「选择站点」capsule right of the back button. */
+    siteSwitcher: SiteSwitcher? = null,
     content: @Composable () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -1979,67 +1989,89 @@ private fun EmbyHeroScaffold(
     val blurEnabled = isRuntimeShaderSupported()
     val contentUnderTopBar = remember(listState) { computedStateOf { listState.canScrollBackward } }
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = searchBarAlpha.value }
-            .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
-        topBar = {
-            GlassTopAppBar(
-                contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
-                title = "",
-                isContentScrolled = contentUnderTopBar.value,
-                backdrop = backdrop,
-                scrollBehavior = scrollBehavior,
-                progressiveBlur = blurEnabled,
-                style = style,
-                navigationIcon = {
-                    GlassIconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                            contentDescription = stringResource(R.string.player_back),
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                },
-                actions = {
-                    if (onSearch != null) GlassIconButton(onClick = onSearch) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Search.toImageVector(),
-                            contentDescription = stringResource(R.string.emby_search_hint),
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(ActionButtonGap))
-                    if (onToggleFavorite != null) {
-                        GlassIconButton(onClick = onToggleFavorite) {
+    val switchAnchor = rememberGlassPopupAnchor()
+    var showSwitchMenu by remember { mutableStateOf(false) }
+    // The menu has to share a box with its capsule's popup layer, outside the layer that holds the page content.
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = searchBarAlpha.value }
+                .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
+            topBar = {
+                GlassTopAppBar(
+                    contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
+                    title = "",
+                    isContentScrolled = contentUnderTopBar.value,
+                    backdrop = backdrop,
+                    scrollBehavior = scrollBehavior,
+                    progressiveBlur = blurEnabled,
+                    style = style,
+                    navigationIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            GlassIconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                                    contentDescription = stringResource(R.string.player_back),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
+                            if (siteSwitcher != null) {
+                                Spacer(Modifier.width(8.dp))
+                                SelectSiteTopBarButton(onClick = { showSwitchMenu = true }, anchor = switchAnchor)
+                            }
+                        }
+                    },
+                    actions = {
+                        if (onSearch != null) GlassIconButton(onClick = onSearch) {
                             Icon(
-                                imageVector = if (favorited) StarFillIcon else StarOutlineIcon,
-                                contentDescription = stringResource(R.string.manage_favorite),
+                                imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                                contentDescription = stringResource(R.string.emby_search_hint),
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(26.dp),
                             )
                         }
                         Spacer(Modifier.width(ActionButtonGap))
-                    }
-                    GlassIconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                            contentDescription = stringResource(R.string.network_refresh),
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                },
+                        if (onToggleFavorite != null) {
+                            GlassIconButton(onClick = onToggleFavorite) {
+                                Icon(
+                                    imageVector = if (favorited) StarFillIcon else StarOutlineIcon,
+                                    contentDescription = stringResource(R.string.manage_favorite),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(ActionButtonGap))
+                        }
+                        GlassIconButton(onClick = onRefresh) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                                contentDescription = stringResource(R.string.network_refresh),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    },
+                )
+            },
+        ) { _ ->
+            // The layer holds the page colour as well as the content, as on the category page; a layer with only the
+            // list in it has holes where the bar and the buttons sample, which showed as dark blotches.
+            Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                Box(modifier = Modifier.fillMaxSize().background(background)) { content() }
+            }
+        }
+        if (siteSwitcher != null) {
+            AggregateMenu(
+                show = showSwitchMenu,
+                onDismissRequest = { showSwitchMenu = false },
+                anchor = switchAnchor,
+                backdrop = backdrop,
+                groups = siteSwitcher.groups,
+                selectedKey = siteSwitcher.selectedKey,
+                onSelect = siteSwitcher.onSelect,
             )
-        },
-    ) { _ ->
-        // The layer holds the page colour as well as the content, as on the category page; a layer with only the
-        // list in it has holes where the bar and the buttons sample, which showed as dark blotches.
-        Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            Box(modifier = Modifier.fillMaxSize().background(background)) { content() }
         }
     }
 }
