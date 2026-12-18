@@ -7,10 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.network.CastDevice
+import com.rosenii.player.network.CastDispatch
 import com.rosenii.player.network.CastMediaServer
 import com.rosenii.player.network.DlnaCast
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * 音乐流转: the song that is playing is handed to a DLNA renderer on the local network. While [device] is set the
@@ -36,11 +35,8 @@ object MusicCast {
 
     /** Sends [uri] to [target] and starts it. Becomes the active device when the renderer accepts it. */
     suspend fun push(context: Context, target: CastDevice, uri: Uri, title: String): Boolean {
-        val local = uri.scheme == "content" || uri.scheme == "file"
         lastPushAt = SystemClock.elapsedRealtime()
-        val url = if (local) withContext(Dispatchers.IO) { CastMediaServer.publish(context, uri) } else uri.toString()
-        val ok = url != null &&
-            DlnaCast.play(target, url, title, if (local) CastMediaServer.mime else "audio/*", audio = true)
+        val ok = CastDispatch.send(context, target, uri, title, audio = true)
         lastPushAt = SystemClock.elapsedRealtime()
         if (ok) {
             device = target

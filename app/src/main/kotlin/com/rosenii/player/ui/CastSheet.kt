@@ -53,7 +53,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import com.rosenii.player.R
 import com.rosenii.player.network.CastDevice
-import com.rosenii.player.network.CastMediaServer
+import com.rosenii.player.network.CastDispatch
 import com.rosenii.player.network.DlnaCast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -189,10 +189,9 @@ fun CastSheet(
                                 } else {
                                     sending = true
                                     scope.launch {
-                                        // A phone file is served over HTTP by this app; a network video goes as it is.
-                                        val local = uri.scheme == "content" || uri.scheme == "file"
-                                        val target = if (local) withContext(Dispatchers.IO) { CastMediaServer.publish(context, uri) } else url
-                                        val ok = target != null && DlnaCast.play(device, target, title, if (local) CastMediaServer.mime else "video/*")
+                                        // A phone file is served over HTTP by this app; a network video goes as it is, or
+                                        // through this app when the device could not open it by itself (headers, https, HLS …).
+                                        val ok = CastDispatch.send(context, device, uri, title)
                                         sending = false
                                         if (ok) {
                                             player.pause()

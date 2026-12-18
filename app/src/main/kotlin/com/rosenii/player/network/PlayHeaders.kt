@@ -75,6 +75,9 @@ object PlayHeaders {
         }
     }
 
+    /** True when requests to [host] carry headers a subscription registered (a cast renderer cannot send those itself). */
+    fun hasFor(host: String): Boolean = byHost[host] != null || liveByHost[host] != null
+
     val interceptor: Interceptor = Interceptor { chain ->
         val request = chain.request()
         val host = request.url.host

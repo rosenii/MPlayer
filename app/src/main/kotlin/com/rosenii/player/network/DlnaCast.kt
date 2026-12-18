@@ -5,6 +5,7 @@ import android.net.wifi.WifiManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.net.DatagramPacket
@@ -110,20 +111,67 @@ object DlnaCast {
         device: CastDevice,
         url: String,
         title: String,
-        mime: String = "video/*",
+        mime: String = "video/mp4",
         audio: Boolean = false,
     ): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val metadata = didl(url, title, mime, audio)
-            val set = soap(
+            fun set(metadata: String) = soap(
                 device.controlUrl,
                 "SetAVTransportURI",
                 "<InstanceID>0</InstanceID><CurrentURI>${xmlEscape(url)}</CurrentURI>" +
                     "<CurrentURIMetaData>${xmlEscape(metadata)}</CurrentURIMetaData>",
             )
-            if (!set) return@runCatching false
-            soap(device.controlUrl, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
-        }.getOrDefault(false)
+            // Some renderers answer 714 / 716 to metadata they dislike: the bare address is tried once more.
+            if (!set(didl(url, title, mime, audio)) && !set("")) {
+                logFailure(device, "SetAVTransportURI", url, mime)
+                return@runCatching false
+            }
+            // A renderer that is still loading the address answers Play with 701 (transition): try again shortly.
+            repeat(5) { attempt ->
+                if (soap(device.controlUrl, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")) return@runCatching true
+                if (attempt < 4) delay(500)
+            }
+            logFailure(device, "Play", url, mime)
+            false
+        }.getOrElse { e ->
+            if (e is CancellationException) throw e
+            logFailure(device, "exception ${e.javaClass.simpleName}", url, mime)
+            false
+        }
+    }
+
+    /**
+     * After [play] was accepted: waits a few seconds to see whether the renderer really starts. A renderer that cannot open the
+     * address accepts the commands and then drops to STOPPED / NO_MEDIA_PRESENT. True when it plays (or when it never says).
+     */
+    suspend fun awaitStarted(device: CastDevice, timeoutMs: Long = 8_000L): Boolean = withContext(Dispatchers.IO) {
+        var polls = 0
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            delay(500)
+            polls++
+            val state = status(device)?.state ?: return@withContext true
+            when (state) {
+                "PLAYING", "PAUSED_PLAYBACK" -> return@withContext true
+                // Some renderers show STOPPED for a moment while they connect: only a stop that stays counts.
+                "STOPPED", "NO_MEDIA_PRESENT" -> if (polls >= 6) return@withContext false
+            }
+        }
+        // Still connecting (TRANSITIONING) after the time: leave it to the renderer.
+        status(device)?.state.let { it != "STOPPED" && it != "NO_MEDIA_PRESENT" }
+    }
+
+    /** The MIME type to announce for a network [url] when the phone does not relay it. */
+    fun mimeFor(url: String, audio: Boolean): String = CastMediaServer.mimeForUrl(url, audio)
+
+    @Volatile
+    private var lastFault = ""
+
+    private fun logFailure(device: CastDevice, step: String, url: String, mime: String) {
+        com.rosenii.player.AppLog.playback(
+            "Cast failed: ${device.name}",
+            "step: $step\nfault: $lastFault\nmime: $mime\nurl: ${com.rosenii.player.AppLog.redact(url)}",
+        )
     }
 
     /** Pauses the device's current item. */
@@ -229,7 +277,11 @@ object DlnaCast {
             conn.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
             conn.setRequestProperty("SOAPAction", "\"$SERVICE_AVTRANSPORT#$action\"")
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            if (conn.responseCode !in 200..299) return null
+            if (conn.responseCode !in 200..299) {
+                val fault = runCatching { conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } }.getOrNull().orEmpty()
+                lastFault = "$action HTTP ${conn.responseCode} ${tag(fault, "errorCode").orEmpty()} ${tag(fault, "errorDescription").orEmpty()}".trim()
+                return null
+            }
             return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             conn.disconnect()
@@ -256,7 +308,13 @@ object DlnaCast {
             "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
             "<item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>${xmlEscape(title.ifBlank { if (audio) "Audio" else "Video" })}</dc:title>" +
             "<upnp:class>${if (audio) "object.item.audioItem.musicTrack" else "object.item.videoItem"}</upnp:class>" +
-            "<res protocolInfo=\"http-get:*:$mime:*\">${xmlEscape(url)}</res></item></DIDL-Lite>"
+            "<res protocolInfo=\"http-get:*:$mime:${protocolFeatures(mime)}\">${xmlEscape(url)}</res></item></DIDL-Lite>"
+
+    /** The fourth field of protocolInfo: streams (HLS) cannot be sought by byte range, files can. */
+    private fun protocolFeatures(mime: String): String {
+        val seekable = !mime.contains("mpegurl", ignoreCase = true)
+        return "DLNA.ORG_OP=${if (seekable) "01" else "00"};DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+    }
 
     private fun xmlEscape(text: String): String =
         text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
