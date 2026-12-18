@@ -60,6 +60,8 @@ import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.VodSiteStatus
 import com.rosenii.player.ui.EmbyImage
 import com.rosenii.player.ui.PageHorizontalPadding
+import com.rosenii.player.ui.Route
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -266,6 +268,12 @@ fun AggregateCard(
     /** No subscription at all: the capsule reads「添加订阅」and opens the add dialog ([onAddSubscription]). */
     noSubscription: Boolean = false,
     onAddSubscription: () -> Unit = {},
+    /**
+     * The page the card opens (the site's / IPTV list's home): it expands out of the card in one continuous motion
+     * (一镜到底) and folds back into it. Null (nothing chosen) = no transition.
+     */
+    sourceRoute: Route? = null,
+    sourceKey: String? = null,
 ) {
     val shape = RoundedCornerShape(CardDefaults.CornerRadius)
     Card(
@@ -273,7 +281,21 @@ fun AggregateCard(
             .fillMaxWidth()
             .padding(horizontal = PageHorizontalPadding)
             .padding(bottom = 8.dp)
-            .height(AggregateCardHeight),
+            .height(AggregateCardHeight)
+            .then(
+                if (sourceRoute != null) {
+                    Modifier.navTransitionSource(
+                        route = sourceRoute,
+                        cornerRadius = CardDefaults.CornerRadius,
+                        // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
+                        shape = shape,
+                        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                        sourceKey = sourceKey,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         onClick = onClick,
     ) {
         Box(modifier = Modifier.fillMaxSize().clip(shape)) {

@@ -31,6 +31,9 @@ enum class LibraryKind {
 
     /** 图像和写真: only ever the Home tab's page (its list lives in ImagesScreen, not LibraryScreen). */
     Images,
+
+    /** 聚合: the chosen subscription site's home page; only ever the Home tab's page (it is not a library list). */
+    Aggregate,
 }
 
 /**
@@ -98,6 +101,7 @@ data class MediaLibrary(
         LibraryKind.Music -> copy(items = music)
         LibraryKind.Folders -> this
         LibraryKind.Images -> copy(items = images)
+        LibraryKind.Aggregate -> this
     }
 
     private companion object {

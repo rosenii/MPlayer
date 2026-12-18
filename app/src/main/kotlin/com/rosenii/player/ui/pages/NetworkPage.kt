@@ -1042,6 +1042,8 @@ fun NetworkPage(
                         onAddSubscription = { state.openSubscriptionAdd() },
                         onPick = { state.aggregateMenu = AggregateKind.Site },
                         anchor = state.aggregateAnchor,
+                        sourceRoute = entry?.let { Route.Vod(it.name) },
+                        sourceKey = "aggregate-site",
                     )
                 }
             } else if (state.subTab == 1 && (aggregateLives.isNotEmpty() || state.subscriptions.isEmpty()) && !state.selectionMode) {
@@ -1057,6 +1059,8 @@ fun NetworkPage(
                         onAddSubscription = { state.openSubscriptionAdd() },
                         onPick = { state.aggregateMenu = AggregateKind.Iptv },
                         anchor = state.aggregateAnchor,
+                        sourceRoute = entry?.let { Route.Iptv(VodLiveChecker.key(it)) },
+                        sourceKey = "aggregate-iptv",
                     )
                 }
             }

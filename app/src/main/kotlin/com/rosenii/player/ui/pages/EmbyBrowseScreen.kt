@@ -34,6 +34,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -141,6 +142,13 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -209,6 +217,14 @@ fun EmbyBrowseScreen(
     onToggleFavorite: (FavoriteItem) -> Unit = {},
     /** A site's home page: the「选择站点」capsule right of the back button, to switch to another site. Null = none. */
     siteSwitcher: SiteSwitcher? = null,
+    /**
+     * A site's home page as the app's Home tab: no back button, and the content stays above [bottomPadding] of bottom
+     * bar (which already includes the system navigation bar).
+     */
+    embedded: Boolean = false,
+    bottomPadding: Dp = 0.dp,
+    /** Home pages only: adds a「更多」button (刷新 / 设为应用首页) to the top bar. Null = the plain refresh button. */
+    appHome: AppHomeAction? = null,
 ) {
     CompositionLocalProvider(LocalEmbyItemRoute provides (routeOf ?: { id -> Route.Remote(sourceId, id) })) {
         EmbyBrowseScreenContent(
@@ -227,9 +243,16 @@ fun EmbyBrowseScreen(
             isFavorite = isFavorite,
             onToggleFavorite = onToggleFavorite,
             siteSwitcher = siteSwitcher,
+            embedded = embedded,
+            bottomPadding = bottomPadding,
+            appHome = appHome,
         )
     }
 }
+
+/** What the home page's「更多」menu needs for「设为应用首页」: whether this page is the app's Home now, and the toggle. */
+@Immutable
+class AppHomeAction(val isAppHome: Boolean, val onToggle: () -> Unit)
 
 /** Route that opening an item's page pushes; the item's card is the source of that page's expansion. */
 private val LocalEmbyItemRoute = compositionLocalOf<(String) -> Route> { { id -> Route.Remote(0L, id) } }
@@ -251,6 +274,9 @@ private fun EmbyBrowseScreenContent(
     isFavorite: (key: String) -> Boolean = { false },
     onToggleFavorite: (FavoriteItem) -> Unit = {},
     siteSwitcher: SiteSwitcher? = null,
+    embedded: Boolean = false,
+    bottomPadding: Dp = 0.dp,
+    appHome: AppHomeAction? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -551,6 +577,9 @@ private fun EmbyBrowseScreenContent(
                     onSearch = { searchExpanded = true },
                     searchExpanded = searchExpanded,
                     siteSwitcher = siteSwitcher,
+                    embedded = embedded,
+                    bottomPadding = bottomPadding,
+                    appHome = appHome,
                 )
 
                 is EmbyLoad.Children -> EmbyCategoryView(
@@ -713,6 +742,9 @@ private fun EmbyHomeView(
     onSearch: () -> Unit,
     searchExpanded: Boolean,
     siteSwitcher: SiteSwitcher? = null,
+    embedded: Boolean = false,
+    bottomPadding: Dp = 0.dp,
+    appHome: AppHomeAction? = null,
 ) {
     EmbyStatusBarIcons(darkBackground = false)
     val listState = rememberLazyListState()
@@ -738,11 +770,13 @@ private fun EmbyHomeView(
         onSearch = onSearch,
         searchExpanded = searchExpanded,
         siteSwitcher = siteSwitcher,
+        embedded = embedded,
+        appHome = appHome,
     ) {
         LazyColumn(
             state = listState,
             overscrollEffect = null,
-            contentPadding = PaddingValues(bottom = navBottom + 24.dp),
+            contentPadding = PaddingValues(bottom = (if (embedded) bottomPadding else navBottom) + 24.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (home.featured.isNotEmpty()) {
@@ -1981,6 +2015,10 @@ private fun EmbyHeroScaffold(
     onToggleFavorite: (() -> Unit)? = null,
     /** Home pages only:「选择站点」capsule right of the back button. */
     siteSwitcher: SiteSwitcher? = null,
+    /** Home page as the app's Home tab: no back button. */
+    embedded: Boolean = false,
+    /** Home pages only: the top bar's「更多」button (刷新 / 设为应用首页) replaces the plain refresh button. */
+    appHome: AppHomeAction? = null,
     content: @Composable () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -1991,6 +2029,8 @@ private fun EmbyHeroScaffold(
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
     val switchAnchor = rememberGlassPopupAnchor()
     var showSwitchMenu by remember { mutableStateOf(false) }
+    val moreAnchor = rememberGlassPopupAnchor()
+    var showMoreMenu by remember { mutableStateOf(false) }
     // The capsule shows the name of the site this page is on.
     val switcherLabel = siteSwitcher?.let { sw ->
         sw.groups.flatMap { it.choices }.firstOrNull { it.key == sw.selectedKey }?.name ?: sw.selectedKey?.substringBefore('|')
@@ -2013,16 +2053,18 @@ private fun EmbyHeroScaffold(
                     style = style,
                     navigationIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            GlassIconButton(onClick = onBack) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                    contentDescription = stringResource(R.string.player_back),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(28.dp),
-                                )
+                            if (!embedded) {
+                                GlassIconButton(onClick = onBack) {
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                                        contentDescription = stringResource(R.string.player_back),
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                }
                             }
                             if (siteSwitcher != null) {
-                                Spacer(Modifier.width(8.dp))
+                                if (!embedded) Spacer(Modifier.width(8.dp))
                                 SelectSiteTopBarButton(
                                     label = switcherLabel.orEmpty(),
                                     onClick = { showSwitchMenu = true },
@@ -2052,13 +2094,31 @@ private fun EmbyHeroScaffold(
                             }
                             Spacer(Modifier.width(ActionButtonGap))
                         }
-                        GlassIconButton(onClick = onRefresh) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                contentDescription = stringResource(R.string.network_refresh),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(26.dp),
-                            )
+                        if (appHome != null) {
+                            GlassIconButton(
+                                onClick = { showMoreMenu = true },
+                                modifier = Modifier.glassPopupAnchor(
+                                    anchor = moreAnchor,
+                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                    floating = true,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                                    contentDescription = stringResource(R.string.network_more),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(28.dp).glassPopupAnchorContent(moreAnchor),
+                                )
+                            }
+                        } else {
+                            GlassIconButton(onClick = onRefresh) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                                    contentDescription = stringResource(R.string.network_refresh),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
                         }
                     },
                 )
@@ -2069,6 +2129,37 @@ private fun EmbyHeroScaffold(
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(background)) { content() }
             }
+        }
+        if (appHome != null) {
+            val refreshLabel = stringResource(R.string.network_refresh)
+            val homeLabel = stringResource(if (appHome.isAppHome) R.string.home_page_unset else R.string.home_page_set)
+            val onRefreshNow by rememberUpdatedState(onRefresh)
+            val onToggleHome by rememberUpdatedState(appHome.onToggle)
+            val entries = remember(refreshLabel, homeLabel) {
+                listOf(
+                    DropdownEntry(
+                        listOf(
+                            DropdownItem(text = refreshLabel, onClick = { showMoreMenu = false; onRefreshNow() }),
+                            DropdownItem(text = homeLabel, onClick = { showMoreMenu = false; onToggleHome() }),
+                        ),
+                    ),
+                )
+            }
+            GlassIconDropdownMenu(
+                show = showMoreMenu,
+                onDismissRequest = { showMoreMenu = false },
+                anchor = moreAnchor,
+                anchorContent = {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(28.dp),
+                    )
+                },
+                entries = entries,
+                backdrop = backdrop,
+            )
         }
         if (siteSwitcher != null) {
             AggregateMenu(

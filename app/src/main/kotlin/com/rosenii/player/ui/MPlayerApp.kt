@@ -45,6 +45,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.SideEffect
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
@@ -123,6 +126,8 @@ import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.AboutScreen
 import com.rosenii.player.ui.pages.AggregateKind
+import com.rosenii.player.ui.pages.AppHomeAction
+import com.rosenii.player.ui.pages.resolve
 import com.rosenii.player.ui.pages.AggregateSelection
 import com.rosenii.player.ui.pages.SiteSwitcher
 import com.rosenii.player.ui.pages.liveAggregateGroups
@@ -2237,17 +2242,119 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         )
     }
 
+    // A VOD site's pages (its home, and what it opens): the Route.Vod page, and, when 聚合 was set as the app's Home
+    // ([embedded]), the site's home as the Home tab above [bottomPadding] of bottom bar.
+    val vodSitePage: @Composable (VodSiteEntry, String, Boolean, Dp) -> Unit = { siteEntry, path, embedded, bottomPadding ->
+        val labels = VodLabels(
+            latest = stringResource(R.string.vod_latest),
+            director = stringResource(R.string.vod_director),
+            actor = stringResource(R.string.vod_actor),
+            area = stringResource(R.string.vod_area),
+        )
+        val provider = remember(siteEntry, labels) { VodProvider(context, siteEntry.site, siteEntry.spider, labels) }
+        val siteName = siteEntry.name
+        // The home page's「选择站点」capsule: switches to another site of the subscriptions in place.
+        val siteSwitcher = if (path.isBlank()) {
+            val subs = remember(siteName) { SubscriptionStore(context).load() }
+            val groups = remember(subs, privateKeys) { siteAggregateGroups(subs, privateKeys) }
+            SiteSwitcher(groups, siteName) { choice ->
+                AggregateSelection.set(context, AggregateKind.Site, choice.key)
+                if (choice.key != siteName) {
+                    VodAggregate.sites(subs).firstOrNull { it.name == choice.key }?.let { picked ->
+                        vodSites[picked.name] = picked
+                        // The Home tab follows the saved choice by itself; a pushed page is replaced by the new site's.
+                        if (!embedded) {
+                            popRoute()
+                            openRoute(Route.Vod(picked.name))
+                        }
+                    }
+                }
+            }
+        } else {
+            null
+        }
+        EmbyBrowseScreen(
+            siteSwitcher = siteSwitcher,
+            title = siteName,
+            provider = provider,
+            // Negative, so it never matches a configured network source's id.
+            sourceId = -1L - (siteName.hashCode().toLong() and 0x7fffffffL),
+            onBack = popRoute,
+            onOpenFolder = { itemId ->
+                // A page that is already open (a play line visited before) is returned to, not stacked again.
+                val target = Route.Vod(siteName, itemId)
+                val index = backStack.indexOf(target)
+                if (index >= 0) {
+                    while (backStack.size - 1 > index) popRoute()
+                } else {
+                    openRoute(target)
+                }
+            },
+            onPlay = { _, url, name, _, playlist -> startMedia(url, name, history.positionFor(url), playlist = playlist) },
+            // Songs of a music site open the music player; the songs after the tapped one join its queue.
+            onPlayAudioQueue = playRemoteQueue,
+            onAppendAudio = appendToQueue,
+            initialPath = path,
+            // Cards expand into the Route.Vod page they push, not into a network source's page.
+            routeOf = { itemId -> Route.Vod(siteName, itemId) },
+            favoriteOf = { item ->
+                FavoriteItem(
+                    kind = FavoriteKind.VodTitle,
+                    name = item.displayTitle,
+                    target = item.id,
+                    siteKey = siteName,
+                    isVideo = true,
+                    thumbnailUri = provider.imageUrl(item, EmbyImageType.Primary),
+                )
+            },
+            isFavorite = favoritesStore::isFavorite,
+            onToggleFavorite = { favoritesStore.setFavorite(it, !favoritesStore.isFavorite(it.key)) },
+            embedded = embedded,
+            bottomPadding = bottomPadding,
+            // The home page's「更多」menu: 刷新 / 设为应用首页.
+            appHome = if (path.isBlank()) {
+                AppHomeAction(
+                    isAppHome = LibraryKind.Aggregate == homePages.active,
+                    onToggle = { toggleHomePage(LibraryKind.Aggregate) },
+                )
+            } else {
+                null
+            },
+        )
+    }
+
+    // 聚合 as the app's Home tab: the home page of the site the 聚合 card shows (and of whichever the capsule switches to).
+    val aggregatePage: @Composable (Boolean, Dp) -> Unit = aggregatePage@{ embedded, bottomPadding ->
+        val subs = remember { SubscriptionStore(context).load() }
+        val groups = remember(subs, privateKeys) { siteAggregateGroups(subs, privateKeys) }
+        val key = groups.resolve(AggregateSelection.get(context, AggregateKind.Site))?.key
+        val picked = remember(subs, key) { key?.let { k -> VodAggregate.sites(subs).firstOrNull { it.name == k } } }
+        if (picked == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(text = stringResource(R.string.aggregate_none), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            }
+            return@aggregatePage
+        }
+        // Pages opened from here (Route.Vod(site, item)) look their site up by name.
+        SideEffect { vodSites[picked.name] = picked }
+        androidx.compose.runtime.key(picked.name) { vodSitePage(picked, "", embedded, bottomPadding) }
+    }
+
     val libraryPage: @Composable (LibraryKind, String?, Boolean, Dp, Boolean, () -> Unit) -> Unit =
         libraryPage@{ kind, folderPath, embedded, bottomPadding, showTopSearch, onOpenSearch ->
         if (kind == LibraryKind.Images) {
             imagesPage(embedded, bottomPadding)
             return@libraryPage
         }
+        if (kind == LibraryKind.Aggregate) {
+            aggregatePage(embedded, bottomPadding)
+            return@libraryPage
+        }
         // Videos, Music and Folders each keep their own sort / list-grid choice.
         val viewPage = when (kind) {
             LibraryKind.Videos -> ViewPage.Videos
             LibraryKind.Music -> ViewPage.Music
-            LibraryKind.Folders, LibraryKind.Images -> ViewPage.Folders
+            LibraryKind.Folders, LibraryKind.Images, LibraryKind.Aggregate -> ViewPage.Folders
         }
         val pageView = layoutSettings.view(viewPage)
         LibraryScreen(
@@ -2902,69 +3009,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
                 entry<Route.Vod>(transition = NavTransitions.Expansion) { route ->
                     val siteEntry = vodSites[route.site]
-                    if (siteEntry != null) {
-                        val labels = VodLabels(
-                            latest = stringResource(R.string.vod_latest),
-                            director = stringResource(R.string.vod_director),
-                            actor = stringResource(R.string.vod_actor),
-                            area = stringResource(R.string.vod_area),
-                        )
-                        val provider = remember(siteEntry, labels) { VodProvider(context, siteEntry.site, siteEntry.spider, labels) }
-                        // The home page's「选择站点」capsule: switches to another site of the subscriptions in place.
-                        val siteSwitcher = if (route.path.isBlank()) {
-                            val subs = remember(route) { SubscriptionStore(context).load() }
-                            val groups = remember(subs, privateKeys) { siteAggregateGroups(subs, privateKeys) }
-                            SiteSwitcher(groups, route.site) { choice ->
-                                AggregateSelection.set(context, AggregateKind.Site, choice.key)
-                                if (choice.key != route.site) {
-                                    VodAggregate.sites(subs).firstOrNull { it.name == choice.key }?.let { picked ->
-                                        vodSites[picked.name] = picked
-                                        popRoute()
-                                        openRoute(Route.Vod(picked.name))
-                                    }
-                                }
-                            }
-                        } else {
-                            null
-                        }
-                        EmbyBrowseScreen(
-                            siteSwitcher = siteSwitcher,
-                            title = route.site,
-                            provider = provider,
-                            // Negative, so it never matches a configured network source's id.
-                            sourceId = -1L - (route.site.hashCode().toLong() and 0x7fffffffL),
-                            onBack = popRoute,
-                            onOpenFolder = { itemId ->
-                                // A page that is already open (a play line visited before) is returned to, not stacked again.
-                                val target = Route.Vod(route.site, itemId)
-                                val index = backStack.indexOf(target)
-                                if (index >= 0) {
-                                    while (backStack.size - 1 > index) popRoute()
-                                } else {
-                                    openRoute(target)
-                                }
-                            },
-                            onPlay = { _, url, name, _, playlist -> startMedia(url, name, history.positionFor(url), playlist = playlist) },
-                            // Songs of a music site open the music player; the songs after the tapped one join its queue.
-                            onPlayAudioQueue = playRemoteQueue,
-                            onAppendAudio = appendToQueue,
-                            initialPath = route.path,
-                            // Cards expand into the Route.Vod page they push, not into a network source's page.
-                            routeOf = { itemId -> Route.Vod(route.site, itemId) },
-                            favoriteOf = { item ->
-                                FavoriteItem(
-                                    kind = FavoriteKind.VodTitle,
-                                    name = item.displayTitle,
-                                    target = item.id,
-                                    siteKey = route.site,
-                                    isVideo = true,
-                                    thumbnailUri = provider.imageUrl(item, EmbyImageType.Primary),
-                                )
-                            },
-                            isFavorite = favoritesStore::isFavorite,
-                            onToggleFavorite = { favoritesStore.setFavorite(it, !favoritesStore.isFavorite(it.key)) },
-                        )
-                    }
+                    if (siteEntry != null) vodSitePage(siteEntry, route.path, false, 0.dp)
                 }
 
                 entry<Route.Iptv>(transition = NavTransitions.Expansion) { route ->
