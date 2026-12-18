@@ -21,7 +21,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /**
  * The long-press dialog shared by local folders, local media files and network folders/files.
  * Title is always "Manage", the name of the item is the summary, and the first rows are the
- * "Add to private space" switch (only when [onPrivateChange] is given) and the "Add to favorites" switch. [content] holds whatever else the item supports (rename, delete…);
+ * "Add to private space" switch (only when [onPrivateChange] is given) and the "Add to favorites" switch (only when
+ * [onFavoriteChange] is given: pictures cannot be favorited). [content] holds whatever else the item supports (rename, delete…);
  * when it is empty a single "Done" button closes the dialog.
  *
  * The switches apply immediately: [favorite] and [privateSpace] should reflect the stored state.
@@ -32,8 +33,8 @@ fun ManageDialog(
     onDismissRequest: () -> Unit,
     backdrop: Backdrop,
     name: String?,
-    favorite: Boolean,
-    onFavoriteChange: (Boolean) -> Unit,
+    favorite: Boolean = false,
+    onFavoriteChange: ((Boolean) -> Unit)? = null,
     privateSpace: Boolean = false,
     onPrivateChange: ((Boolean) -> Unit)? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
@@ -49,7 +50,9 @@ fun ManageDialog(
             if (onPrivateChange != null) {
                 PrivateSwitchRow(checked = privateSpace, onCheckedChange = onPrivateChange)
             }
-            FavoriteSwitchRow(checked = favorite, onCheckedChange = onFavoriteChange)
+            if (onFavoriteChange != null) {
+                FavoriteSwitchRow(checked = favorite, onCheckedChange = onFavoriteChange)
+            }
             if (content != null) {
                 content()
             } else {

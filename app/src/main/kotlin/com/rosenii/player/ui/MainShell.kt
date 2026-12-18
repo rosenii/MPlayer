@@ -263,7 +263,9 @@ fun MainShell(
     // The Network tab has it on 订阅源 → 站点 (Pro): it searches the subscriptions' sites.
     val networkSearch = destination == Destination.Network && networkState.tab == 1 &&
         networkState.subTab == SUBTAB_SITES && proUnlocked
-    val searchAvailable = destination == Destination.Home || destination == Destination.Browse || networkSearch
+    // The Images page has no search of its own, so as the Home tab it offers none either.
+    val searchAvailable = (destination == Destination.Home && homeKind != LibraryKind.Images) ||
+        destination == Destination.Browse || networkSearch
     // While audio plays (music, or a video played as audio only) the bottom search button turns into a
     // spinning cover that reopens the player, and search moves to the top bar.
     // The Music page as the Home tab shows the floating player bar above the navigation bar, but only while music plays
@@ -742,6 +744,7 @@ fun MainShell(
                                     LibraryKind.Videos -> R.string.browse_videos
                                     LibraryKind.Music -> R.string.browse_music
                                     LibraryKind.Folders -> R.string.browse_folders
+                                    LibraryKind.Images -> R.string.browse_images
                                 },
                             ),
                             selected = homeKind == kind,

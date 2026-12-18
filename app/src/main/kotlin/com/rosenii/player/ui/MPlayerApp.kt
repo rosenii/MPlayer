@@ -374,6 +374,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         HashSet<String>().apply {
             privateItems.forEach { if (it.item.kind == FavoriteKind.LocalMedia) add(it.item.target) }
             mediaLibrary.library.items.forEach { if (it.folderPath in hiddenFolderPaths) add(it.uri) }
+            mediaLibrary.library.images.forEach { if (it.folderPath in hiddenFolderPaths) add(it.uri) }
         }
     }
     val publicLibrary = remember(mediaLibrary.library, hiddenUris, hiddenFolderPaths, privateReady) {
@@ -385,6 +386,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 items = full.items.filter { it.uri !in hiddenUris },
                 videos = full.videos.filter { it.uri !in hiddenUris },
                 music = full.music.filter { it.uri !in hiddenUris },
+                images = full.images.filter { it.uri !in hiddenUris },
                 folders = full.folders
                     .filter { it.path !in hiddenFolderPaths }
                     .map { folder -> folder.copy(items = folder.items.filter { it.uri !in hiddenUris }) }
@@ -545,6 +547,18 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             context.toastProLocked()
         } else {
             movePrivate(listOf(item), PRIVATE_ROOT)
+        }
+    }
+
+    // Pictures are only ever hidden in this app (marked, never moved): the vault restores files into the video / audio
+    // collections, so it cannot hold a picture.
+    val setPrivateImage: (FavoriteItem, Boolean) -> Unit = { item, private ->
+        if (!private) {
+            privateStore.setPrivate(item, false)
+        } else if (!proSettings.unlocked) {
+            context.toastProLocked()
+        } else if (!privateStore.busy) {
+            privateStore.add(listOf(item), PRIVATE_ROOT)
         }
     }
 
@@ -1068,12 +1082,16 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // folders open the source at that directory and network files are resolved through their provider.
     val openFavorite: (FavoriteItem) -> Unit = { item ->
         when (item.kind) {
-            FavoriteKind.LocalMedia -> startMedia(
-                uri = item.target,
-                title = item.name,
-                startPositionMs = history.positionFor(item.target),
-                durationMs = mediaLibrary.library.items.firstOrNull { it.uri == item.target }?.durationMs ?: 0L,
-            )
+            FavoriteKind.LocalMedia -> if (mediaLibrary.library.images.any { it.uri == item.target }) {
+                openImageViewer(listOf(ViewerImage(item.name, item.target)), 0)
+            } else {
+                startMedia(
+                    uri = item.target,
+                    title = item.name,
+                    startPositionMs = history.positionFor(item.target),
+                    durationMs = mediaLibrary.library.items.firstOrNull { it.uri == item.target }?.durationMs ?: 0L,
+                )
+            }
 
             FavoriteKind.LocalFolder -> openRoute(Route.Library(LibraryKind.Folders, item.target))
 
@@ -2167,13 +2185,43 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         }
     }
 
+    // 图像和写真: pushed from Media, or embedded as the Home tab when it was set as the app's Home.
+    val imagesPage: @Composable (Boolean, Dp) -> Unit = { embedded, bottomPadding ->
+        ImagesScreen(
+            library = publicLibrary,
+            loading = mediaLibrary.loading,
+            onRefreshLibrary = mediaLibrary::refresh,
+            onBack = popRoute,
+            onOpenImage = openImageViewer,
+            privateKeys = privateKeys,
+            onSetPrivate = setPrivateImage,
+            onRenameMedia = { entry, newName ->
+                requestMediaWrite(MediaWriteRequest.Rename(Uri.parse(entry.uri), newName))
+            },
+            onDeleteMedia = { entry ->
+                requestMediaWrite(MediaWriteRequest.Delete(listOf(Uri.parse(entry.uri))))
+            },
+            onDeleteMediaMany = { entries ->
+                requestMediaWrite(MediaWriteRequest.Delete(entries.map { Uri.parse(it.uri) }))
+            },
+            embedded = embedded,
+            bottomPadding = bottomPadding,
+            isHomePage = LibraryKind.Images == homePages.active,
+            onToggleHomePage = { toggleHomePage(LibraryKind.Images) },
+        )
+    }
+
     val libraryPage: @Composable (LibraryKind, String?, Boolean, Dp, Boolean, () -> Unit) -> Unit =
-        { kind, folderPath, embedded, bottomPadding, showTopSearch, onOpenSearch ->
+        libraryPage@{ kind, folderPath, embedded, bottomPadding, showTopSearch, onOpenSearch ->
+        if (kind == LibraryKind.Images) {
+            imagesPage(embedded, bottomPadding)
+            return@libraryPage
+        }
         // Videos, Music and Folders each keep their own sort / list-grid choice.
         val viewPage = when (kind) {
             LibraryKind.Videos -> ViewPage.Videos
             LibraryKind.Music -> ViewPage.Music
-            LibraryKind.Folders -> ViewPage.Folders
+            LibraryKind.Folders, LibraryKind.Images -> ViewPage.Folders
         }
         val pageView = layoutSettings.view(viewPage)
         LibraryScreen(
@@ -2785,13 +2833,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.Images> {
-                    ImagesScreen(
-                        library = publicLibrary,
-                        loading = mediaLibrary.loading,
-                        onRefreshLibrary = mediaLibrary::refresh,
-                        onBack = popRoute,
-                        onOpenImage = openImageViewer,
-                    )
+                    imagesPage(false, 0.dp)
                 }
 
                 entry<Route.ImageViewer> {

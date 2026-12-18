@@ -229,6 +229,7 @@ fun LibraryScreen(
             LibraryKind.Videos -> R.string.browse_videos
             LibraryKind.Music -> R.string.browse_music
             LibraryKind.Folders -> R.string.browse_folders
+            LibraryKind.Images -> R.string.browse_images
         },
     )
     val folderTitle = folder?.name?.ifBlank { stringResource(R.string.media_unknown_folder) }
@@ -464,7 +465,7 @@ fun LibraryScreen(
                                         val count = when (kind) {
                                             LibraryKind.Videos -> pluralStringResource(R.plurals.media_count_videos, entries.size, entries.size)
                                             LibraryKind.Music -> pluralStringResource(R.plurals.media_count_music, entries.size, entries.size)
-                                            LibraryKind.Folders -> pluralStringResource(R.plurals.media_count_items, entries.size, entries.size)
+                                            LibraryKind.Folders, LibraryKind.Images -> pluralStringResource(R.plurals.media_count_items, entries.size, entries.size)
                                         }
                                         SmallTitle(text = count)
                                     }
@@ -476,6 +477,7 @@ fun LibraryScreen(
                                                         LibraryKind.Videos -> R.string.library_empty_videos
                                                         LibraryKind.Music -> R.string.library_empty_music
                                                         LibraryKind.Folders -> R.string.library_empty_items
+                                                        LibraryKind.Images -> R.string.library_empty_images
                                                     },
                                                 ),
                                             )
@@ -542,7 +544,7 @@ fun LibraryScreen(
                 page = when (kind) {
                     LibraryKind.Videos -> ViewPage.Videos
                     LibraryKind.Music -> ViewPage.Music
-                    LibraryKind.Folders -> ViewPage.Folders
+                    LibraryKind.Folders, LibraryKind.Images -> ViewPage.Folders
                 },
                 effectiveLayout = fileLayout,
                 view = view,
@@ -680,7 +682,7 @@ fun LibraryScreen(
                     when (kind) {
                         LibraryKind.Videos -> R.string.search_label_videos
                         LibraryKind.Music -> R.string.search_label_music
-                        LibraryKind.Folders -> R.string.search_label
+                        LibraryKind.Folders, LibraryKind.Images -> R.string.search_label
                     },
                 ),
                 scrollMaterialThreshold = if (ownHeader) Dp.Unspecified else SearchResultsTopGap,

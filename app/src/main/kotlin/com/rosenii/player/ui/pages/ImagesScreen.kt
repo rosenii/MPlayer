@@ -12,7 +12,15 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -40,7 +48,20 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.TimeZone
 import com.rosenii.player.R
+import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.library.toFavorite
+import com.rosenii.player.ui.ManageDialog
+import com.rosenii.player.ui.SelectionActionBar
+import com.rosenii.player.ui.SelectionBarClearance
+import com.rosenii.player.ui.SelectionDeleteDialog
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.icon.symbol.More
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.canReadImages
 import com.rosenii.player.library.imagePermissionRequest
@@ -86,6 +107,18 @@ fun ImagesScreen(
     onRefreshLibrary: () -> Unit,
     onBack: () -> Unit,
     onOpenImage: (images: List<ViewerImage>, index: Int) -> Unit,
+    /** Keys of the pictures hidden in the private space (the manage dialog's switch). */
+    privateKeys: Set<String> = emptySet(),
+    onSetPrivate: (FavoriteItem, Boolean) -> Unit = { _, _ -> },
+    onRenameMedia: (MediaEntry, String) -> Unit = { _, _ -> },
+    onDeleteMedia: (MediaEntry) -> Unit = {},
+    /** Deletes several pictures with one system consent request (the select bar's 全部删除). */
+    onDeleteMediaMany: (List<MediaEntry>) -> Unit = { list -> list.forEach(onDeleteMedia) },
+    /** Shown as the app's Home tab (no back button, above [bottomPadding] of bottom bar) instead of as a pushed page. */
+    embedded: Boolean = false,
+    bottomPadding: Dp = 0.dp,
+    isHomePage: Boolean = false,
+    onToggleHomePage: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(context.canReadImages()) }
@@ -96,7 +129,15 @@ fun ImagesScreen(
 
     var view by remember { mutableStateOf(ImagesView.load(context)) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
     val sortAnchor = rememberGlassPopupAnchor()
+    val moreAnchor = rememberGlassPopupAnchor()
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmingDeleteSelected by remember { mutableStateOf(false) }
+    var editingEntry by remember { mutableStateOf<MediaEntry?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deletingEntry by remember { mutableStateOf<MediaEntry?>(null) }
     val updateView: (ImagesView) -> Unit = { updated ->
         view = updated
         updated.save(context)
@@ -193,13 +234,15 @@ fun ImagesScreen(
                     progressiveBlur = blurEnabled,
                     style = style,
                     navigationIcon = {
-                        GlassIconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                contentDescription = stringResource(R.string.player_back),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(28.dp),
-                            )
+                        if (!embedded) {
+                            GlassIconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                                    contentDescription = stringResource(R.string.player_back),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
                         }
                     },
                     actions = {
@@ -219,27 +262,32 @@ fun ImagesScreen(
                             )
                         }
                         Spacer(Modifier.width(4.dp))
-                        GlassIconButton(onClick = onRefreshLibrary) {
-                            if (loading) {
-                                InfiniteProgressIndicator(
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                    size = 22.dp,
-                                    strokeWidth = 2.dp,
-                                    orbitingDotSize = 2.5.dp,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                    contentDescription = stringResource(R.string.network_refresh),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            }
+                        GlassIconButton(
+                            onClick = { showMoreMenu = true },
+                            modifier = Modifier.glassPopupAnchor(
+                                anchor = moreAnchor,
+                                cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+                                floating = true,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                                contentDescription = stringResource(R.string.network_more),
+                                modifier = Modifier.size(28.dp).glassPopupAnchorContent(moreAnchor),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
                         }
                     },
                 )
             },
-        ) { innerPadding ->
+        ) { scaffoldPadding ->
+            // Embedded as the Home tab, the floating bottom bar covers the end of the list; select mode adds its capsules.
+            val innerPadding = PaddingValues(
+                top = scaffoldPadding.calculateTopPadding(),
+                bottom = scaffoldPadding.calculateBottomPadding() + bottomPadding +
+                    if (selectionMode) SelectionBarClearance else 0.dp,
+            )
+            Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(
                     modifier = Modifier
@@ -307,15 +355,58 @@ fun ImagesScreen(
                                         horizontalArrangement = Arrangement.spacedBy(gap),
                                     ) {
                                         for (index in entry.start until entry.start + entry.count) {
-                                            ImageThumb(
-                                                source = images[index].uri,
-                                                px = thumbPx,
+                                            val image = images[index]
+                                            val selected = image.uri in selectedUris
+                                            Box(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .aspectRatio(1f)
                                                     .clip(RoundedCornerShape(corner))
-                                                    .clickable { onOpenImage(viewerImages, index) },
-                                            )
+                                                    .pointerInput(image.uri, selectionMode, index) {
+                                                        detectTapGestures(
+                                                            onLongPress = {
+                                                                // Select mode taps pick pictures; the manage dialog is for the normal mode.
+                                                                if (!selectionMode) {
+                                                                    editingEntry = image
+                                                                    renameText = image.fileName
+                                                                }
+                                                            },
+                                                            onTap = {
+                                                                if (selectionMode) {
+                                                                    selectedUris =
+                                                                        if (selected) selectedUris - image.uri else selectedUris + image.uri
+                                                                } else {
+                                                                    onOpenImage(viewerImages, index)
+                                                                }
+                                                            },
+                                                        )
+                                                    },
+                                            ) {
+                                                ImageThumb(
+                                                    source = image.uri,
+                                                    px = thumbPx,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                                if (selectionMode && selected) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.25f))
+                                                            .border(2.dp, MiuixTheme.colorScheme.primary, RoundedCornerShape(corner)),
+                                                    )
+                                                }
+                                                // A check box fits only a thumbnail of some size; the tint marks the dense ones.
+                                                if (selectionMode && columns <= 6) {
+                                                    Checkbox(
+                                                        state = if (selected) ToggleableState.On else ToggleableState.Off,
+                                                        onClick = {
+                                                            selectedUris =
+                                                                if (selected) selectedUris - image.uri else selectedUris + image.uri
+                                                        },
+                                                        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                                                    )
+                                                }
+                                            }
                                         }
                                         repeat(columns - entry.count) { Spacer(Modifier.weight(1f)) }
                                     }
@@ -325,7 +416,179 @@ fun ImagesScreen(
                     }
                 }
             }
+                SelectionActionBar(
+                    visible = selectionMode,
+                    backdrop = backdrop,
+                    selectedCount = selectedUris.size,
+                    onSelectAll = { selectedUris = images.mapTo(HashSet()) { it.uri } },
+                    onInvert = { selectedUris = images.mapTo(HashSet()) { it.uri } - selectedUris },
+                    onDelete = { if (selectedUris.isNotEmpty()) confirmingDeleteSelected = true },
+                    onCancel = {
+                        selectionMode = false
+                        selectedUris = emptySet()
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    bottomInset = scaffoldPadding.calculateBottomPadding() + bottomPadding + 8.dp,
+                )
+            }
         }
+
+        val selectLabel = stringResource(R.string.network_select)
+        val refreshLabel = stringResource(R.string.network_refresh)
+        val setHomeLabel = stringResource(R.string.home_page_set)
+        val unsetHomeLabel = stringResource(R.string.home_page_unset)
+        // The same menu as the Videos page: select and refresh, then (its own group) set as the app's Home.
+        val moreEntries = buildList {
+            add(
+                DropdownEntry(
+                    listOf(
+                        DropdownItem(
+                            text = selectLabel,
+                            selected = selectionMode,
+                            onClick = {
+                                showMoreMenu = false
+                                selectionMode = !selectionMode
+                                if (!selectionMode) selectedUris = emptySet()
+                            },
+                        ),
+                        DropdownItem(
+                            text = refreshLabel,
+                            onClick = {
+                                showMoreMenu = false
+                                onRefreshLibrary()
+                            },
+                        ),
+                    ),
+                ),
+            )
+            onToggleHomePage?.let { toggle ->
+                add(
+                    DropdownEntry(
+                        listOf(
+                            DropdownItem(
+                                text = if (isHomePage) unsetHomeLabel else setHomeLabel,
+                                onClick = {
+                                    showMoreMenu = false
+                                    toggle()
+                                },
+                            ),
+                        ),
+                    ),
+                )
+            }
+        }
+        GlassIconDropdownMenu(
+            show = showMoreMenu,
+            onDismissRequest = { showMoreMenu = false },
+            anchor = moreAnchor,
+            anchorContent = {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(26.dp),
+                )
+            },
+            entries = moreEntries,
+            backdrop = backdrop,
+            collapseOnSelection = true,
+        )
+
+        // The long-press dialog every media file has, minus 加入收藏: a picture cannot be favorited.
+        val managedEntry = editingEntry
+        val managedFavorite = managedEntry?.toFavorite()
+        ManageDialog(
+            show = managedEntry != null,
+            onDismissRequest = { editingEntry = null },
+            backdrop = backdrop,
+            name = managedEntry?.fileName,
+            privateSpace = managedFavorite != null && managedFavorite.key in privateKeys,
+            onPrivateChange = { checked ->
+                if (managedFavorite != null) onSetPrivate(managedFavorite, checked)
+            },
+        ) {
+            TextField(
+                value = renameText,
+                onValueChange = { renameText = it },
+                label = stringResource(R.string.media_rename_label),
+                singleLine = true,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassDialogButton(
+                    onClick = {
+                        deletingEntry = managedEntry
+                        editingEntry = null
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Destructive,
+                ) {
+                    Text(text = stringResource(R.string.media_delete), style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
+                    onClick = {
+                        val entry = managedEntry
+                        val newName = renameText.trim()
+                        if (entry != null && newName.isNotEmpty()) {
+                            // Only touch the file when the name actually changed.
+                            if (newName != entry.fileName) onRenameMedia(entry, newName)
+                            editingEntry = null
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                    enabled = renameText.isNotBlank(),
+                ) {
+                    Text(text = stringResource(R.string.media_save), style = MiuixTheme.textStyles.button)
+                }
+            }
+        }
+
+        val doomedEntry = deletingEntry
+        GlassDialog(
+            show = doomedEntry != null,
+            onDismissRequest = { deletingEntry = null },
+            backdrop = backdrop,
+            title = stringResource(R.string.media_delete_title),
+            summary = stringResource(R.string.media_delete_summary, doomedEntry?.fileName.orEmpty()),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassDialogButton(onClick = { deletingEntry = null }, modifier = Modifier.weight(1f)) {
+                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
+                    onClick = {
+                        doomedEntry?.let(onDeleteMedia)
+                        deletingEntry = null
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Destructive,
+                ) {
+                    Text(text = stringResource(R.string.media_delete), style = MiuixTheme.textStyles.button)
+                }
+            }
+        }
+
+        SelectionDeleteDialog(
+            show = confirmingDeleteSelected,
+            backdrop = backdrop,
+            summary = stringResource(R.string.selection_delete_media_summary, selectedUris.size),
+            onConfirm = {
+                val doomed = images.filter { it.uri in selectedUris }
+                confirmingDeleteSelected = false
+                selectionMode = false
+                selectedUris = emptySet()
+                if (doomed.isNotEmpty()) onDeleteMediaMany(doomed)
+            },
+            onDismiss = { confirmingDeleteSelected = false },
+        )
 
         val viewLabels = mapOf(
             ImageGroup.Folder to stringResource(R.string.images_view_folder),

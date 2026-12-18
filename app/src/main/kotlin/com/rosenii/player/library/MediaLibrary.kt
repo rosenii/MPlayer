@@ -28,6 +28,9 @@ enum class LibraryKind {
     Videos,
     Music,
     Folders,
+
+    /** 图像和写真: only ever the Home tab's page (its list lives in ImagesScreen, not LibraryScreen). */
+    Images,
 }
 
 /**
@@ -94,6 +97,7 @@ data class MediaLibrary(
         LibraryKind.Videos -> copy(items = videos)
         LibraryKind.Music -> copy(items = music)
         LibraryKind.Folders -> this
+        LibraryKind.Images -> copy(items = images)
     }
 
     private companion object {
