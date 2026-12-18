@@ -129,20 +129,20 @@ object CastMediaServer {
     // ---- Which links need the relay --------------------------------------------------------
 
     /**
-     * True when a renderer cannot be expected to open [url] by itself: the phone's own loopback (the spider proxy), a host
-     * that needs headers / credentials / a rule mirror, https (many TVs lack the TLS support or root certificates) and
-     * HLS playlists (they are cleaned of ads by the phone and often use headers on their segments).
+     * True when the renderer certainly cannot open [url] by itself, so the phone relays it from the start: the phone's own
+     * loopback (the spider proxy), a host that needs headers / credentials / a rule mirror, and an HLS playlist the
+     * subscription's ad rules cut (the renderer would get the uncut one). Everything else (plain IPTV streams, https,
+     * ordinary HLS) is tried directly first; [CastDispatch] relays it when the renderer does not start.
      */
     fun needsRelay(url: String): Boolean {
         val http = url.toHttpUrlOrNull() ?: return false
         val host = http.host
-        return http.isHttps ||
-            isLoopback(host) ||
+        return isLoopback(host) ||
             PlayHeaders.hasFor(host) ||
             WebRules.mirrorOf(host) != null ||
             NetworkAuthRegistry.credentialsFor(http) != null ||
             NetworkAuthRegistry.embyTokenFor(http) != null ||
-            isHlsUrl(url)
+            (isHlsUrl(url) && (WebRules.playlistRegexFor(host).isNotEmpty() || AdHosts.isActive()))
     }
 
     private fun isLoopback(host: String): Boolean =
