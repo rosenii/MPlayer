@@ -2371,6 +2371,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         popRoute()
                         openRoute(Route.Vod(match.site, match.itemId))
                     },
+                    // The detail page switches site in place: only its lines and episodes change.
+                    open = open@{ match ->
+                        val other = vodSites[match.site] ?: return@open null
+                        val otherProvider = VodProvider(context, other.site, other.spider, labels)
+                        val otherDetail = withContext(Dispatchers.IO) { otherProvider.detail(match.itemId) } ?: return@open null
+                        otherProvider to otherDetail
+                    },
                 )
             }
         } else {

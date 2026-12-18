@@ -780,4 +780,5 @@
     <string name="settings_custom_home">Inicio personalizado</string>
     <string name="settings_custom_home_summary">Elige la página que muestra la pestaña Inicio</string>
     <string name="settings_custom_home_no_emby">Añade primero una fuente de Emby</string>
+    <string name="vod_switch_failed">No se pudo cambiar, inténtalo de nuevo</string>
 </resources>

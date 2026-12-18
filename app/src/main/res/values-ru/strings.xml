@@ -787,4 +787,5 @@
     <string name="settings_custom_home">Своя главная</string>
     <string name="settings_custom_home_summary">Выберите страницу для вкладки «Главная»</string>
     <string name="settings_custom_home_no_emby">Сначала добавьте источник Emby</string>
+    <string name="vod_switch_failed">Не удалось переключить, попробуйте ещё раз</string>
 </resources>

@@ -1069,4 +1069,5 @@
     <string name="settings_custom_home">自訂首頁</string>
     <string name="settings_custom_home_summary">選擇應用程式首頁顯示的頁面</string>
     <string name="settings_custom_home_no_emby">請先新增 Emby 來源</string>
+    <string name="vod_switch_failed">切換失敗，請重試</string>
 </resources>

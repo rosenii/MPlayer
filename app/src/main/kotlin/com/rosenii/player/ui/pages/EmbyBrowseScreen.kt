@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.filter
 
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -123,6 +124,7 @@ import com.rosenii.player.ui.StarFillIcon
 import com.rosenii.player.ui.StarOutlineIcon
 import com.rosenii.player.network.AudioFeed
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.rosenii.player.network.EmbyCache
@@ -232,7 +234,7 @@ fun EmbyBrowseScreen(
     CompositionLocalProvider(LocalEmbyItemRoute provides (routeOf ?: { id -> Route.Remote(sourceId, id) })) {
         EmbyBrowseScreenContent(
             title = title,
-            provider = provider,
+            baseProvider = provider,
             sourceId = sourceId,
             onBack = onBack,
             onOpenFolder = onOpenFolder,
@@ -267,6 +269,11 @@ class DetailSites(
     val current: String,
     val find: suspend (title: String, onFound: (DetailSiteMatch) -> Unit) -> Unit,
     val onSelect: (DetailSiteMatch) -> Unit,
+    /**
+     * Opens the title on another site without leaving the page: the site's provider and the title's detail there.
+     * Null = not supported, [onSelect] replaces the page instead.
+     */
+    val open: (suspend (DetailSiteMatch) -> Pair<EmbyBackend, EmbyDetail>?)? = null,
 )
 
 /** A title for comparing across sites: lower case, letters and digits only. */
@@ -282,7 +289,7 @@ private val LocalEmbyItemRoute = compositionLocalOf<(String) -> Route> { { id ->
 @Composable
 private fun EmbyBrowseScreenContent(
     title: String,
-    provider: EmbyBackend,
+    baseProvider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onOpenFolder: (itemId: String) -> Unit,
@@ -312,6 +319,20 @@ private fun EmbyBrowseScreenContent(
     var endReached by remember(page) { mutableStateOf(false) }
     var loadingMore by remember(page) { mutableStateOf(false) }
     var moreFailures by remember(page) { mutableIntStateOf(0) }
+    // Detail pages: switching the site / play line / season only swaps the lists below the title, the page itself
+    // stays. [provider] is the one of the site whose lines are shown ([baseProvider] unless another site was picked).
+    var overrideProvider by remember(page) { mutableStateOf<EmbyBackend?>(null) }
+    val provider: EmbyBackend = overrideProvider ?: baseProvider
+    // The site the row highlights (null = this page's own site) and the site whose data is on screen right now.
+    var activeSite by remember(page) { mutableStateOf<String?>(null) }
+    var dataSite by remember(page) { mutableStateOf<String?>(null) }
+    var switching by remember(page) { mutableStateOf(false) }
+    var siteSwitching by remember(page) { mutableStateOf(false) }
+    val siteDetails = remember(page) { HashMap<String, EmbyDetail>() }
+    val siteProviders = remember(page) { HashMap<String, EmbyBackend>() }
+    val lineEpisodes = remember(page) { HashMap<String, List<EmbyItem>>() }
+    val switchJob = remember(page) { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    val originSite = detailSites?.current.orEmpty()
     var pendingCertificate by remember { mutableStateOf<ServerCertificate?>(null) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val searchList = rememberLazyListState()
@@ -341,10 +362,10 @@ private fun EmbyBrowseScreenContent(
         }
     }
 
-    LaunchedEffect(provider, initialPath, reload) {
+    LaunchedEffect(baseProvider, initialPath, reload) {
         if (initialPath.isBlank() || openedInitialPath) return@LaunchedEffect
         val id = initialPath.substringAfterLast('/')
-        val source = provider.cacheKey
+        val source = baseProvider.cacheKey
         EmbyCache.init(context)
         fun pageFor(item: EmbyItem): EmbyPage =
             if (item.type in EMBY_LIBRARY_TYPES) EmbyPage.Library(item) else EmbyPage.Detail(item)
@@ -357,7 +378,7 @@ private fun EmbyBrowseScreenContent(
         }
         load = EmbyLoad.Loading
         try {
-            val detail = provider.detail(id) ?: throw RemoteException(RemoteException.Reason.NotFound)
+            val detail = baseProvider.detail(id) ?: throw RemoteException(RemoteException.Reason.NotFound)
             withContext(Dispatchers.IO) {
                 EmbyCache.saveItem(source, detail.item)
                 EmbyCache.saveDetail(source, detail)
@@ -376,17 +397,26 @@ private fun EmbyBrowseScreenContent(
     val skipCache = remember { booleanArrayOf(false) }
     val refresh: () -> Unit = {
         scope.launch {
-            withContext(Dispatchers.IO) { EmbyCache.clearPages(provider.cacheKey) }
-            com.rosenii.player.network.EmbyFeaturedPick.clear(provider.cacheKey)
+            withContext(Dispatchers.IO) { EmbyCache.clearPages(baseProvider.cacheKey) }
+            com.rosenii.player.network.EmbyFeaturedPick.clear(baseProvider.cacheKey)
             skipCache[0] = true
+            switchJob[0]?.cancel()
+            overrideProvider = null
+            activeSite = null
+            dataSite = null
+            switching = false
+            siteSwitching = false
+            siteDetails.clear()
+            siteProviders.clear()
+            lineEpisodes.clear()
             load = EmbyLoad.Loading
             reload++
         }
     }
-    LaunchedEffect(provider, page, reload) {
+    LaunchedEffect(baseProvider, page, reload) {
         val current = page
         if (current == EmbyPage.Pending) return@LaunchedEffect
-        val source = provider.cacheKey
+        val source = baseProvider.cacheKey
         EmbyCache.init(context)
         val forceFresh = skipCache[0]
         skipCache[0] = false
@@ -404,11 +434,11 @@ private fun EmbyBrowseScreenContent(
         try {
             val fresh: EmbyLoad = when (current) {
                 EmbyPage.Pending -> return@LaunchedEffect
-                EmbyPage.Home -> provider.home().also { h ->
+                EmbyPage.Home -> baseProvider.home().also { h ->
                     withContext(Dispatchers.IO) { EmbyCache.saveHome(source, h) }
                 }.let { EmbyLoad.HomeData(it) }
 
-                is EmbyPage.Library -> provider.children(current.item.id).also { list ->
+                is EmbyPage.Library -> baseProvider.children(current.item.id).also { list ->
                     nextPage = 2
                     endReached = false
                     moreFailures = 0
@@ -416,19 +446,120 @@ private fun EmbyBrowseScreenContent(
                 }.let { EmbyLoad.Children(it) }
 
                 is EmbyPage.Detail -> {
-                    val detail = provider.detail(current.item.id)
+                    val detail = baseProvider.detail(current.item.id)
                         ?: throw RemoteException(RemoteException.Reason.NotFound)
                     withContext(Dispatchers.IO) { EmbyCache.saveDetail(source, detail) }
                     EmbyLoad.DetailData(detail)
                 }
             }
-            load = fresh
+            // A site picked on the detail page owns the screen; the page's own site is kept for switching back.
+            if (dataSite == null && activeSite == null) {
+                load = fresh
+            } else if (fresh is EmbyLoad.DetailData) {
+                siteDetails[originSite] = fresh.detail
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: RemoteException) {
             if (cached == null) load = EmbyLoad.Failed(e.reason, e.message)
         } catch (e: Exception) {
             if (cached == null) load = EmbyLoad.Failed(RemoteException.Reason.Server, e.message)
+        }
+    }
+
+    // 线路 / 季: only the episode list is replaced, the rest of the page stays as it is.
+    val selectSeason: (EmbyItem) -> Unit = select@{ season ->
+        val shown = (load as? EmbyLoad.DetailData)?.detail ?: return@select
+        if (siteSwitching || season.id == shown.selectedSeason?.id) return@select
+        switchJob[0]?.cancel()
+        val chosen = shown.seasons.firstOrNull { it.id == season.id } ?: season
+        val key = "${dataSite.orEmpty()}|${season.id}"
+        val known = lineEpisodes[key]
+        if (known != null) {
+            switching = false
+            load = EmbyLoad.DetailData(shown.copy(episodes = known, selectedSeason = chosen))
+            return@select
+        }
+        // The new line is highlighted at once, its episodes replace the old ones when they arrive.
+        load = EmbyLoad.DetailData(shown.copy(selectedSeason = chosen))
+        switching = true
+        val backend = provider
+        switchJob[0] = scope.launch {
+            try {
+                val fresh = backend.detail(season.id)
+                val list = fresh?.let { it.episodes.ifEmpty { it.children } }.orEmpty()
+                val now = (load as? EmbyLoad.DetailData)?.detail
+                if (now != null && now.selectedSeason?.id == chosen.id) {
+                    lineEpisodes[key] = list
+                    load = EmbyLoad.DetailData(now.copy(episodes = list))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Toast.makeText(context, R.string.vod_switch_failed, Toast.LENGTH_SHORT).show()
+            } finally {
+                if (isActive) switching = false
+            }
+        }
+    }
+    // 站点: the lines and episodes of the title on another site replace the ones shown.
+    val selectSite: (DetailSiteMatch?) -> Unit = select@{ match ->
+        val sites = detailSites ?: return@select
+        if (sites.open == null) {
+            match?.let(sites.onSelect)
+            return@select
+        }
+        val target = match?.site
+        if (target == activeSite && !siteSwitching) return@select
+        val shown = (load as? EmbyLoad.DetailData)?.detail ?: return@select
+        switchJob[0]?.cancel()
+        siteDetails[dataSite ?: originSite] = shown
+        val previousActive = activeSite
+        activeSite = target
+        val applyDetail: (String?, EmbyBackend?, EmbyDetail) -> Unit = { site, backend, detail ->
+            overrideProvider = backend
+            dataSite = site
+            load = EmbyLoad.DetailData(detail)
+        }
+        val cached = siteDetails[target ?: originSite]
+        if (cached != null) {
+            switching = false
+            siteSwitching = false
+            applyDetail(target, target?.let { siteProviders[it] }, cached)
+            return@select
+        }
+        if (match == null) return@select
+        switching = true
+        siteSwitching = true
+        switchJob[0] = scope.launch {
+            try {
+                val opened = sites.open.invoke(match)
+                if (opened == null) {
+                    activeSite = previousActive
+                    Toast.makeText(context, R.string.vod_switch_failed, Toast.LENGTH_SHORT).show()
+                } else {
+                    val (backend, other) = opened
+                    val hero = (siteDetails[originSite] ?: shown).item
+                    val merged = other.copy(
+                        // The title's cover and text stay; only what plays comes from the other site.
+                        item = hero.copy(isFolder = other.item.isFolder, mediaType = other.item.mediaType, playUrl = other.item.playUrl),
+                        episodes = other.episodes.ifEmpty { if (other.item.isPlayable) listOf(other.item) else other.children },
+                    )
+                    siteProviders[match.site] = backend
+                    siteDetails[match.site] = merged
+                    applyDetail(match.site, backend, merged)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                activeSite = previousActive
+                Toast.makeText(context, R.string.vod_switch_failed, Toast.LENGTH_SHORT).show()
+            } finally {
+                if (isActive) {
+                    switching = false
+                    siteSwitching = false
+                }
+            }
         }
     }
 
@@ -630,6 +761,10 @@ private fun EmbyBrowseScreenContent(
                     onPlay = playItem,
                     onPlayOrResolve = playOrResolve,
                     detailSites = detailSites,
+                    activeSite = activeSite,
+                    switching = switching,
+                    onSelectSeason = selectSeason,
+                    onSelectSite = selectSite,
                     favorited = favoriteOf?.invoke(current.detail.item)?.let { isFavorite(it.key) } ?: false,
                     onToggleFavorite = favoriteOf?.let { make ->
                         {
@@ -1382,6 +1517,12 @@ private fun EmbyDetailView(
     onPlay: (EmbyItem) -> Unit,
     onPlayOrResolve: (EmbyItem) -> Unit,
     detailSites: DetailSites? = null,
+    /** The site the 站点 row highlights; null = the page's own site. */
+    activeSite: String? = null,
+    /** A line / season / site is loading: the episode list below is dimmed until it is replaced. */
+    switching: Boolean = false,
+    onSelectSeason: (EmbyItem) -> Unit = {},
+    onSelectSite: (DetailSiteMatch?) -> Unit = {},
     favorited: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
 ) {
@@ -1503,22 +1644,30 @@ private fun EmbyDetailView(
                             item(key = "site-current") {
                                 TextButton(
                                     text = detailSites.current,
-                                    onClick = {},
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    onClick = { onSelectSite(null) },
+                                    colors = if (activeSite == null) {
+                                        ButtonDefaults.textButtonColorsPrimary()
+                                    } else {
+                                        ButtonDefaults.textButtonColors()
+                                    },
                                 )
                             }
                             items(siteMatches.toList(), key = { "site-${it.site}" }) { match ->
                                 TextButton(
                                     text = match.site,
-                                    onClick = { detailSites.onSelect(match) },
-                                    colors = ButtonDefaults.textButtonColors(),
+                                    onClick = { onSelectSite(match) },
+                                    colors = if (activeSite == match.site) {
+                                        ButtonDefaults.textButtonColorsPrimary()
+                                    } else {
+                                        ButtonDefaults.textButtonColors()
+                                    },
                                 )
                             }
                         }
                     }
                 }
             }
-            if (cards.isNotEmpty()) {
+            if (cards.isNotEmpty() || switching) {
                 item(key = "emby-detail-cards-section") {
                     var seasonMenu by remember(item.id) { mutableStateOf(false) }
                     var range by remember(cards) { mutableIntStateOf(0) }
@@ -1596,7 +1745,7 @@ private fun EmbyDetailView(
                                 items(detail.seasons, key = { "season-${it.id}" }) { season ->
                                     TextButton(
                                         text = season.name,
-                                        onClick = { onOpenFolder(season) },
+                                        onClick = { onSelectSeason(season) },
                                         colors = if (season.id == detail.selectedSeason?.id) {
                                             ButtonDefaults.textButtonColorsPrimary()
                                         } else {
@@ -1610,7 +1759,7 @@ private fun EmbyDetailView(
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(top = 10.dp),
+                            modifier = Modifier.padding(top = 10.dp).alpha(if (switching) 0.35f else 1f),
                         ) {
                             items(shown, key = { "detail-card-${it.id}" }) { child ->
                                 EmbyEpisodeCard(
@@ -1620,11 +1769,17 @@ private fun EmbyDetailView(
                                 )
                             }
                         }
+                        if (switching && cards.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(120.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { InfiniteProgressIndicator() }
+                        }
                         if (ranges.size > 1) {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(top = 12.dp),
+                                modifier = Modifier.padding(top = 12.dp).alpha(if (switching) 0.35f else 1f),
                             ) {
                                 items(ranges.size, key = { "range-$it" }) { index ->
                                     val first = index * pageSize + 1

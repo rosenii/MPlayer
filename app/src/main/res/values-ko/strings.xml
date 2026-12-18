@@ -769,4 +769,5 @@
     <string name="settings_custom_home">홈 사용자 지정</string>
     <string name="settings_custom_home_summary">홈 탭에 표시할 페이지 선택</string>
     <string name="settings_custom_home_no_emby">먼저 Emby 소스를 추가하세요</string>
+    <string name="vod_switch_failed">전환하지 못했습니다. 다시 시도하세요</string>
 </resources>

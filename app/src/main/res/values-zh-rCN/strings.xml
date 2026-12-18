@@ -1079,4 +1079,5 @@
     <string name="settings_custom_home">自定义首页</string>
     <string name="settings_custom_home_summary">选择应用首页显示的页面</string>
     <string name="settings_custom_home_no_emby">请先添加 Emby 源</string>
+    <string name="vod_switch_failed">切换失败，请重试</string>
 </resources>
