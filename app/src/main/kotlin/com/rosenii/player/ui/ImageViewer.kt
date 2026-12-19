@@ -110,7 +110,7 @@ fun ImageViewerScreen(request: ImageViewerRequest, onBack: () -> Unit) {
     // The glass controls blur the picture behind them, so the pager is what the backdrop records.
     val backdrop = rememberLayerBackdrop()
     val style = AppGlass.style(true)
-    val capsule = remember { GlassShape(ViewerBarHeight / 2) }
+    val capsule = AppGlass.shape(ViewerBarHeight / 2)
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(
             state = pagerState,
@@ -199,7 +199,7 @@ private fun Modifier.glassCapsule(
     backdrop = backdrop,
     shape = shape,
     style = style,
-    shadow = GlassShadows.Float,
+    shadow = AppGlass.shadow(GlassShadows.Float),
     fallback = Modifier.background(Color.White.copy(alpha = 0.16f), shape),
 )
 

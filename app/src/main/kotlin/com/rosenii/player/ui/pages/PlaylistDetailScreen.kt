@@ -344,7 +344,7 @@ fun PlaylistDetailScreen(
         )
 
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = confirmDelete,
             onDismissRequest = { confirmDelete = false },
             backdrop = backdrop,
@@ -370,7 +370,7 @@ fun PlaylistDetailScreen(
 
         val removeItem = removing
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = removeItem != null,
             onDismissRequest = { removing = null },
             backdrop = backdrop,

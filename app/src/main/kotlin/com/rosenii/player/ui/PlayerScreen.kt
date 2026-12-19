@@ -2725,7 +2725,7 @@ private fun PlayerContent(
                                 backdrop = uiBackdrop,
                                 size = SeekButtonSize,
                                 style = style,
-                                shadow = GlassShadows.Float,
+                                shadow = AppGlass.shadow(GlassShadows.Float),
                             ) {
                                 Icon(
                                     // Same glyph as the music player: the "next" symbol, mirrored.
@@ -2743,7 +2743,7 @@ private fun PlayerContent(
                                 backdrop = uiBackdrop,
                                 size = SeekButtonSize,
                                 style = style,
-                                shadow = GlassShadows.Float,
+                                shadow = AppGlass.shadow(GlassShadows.Float),
                             ) { SeekIcon(forward = false, description = stringResource(R.string.player_seek_back)) }
                             if (isBuffering && !playbackFailed) {
                                 // Same slot and size as the play button, so nothing jumps when buffering ends.
@@ -2762,7 +2762,7 @@ private fun PlayerContent(
                                     backdrop = uiBackdrop,
                                     size = PlayButtonSize,
                                     style = style,
-                                    shadow = GlassShadows.Float,
+                                    shadow = AppGlass.shadow(GlassShadows.Float),
                                 ) {
                                     Icon(
                                         imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
@@ -2778,7 +2778,7 @@ private fun PlayerContent(
                                 backdrop = uiBackdrop,
                                 size = SeekButtonSize,
                                 style = style,
-                                shadow = GlassShadows.Float,
+                                shadow = AppGlass.shadow(GlassShadows.Float),
                             ) {
                                 Icon(
                                     imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = SymbolWeights.Demibold),
@@ -2795,7 +2795,7 @@ private fun PlayerContent(
                                 backdrop = uiBackdrop,
                                 size = SeekButtonSize,
                                 style = style,
-                                shadow = GlassShadows.Float,
+                                shadow = AppGlass.shadow(GlassShadows.Float),
                             ) { SeekIcon(forward = true, description = stringResource(R.string.player_seek_forward)) }
                         }
 
@@ -2866,7 +2866,7 @@ private fun PlayerContent(
                                         backdrop = uiBackdrop,
                                         size = ButtonSize,
                                         style = style,
-                                        shadow = GlassShadows.Float,
+                                        shadow = AppGlass.shadow(GlassShadows.Float),
                                         modifier = Modifier.glassPopupAnchor(shareAnchor, cornerRadius = ButtonSize / 2, floating = true),
                                     ) {
                                         ShareButtonFace(shareTask, Modifier.glassPopupAnchorContent(shareAnchor))
@@ -2882,7 +2882,7 @@ private fun PlayerContent(
                                     backdrop = uiBackdrop,
                                     size = ButtonSize,
                                     style = style,
-                                    shadow = GlassShadows.Float,
+                                    shadow = AppGlass.shadow(GlassShadows.Float),
                                     modifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
                                 ) {
                                     Text(
@@ -2921,7 +2921,7 @@ private fun PlayerContent(
                                     backdrop = uiBackdrop,
                                     size = ButtonSize,
                                     style = style,
-                                    shadow = GlassShadows.Float,
+                                    shadow = AppGlass.shadow(GlassShadows.Float),
                                 ) {
                                     if (isLandscape) {
                                         ExitFullScreenIcon(description = stringResource(R.string.player_exit_fullscreen))
@@ -2944,7 +2944,7 @@ private fun PlayerContent(
                             exit = fadeOut(),
                             modifier = Modifier.align(Alignment.BottomStart).padding(bottom = SliderRowHeight + ButtonSize + 4.dp),
                         ) {
-                            val panelShape = remember { GlassShape(ButtonSize / 2) }
+                            val panelShape = AppGlass.shape(ButtonSize / 2)
                             Row(
                                 modifier = Modifier
                                     .width(200.dp)
@@ -2953,7 +2953,7 @@ private fun PlayerContent(
                                         backdrop = uiBackdrop,
                                         shape = panelShape,
                                         style = style,
-                                        shadow = GlassShadows.Float,
+                                        shadow = AppGlass.shadow(GlassShadows.Float),
                                         fallback = Modifier.background(Color.White.copy(alpha = 0.16f), panelShape),
                                     )
                                     .padding(horizontal = 16.dp),
@@ -3233,7 +3233,7 @@ private fun GestureHudPill(
     modifier: Modifier = Modifier,
 ) {
     val style = AppGlass.style(true)
-    val shape = remember { GlassShape(ButtonSize / 2) }
+    val shape = AppGlass.shape(ButtonSize / 2)
     Row(
         modifier = modifier
             .height(ButtonSize)
@@ -3241,7 +3241,7 @@ private fun GestureHudPill(
                 backdrop = backdrop,
                 shape = shape,
                 style = style,
-                shadow = GlassShadows.Float,
+                shadow = AppGlass.shadow(GlassShadows.Float),
                 fallback = Modifier.background(Color.White.copy(alpha = 0.16f), shape),
             )
             .padding(horizontal = 16.dp),
@@ -3349,7 +3349,7 @@ internal fun PlayerIconButton(
     style: top.yukonga.miuix.kmp.material.GlassStyle,
     modifier: Modifier = Modifier,
     material: top.yukonga.miuix.kmp.material.GlassMaterial? = null,
-    shadow: top.yukonga.miuix.kmp.material.GlassShadow? = GlassShadows.Float,
+    shadow: top.yukonga.miuix.kmp.material.GlassShadow? = AppGlass.shadow(GlassShadows.Float),
     content: @Composable () -> Unit,
 ) {
     // With [solid] (SurfaceView renderer) there is nothing to sample, so the button uses Miuix's own blur-free
@@ -3387,7 +3387,7 @@ internal fun ControlButton(
         size = ButtonSize,
         style = style,
         material = material,
-        shadow = GlassShadows.Float,
+        shadow = AppGlass.shadow(GlassShadows.Float),
         modifier = modifier,
     ) {
         // Size first, anchor-content marker last (the order Miuix documents).
@@ -3634,7 +3634,7 @@ private fun ColorEqualizerDialog(
     onCommit: () -> Unit,
 ) {
     val style = AppGlass.style(true)
-    GlassDialog(material = AppGlass.dialogMaterial(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.player_color_equalizer)) {
+    GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.player_color_equalizer)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             @Composable
             fun Channel(label: String, value: Float, set: (Float) -> Unit) {
@@ -3790,7 +3790,7 @@ private fun MusicMoreDialogs(
             value = mediaUri?.let { AudioQualityStore.details(infoContext, it, duration, playerFacts) }
         }
         GlassBottomSheet(
-            material = AppGlass.sheetMaterial(),
+            material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),
             show = showInfo,
             onDismissRequest = onDismissInfo,
             backdrop = backdrop,
@@ -3926,7 +3926,7 @@ private fun OffsetAdjustDialog(
     valueText: (Long) -> String = { "%+.1f s".format(it / 1000f) },
     stepText: (Long) -> String = { "%+.1f".format(it / 1000f) },
 ) {
-    GlassDialog(material = AppGlass.dialogMaterial(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
+    GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = valueText(offsetMs),
@@ -3975,7 +3975,7 @@ private fun ChoiceDialog(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    GlassDialog(material = AppGlass.dialogMaterial(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
+    GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier

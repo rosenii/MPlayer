@@ -196,7 +196,7 @@ fun DiscoverFloatingBar(
     val buttonSize = GlassTopAppBarDefaults.ButtonSize
     // The capsule is exactly as tall as the two round buttons beside it.
     val height = buttonSize
-    val shape = remember(height) { GlassShape(height / 2) }
+    val shape = AppGlass.shape(height / 2)
     val onSurface = MiuixTheme.colorScheme.onSurface
     val track = rememberBarTrack(host.player)
     val searching = inlineSearch?.active == true
@@ -242,7 +242,7 @@ fun DiscoverFloatingBar(
             backdrop = backdrop,
             size = buttonSize,
             style = style,
-            shadow = GlassShadows.Float,
+            shadow = AppGlass.shadow(GlassShadows.Float),
             modifier = if (onPlaylists != null) Modifier.navTransitionSource(
                                     route = Route.Playlists,
                                     cornerRadius = 24.dp,
@@ -276,8 +276,8 @@ fun DiscoverFloatingBar(
                     shape = shape,
                     style = style,
                     material = GlassTopAppBarDefaults.buttonMaterial(),
-                    stroke = GlassTopAppBarDefaults.buttonStroke(),
-                    shadow = GlassShadows.Float,
+                    stroke = AppGlass.stroke(isDark, GlassTopAppBarDefaults.buttonStroke()),
+                    shadow = AppGlass.shadow(GlassShadows.Float),
                     fallback = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainerHigh),
                 )
                 .clip(shape)
@@ -376,7 +376,7 @@ fun DiscoverFloatingBar(
             backdrop = backdrop,
             size = buttonSize,
             style = style,
-            shadow = GlassShadows.Float,
+            shadow = AppGlass.shadow(GlassShadows.Float),
         ) {
             Icon(
                 imageVector = (if (searching || closeInstead) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Search).toImageVector(),

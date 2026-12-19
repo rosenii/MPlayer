@@ -222,7 +222,7 @@ fun DebugScreen(onBack: () -> Unit) {
         }
 
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = showClear,
             onDismissRequest = { showClear = false },
             backdrop = backdrop,

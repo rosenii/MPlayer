@@ -575,7 +575,7 @@ fun SettingsPage(
 
     val customDnsNormalized = com.rosenii.player.network.CustomDns.normalize(customDnsInput)
     GlassDialog(
-        material = AppGlass.dialogMaterial(),
+        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
         show = showCustomDns,
         onDismissRequest = { showCustomDns = false },
         backdrop = backdrop,
@@ -612,7 +612,7 @@ fun SettingsPage(
         }
     }
     GlassDialog(
-        material = AppGlass.dialogMaterial(),
+        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
         show = showClearNetMusicCache,
         onDismissRequest = { showClearNetMusicCache = false },
         backdrop = backdrop,
@@ -694,7 +694,7 @@ private fun NavContentSheet(
     )
     val tabs = listOf(Destination.Home, Destination.Browse, Destination.Network)
     GlassBottomSheet(
-        material = AppGlass.sheetMaterial(),
+        material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,
@@ -763,7 +763,7 @@ private fun HomeContentSheet(
     val addedIndex = limits.indexOf(layout.homeAddedLimit).takeIf { it >= 0 } ?: limits.indexOf(LayoutSettings.DEFAULT_LIMIT)
 
     GlassBottomSheet(
-        material = AppGlass.sheetMaterial(),
+        material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

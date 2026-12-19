@@ -807,7 +807,7 @@ fun RemoteBrowserScreen(
             collapseOnSelection = true,
         )
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = showNewFolder,
             onDismissRequest = { showNewFolder = false },
             backdrop = backdrop,
@@ -854,7 +854,7 @@ fun RemoteBrowserScreen(
         }
         val certificate = pendingCertificate
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = certificate != null,
             onDismissRequest = { pendingCertificate = null },
             backdrop = backdrop,
@@ -911,7 +911,7 @@ fun RemoteBrowserScreen(
         val secretReason = pendingSecret
         val isOtp = secretReason == RemoteException.Reason.OtpRequired
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = secretReason != null,
             onDismissRequest = { pendingSecret = null },
             backdrop = backdrop,

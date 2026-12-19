@@ -401,7 +401,7 @@ fun ListenHistoryScreen(
 
         val removeEntry = removing
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = removeEntry != null,
             onDismissRequest = { removing = null },
             backdrop = backdrop,
@@ -426,7 +426,7 @@ fun ListenHistoryScreen(
         }
 
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = confirmClear,
             onDismissRequest = { confirmClear = false },
             backdrop = backdrop,

@@ -54,7 +54,7 @@ fun SubscriptionDialog(
     val iptvName = stringResource(R.string.subscription_iptv_name)
     val audioName = stringResource(R.string.subscription_audio_name)
     GlassDialog(
-        material = AppGlass.dialogMaterial(),
+        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
         show = state.showSubscriptionDialog,
         onDismissRequest = { state.closeSubscriptionDialog() },
         backdrop = backdrop,

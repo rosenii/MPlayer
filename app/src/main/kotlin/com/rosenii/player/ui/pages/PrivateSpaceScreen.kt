@@ -589,7 +589,7 @@ fun PrivateSpaceScreen(
 
         // New folder.
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = showNewFolder,
             onDismissRequest = { showNewFolder = false },
             backdrop = backdrop,
@@ -659,7 +659,7 @@ fun PrivateSpaceScreen(
         // Long-press on a folder made here: rename or delete it (its files go back to the library).
         val manageFolder = managingFolder
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = manageFolder != null,
             onDismissRequest = { managingFolder = null },
             backdrop = backdrop,
@@ -893,7 +893,7 @@ private fun ImportSheet(
     val unknownFolder = stringResource(R.string.media_unknown_folder)
 
     GlassBottomSheet(
-        material = AppGlass.sheetMaterial(),
+        material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

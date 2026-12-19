@@ -428,7 +428,7 @@ fun PlaylistsScreen(
 
         val manageTarget = managing
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = manageTarget != null,
             onDismissRequest = { managing = null },
             backdrop = backdrop,
@@ -462,7 +462,7 @@ fun PlaylistsScreen(
 
         val deleteTarget = deleting
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = deleteTarget != null,
             onDismissRequest = { deleting = null },
             backdrop = backdrop,
@@ -823,7 +823,7 @@ internal fun PlaylistNameDialog(
         if (show) name = initialName
     }
     GlassDialog(
-        material = AppGlass.dialogMaterial(),
+        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,
@@ -883,7 +883,7 @@ private fun PlaylistImportDialog(
         onDismiss()
     }
     GlassDialog(
-        material = AppGlass.dialogMaterial(),
+        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
         show = show,
         onDismissRequest = close,
         backdrop = backdrop,

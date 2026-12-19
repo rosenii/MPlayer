@@ -813,7 +813,7 @@ private fun EmbyBrowseScreenContent(
 
         val certificate = pendingCertificate
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = certificate != null,
             onDismissRequest = { pendingCertificate = null },
             backdrop = null,
@@ -2460,7 +2460,7 @@ private fun EmbyGlassButton(
         size = 42.dp,
         style = style,
         material = material,
-        shadow = GlassShadows.Float,
+        shadow = AppGlass.shadow(GlassShadows.Float),
         modifier = modifier,
     ) {
         Icon(

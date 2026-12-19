@@ -345,7 +345,7 @@ fun CacheDownloadsScreen(
         // Downloads: confirm before deleting (this also cancels a running download and removes the saved file).
         val dl = confirmDownload
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = dl != null,
             onDismissRequest = { confirmDownload = null },
             backdrop = backdrop,
@@ -373,7 +373,7 @@ fun CacheDownloadsScreen(
         // Cache: long-press → edit / delete.
         val song = managingSong
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = song != null,
             onDismissRequest = { managingSong = null },
             backdrop = backdrop,
@@ -405,7 +405,7 @@ fun CacheDownloadsScreen(
 
         val editing = editingSong
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = editing != null,
             onDismissRequest = { editingSong = null },
             backdrop = backdrop,

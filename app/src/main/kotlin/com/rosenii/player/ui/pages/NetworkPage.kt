@@ -2199,7 +2199,7 @@ fun BoxScope.NetworkPageOverlays(
         else -> stringResource(R.string.network_add_title, type.label)
     }
     GlassDialog(
-        material = AppGlass.dialogMaterial(),
+        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
         show = type != null,
         onDismissRequest = { state.closeConfig() },
         backdrop = backdrop,
@@ -2313,7 +2313,7 @@ fun BoxScope.NetworkPageOverlays(
 
     val deletingSubscription = state.deletingSubscription
     GlassDialog(
-        material = AppGlass.dialogMaterial(),
+        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
         show = deletingSubscription != null,
         onDismissRequest = { state.cancelDeleteSubscription() },
         backdrop = backdrop,
@@ -2342,7 +2342,7 @@ fun BoxScope.NetworkPageOverlays(
 
     val deleting = state.deletingSource
     GlassDialog(
-        material = AppGlass.dialogMaterial(),
+        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
         show = deleting != null,
         onDismissRequest = { state.cancelDelete() },
         backdrop = backdrop,

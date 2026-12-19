@@ -35,7 +35,7 @@ fun SkipSettingsDialog(
     // Edits go to a draft that starts from the saved settings every time the dialog opens; only "Save" applies it.
     var draft by remember(show) { mutableStateOf(settings) }
     fun seconds(f: Float) = (f * SkipSettings.MAX_SECONDS / STEP_SECONDS).roundToInt() * STEP_SECONDS
-    GlassDialog(material = AppGlass.dialogMaterial(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.skip_title)) {
+    GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.skip_title)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             SliderRow(
                 label = stringResource(R.string.skip_intro),

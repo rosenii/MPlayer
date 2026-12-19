@@ -150,7 +150,7 @@ private fun SelectionCapsule(
 ) {
     // Exactly as tall as the top bar's round buttons, like the capsule of the Discover floating bar.
     val height = GlassTopAppBarDefaults.ButtonSize
-    val shape = remember(height) { GlassShape(height / 2) }
+    val shape = AppGlass.shape(height / 2)
     val base = if (destructive) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurface
     Box(
         modifier = modifier
@@ -161,7 +161,7 @@ private fun SelectionCapsule(
                 style = style,
                 material = GlassTopAppBarDefaults.buttonMaterial(),
                 stroke = GlassTopAppBarDefaults.buttonStroke(),
-                shadow = GlassShadows.Float,
+                shadow = AppGlass.shadow(GlassShadows.Float),
                 fallback = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainerHigh),
             )
             .clip(shape)
@@ -196,7 +196,7 @@ fun SelectionDeleteDialog(
     title: String = stringResource(R.string.selection_delete_title),
 ) {
     GlassDialog(
-        material = AppGlass.dialogMaterial(),
+        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

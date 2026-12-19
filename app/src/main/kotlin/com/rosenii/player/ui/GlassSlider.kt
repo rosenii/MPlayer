@@ -60,7 +60,7 @@ fun GlassSlider(
 ) {
     var dragging by remember { mutableStateOf(false) }
     val trackHeight by animateDpAsState(if (dragging) draggingThickness else thickness, label = "glassSliderThickness")
-    val shape = remember(trackHeight) { GlassShape(trackHeight / 2) }
+    val shape = AppGlass.shape(trackHeight / 2)
     val played = fraction.coerceIn(0f, 1f)
     val buffered = bufferedFraction.coerceIn(played, 1f)
 

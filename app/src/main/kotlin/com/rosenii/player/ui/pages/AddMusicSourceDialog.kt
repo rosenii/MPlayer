@@ -63,7 +63,7 @@ fun AddMusicSourceDialog(
         }
     }
     GlassDialog(
-        material = AppGlass.dialogMaterial(),
+        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

@@ -581,7 +581,7 @@ fun MainShell(
                                 backdrop = backdrop,
                                 size = GlassNavigationBarDefaults.Height,
                                 style = style,
-                                shadow = GlassShadows.Float,
+                                shadow = AppGlass.shadow(GlassShadows.Float),
                                 modifier = Modifier.navTransitionSource(
                                     route = Route.Player,
                                     cornerRadius = GlassNavigationBarDefaults.Height * 0.5f,
@@ -602,7 +602,7 @@ fun MainShell(
                                 backdrop = backdrop,
                                 size = GlassNavigationBarDefaults.Height,
                                 style = style,
-                                shadow = GlassShadows.Float,
+                                shadow = AppGlass.shadow(GlassShadows.Float),
                             ) {
                                 Icon(
                                     imageVector = searchIcon,
@@ -752,7 +752,7 @@ fun MainShell(
         )
 
         GlassBottomSheet(
-            material = AppGlass.sheetMaterial(),
+            material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),
             show = showHomeSwitcher,
             onDismissRequest = { showHomeSwitcher = false },
             backdrop = backdrop,

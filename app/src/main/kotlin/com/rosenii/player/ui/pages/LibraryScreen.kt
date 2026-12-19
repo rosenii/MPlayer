@@ -850,7 +850,7 @@ fun LibraryScreen(
 
         val deleteEntry = deletingEntry
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = deleteEntry != null,
             onDismissRequest = { deletingEntry = null },
             backdrop = backdrop,

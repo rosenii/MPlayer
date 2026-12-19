@@ -45,7 +45,7 @@ fun UpdateDialogs(controller: UpdateController, backdrop: Backdrop?) {
 
     lastOffer?.let { release ->
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = controller.offer != null,
             onDismissRequest = controller::dismissOffer,
             backdrop = backdrop,
@@ -98,7 +98,7 @@ fun UpdateDialogs(controller: UpdateController, backdrop: Backdrop?) {
 
     lastDownload?.let { state ->
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = controller.download != null,
             onDismissRequest = controller::closeDownload,
             backdrop = backdrop,

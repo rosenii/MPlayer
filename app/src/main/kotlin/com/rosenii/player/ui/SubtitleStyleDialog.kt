@@ -102,7 +102,7 @@ fun SubtitleStyleDialog(
     val glass = AppGlass.style(true)
     // Edits go to a draft that starts from the saved style every time the dialog opens; only "Save" applies it.
     var draft by remember(show) { mutableStateOf(style) }
-    GlassDialog(material = AppGlass.dialogMaterial(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.subtitle_style)) {
+    GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.subtitle_style)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier

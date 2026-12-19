@@ -582,7 +582,7 @@ fun ImagesScreen(
 
         val doomedEntry = deletingEntry
         GlassDialog(
-            material = AppGlass.dialogMaterial(),
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
             show = doomedEntry != null,
             onDismissRequest = { deletingEntry = null },
             backdrop = backdrop,

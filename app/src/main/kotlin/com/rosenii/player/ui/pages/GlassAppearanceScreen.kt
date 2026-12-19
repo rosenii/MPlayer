@@ -18,7 +18,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.computedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,8 +36,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.R
 import com.rosenii.player.ui.AppGlass
+import com.rosenii.player.ui.GlassFields
+import com.rosenii.player.ui.GlassGroup
 import com.rosenii.player.ui.GlassParams
 import com.rosenii.player.ui.GlassPreset
+import com.rosenii.player.ui.GlassTemplates
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.ShellHost
@@ -47,6 +53,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -55,7 +62,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
-import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.glass.glassPanel
@@ -77,6 +84,8 @@ fun GlassAppearanceScreen(onBack: () -> Unit) {
     }
     val cardModifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)
     val preset = AppGlass.preset
+    val base = AppGlass.displayBase(isDark)
+    var expanded by remember { mutableStateOf(setOf<GlassGroup>()) }
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -133,6 +142,58 @@ fun GlassAppearanceScreen(onBack: () -> Unit) {
                                 }
                             }
                         }
+                        item(key = "glass-style-title") { SmallTitle(text = stringResource(R.string.glass_style_templates)) }
+                        item(key = "glass-style-templates") {
+                            val styleIds = GlassTemplates.styles.map { it.id }
+                            val strokeIds = GlassTemplates.strokeIds
+                            val shadowIds = GlassTemplates.shadowIds
+                            val auto = stringResource(R.string.glass_tpl_auto)
+                            val off = stringResource(R.string.glass_tpl_off)
+                            val strokeLabels = strokeIds.map { id ->
+                                when (id) {
+                                    "auto" -> auto
+                                    "off" -> off
+                                    "big" -> stringResource(R.string.glass_tpl_stroke_big)
+                                    "middle" -> stringResource(R.string.glass_tpl_stroke_middle)
+                                    else -> stringResource(R.string.glass_tpl_stroke_small)
+                                }
+                            }
+                            val shadowLabels = shadowIds.map { id ->
+                                when (id) {
+                                    "auto" -> auto
+                                    "off" -> off
+                                    "low" -> stringResource(R.string.glass_tpl_shadow_low)
+                                    "regular" -> stringResource(R.string.glass_tpl_shadow_regular)
+                                    "high" -> stringResource(R.string.glass_tpl_shadow_high)
+                                    "extra" -> stringResource(R.string.glass_tpl_shadow_extra)
+                                    else -> stringResource(R.string.glass_tpl_shadow_float)
+                                }
+                            }
+                            Card(modifier = cardModifier) {
+                                GlassDropdownPreference(
+                                    title = stringResource(R.string.glass_tpl_style),
+                                    summary = stringResource(R.string.glass_tpl_style_summary),
+                                    items = styleIds.map { if (it == "auto") auto else it },
+                                    selectedIndex = styleIds.indexOf(AppGlass.styleTemplate).coerceAtLeast(0),
+                                    onSelectedIndexChange = { AppGlass.selectStyleTemplate(context, styleIds[it]) },
+                                    backdrop = backdrop,
+                                )
+                                GlassDropdownPreference(
+                                    title = stringResource(R.string.glass_tpl_stroke),
+                                    items = strokeLabels,
+                                    selectedIndex = strokeIds.indexOf(AppGlass.strokeTemplate).coerceAtLeast(0),
+                                    onSelectedIndexChange = { AppGlass.selectStrokeTemplate(context, strokeIds[it]) },
+                                    backdrop = backdrop,
+                                )
+                                GlassDropdownPreference(
+                                    title = stringResource(R.string.glass_tpl_shadow),
+                                    items = shadowLabels,
+                                    selectedIndex = shadowIds.indexOf(AppGlass.shadowTemplate).coerceAtLeast(0),
+                                    onSelectedIndexChange = { AppGlass.selectShadowTemplate(context, shadowIds[it]) },
+                                    backdrop = backdrop,
+                                )
+                            }
+                        }
                         if (preset == GlassPreset.Custom) {
                             item(key = "glass-custom-title") { SmallTitle(text = stringResource(R.string.glass_custom_params)) }
                             item(key = "glass-custom") {
@@ -147,6 +208,65 @@ fun GlassAppearanceScreen(onBack: () -> Unit) {
                                     Param(R.string.glass_dispersion, p.dispersion, 0f..2.5f) { v -> change { copy(dispersion = v) } }
                                     Param(R.string.glass_light_angle, p.lightAngle, 0f..360f, suffix = "°") { v -> change { copy(lightAngle = v) } }
                                     Param(R.string.glass_light_intensity, p.lightIntensity, 0f..2.5f) { v -> change { copy(lightIntensity = v) } }
+                                }
+                            }
+                            item(key = "glass-fields-title") { SmallTitle(text = stringResource(R.string.glass_fields_title)) }
+                            GlassGroup.entries.forEach { group ->
+                                val open = group in expanded
+                                item(key = "glass-group-${group.id}") {
+                                    Card(modifier = cardModifier) {
+                                        BasicComponent(
+                                            title = stringResource(group.title),
+                                            summary = if (open) null else stringResource(R.string.glass_group_count, GlassFields.byGroup[group].orEmpty().size),
+                                            endActions = {
+                                                Text(
+                                                    text = stringResource(if (open) R.string.glass_group_collapse else R.string.glass_group_expand),
+                                                    color = MiuixTheme.colorScheme.primary,
+                                                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                                )
+                                            },
+                                            onClick = { expanded = if (open) expanded - group else expanded + group },
+                                        )
+                                        if (open) {
+                                            GlassFields.byGroup[group].orEmpty().forEach { field ->
+                                                val value = AppGlass.overrides[field.key] ?: field.read(base)
+                                                val labels = field.enumLabels
+                                                if (labels != null) {
+                                                    GlassDropdownPreference(
+                                                        title = stringResource(field.label),
+                                                        items = labels.map { stringResource(it) },
+                                                        selectedIndex = value.toInt().coerceIn(0, labels.lastIndex),
+                                                        onSelectedIndexChange = { AppGlass.setOverride(context, field.key, it.toFloat()) },
+                                                        backdrop = backdrop,
+                                                    )
+                                                } else {
+                                                    SliderPreference(
+                                                        title = stringResource(field.label),
+                                                        value = value.coerceIn(field.min, field.max),
+                                                        onValueChange = { v -> AppGlass.setOverride(context, field.key, v) },
+                                                        valueRange = field.min..field.max,
+                                                        valueText = if (field.max >= 50f) "%.0f".format(value) else "%.2f".format(value),
+                                                    )
+                                                }
+                                            }
+                                            BasicComponent(
+                                                title = stringResource(R.string.glass_group_reset),
+                                                onClick = { AppGlass.resetOverrides(context, group) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            item(key = "glass-reset-all") {
+                                Card(modifier = cardModifier) {
+                                    BasicComponent(
+                                        title = stringResource(R.string.glass_reset_all),
+                                        summary = stringResource(R.string.glass_reset_all_summary),
+                                        onClick = {
+                                            AppGlass.resetOverrides(context)
+                                            AppGlass.updateCustom(context, GlassParams())
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -232,7 +352,7 @@ private fun GlassPreview(isDark: Boolean, modifier: Modifier = Modifier) {
                 .align(Alignment.TopStart)
                 .padding(start = 14.dp, top = 14.dp)
                 .width(150.dp)
-                .glassPanel(layer, GlassShape(20.dp), style = style, material = popupMaterial)
+                .glassPanel(layer, AppGlass.shape(20.dp), style = style, material = popupMaterial, stroke = AppGlass.popupStroke(), shadow = AppGlass.shadow(GlassShadows.Regular))
                 .padding(vertical = 10.dp, horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -259,7 +379,7 @@ private fun GlassPreview(isDark: Boolean, modifier: Modifier = Modifier) {
                 .padding(end = 14.dp, top = 24.dp)
                 .width(120.dp)
                 .height(70.dp)
-                .glassPanel(layer, GlassShape(18.dp), style = style, material = sheetMaterial),
+                .glassPanel(layer, AppGlass.shape(18.dp), style = style, material = sheetMaterial, stroke = AppGlass.sheetStroke(), shadow = AppGlass.shadow(GlassShadows.Regular)),
             contentAlignment = Alignment.Center,
         ) {
             Text(stringResource(R.string.glass_preview_dialog), color = onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -271,7 +391,7 @@ private fun GlassPreview(isDark: Boolean, modifier: Modifier = Modifier) {
                 .padding(bottom = 14.dp)
                 .width(240.dp)
                 .height(56.dp)
-                .glassPanel(layer, GlassShape(28.dp), style = style, material = null),
+                .glassPanel(layer, AppGlass.shape(28.dp), style = style, material = null, stroke = AppGlass.stroke(isDark, null), shadow = AppGlass.shadow(GlassShadows.Float)),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
