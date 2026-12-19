@@ -47,8 +47,26 @@ import kotlin.math.sin
 /** 高级材质 templates. [Default] is Miuix's own look; [Custom] uses the values the person tuned. */
 enum class GlassPreset(val params: GlassParams, val solid: Boolean = false) {
     Default(GlassParams()),
-    Clear(GlassParams(blur = 0.35f, refraction = 1.5f, dispersion = 1.3f)),
-    Mist(GlassParams(blur = 2.3f, refraction = 1.9f, dispersion = 1.2f, opacity = 0.92f)),
+    // 清透: barely any blur so the backdrop stays sharp; a wide, strongly bending rim (edgeWidth / refraction), a vivid
+    // dispersion fringe, a bright and thick edge highlight (rimWidth / rimLight) and a more saturated backdrop.
+    Clear(
+        GlassParams(
+            blur = 0.3f, brightness = 0.04f, contrast = 1.1f, opacity = 0.9f,
+            refraction = 2.2f, dispersion = 1.8f, lightIntensity = 1.5f,
+            edgeWidth = 1.6f, edgePow = 0.85f, rimWidth = 1.6f, rimLight = 1.8f,
+            bgSaturation = 1.25f,
+        ),
+    ),
+    // 雾霭: a much heavier blur, lifted brightness and a milky white body, while the rim keeps (and sharpens) its
+    // glass: strong refraction, bright edge highlight, stronger reflection and light.
+    Mist(
+        GlassParams(
+            blur = 3.8f, brightness = 0.2f, contrast = 1.15f, opacity = 0.94f,
+            refraction = 2.0f, dispersion = 1.5f, lightIntensity = 1.6f,
+            edgeWidth = 1.3f, rimWidth = 1.3f, rimLight = 1.6f,
+            glow = 0.3f, bgSaturation = 1.15f, bgBrightness = 0.08f,
+        ),
+    ),
     Bright(GlassParams(brightness = 0.22f, contrast = 1.4f, lightIntensity = 1.3f)),
     Frosted(GlassParams(blur = 2.4f, refraction = 0.2f, dispersion = 0.4f)),
     Solid(GlassParams(), solid = true),
@@ -66,6 +84,13 @@ enum class GlassPreset(val params: GlassParams, val solid: Boolean = false) {
  * @property dispersion Multiplier of the reflection spread at the rim (the colour fringe).
  * @property lightAngle Direction of the light source in degrees.
  * @property lightIntensity Multiplier of the light's strength.
+ * @property edgeWidth Multiplier of the width of the rim zone that bends the backdrop.
+ * @property edgePow Multiplier of the rim falloff exponent (below 1 the bend reaches further inwards).
+ * @property rimWidth Multiplier of the width of the edge highlight stroke.
+ * @property rimLight Multiplier of the strength of the edge highlight stroke.
+ * @property glow Added to the white of the glass body.
+ * @property bgSaturation Multiplier of the saturation of the backdrop seen through the glass.
+ * @property bgBrightness Added to the brightness of the backdrop seen through the glass.
  */
 @Immutable
 data class GlassParams(
@@ -77,6 +102,13 @@ data class GlassParams(
     val dispersion: Float = 1f,
     val lightAngle: Float = DEFAULT_LIGHT_ANGLE,
     val lightIntensity: Float = 1f,
+    val edgeWidth: Float = 1f,
+    val edgePow: Float = 1f,
+    val rimWidth: Float = 1f,
+    val rimLight: Float = 1f,
+    val glow: Float = 0f,
+    val bgSaturation: Float = 1f,
+    val bgBrightness: Float = 0f,
 )
 
 private const val DEFAULT_LIGHT_ANGLE = 124f
@@ -135,6 +167,13 @@ object AppGlass {
             dispersion = p.getFloat(KEY_PREFIX + "dispersion", d.dispersion),
             lightAngle = p.getFloat(KEY_PREFIX + "angle", d.lightAngle),
             lightIntensity = p.getFloat(KEY_PREFIX + "intensity", d.lightIntensity),
+            edgeWidth = p.getFloat(KEY_PREFIX + "edgeWidth", d.edgeWidth),
+            edgePow = p.getFloat(KEY_PREFIX + "edgePow", d.edgePow),
+            rimWidth = p.getFloat(KEY_PREFIX + "rimWidth", d.rimWidth),
+            rimLight = p.getFloat(KEY_PREFIX + "rimLight", d.rimLight),
+            glow = p.getFloat(KEY_PREFIX + "glow", d.glow),
+            bgSaturation = p.getFloat(KEY_PREFIX + "bgSaturation", d.bgSaturation),
+            bgBrightness = p.getFloat(KEY_PREFIX + "bgBrightness", d.bgBrightness),
         )
         overridesState = buildMap {
             GlassFields.all.forEach { field -> if (p.contains(KEY_OV + field.key)) put(field.key, p.getFloat(KEY_OV + field.key, 0f)) }
@@ -218,6 +257,13 @@ object AppGlass {
             .putFloat(KEY_PREFIX + "dispersion", c.dispersion)
             .putFloat(KEY_PREFIX + "angle", c.lightAngle)
             .putFloat(KEY_PREFIX + "intensity", c.lightIntensity)
+            .putFloat(KEY_PREFIX + "edgeWidth", c.edgeWidth)
+            .putFloat(KEY_PREFIX + "edgePow", c.edgePow)
+            .putFloat(KEY_PREFIX + "rimWidth", c.rimWidth)
+            .putFloat(KEY_PREFIX + "rimLight", c.rimLight)
+            .putFloat(KEY_PREFIX + "glow", c.glow)
+            .putFloat(KEY_PREFIX + "bgSaturation", c.bgSaturation)
+            .putFloat(KEY_PREFIX + "bgBrightness", c.bgBrightness)
             .apply()
     }
 
@@ -257,10 +303,21 @@ object AppGlass {
                 amount = (base.blend.amount * p.contrast).coerceIn(0f, 1.5f),
                 saturation = base.blend.saturation * (1f + (p.contrast - 1f) * 0.5f),
             ),
-            inner = base.inner.copy(alpha = p.opacity.coerceIn(0.05f, 1f)),
+            inner = base.inner.copy(
+                alpha = p.opacity.coerceIn(0.05f, 1f),
+                colorWhite = (base.inner.colorWhite + p.glow).coerceIn(0f, 1f),
+            ),
             edge = base.edge.copy(
+                width = base.edge.width * p.edgeWidth,
+                pow = (base.edge.pow * p.edgePow).coerceAtLeast(0.5f),
                 thickness = base.edge.thickness * p.refraction,
                 reflectOffset = base.edge.reflectOffset * p.dispersion,
+            ),
+            background = GlassBackground(
+                saturation = base.background.saturation * p.bgSaturation,
+                brightness = base.background.brightness + p.bgBrightness,
+                burn = base.background.burn,
+                unShade = base.background.unShade,
             ),
             refract = GlassRefract(ior = 1f + (base.refract.ior - 1f) * p.refraction.coerceAtLeast(0f)),
             reflect = GlassReflect(
@@ -323,7 +380,7 @@ object AppGlass {
             add(base.first.faded())
             base.second?.let { add(it.faded()) }
             base.third?.let { add(it.faded()) }
-            val b = p.brightness * 0.6f
+            val b = p.brightness * 0.6f + p.glow * 0.5f
             if (size < 3 && b > 0.01f) add(GlassColorLayer(Color.White.copy(alpha = b.coerceAtMost(1f)), GlassColorBlendMode.PlusLighter))
             if (size < 3 && b < -0.01f) add(GlassColorLayer(Color.Black.copy(alpha = (-b).coerceAtMost(1f)), GlassColorBlendMode.SrcOver))
         }
@@ -379,7 +436,22 @@ object AppGlass {
         val tpl = strokeTplState
         if (tpl == "off") return null
         val s = (if (tpl == "auto") site else themedStroke(tpl, isDark)) ?: return null
-        return applyStrokeOverrides(s, ov)
+        return scaleStroke(applyStrokeOverrides(s, ov), params)
+    }
+
+    /** 边缘高光 of a template: width and strength of the rim light. */
+    private fun scaleStroke(s: EdgeStroke, p: GlassParams): EdgeStroke {
+        if (p.rimWidth == 1f && p.rimLight == 1f) return s
+        fun EdgeLightSource.lit() = EdgeLightSource(x = x, y = y, z = z, color = color, intensity = intensity * p.rimLight)
+        return EdgeStroke(
+            width = s.width * p.rimWidth,
+            bevel = s.bevel * p.rimWidth,
+            color = s.color.copy(alpha = (s.color.alpha * p.rimLight).coerceIn(0f, 1f)),
+            primary = s.primary.lit(),
+            secondary = s.secondary.lit(),
+            blendMode = s.blendMode,
+            peak = s.peak,
+        )
     }
 
     /** The stroke the preview / displays start from. */

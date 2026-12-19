@@ -789,9 +789,9 @@
     <string name="glass_preset_default">Default</string>
     <string name="glass_preset_default_summary">Miuix’s default look</string>
     <string name="glass_preset_clear">Clear</string>
-    <string name="glass_preset_clear_summary">Less blur, stronger refraction</string>
+    <string name="glass_preset_clear_summary">Little blur; a wider, stronger refracting rim with vivid edge highlights and dispersion</string>
     <string name="glass_preset_mist">Mist</string>
-    <string name="glass_preset_mist_summary">More blur, strong refraction at the edges</string>
+    <string name="glass_preset_mist_summary">Much heavier blur and brightness, with strong refraction and glassy edge highlights kept</string>
     <string name="glass_preset_bright">Bright</string>
     <string name="glass_preset_bright_summary">Higher brightness and contrast</string>
     <string name="glass_preset_frosted">Frosted</string>
@@ -808,6 +808,13 @@
     <string name="glass_dispersion">Dispersion</string>
     <string name="glass_light_angle">Light angle</string>
     <string name="glass_light_intensity">Light intensity</string>
+    <string name="glass_edge_width">Rim width</string>
+    <string name="glass_edge_pow">Rim falloff</string>
+    <string name="glass_rim_width">Edge highlight width</string>
+    <string name="glass_rim_light">Edge highlight strength</string>
+    <string name="glass_glow">Glass glow</string>
+    <string name="glass_bg_saturation">Backdrop saturation</string>
+    <string name="glass_bg_brightness">Backdrop brightness</string>
     <string name="glass_preview_menu">Menu</string>
     <string name="glass_preview_item_a">Item one</string>
     <string name="glass_preview_item_b">Item two</string>

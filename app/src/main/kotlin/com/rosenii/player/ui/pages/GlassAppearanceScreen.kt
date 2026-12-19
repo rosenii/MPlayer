@@ -204,7 +204,7 @@ fun GlassAppearanceScreen(onBack: () -> Unit) {
                                 val p = AppGlass.custom
                                 fun change(block: GlassParams.() -> GlassParams) = AppGlass.updateCustom(context, p.block())
                                 Card(modifier = cardModifier) {
-                                    Param(R.string.glass_blur, p.blur, 0.1f..3f) { v -> change { copy(blur = v) } }
+                                    Param(R.string.glass_blur, p.blur, 0.1f..5f) { v -> change { copy(blur = v) } }
                                     Param(R.string.glass_brightness, p.brightness, -0.3f..0.6f) { v -> change { copy(brightness = v) } }
                                     Param(R.string.glass_contrast, p.contrast, 0.5f..2f) { v -> change { copy(contrast = v) } }
                                     Param(R.string.glass_opacity, p.opacity, 0.1f..1f) { v -> change { copy(opacity = v) } }
@@ -212,6 +212,13 @@ fun GlassAppearanceScreen(onBack: () -> Unit) {
                                     Param(R.string.glass_dispersion, p.dispersion, 0f..2.5f) { v -> change { copy(dispersion = v) } }
                                     Param(R.string.glass_light_angle, p.lightAngle, 0f..360f, suffix = "°") { v -> change { copy(lightAngle = v) } }
                                     Param(R.string.glass_light_intensity, p.lightIntensity, 0f..2.5f) { v -> change { copy(lightIntensity = v) } }
+                                    Param(R.string.glass_edge_width, p.edgeWidth, 0.3f..3f) { v -> change { copy(edgeWidth = v) } }
+                                    Param(R.string.glass_edge_pow, p.edgePow, 0.4f..2f) { v -> change { copy(edgePow = v) } }
+                                    Param(R.string.glass_rim_width, p.rimWidth, 0f..3f) { v -> change { copy(rimWidth = v) } }
+                                    Param(R.string.glass_rim_light, p.rimLight, 0f..3f) { v -> change { copy(rimLight = v) } }
+                                    Param(R.string.glass_glow, p.glow, 0f..0.6f) { v -> change { copy(glow = v) } }
+                                    Param(R.string.glass_bg_saturation, p.bgSaturation, 0f..2.5f) { v -> change { copy(bgSaturation = v) } }
+                                    Param(R.string.glass_bg_brightness, p.bgBrightness, -0.3f..0.3f) { v -> change { copy(bgBrightness = v) } }
                                 }
                             }
                             item(key = "glass-fields-title") { SmallTitle(text = stringResource(R.string.glass_fields_title)) }
