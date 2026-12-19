@@ -133,7 +133,32 @@ object AggregateSelection {
     }
 }
 
-private fun usable(status: VodSiteStatus): Boolean = status == VodSiteStatus.Available || status == VodSiteStatus.Pending
+/**
+ * 订阅源 → 隐藏无效源, shared by the 订阅源 lists and the picker menus of the 聚合 cards: on, only sites / IPTV lists with a
+ * green dot are listed; off, all of them. Kept in the Network page's view preferences; observable, so the menus follow.
+ */
+object HideInvalidSources {
+    private const val PREFS = "network_subscription_view"
+    private const val KEY = "hide_invalid"
+    private val state = mutableStateOf(false)
+    private var loaded = false
+
+    fun get(context: Context): Boolean {
+        if (!loaded) {
+            state.value = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+            loaded = true
+        }
+        return state.value
+    }
+
+    fun set(context: Context, value: Boolean) {
+        get(context)
+        state.value = value
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
+    }
+}
+
+private fun listed(status: VodSiteStatus, hideInvalid: Boolean): Boolean = !hideInvalid || status == VodSiteStatus.Available
 
 private fun siteKeyOf(entry: VodSiteEntry): String =
     FavoriteItem(kind = FavoriteKind.VodSite, name = entry.name, target = entry.name).key
@@ -141,10 +166,10 @@ private fun siteKeyOf(entry: VodSiteEntry): String =
 private fun liveKeyOf(entry: VodLiveEntry): String =
     FavoriteItem(kind = FavoriteKind.VodLive, name = entry.name, target = entry.live.url).key
 
-/** The usable sites (not broken, not unsupported, not private) grouped by subscription, in the saved subscription order. */
-fun siteAggregateGroups(subscriptions: List<Subscription>, privateKeys: Set<String>): List<AggregateGroup> {
+/** The sites (only the valid ones with [hideInvalid]; never private ones) grouped by subscription, in the saved subscription order. */
+fun siteAggregateGroups(subscriptions: List<Subscription>, privateKeys: Set<String>, hideInvalid: Boolean): List<AggregateGroup> {
     val bySubscription = VodAggregate.sites(subscriptions)
-        .filter { siteKeyOf(it) !in privateKeys && usable(SourceHealth.siteStatus(it)) }
+        .filter { siteKeyOf(it) !in privateKeys && listed(SourceHealth.siteStatus(it), hideInvalid) }
         .sortedWith(compareBy({ SourceHealth.siteStatus(it).ordinal }, { it.order }))
         .groupBy { it.subscriptionId }
     return subscriptions.mapNotNull { sub ->
@@ -153,9 +178,9 @@ fun siteAggregateGroups(subscriptions: List<Subscription>, privateKeys: Set<Stri
 }
 
 /** Same for IPTV lists; a list is identified by [VodLiveChecker.key]. */
-fun liveAggregateGroups(subscriptions: List<Subscription>, privateKeys: Set<String>): List<AggregateGroup> {
+fun liveAggregateGroups(subscriptions: List<Subscription>, privateKeys: Set<String>, hideInvalid: Boolean): List<AggregateGroup> {
     val bySubscription = VodAggregate.lives(subscriptions)
-        .filter { liveKeyOf(it) !in privateKeys && usable(SourceHealth.liveStatus(it)) }
+        .filter { liveKeyOf(it) !in privateKeys && listed(SourceHealth.liveStatus(it), hideInvalid) }
         .sortedWith(compareBy({ SourceHealth.liveStatus(it).ordinal }, { it.order }))
         .groupBy { it.subscriptionId }
     return subscriptions.mapNotNull { sub ->

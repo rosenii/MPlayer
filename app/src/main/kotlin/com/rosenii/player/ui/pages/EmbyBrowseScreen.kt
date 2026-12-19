@@ -1506,6 +1506,51 @@ private fun EmbyCategoryView(
     }
 }
 
+/**
+ * A glass capsule for the detail page's 站点 / 线路 / 季 rows. The page's own backdrop layer holds the row itself, so the
+ * glass samples a small layer of its own that carries just the page colour [base] behind the capsule. The selected
+ * one is tinted with the theme colour.
+ */
+@Composable
+private fun GlassCapsuleChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    base: Color,
+    modifier: Modifier = Modifier,
+) {
+    val height = 36.dp
+    val textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val width = with(density) { measurer.measure(text, textStyle, maxLines = 1).size.width.toDp() } + 32.dp
+    val layer = rememberLayerBackdrop()
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val style = remember(isDark) { GlassDefaults.style(isDark) }
+    val primary = MiuixTheme.colorScheme.primary
+    Box(modifier = modifier.width(width.coerceIn(64.dp, 220.dp)).height(height)) {
+        Box(modifier = Modifier.matchParentSize().layerBackdrop(layer).background(base))
+        GlassIconButton(
+            onClick = onClick,
+            backdrop = layer,
+            inheritTopBarMaterial = false,
+            style = style,
+            size = height,
+            fill = if (selected) primary.copy(alpha = 0.85f) else GlassTopAppBarDefaults.buttonFill(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Text(
+                text = text,
+                color = if (selected) Color.White else MiuixTheme.colorScheme.onSurface,
+                style = textStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun EmbyDetailView(
     detail: EmbyDetail,
@@ -1642,25 +1687,19 @@ private fun EmbyDetailView(
                         ) {
                             // This page's site first (selected), then the others that have the title.
                             item(key = "site-current") {
-                                TextButton(
+                                GlassCapsuleChip(
                                     text = detailSites.current,
+                                    selected = activeSite == null,
                                     onClick = { onSelectSite(null) },
-                                    colors = if (activeSite == null) {
-                                        ButtonDefaults.textButtonColorsPrimary()
-                                    } else {
-                                        ButtonDefaults.textButtonColors()
-                                    },
+                                    base = tint,
                                 )
                             }
                             items(siteMatches.toList(), key = { "site-${it.site}" }) { match ->
-                                TextButton(
+                                GlassCapsuleChip(
                                     text = match.site,
+                                    selected = activeSite == match.site,
                                     onClick = { onSelectSite(match) },
-                                    colors = if (activeSite == match.site) {
-                                        ButtonDefaults.textButtonColorsPrimary()
-                                    } else {
-                                        ButtonDefaults.textButtonColors()
-                                    },
+                                    base = tint,
                                 )
                             }
                         }
@@ -1743,14 +1782,11 @@ private fun EmbyDetailView(
                                 modifier = Modifier.padding(top = 8.dp),
                             ) {
                                 items(detail.seasons, key = { "season-${it.id}" }) { season ->
-                                    TextButton(
+                                    GlassCapsuleChip(
                                         text = season.name,
+                                        selected = season.id == detail.selectedSeason?.id,
                                         onClick = { onSelectSeason(season) },
-                                        colors = if (season.id == detail.selectedSeason?.id) {
-                                            ButtonDefaults.textButtonColorsPrimary()
-                                        } else {
-                                            ButtonDefaults.textButtonColors()
-                                        },
+                                        base = tint,
                                         modifier = embyDetailSource(season, sourceId),
                                     )
                                 }

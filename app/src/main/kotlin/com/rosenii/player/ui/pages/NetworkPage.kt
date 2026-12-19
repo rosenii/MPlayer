@@ -225,16 +225,14 @@ class NetworkPageState(
     }
 
     /** 订阅源 → 隐藏无效源: only sites and IPTV lists with a green dot are listed. Off by default. */
-    var hideInvalid by mutableStateOf(viewPrefs.getBoolean("hide_invalid", false))
-        private set
+    val hideInvalid: Boolean get() = HideInvalidSources.get(appContext)
 
     /** 订阅源 → 站点分组: the 站点 tab is grouped by subscription. Off by default. */
     var groupSites by mutableStateOf(viewPrefs.getBoolean("group_sites", false))
         private set
 
     fun toggleHideInvalid() {
-        hideInvalid = !hideInvalid
-        viewPrefs.edit().putBoolean("hide_invalid", hideInvalid).apply()
+        HideInvalidSources.set(appContext, !hideInvalid)
     }
 
     fun toggleGroupSites() {
@@ -1009,8 +1007,8 @@ fun NetworkPage(
     }
 
     // 聚合: the usable sites / IPTV lists by subscription, for the card's menu.
-    val aggregateSites = if (state.tab == 1 && state.subTab == SUBTAB_SITES) siteAggregateGroups(state.subscriptions, privateKeys) else emptyList()
-    val aggregateLives = if (state.tab == 1 && state.subTab == 1) liveAggregateGroups(state.subscriptions, privateKeys) else emptyList()
+    val aggregateSites = if (state.tab == 1 && state.subTab == SUBTAB_SITES) siteAggregateGroups(state.subscriptions, privateKeys, state.hideInvalid) else emptyList()
+    val aggregateLives = if (state.tab == 1 && state.subTab == 1) liveAggregateGroups(state.subscriptions, privateKeys, state.hideInvalid) else emptyList()
     SideEffect {
         state.aggregateSiteGroups = aggregateSites
         state.aggregateLiveGroups = aggregateLives

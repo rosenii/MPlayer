@@ -127,6 +127,7 @@ import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.AboutScreen
 import com.rosenii.player.ui.pages.AggregateKind
+import com.rosenii.player.ui.pages.HideInvalidSources
 import com.rosenii.player.ui.pages.AppHomeAction
 import com.rosenii.player.ui.pages.DetailSiteMatch
 import com.rosenii.player.ui.pages.DetailSites
@@ -3204,7 +3205,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         val provider = remember(listEntry, ungrouped) { IptvProvider(listEntry.live, ungrouped) }
                         val siteSwitcher = if (route.path.isBlank()) {
                             val subs = remember(route) { SubscriptionStore(context).load() }
-                            val groups = remember(subs, privateKeys) { liveAggregateGroups(subs, privateKeys) }
+                            val hideInvalid = HideInvalidSources.get(context)
+                            val groups = remember(subs, privateKeys, hideInvalid) { liveAggregateGroups(subs, privateKeys, hideInvalid) }
                             SiteSwitcher(groups, route.key) { choice ->
                                 AggregateSelection.set(context, AggregateKind.Iptv, choice.key)
                                 if (choice.key != route.key) {
@@ -3432,10 +3434,13 @@ private class SubscriptionSites(
 
 /** Reads [SubscriptionSites] on a background thread; null until it is ready. Re-read when [key] or [privateKeys] change. */
 @Composable
-private fun rememberSubscriptionSites(context: Context, privateKeys: Set<String>, key: Any): State<SubscriptionSites?> =
-    produceState<SubscriptionSites?>(null, key, privateKeys) {
+private fun rememberSubscriptionSites(context: Context, privateKeys: Set<String>, key: Any): State<SubscriptionSites?> {
+    val hideInvalid = HideInvalidSources.get(context)
+    return produceState<SubscriptionSites?>(null, key, privateKeys, hideInvalid) {
         value = withContext(Dispatchers.Default) {
             val subs = SubscriptionStore(context).load()
-            SubscriptionSites(subs, siteAggregateGroups(subs, privateKeys))
+            SubscriptionSites(subs, siteAggregateGroups(subs, privateKeys, hideInvalid))
         }
+    }
+}
     }
