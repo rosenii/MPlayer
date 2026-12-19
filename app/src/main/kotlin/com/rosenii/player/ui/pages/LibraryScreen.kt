@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import androidx.compose.foundation.shape.CircleShape
+import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import com.rosenii.player.ui.HistoryIcon
@@ -249,7 +250,7 @@ fun LibraryScreen(
     val closeOrGoUp: () -> Unit = onBack
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
@@ -669,6 +670,7 @@ fun LibraryScreen(
                 }
             }
             GlassIconDropdownMenu(
+                visuals = AppGlass.popupVisuals(),
                 show = showMoreMenu,
                 onDismissRequest = { showMoreMenu = false },
                 anchor = moreAnchor,
@@ -848,6 +850,7 @@ fun LibraryScreen(
 
         val deleteEntry = deletingEntry
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = deleteEntry != null,
             onDismissRequest = { deletingEntry = null },
             backdrop = backdrop,

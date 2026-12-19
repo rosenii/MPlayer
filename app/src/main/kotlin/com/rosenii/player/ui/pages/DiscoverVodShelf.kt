@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.content.Context
+import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -426,6 +427,7 @@ internal fun BoxScope.VodShelfPopups(shelf: VodShelf, unlocked: Boolean, backdro
     val source = shelf.active
     if (unlocked && source != null) {
         GlassIconDropdownMenu(
+            visuals = AppGlass.popupVisuals(),
             show = shelf.showMenu,
             onDismissRequest = { shelf.showMenu = false },
             anchor = shelf.anchor,

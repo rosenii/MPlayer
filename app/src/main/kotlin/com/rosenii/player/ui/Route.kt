@@ -69,6 +69,9 @@ sealed interface Route : NavKey {
     /** The songs of one chart, playlist or artist on the Discover page; the item itself stays in [DiscoverCache]. */
     data class DiscoverList(val sourceKey: String, val topList: Boolean, val id: String, val artist: Boolean = false, val album: Boolean = false) : Route
 
+    /** 高级材质: the glass templates and their custom values, opened from Settings → 外观. */
+    data object GlassAppearance : Route
+
     /** Player gesture configuration, opened from Settings → Playback. */
     data object PlayerGestures : Route
 

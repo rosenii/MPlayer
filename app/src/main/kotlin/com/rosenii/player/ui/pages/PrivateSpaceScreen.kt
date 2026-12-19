@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import androidx.compose.foundation.background
+import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -210,7 +211,7 @@ fun PrivateSpaceScreen(
     }
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
@@ -479,6 +480,7 @@ fun PrivateSpaceScreen(
         val importLabel = stringResource(R.string.private_import)
         val newFolderLabel = stringResource(R.string.private_new_folder)
         GlassIconDropdownMenu(
+            visuals = AppGlass.popupVisuals(),
             show = showAddMenu,
             onDismissRequest = { showAddMenu = false },
             anchor = addAnchor,
@@ -558,6 +560,7 @@ fun PrivateSpaceScreen(
             }
         }
         GlassIconDropdownMenu(
+            visuals = AppGlass.popupVisuals(),
             show = showMoreMenu,
             onDismissRequest = { showMoreMenu = false },
             anchor = moreAnchor,
@@ -586,6 +589,7 @@ fun PrivateSpaceScreen(
 
         // New folder.
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = showNewFolder,
             onDismissRequest = { showNewFolder = false },
             backdrop = backdrop,
@@ -655,6 +659,7 @@ fun PrivateSpaceScreen(
         // Long-press on a folder made here: rename or delete it (its files go back to the library).
         val manageFolder = managingFolder
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = manageFolder != null,
             onDismissRequest = { managingFolder = null },
             backdrop = backdrop,
@@ -888,6 +893,7 @@ private fun ImportSheet(
     val unknownFolder = stringResource(R.string.media_unknown_folder)
 
     GlassBottomSheet(
+        material = AppGlass.sheetMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

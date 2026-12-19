@@ -37,6 +37,7 @@ fun SleepCustomDialog(
     var text by remember(show) { mutableStateOf("") }
     val minutes = text.toIntOrNull()?.takeIf { it in 1..MAX_SLEEP_MINUTES }
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

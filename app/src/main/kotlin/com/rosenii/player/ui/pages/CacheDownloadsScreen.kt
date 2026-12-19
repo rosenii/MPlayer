@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.text.format.Formatter
+import com.rosenii.player.ui.AppGlass
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -125,7 +126,7 @@ fun CacheDownloadsScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
@@ -344,6 +345,7 @@ fun CacheDownloadsScreen(
         // Downloads: confirm before deleting (this also cancels a running download and removes the saved file).
         val dl = confirmDownload
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = dl != null,
             onDismissRequest = { confirmDownload = null },
             backdrop = backdrop,
@@ -371,6 +373,7 @@ fun CacheDownloadsScreen(
         // Cache: long-press → edit / delete.
         val song = managingSong
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = song != null,
             onDismissRequest = { managingSong = null },
             backdrop = backdrop,
@@ -402,6 +405,7 @@ fun CacheDownloadsScreen(
 
         val editing = editingSong
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = editing != null,
             onDismissRequest = { editingSong = null },
             backdrop = backdrop,

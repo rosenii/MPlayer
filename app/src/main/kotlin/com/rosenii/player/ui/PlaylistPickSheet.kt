@@ -38,6 +38,7 @@ fun PlaylistPickSheet(
     onPick: (Playlist) -> Unit,
 ) {
     GlassBottomSheet(
+        material = AppGlass.sheetMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

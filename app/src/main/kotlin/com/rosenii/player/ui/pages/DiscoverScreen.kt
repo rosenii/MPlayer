@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import top.yukonga.miuix.kmp.icon.symbol.Close1
+import com.rosenii.player.ui.AppGlass
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
@@ -202,7 +203,7 @@ fun DiscoverScreen(
     onPlayAudio: (AudioSong, List<AudioSong>) -> Unit = { _, _ -> },
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
@@ -428,6 +429,7 @@ fun DiscoverScreen(
         if (tagList != null) {
             val shown = chosenTag ?: tagList.first()
             GlassIconDropdownMenu(
+                visuals = AppGlass.popupVisuals(),
                 show = showTagMenu,
                 onDismissRequest = { showTagMenu = false },
                 anchor = tagAnchor,
@@ -458,6 +460,7 @@ fun DiscoverScreen(
         if (menuSources != null) {
             val label = current?.name ?: menuSources.firstOrNull { it.key == chosenKey }?.name ?: menuSources.first().name
             GlassIconDropdownMenu(
+                visuals = AppGlass.popupVisuals(),
                 show = showSourceMenu,
                 onDismissRequest = { showSourceMenu = false },
                 anchor = sourceAnchor,

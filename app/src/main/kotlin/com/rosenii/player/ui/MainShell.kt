@@ -139,6 +139,7 @@ fun MainShell(
     filterShortAudio: Boolean,
     onFilterShortAudioChange: (Boolean) -> Unit,
     onOpenGestureSettings: () -> Unit,
+    onOpenGlassAppearance: () -> Unit,
     media3Enabled: Boolean,
     onOpenMedia3Settings: () -> Unit,
     onOpenAudioOutput: () -> Unit,
@@ -187,7 +188,7 @@ fun MainShell(
     onOpenPlayer: () -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
 
     // Records the page content so the glass bars can sample it.
@@ -708,6 +709,7 @@ fun MainShell(
                                 filterShortAudio = filterShortAudio,
                                 onFilterShortAudioChange = onFilterShortAudioChange,
                                 onOpenGestureSettings = onOpenGestureSettings,
+                                onOpenGlassAppearance = onOpenGlassAppearance,
                                 media3Enabled = media3Enabled,
                                 onOpenMedia3Settings = onOpenMedia3Settings,
                                 onOpenAudioOutput = onOpenAudioOutput,
@@ -750,6 +752,7 @@ fun MainShell(
         )
 
         GlassBottomSheet(
+            material = AppGlass.sheetMaterial(),
             show = showHomeSwitcher,
             onDismissRequest = { showHomeSwitcher = false },
             backdrop = backdrop,

@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.graphics.Bitmap
+import com.rosenii.player.ui.AppGlass
 import android.graphics.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -283,7 +284,7 @@ fun ThirdPartyLicensesScreen(onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     val open: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()

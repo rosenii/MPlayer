@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import com.rosenii.player.ui.AppGlass
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -201,7 +202,7 @@ fun ImagesScreen(
     }
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val lazyState = rememberLazyListState()
@@ -508,6 +509,7 @@ fun ImagesScreen(
             }
         }
         GlassIconDropdownMenu(
+            visuals = AppGlass.popupVisuals(),
             show = showMoreMenu,
             onDismissRequest = { showMoreMenu = false },
             anchor = moreAnchor,
@@ -580,6 +582,7 @@ fun ImagesScreen(
 
         val doomedEntry = deletingEntry
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = doomedEntry != null,
             onDismissRequest = { deletingEntry = null },
             backdrop = backdrop,
@@ -634,6 +637,7 @@ fun ImagesScreen(
             ImageSortKey.Added to stringResource(R.string.images_sort_by_added),
         )
         GlassIconDropdownMenu(
+            visuals = AppGlass.popupVisuals(),
             show = showSortMenu,
             onDismissRequest = { showSortMenu = false },
             anchor = sortAnchor,

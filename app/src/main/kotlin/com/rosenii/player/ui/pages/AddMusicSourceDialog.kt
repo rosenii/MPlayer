@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.net.Uri
+import com.rosenii.player.ui.AppGlass
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,6 +63,7 @@ fun AddMusicSourceDialog(
         }
     }
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

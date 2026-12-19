@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import androidx.compose.foundation.background
+import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -161,7 +162,7 @@ fun ListenHistoryScreen(
     }
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
@@ -322,6 +323,7 @@ fun ListenHistoryScreen(
 
         val clearLabel = stringResource(if (videoTab) R.string.play_history_clear_video else R.string.play_history_clear_music)
         GlassIconDropdownMenu(
+            visuals = AppGlass.popupVisuals(),
             show = showMoreMenu,
             onDismissRequest = { showMoreMenu = false },
             anchor = moreAnchor,
@@ -399,6 +401,7 @@ fun ListenHistoryScreen(
 
         val removeEntry = removing
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = removeEntry != null,
             onDismissRequest = { removing = null },
             backdrop = backdrop,
@@ -423,6 +426,7 @@ fun ListenHistoryScreen(
         }
 
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = confirmClear,
             onDismissRequest = { confirmClear = false },
             backdrop = backdrop,

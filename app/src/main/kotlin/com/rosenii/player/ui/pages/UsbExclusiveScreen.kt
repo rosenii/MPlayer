@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.content.Context
+import com.rosenii.player.ui.AppGlass
 import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -103,7 +104,7 @@ fun UsbExclusiveScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
@@ -686,7 +687,7 @@ private fun ValueSlider(
                     dragged = null
                 },
                 backdrop = null,
-                style = GlassDefaults.style(isDark),
+                style = AppGlass.style(isDark),
                 enabled = enabled,
                 playedColor = MiuixTheme.colorScheme.primary,
                 fallbackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.12f),

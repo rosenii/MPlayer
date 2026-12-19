@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.app.Activity
+import com.rosenii.player.ui.AppGlass
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -793,7 +794,7 @@ private fun EmbyBrowseScreenContent(
                 }
             },
             blurEnabled = isRuntimeShaderSupported(),
-            style = GlassDefaults.style(searchDark),
+            style = AppGlass.style(searchDark),
             searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
             closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
         ) { query ->
@@ -812,6 +813,7 @@ private fun EmbyBrowseScreenContent(
 
         val certificate = pendingCertificate
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = certificate != null,
             onDismissRequest = { pendingCertificate = null },
             backdrop = null,
@@ -1386,7 +1388,7 @@ private fun EmbyCategoryView(
     val listState = rememberLazyListState()
     val loadingMoreState = rememberUpdatedState(loadingMore)
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val contentUnderTopBar = remember(listState, scrollBehavior) {
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
@@ -1526,7 +1528,7 @@ private fun GlassCapsuleChip(
     val width = with(density) { measurer.measure(text, textStyle, maxLines = 1).size.width.toDp() } + 32.dp
     val layer = rememberLayerBackdrop()
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = remember(isDark) { GlassDefaults.style(isDark) }
+    val style = remember(isDark) { AppGlass.style(isDark) }
     val primary = MiuixTheme.colorScheme.primary
     Box(modifier = modifier.width(width.coerceIn(64.dp, 220.dp)).height(height)) {
         Box(modifier = Modifier.matchParentSize().layerBackdrop(layer).background(base))
@@ -2284,7 +2286,7 @@ private fun EmbyHeroScaffold(
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val contentUnderTopBar = remember(listState) { computedStateOf { listState.canScrollBackward } }
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
@@ -2407,6 +2409,7 @@ private fun EmbyHeroScaffold(
                 )
             }
             GlassIconDropdownMenu(
+                visuals = AppGlass.popupVisuals(),
                 show = showMoreMenu,
                 onDismissRequest = { showMoreMenu = false },
                 anchor = moreAnchor,

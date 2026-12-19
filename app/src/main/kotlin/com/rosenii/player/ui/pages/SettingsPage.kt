@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.widget.Toast
+import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,6 +87,7 @@ fun SettingsPage(
     filterShortAudio: Boolean,
     onFilterShortAudioChange: (Boolean) -> Unit,
     onOpenGestureSettings: () -> Unit,
+    onOpenGlassAppearance: () -> Unit,
     media3Enabled: Boolean,
     onOpenMedia3Settings: () -> Unit,
     onOpenAudioOutput: () -> Unit,
@@ -295,6 +297,11 @@ fun SettingsPage(
                     selectedIndex = language.ordinal,
                     onSelectedIndexChange = { onLanguageChange(AppLanguage.entries[it]) },
                     backdrop = backdrop,
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.glass_title),
+                    summary = stringResource(R.string.glass_entry_summary),
+                    onClick = onOpenGlassAppearance,
                 )
             }
         }
@@ -568,6 +575,7 @@ fun SettingsPage(
 
     val customDnsNormalized = com.rosenii.player.network.CustomDns.normalize(customDnsInput)
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = showCustomDns,
         onDismissRequest = { showCustomDns = false },
         backdrop = backdrop,
@@ -604,6 +612,7 @@ fun SettingsPage(
         }
     }
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = showClearNetMusicCache,
         onDismissRequest = { showClearNetMusicCache = false },
         backdrop = backdrop,
@@ -685,6 +694,7 @@ private fun NavContentSheet(
     )
     val tabs = listOf(Destination.Home, Destination.Browse, Destination.Network)
     GlassBottomSheet(
+        material = AppGlass.sheetMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,
@@ -753,6 +763,7 @@ private fun HomeContentSheet(
     val addedIndex = limits.indexOf(layout.homeAddedLimit).takeIf { it >= 0 } ?: limits.indexOf(LayoutSettings.DEFAULT_LIMIT)
 
     GlassBottomSheet(
+        material = AppGlass.sheetMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

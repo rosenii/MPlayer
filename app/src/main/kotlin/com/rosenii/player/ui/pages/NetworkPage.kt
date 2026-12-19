@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.rosenii.player.ui.AppGlass
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -2157,6 +2158,7 @@ fun BoxScope.NetworkPageOverlays(
     }
 
     GlassIconDropdownMenu(
+        visuals = AppGlass.popupVisuals(),
         show = state.showAddMenu,
         onDismissRequest = { state.showAddMenu = false },
         anchor = state.addAnchor,
@@ -2173,6 +2175,7 @@ fun BoxScope.NetworkPageOverlays(
         collapseOnSelection = true,
     )
     GlassIconDropdownMenu(
+        visuals = AppGlass.popupVisuals(),
         show = state.showMoreMenu,
         onDismissRequest = { state.showMoreMenu = false },
         anchor = state.moreAnchor,
@@ -2196,6 +2199,7 @@ fun BoxScope.NetworkPageOverlays(
         else -> stringResource(R.string.network_add_title, type.label)
     }
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = type != null,
         onDismissRequest = { state.closeConfig() },
         backdrop = backdrop,
@@ -2309,6 +2313,7 @@ fun BoxScope.NetworkPageOverlays(
 
     val deletingSubscription = state.deletingSubscription
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = deletingSubscription != null,
         onDismissRequest = { state.cancelDeleteSubscription() },
         backdrop = backdrop,
@@ -2337,6 +2342,7 @@ fun BoxScope.NetworkPageOverlays(
 
     val deleting = state.deletingSource
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = deleting != null,
         onDismissRequest = { state.cancelDelete() },
         backdrop = backdrop,

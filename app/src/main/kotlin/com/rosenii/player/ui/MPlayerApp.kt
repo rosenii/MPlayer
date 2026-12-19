@@ -152,6 +152,7 @@ import com.rosenii.player.ui.pages.ListenHistoryScreen
 import com.rosenii.player.ui.pages.PlaylistDetailScreen
 import com.rosenii.player.ui.pages.PlaylistsScreen
 import com.rosenii.player.ui.pages.GestureSettingsScreen
+import com.rosenii.player.ui.pages.GlassAppearanceScreen
 import com.rosenii.player.ui.pages.Media3SettingsScreen
 import com.rosenii.player.ui.pages.ProScreen
 import com.rosenii.player.player.ProSettings
@@ -2677,6 +2678,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             prefs.edit().putBoolean("filter_short_audio", it).apply()
                         },
                         onOpenGestureSettings = { openRoute(Route.PlayerGestures) },
+                        onOpenGlassAppearance = { openRoute(Route.GlassAppearance) },
                         media3Enabled = media3Settings.enabled,
                         onOpenMedia3Settings = { openRoute(Route.Media3Config) },
                         onOpenAudioOutput = { openRoute(Route.AudioOutput) },
@@ -3058,6 +3060,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             popRoute()
                         },
                     )
+                }
+
+                entry<Route.GlassAppearance> {
+                    GlassAppearanceScreen(onBack = popRoute)
                 }
 
                 entry<Route.PlayerGestures> {

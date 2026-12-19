@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import androidx.compose.foundation.background
+import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,7 +112,7 @@ fun FavoritesScreen(
     val listKey = "$tabIndex-$musicSubIndex"
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()

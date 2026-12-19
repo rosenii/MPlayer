@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.content.Context
+import com.rosenii.player.ui.AppGlass
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.text.format.Formatter
@@ -491,7 +492,7 @@ fun RemoteBrowserScreen(
     }
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val scrollBehavior = MiuixScrollBehavior()
@@ -769,6 +770,7 @@ fun RemoteBrowserScreen(
         val newFolderLabel = stringResource(R.string.remote_new_folder)
         val uploadLabel = stringResource(R.string.remote_upload_file)
         GlassIconDropdownMenu(
+            visuals = AppGlass.popupVisuals(),
             show = showAddMenu,
             onDismissRequest = { showAddMenu = false },
             anchor = addAnchor,
@@ -805,6 +807,7 @@ fun RemoteBrowserScreen(
             collapseOnSelection = true,
         )
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = showNewFolder,
             onDismissRequest = { showNewFolder = false },
             backdrop = backdrop,
@@ -851,6 +854,7 @@ fun RemoteBrowserScreen(
         }
         val certificate = pendingCertificate
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = certificate != null,
             onDismissRequest = { pendingCertificate = null },
             backdrop = backdrop,
@@ -907,6 +911,7 @@ fun RemoteBrowserScreen(
         val secretReason = pendingSecret
         val isOtp = secretReason == RemoteException.Reason.OtpRequired
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = secretReason != null,
             onDismissRequest = { pendingSecret = null },
             backdrop = backdrop,

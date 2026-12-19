@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import com.rosenii.player.ui.DiscoverFloatingBar
+import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -114,7 +115,7 @@ fun ArtistDirectoryScreen(
     onOpenArtist: (PluginSheet) -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()

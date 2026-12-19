@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.content.Intent
+import com.rosenii.player.ui.AppGlass
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.audiofx.AudioEffect
@@ -88,7 +89,7 @@ fun AudioOutputScreen(
 ) {
     val context = LocalContext.current
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
@@ -345,7 +346,7 @@ private fun EqBand(label: String, db: Float, onChange: (Float) -> Unit) {
                 dragged = null
             },
             backdrop = null,
-            style = GlassDefaults.style(isDark),
+            style = AppGlass.style(isDark),
             playedColor = MiuixTheme.colorScheme.primary,
             fallbackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.12f),
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),

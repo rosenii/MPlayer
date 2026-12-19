@@ -518,7 +518,7 @@ private val FlowSpeedY = intArrayOf(2, 1, 3, 1, 1, 2).map { it.toFloat() }
  * the light theme the tint is pulled darker and weaker and the white layers are thinned out.
  */
 internal fun musicGlassStyle(dark: Boolean): GlassStyle {
-    val base = GlassDefaults.style(dark)
+    val base = AppGlass.style(dark)
     if (dark) return base
     return base.copy(
         blend = base.blend.copy(brightness = 0f, saturation = 1.5f),

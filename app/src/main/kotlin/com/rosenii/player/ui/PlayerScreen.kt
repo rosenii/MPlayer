@@ -391,7 +391,7 @@ private fun PlayerContent(
     remember(context) { VideoDownloader.load(context) }
     val view = LocalView.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val style = GlassDefaults.style(true)
+    val style = AppGlass.style(true)
     // A SurfaceView is never captured by the recorded layer, so glass popups over the video sampled
     // "nothing" and came out see-through. In that mode a solid grey is drawn under the layer instead
     // (inside the recording only, never on screen), so the menus read the same as the solid buttons.
@@ -1926,7 +1926,7 @@ private fun PlayerContent(
         }
         MiuixTheme(controller = musicController) {
             val musicOn = musicOnColor(appDark)
-            val musicPopupVisuals = GlassPopupDefaults.visuals(style = GlassDefaults.style(appDark))
+            val musicPopupVisuals = GlassPopupDefaults.visuals(style = AppGlass.style(appDark))
             val queueEntries = remember(showQueue, queueRev) { if (showQueue) readQueue(player) else emptyList() }
             // Back closes the queue view first, then the player.
             BackHandler(enabled = showQueue) { showQueue = false }
@@ -3232,7 +3232,7 @@ private fun GestureHudPill(
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
     modifier: Modifier = Modifier,
 ) {
-    val style = GlassDefaults.style(true)
+    val style = AppGlass.style(true)
     val shape = remember { GlassShape(ButtonSize / 2) }
     Row(
         modifier = modifier
@@ -3376,7 +3376,7 @@ internal fun ControlButton(
     modifier: Modifier = Modifier,
     iconModifier: Modifier = Modifier,
     tint: Color = Color.White,
-    style: top.yukonga.miuix.kmp.material.GlassStyle = GlassDefaults.style(true),
+    style: top.yukonga.miuix.kmp.material.GlassStyle = AppGlass.style(true),
     material: top.yukonga.miuix.kmp.material.GlassMaterial? = null,
     solid: Boolean = false,
 ) {
@@ -3633,8 +3633,8 @@ private fun ColorEqualizerDialog(
     onColorChange: (VideoColor) -> Unit,
     onCommit: () -> Unit,
 ) {
-    val style = GlassDefaults.style(true)
-    GlassDialog(show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.player_color_equalizer)) {
+    val style = AppGlass.style(true)
+    GlassDialog(material = AppGlass.dialogMaterial(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.player_color_equalizer)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             @Composable
             fun Channel(label: String, value: Float, set: (Float) -> Unit) {
@@ -3790,6 +3790,7 @@ private fun MusicMoreDialogs(
             value = mediaUri?.let { AudioQualityStore.details(infoContext, it, duration, playerFacts) }
         }
         GlassBottomSheet(
+            material = AppGlass.sheetMaterial(),
             show = showInfo,
             onDismissRequest = onDismissInfo,
             backdrop = backdrop,
@@ -3925,7 +3926,7 @@ private fun OffsetAdjustDialog(
     valueText: (Long) -> String = { "%+.1f s".format(it / 1000f) },
     stepText: (Long) -> String = { "%+.1f".format(it / 1000f) },
 ) {
-    GlassDialog(show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
+    GlassDialog(material = AppGlass.dialogMaterial(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = valueText(offsetMs),
@@ -3974,7 +3975,7 @@ private fun ChoiceDialog(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    GlassDialog(show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
+    GlassDialog(material = AppGlass.dialogMaterial(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier

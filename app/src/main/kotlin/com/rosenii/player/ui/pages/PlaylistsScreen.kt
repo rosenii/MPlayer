@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import com.rosenii.player.ui.AppGlass
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import com.rosenii.player.ui.Route
 import androidx.compose.foundation.background
@@ -156,7 +157,7 @@ fun PlaylistsScreen(
     }
 
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
@@ -302,6 +303,7 @@ fun PlaylistsScreen(
         val createLabel = stringResource(R.string.playlists_create)
         val importLabel = stringResource(R.string.playlists_import_url)
         GlassIconDropdownMenu(
+            visuals = AppGlass.popupVisuals(),
             show = showAddMenu,
             onDismissRequest = { showAddMenu = false },
             anchor = addAnchor,
@@ -426,6 +428,7 @@ fun PlaylistsScreen(
 
         val manageTarget = managing
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = manageTarget != null,
             onDismissRequest = { managing = null },
             backdrop = backdrop,
@@ -459,6 +462,7 @@ fun PlaylistsScreen(
 
         val deleteTarget = deleting
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = deleteTarget != null,
             onDismissRequest = { deleting = null },
             backdrop = backdrop,
@@ -819,6 +823,7 @@ internal fun PlaylistNameDialog(
         if (show) name = initialName
     }
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,
@@ -878,6 +883,7 @@ private fun PlaylistImportDialog(
         onDismiss()
     }
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = show,
         onDismissRequest = close,
         backdrop = backdrop,

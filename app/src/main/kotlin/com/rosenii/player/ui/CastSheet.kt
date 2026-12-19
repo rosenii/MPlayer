@@ -121,6 +121,7 @@ fun CastSheet(
     val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
     GlassBottomSheet(
+        material = AppGlass.sheetMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

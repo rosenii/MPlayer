@@ -115,6 +115,7 @@ fun BoxScope.PageViewMenu(
     )
 
     GlassIconDropdownMenu(
+        visuals = AppGlass.popupVisuals(),
         show = show,
         onDismissRequest = onDismissRequest,
         anchor = anchor,

@@ -107,6 +107,7 @@ fun MusicCommentsSheet(
     }
 
     GlassBottomSheet(
+        material = AppGlass.sheetMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.content.Context
+import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -423,7 +424,7 @@ fun SelectSiteCapsule(
     backdrop: Backdrop? = null,
 ) {
     // Always the dark glass: the capsule sits on the card's dark scrim, whatever the app theme is.
-    val style = remember { GlassDefaults.style(true) }
+    val style = remember { AppGlass.style(true) }
     GlassIconButton(
         onClick = onClick,
         backdrop = backdrop,
@@ -526,6 +527,7 @@ fun BoxScope.AggregateMenu(
         listOf(DropdownEntry(rows))
     }
     GlassIconDropdownMenu(
+        visuals = AppGlass.popupVisuals(),
         show = show,
         onDismissRequest = onDismissRequest,
         anchor = anchor,

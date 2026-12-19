@@ -192,7 +192,7 @@ fun DiscoverFloatingBar(
 ) {
     val host = LocalDiscoverBarHost.current ?: return
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val buttonSize = GlassTopAppBarDefaults.ButtonSize
     // The capsule is exactly as tall as the two round buttons beside it.
     val height = buttonSize

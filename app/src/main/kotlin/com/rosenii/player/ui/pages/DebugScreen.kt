@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.content.ClipData
+import com.rosenii.player.ui.AppGlass
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
@@ -80,7 +81,7 @@ private const val COLLAPSED_LINES = 4
 fun DebugScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
@@ -221,6 +222,7 @@ fun DebugScreen(onBack: () -> Unit) {
         }
 
         GlassDialog(
+            material = AppGlass.dialogMaterial(),
             show = showClear,
             onDismissRequest = { showClear = false },
             backdrop = backdrop,

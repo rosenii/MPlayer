@@ -25,6 +25,7 @@ class PlayerApplication : SpiderAwareApplication() {
 
     override fun onCreate() {
         super.onCreate()
+        com.rosenii.player.ui.AppGlass.load(this)
         // `super`: the app's own tracker must not be replayed to itself.
         super.registerActivityLifecycleCallbacks(tracker)
         CrashLog.install(this)

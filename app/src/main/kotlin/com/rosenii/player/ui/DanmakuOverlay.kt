@@ -189,10 +189,10 @@ fun DanmakuSettingsDialog(
     settings: DanmakuSettings,
     onChange: (DanmakuSettings) -> Unit,
 ) {
-    val glass = GlassDefaults.style(true)
+    val glass = AppGlass.style(true)
     var draft by remember(show) { mutableStateOf(settings) }
     fun step(value: Float) = (value * 20f).roundToInt() / 20f
-    GlassDialog(show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.danmaku_settings)) {
+    GlassDialog(material = AppGlass.dialogMaterial(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.danmaku_settings)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 SwitchRow(

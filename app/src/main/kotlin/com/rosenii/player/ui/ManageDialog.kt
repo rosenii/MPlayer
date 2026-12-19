@@ -43,6 +43,7 @@ fun ManageDialog(
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = show,
         onDismissRequest = onDismissRequest,
         backdrop = backdrop,

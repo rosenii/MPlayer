@@ -84,7 +84,7 @@ fun SelectionActionBar(
         exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 2 },
     ) {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-        val style = GlassDefaults.style(isDark)
+        val style = AppGlass.style(isDark)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -196,6 +196,7 @@ fun SelectionDeleteDialog(
     title: String = stringResource(R.string.selection_delete_title),
 ) {
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

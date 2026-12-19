@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import android.net.Uri
+import com.rosenii.player.ui.AppGlass
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +54,7 @@ fun SubscriptionDialog(
     val iptvName = stringResource(R.string.subscription_iptv_name)
     val audioName = stringResource(R.string.subscription_audio_name)
     GlassDialog(
+        material = AppGlass.dialogMaterial(),
         show = state.showSubscriptionDialog,
         onDismissRequest = { state.closeSubscriptionDialog() },
         backdrop = backdrop,

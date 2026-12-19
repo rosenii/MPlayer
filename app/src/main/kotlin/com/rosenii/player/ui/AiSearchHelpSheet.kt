@@ -37,6 +37,7 @@ fun AiSearchHelpSheet(
         stringResource(R.string.ai_search_iptv) to stringResource(R.string.ai_search_iptv_prompt),
     )
     GlassBottomSheet(
+        material = AppGlass.sheetMaterial(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,

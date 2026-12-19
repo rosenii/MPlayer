@@ -1,6 +1,7 @@
 package com.rosenii.player.ui.pages
 
 import com.rosenii.player.ui.DiscoverBarSearch
+import com.rosenii.player.ui.AppGlass
 import com.rosenii.player.ui.DiscoverFloatingBar
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
@@ -91,7 +92,7 @@ fun DiscoverListScreen(
     onSetFavorite: ((PluginSheet, Boolean) -> Unit)? = null,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = GlassDefaults.style(isDark)
+    val style = AppGlass.style(isDark)
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
     val scrollBehavior = MiuixScrollBehavior()
