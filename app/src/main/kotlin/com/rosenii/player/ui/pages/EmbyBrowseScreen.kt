@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1534,6 +1535,9 @@ private fun GlassCapsuleChip(
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = remember(isDark) { AppGlass.style(isDark) }
     val primary = MiuixTheme.colorScheme.primary
+    // The selected capsule's text is the inverse of what it sits on: the theme tint laid over the page colour.
+    val selectedFill = primary.copy(alpha = 0.85f)
+    val onSelected = if (selectedFill.compositeOver(base).luminance() > 0.5f) Color(0xFF1B1B1F) else Color.White
     Box(modifier = modifier.width(width.coerceIn(64.dp, 220.dp)).height(height)) {
         Box(modifier = Modifier.matchParentSize().layerBackdrop(layer).background(base))
         GlassIconButton(
@@ -1542,15 +1546,17 @@ private fun GlassCapsuleChip(
             inheritTopBarMaterial = false,
             style = style,
             size = height,
-            fill = if (selected) primary.copy(alpha = 0.85f) else GlassTopAppBarDefaults.buttonFill(),
+            fill = if (selected) selectedFill else GlassTopAppBarDefaults.buttonFill(),
             modifier = Modifier.fillMaxSize(),
             stroke = AppGlass.buttonStroke(),
+            // The rows clip to their own height, so the soft shadow of the capsules showed up as a grey strip.
+            shadow = null,
             material = AppGlass.buttonMaterial(),
             shape = AppGlass.shape((height) / 2),
         ) {
             Text(
                 text = text,
-                color = if (selected) Color.White else MiuixTheme.colorScheme.onSurface,
+                color = if (selected) onSelected else MiuixTheme.colorScheme.onSurface,
                 style = textStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
