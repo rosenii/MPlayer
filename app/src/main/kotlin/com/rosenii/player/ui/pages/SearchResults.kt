@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -394,6 +395,10 @@ private fun MusicSearchResults(
                     }
                 }
             },
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
         )
     }
 }

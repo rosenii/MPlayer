@@ -434,7 +434,10 @@ fun SelectSiteCapsule(
             .width((label.length * 14 + 28).dp.coerceIn(88.dp, 160.dp))
             .height(32.dp)
             .glassPopupAnchor(anchor, cornerRadius = 16.dp, floating = true),
-    ) {
+            stroke = AppGlass.buttonStroke(),
+            material = AppGlass.buttonMaterial(),
+            shape = AppGlass.shape((32.dp) / 2),
+        ) {
         Text(
             text = label,
             color = Color.White,

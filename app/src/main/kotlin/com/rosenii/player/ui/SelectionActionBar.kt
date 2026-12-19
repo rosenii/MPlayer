@@ -159,8 +159,8 @@ private fun SelectionCapsule(
                 backdrop = backdrop,
                 shape = shape,
                 style = style,
-                material = GlassTopAppBarDefaults.buttonMaterial(),
-                stroke = GlassTopAppBarDefaults.buttonStroke(),
+                material = AppGlass.buttonMaterial(),
+                stroke = AppGlass.buttonStroke(),
                 shadow = AppGlass.shadow(GlassShadows.Float),
                 fallback = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainerHigh),
             )

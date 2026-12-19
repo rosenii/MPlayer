@@ -3363,7 +3363,9 @@ internal fun PlayerIconButton(
         shadow = shadow,
         modifier = modifier,
         content = content,
-    )
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((size) / 2),
+        )
 }
 
 /** A round glass button holding one Miuix symbol. */

@@ -10,10 +10,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupVisuals
 import top.yukonga.miuix.kmp.material.EdgeLightSource
@@ -283,13 +286,34 @@ object AppGlass {
         val p = params
         val isSolid = solid
         val o = ov
-        return remember(base, p, isSolid, surface, o) {
+        val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+        // Bars, buttons, menus, dialogs and sheets are drawn from a material, not from the style, so a chosen
+        // 基础样式 is turned into the material's blur and colour layers.
+        val template = GlassTemplates.styles.firstOrNull { it.id == styleTplState }?.style
+        return remember(base, p, isSolid, surface, o, template, isDark) {
             if (isSolid) {
                 GlassMaterial(0.dp, GlassColorLayer(surface.copy(alpha = 1f), GlassColorBlendMode.SrcOver))
             } else {
-                applyMaterialOverrides(scaleMaterial(base, p), o)
+                val from = if (template != null) materialFromStyle(applyStyleOverrides(template, o)) else base
+                applyMaterialOverrides(scaleMaterial(from, p), o)
             }
         }
+    }
+
+    /**
+     * The material that stands in for [style] on surfaces Miuix draws from a material: blur from the small blur
+     * radius, then the tint, a white lift and the dark-part pressing as colour layers.
+     */
+    private fun materialFromStyle(style: GlassStyle): GlassMaterial {
+        val tint = style.inner.tint.copy(alpha = (style.inner.tintStrength * 0.6f).coerceIn(0f, 0.9f))
+        val white = Color.White.copy(alpha = (style.inner.colorWhite * 0.4f + style.blend.brightness * 0.2f).coerceIn(0f, 0.6f))
+        val dark = Color.Black.copy(alpha = (style.blend.darker * 0.35f).coerceIn(0f, 0.5f))
+        return GlassMaterial(
+            blurRadius = (style.blur.small / 3f).coerceIn(4f, 60f).dp,
+            first = GlassColorLayer(tint, GlassColorBlendMode.SrcOver),
+            second = GlassColorLayer(white, GlassColorBlendMode.PlusLighter),
+            third = GlassColorLayer(dark, GlassColorBlendMode.SrcOver),
+        )
     }
 
     private fun scaleMaterial(base: GlassMaterial, p: GlassParams): GlassMaterial {
@@ -310,6 +334,14 @@ object AppGlass {
             third = layers.getOrNull(2),
         )
     }
+
+    /** Material of the glass buttons and top bars, in place of `GlassTopAppBarDefaults.buttonMaterial()`. */
+    @Composable
+    fun buttonMaterial(): GlassMaterial = adapt(GlassTopAppBarDefaults.buttonMaterial())
+
+    /** Material of the bottom navigation bar. */
+    @Composable
+    fun navMaterial(): GlassMaterial = adapt(GlassNavigationBarDefaults.material())
 
     @Composable
     fun sheetMaterial(): GlassMaterial = adapt(GlassBottomSheetDefaults.material())
@@ -363,6 +395,18 @@ object AppGlass {
     @Composable
     fun sheetStroke(): EdgeStroke? = stroke(darkTheme(), GlassBottomSheetDefaults.stroke())
 
+    /** Edge highlight of the glass buttons and top bars. */
+    @Composable
+    fun buttonStroke(): EdgeStroke? = stroke(darkTheme(), GlassTopAppBarDefaults.buttonStroke())
+
+    fun buttonShadow(): GlassShadow? = shadow(GlassShadows.Regular)
+
+    fun buttonShape(): GlassShape = shape(GlassTopAppBarDefaults.ButtonSize / 2)
+
+    /** Edge highlight of the bottom navigation bar. */
+    @Composable
+    fun navStroke(): EdgeStroke? = stroke(darkTheme(), GlassNavigationBarDefaults.stroke())
+
     @Composable
     fun popupStroke(): EdgeStroke? = stroke(darkTheme(), GlassPopupDefaults.stroke())
 
@@ -388,6 +432,13 @@ object AppGlass {
             bottomStart = radius * (o["shape.bl"] ?: 1f),
             smoothing = o["shape.smooth"] ?: GlassDefaults.Smoothing,
         )
+    }
+
+    /** A shape whose corners are [percent] of the shorter side (50 is a capsule), scaled like [shape]. */
+    fun shapePercent(percent: Int): GlassShape {
+        val o = ov
+        fun c(key: String) = CornerSize((percent * (o[key] ?: 1f)).toInt().coerceIn(0, 50))
+        return GlassShape(c("shape.tl"), c("shape.tr"), c("shape.br"), c("shape.bl"), o["shape.smooth"] ?: GlassDefaults.Smoothing)
     }
 
     /** What the custom sliders show for untouched values. */

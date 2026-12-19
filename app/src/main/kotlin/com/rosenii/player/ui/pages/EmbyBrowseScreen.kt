@@ -1448,7 +1448,11 @@ private fun EmbyCategoryView(
                         )
                     }
                 },
-            )
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
+        )
         },
     ) { innerPadding ->
         // The backdrop layer sits on the content (not around the Scaffold), so the top bar blurs the
@@ -1540,6 +1544,9 @@ private fun GlassCapsuleChip(
             size = height,
             fill = if (selected) primary.copy(alpha = 0.85f) else GlassTopAppBarDefaults.buttonFill(),
             modifier = Modifier.fillMaxSize(),
+            stroke = AppGlass.buttonStroke(),
+            material = AppGlass.buttonMaterial(),
+            shape = AppGlass.shape((height) / 2),
         ) {
             Text(
                 text = text,
@@ -2384,7 +2391,11 @@ private fun EmbyHeroScaffold(
                             }
                         }
                     },
-                )
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
+        )
             },
         ) { _ ->
             // The layer holds the page colour as well as the content, as on the category page; a layer with only the
@@ -2462,7 +2473,9 @@ private fun EmbyGlassButton(
         material = material,
         shadow = AppGlass.shadow(GlassShadows.Float),
         modifier = modifier,
-    ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((42.dp) / 2),
+        ) {
         Icon(
             imageVector = imageVector,
             contentDescription = contentDescription,

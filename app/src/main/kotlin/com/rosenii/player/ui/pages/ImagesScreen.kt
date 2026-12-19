@@ -283,7 +283,11 @@ fun ImagesScreen(
                             )
                         }
                     },
-                )
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
+        )
             },
         ) { scaffoldPadding ->
             // Embedded as the Home tab, the floating bottom bar covers the end of the list; select mode adds its capsules.

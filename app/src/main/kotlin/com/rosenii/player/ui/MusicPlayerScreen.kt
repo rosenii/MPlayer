@@ -810,7 +810,9 @@ internal fun MusicPlayerScreen(
                     style = style,
                     material = glassMaterial,
                     shadow = AppGlass.shadow(GlassShadows.Float),
-                ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((ButtonSize) / 2),
+        ) {
                     Icon(
                         imageVector = DownloadIcon,
                         contentDescription = stringResource(R.string.music_download),
@@ -832,7 +834,9 @@ internal fun MusicPlayerScreen(
                     style = style,
                     material = glassMaterial,
                     shadow = AppGlass.shadow(GlassShadows.Float),
-                ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((ButtonSize) / 2),
+        ) {
                     Icon(
                         imageVector = if (isFavorite) StarFillIcon else StarOutlineIcon,
                         contentDescription = stringResource(R.string.manage_favorite),
@@ -1078,7 +1082,9 @@ internal fun MusicPlayerScreen(
                 style = style,
                 material = glassMaterial,
                 shadow = AppGlass.shadow(GlassShadows.Float),
-            ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((sideSize) / 2),
+        ) {
                 Icon(
                     // The "next" glyph mirrored.
                     imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = symbolWeight),
@@ -1094,7 +1100,9 @@ internal fun MusicPlayerScreen(
                 style = style,
                 material = glassMaterial,
                 shadow = AppGlass.shadow(GlassShadows.Float),
-            ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((playSize) / 2),
+        ) {
                 if (loading) {
                     InfiniteProgressIndicator(
                         color = onColor,
@@ -1119,7 +1127,9 @@ internal fun MusicPlayerScreen(
                 style = style,
                 material = glassMaterial,
                 shadow = AppGlass.shadow(GlassShadows.Float),
-            ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((sideSize) / 2),
+        ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = symbolWeight),
                     contentDescription = stringResource(R.string.music_next),
@@ -1178,7 +1188,9 @@ internal fun MusicPlayerScreen(
                 style = style,
                 material = glassMaterial,
                 shadow = AppGlass.shadow(GlassShadows.Float),
-            ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((40.dp) / 2),
+        ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
                     contentDescription = stringResource(R.string.music_lyrics),
@@ -1199,7 +1211,9 @@ internal fun MusicPlayerScreen(
                             material = glassMaterial,
                             shadow = AppGlass.shadow(GlassShadows.Float),
                             modifier = sleepButtonModifier,
-                        ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((QualityCapsuleHeight) / 2),
+        ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Timer.toImageVector(),
                                 contentDescription = stringResource(R.string.music_sleep_timer),
@@ -1217,7 +1231,9 @@ internal fun MusicPlayerScreen(
                             style = style,
                             material = glassMaterial,
                             shadow = AppGlass.shadow(GlassShadows.Float),
-                        ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((QualityCapsuleHeight) / 2),
+        ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Community.toImageVector(),
                                 contentDescription = stringResource(R.string.music_comments),
@@ -1241,7 +1257,9 @@ internal fun MusicPlayerScreen(
                                 .width(if (quality == null) 58.dp else 50.dp)
                                 .height(QualityCapsuleHeight)
                                 .then(qualityButtonModifier),
-                        ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((QualityCapsuleHeight) / 2),
+        ) {
                             QualityButtonLabel(quality = quality, onColor = onColor, modifier = qualityContentModifier)
                         }
                     }
@@ -1255,7 +1273,9 @@ internal fun MusicPlayerScreen(
                         material = glassMaterial,
                         shadow = AppGlass.shadow(GlassShadows.Float),
                         modifier = modeButtonModifier,
-                    ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((QualityCapsuleHeight) / 2),
+        ) {
                         Icon(
                             imageVector = playMode.icon,
                             contentDescription = stringResource(playMode.labelRes),
@@ -1297,7 +1317,9 @@ internal fun MusicPlayerScreen(
                     style = style,
                     material = glassMaterial,
                     shadow = AppGlass.shadow(GlassShadows.Float),
-                ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((40.dp) / 2),
+        ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
                         contentDescription = stringResource(R.string.music_queue),
@@ -1403,7 +1425,9 @@ internal fun MusicPlayerScreen(
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
                     .padding(start = 28.dp, bottom = 18.dp),
-            ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((44.dp) / 2),
+        ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
                     contentDescription = stringResource(R.string.music_lyrics),
@@ -1432,7 +1456,9 @@ internal fun MusicPlayerScreen(
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
                     .padding(end = 28.dp, bottom = 18.dp),
-            ) {
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((44.dp) / 2),
+        ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.Translate.toImageVector(),
                     contentDescription = stringResource(R.string.music_lyrics_translation),
@@ -1659,6 +1685,8 @@ private fun AccentToggleButton(
             style = style,
             material = material,
             shadow = AppGlass.shadow(GlassShadows.Float),
+            stroke = AppGlass.buttonStroke(),
+            shape = AppGlass.shape((40.dp) / 2),
         ) {
             Icon(
                 imageVector = icon,

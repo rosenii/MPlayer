@@ -194,7 +194,11 @@ fun ArtistDirectoryScreen(
                             )
                         }
                     },
-                )
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
+        )
             },
             // The search button moved from the top bar into the floating bar.
             bottomBar = { DiscoverFloatingBar(backdrop = backdrop, onSearch = { searchExpanded = true }) },

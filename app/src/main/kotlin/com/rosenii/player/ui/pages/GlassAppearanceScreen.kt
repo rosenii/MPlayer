@@ -108,7 +108,11 @@ fun GlassAppearanceScreen(onBack: () -> Unit) {
                             )
                         }
                     },
-                )
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
+        )
             },
         ) { innerPadding ->
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
@@ -365,10 +369,16 @@ private fun GlassPreview(isDark: Boolean, modifier: Modifier = Modifier) {
             modifier = Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            GlassIconButton(onClick = {}, backdrop = layer, inheritTopBarMaterial = false, style = style) {
+            GlassIconButton(onClick = {}, backdrop = layer, inheritTopBarMaterial = false, style = style,
+            stroke = AppGlass.buttonStroke(),
+            material = AppGlass.buttonMaterial(),
+        ) {
                 Icon(MiuixIcons.Symbol.Search.toImageVector(), null, tint = onSurface, modifier = Modifier.size(26.dp))
             }
-            GlassIconButton(onClick = {}, backdrop = layer, inheritTopBarMaterial = false, style = style) {
+            GlassIconButton(onClick = {}, backdrop = layer, inheritTopBarMaterial = false, style = style,
+            stroke = AppGlass.buttonStroke(),
+            material = AppGlass.buttonMaterial(),
+        ) {
                 Icon(MiuixIcons.Symbol.Settings.toImageVector(), null, tint = onSurface, modifier = Modifier.size(26.dp))
             }
         }

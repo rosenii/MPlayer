@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -385,6 +386,10 @@ fun SubscriptionSearchResults(
                     }
                 }
             },
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
         )
     }
 }

@@ -266,7 +266,11 @@ fun ListenHistoryScreen(
                             )
                         }
                     },
-                )
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
+        )
             },
         ) { scaffoldPadding ->
             val innerPadding = PaddingValues(

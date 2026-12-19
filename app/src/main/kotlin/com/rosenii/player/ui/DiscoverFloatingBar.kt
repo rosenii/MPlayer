@@ -250,6 +250,9 @@ fun DiscoverFloatingBar(
                                     shape = CircleShape,
                                     sourceKey = "discover-bar-playlists",
                                 ) else Modifier,
+            stroke = AppGlass.buttonStroke(),
+            material = AppGlass.buttonMaterial(),
+            shape = AppGlass.shape((buttonSize) / 2),
         ) {
             Icon(
                 imageVector = if (onPlaylists != null) MiuixIcons.Symbol.Playlist.toImageVector() else HomeFillIcon,
@@ -275,7 +278,7 @@ fun DiscoverFloatingBar(
                     backdrop = backdrop,
                     shape = shape,
                     style = style,
-                    material = GlassTopAppBarDefaults.buttonMaterial(),
+                    material = AppGlass.buttonMaterial(),
                     stroke = AppGlass.stroke(isDark, GlassTopAppBarDefaults.buttonStroke()),
                     shadow = AppGlass.shadow(GlassShadows.Float),
                     fallback = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainerHigh),
@@ -377,6 +380,9 @@ fun DiscoverFloatingBar(
             size = buttonSize,
             style = style,
             shadow = AppGlass.shadow(GlassShadows.Float),
+            stroke = AppGlass.buttonStroke(),
+            material = AppGlass.buttonMaterial(),
+            shape = AppGlass.shape((buttonSize) / 2),
         ) {
             Icon(
                 imageVector = (if (searching || closeInstead) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Search).toImageVector(),

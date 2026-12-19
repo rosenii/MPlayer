@@ -342,7 +342,11 @@ fun PrivateSpaceScreen(
                             )
                         }
                     },
-                )
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
+        )
             },
         ) { scaffoldPadding ->
             // Select mode: the action capsules float over the end of the list.

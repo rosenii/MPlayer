@@ -522,7 +522,11 @@ fun MainShell(
                             }
                         }
                     },
-                )
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
+        )
             },
             bottomBar = {
                 Column(
@@ -589,7 +593,10 @@ fun MainShell(
                                     shape = CircleShape,
                                     sourceKey = "now-playing-cover",
                                 ),
-                            ) {
+            stroke = AppGlass.buttonStroke(),
+            material = AppGlass.buttonMaterial(),
+            shape = AppGlass.shape((GlassNavigationBarDefaults.Height) / 2),
+        ) {
                                 SpinningCover(
                                     nowPlaying = nowPlaying,
                                     size = GlassNavigationBarDefaults.Height - 14.dp,
@@ -603,7 +610,10 @@ fun MainShell(
                                 size = GlassNavigationBarDefaults.Height,
                                 style = style,
                                 shadow = AppGlass.shadow(GlassShadows.Float),
-                            ) {
+            stroke = AppGlass.buttonStroke(),
+            material = AppGlass.buttonMaterial(),
+            shape = AppGlass.shape((GlassNavigationBarDefaults.Height) / 2),
+        ) {
                                 Icon(
                                     imageVector = searchIcon,
                                     contentDescription = searchDescription,
@@ -612,7 +622,11 @@ fun MainShell(
                                 )
                             }
                         }) else null,
-                    )
+            stroke = AppGlass.navStroke(),
+            shadow = AppGlass.shadow(top.yukonga.miuix.kmp.material.GlassShadows.Float),
+            material = AppGlass.navMaterial(),
+            shape = AppGlass.shapePercent(50),
+        )
                 }
             },
         ) { innerPadding ->
