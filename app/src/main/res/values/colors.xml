@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher icon background, sampled from the supplied artwork. -->
+    <color name="ic_launcher_background">#FF1468FC</color>
+    <color name="window_background">#FFF7F7F7</color>
+</resources>

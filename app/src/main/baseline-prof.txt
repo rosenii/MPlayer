@@ -1,0 +1,13 @@
+# Baseline profile: the app's own classes are compiled ahead of time on install, which shortens the cold start
+# (AGP packs this file into the APK; androidx.profileinstaller, a dependency of Compose, installs it).
+HSPLcom/rosenii/player/**;->**(**)**
+Lcom/rosenii/player/**;
+# The UI toolkit and the media session the first screen runs through are not in the app's own package: Miuix (theme,
+# glass, nav, preference) is compiled ahead of time too; Media3's controller / session / common are what the first
+# frame connects to.
+HSPLtop/yukonga/miuix/**;->**(**)**
+Ltop/yukonga/miuix/**;
+HSPLandroidx/media3/session/**;->**(**)**
+Landroidx/media3/session/**;
+HSPLandroidx/media3/common/**;->**(**)**
+Landroidx/media3/common/**;
