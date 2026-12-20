@@ -30,11 +30,13 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # Compose Multiplatform asks for this to render above 60 Hz on iPhone.
         CADisableMinimumFrameDurationOnPhone: true
-        # Keeps audio playing when the app is left (the AVAudioSession category is set in AvPlayerController).
+        # Keeps audio playing when the app is left (the AVAudioSession category is set in IosPlaybackManager).
         UIBackgroundModes: [audio]
         # Plain-http URLs (LAN NAS / WebDAV / Emby) must work for AVPlayer, as they do in the Android app.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        # iOS prompts before an app may talk to servers on the local network (WebDAV / Emby / OpenList).
+        NSLocalNetworkUsageDescription: "MPlayer connects to WebDAV, Emby and OpenList servers on your local network."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rosenii.player
@@ -47,6 +49,22 @@ targets:
           - $(inherited)
           - -framework
           - shared
+          - -framework
+          - AVFoundation
+          - -framework
+          - AVFAudio
+          - -framework
+          - MediaPlayer
+          - -framework
+          - CoreMedia
+          - -framework
+          - QuartzCore
+          - -framework
+          - CoreGraphics
+          - -framework
+          - UIKit
+          - -framework
+          - Foundation
           - -framework
           - PhotosUI
           - -framework

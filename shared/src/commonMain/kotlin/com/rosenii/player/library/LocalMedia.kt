@@ -10,8 +10,19 @@ data class LocalMedia(
     val sizeBytes: Long,
     val durationMs: Long,
     val addedAtMs: Long,
+    /** Title read from the file's tags; falls back to the file name when null. */
+    val titleOverride: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    /** Folder relative to Documents/Media; empty for files dropped straight into it. */
+    val folder: String = "",
+    /** Sidecar .lrc next to the file, when there is one. */
+    val lyricsPath: String? = null,
 ) {
-    val title: String get() = fileName.substringBeforeLast('.', fileName)
+    val title: String get() = titleOverride?.takeIf { it.isNotBlank() } ?: fileName.substringBeforeLast('.', fileName)
+
+    /** Folder name shown in lists and used by the Folders tab. */
+    val folderName: String get() = folder.substringAfterLast('/').ifEmpty { "Media" }
 }
 
 /** Which file extensions count as video / music in the imported library. */
@@ -22,6 +33,8 @@ object LocalMediaTypes {
     private val audio = setOf(
         "mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "alac", "ogg", "oga", "opus", "wma", "ape", "mka", "wv",
     )
+
+    fun isLyrics(fileName: String): Boolean = fileName.substringAfterLast('.', "").lowercase() in setOf("lrc", "srt", "vtt")
 
     /** true = video, false = music, null = not a media file the library lists. */
     fun isVideo(fileName: String): Boolean? {

@@ -1122,6 +1122,39 @@
     <string name="media_empty">還沒有媒體</string>
     <string name="media_empty_summary">點右上角的 + 從「檔案」或「照片」匯入影片和音樂。</string>
     <string name="media_delete_action">刪除</string>
-    <string name="media_delete_title">刪除「%1$s」？</string>
     <string name="media_delete_note">只會刪除 MPlayer 內的副本，原始檔案仍保留在「檔案」或「照片」中。</string>
+    <string name="home_recent_title">最近播放</string>
+
+    <!-- iOS local library / playback additions -->
+    <string name="ios_auto_next">自動播放下一項</string>
+    <string name="ios_auto_next_summary">目前媒體播放結束後繼續播放佇列中的下一項</string>
+    <string name="ios_loop_video">單一影片循環播放</string>
+    <string name="ios_library_stats">%1$d 個檔案 · %2$s</string>
+    <string name="ios_queue_empty">播放佇列是空的</string>
+    <string name="ios_settings_storage">媒體庫儲存</string>
+    <string name="ios_clear_library">移除所有已匯入媒體</string>
+    <string name="ios_clear_library_title">移除所有已匯入媒體？</string>
+    <string name="ios_clear_library_summary">只刪除 MPlayer 內的副本，不會改動「檔案」或「照片」中的原始檔案。</string>
+    <string name="ios_listen_count">播放 %1$d 次</string>
+    <string name="ios_no_metadata">沒有標籤</string>
+    <string name="ios_server_sources">網路來源</string>
+    <string name="ios_server_add">新增來源</string>
+    <string name="ios_server_none">還沒有網路來源。可以新增 WebDAV、Emby 伺服器，或直接開啟網路串流。</string>
+    <string name="ios_direct_stream">開啟串流位址</string>
+    <string name="ios_stream_title">網路串流</string>
+    <string name="ios_playlist_empty">這個歌單還沒有歌曲</string>
+    <string name="ios_add_to_playlist">新增到歌單</string>
+    <string name="ios_favorite_remove">取消收藏</string>
+    <string name="ios_sort_title">排序與檢視</string>
+    <string name="ios_sort_default">預設</string>
+    <string name="ios_sort_name">名稱</string>
+    <string name="ios_sort_duration">長度</string>
+    <string name="ios_sort_recent">最近播放</string>
+    <string name="ios_sort_ascending">遞增</string>
+    <string name="ios_sort_descending">遞減</string>
+    <string name="ios_search_empty">沒有結果</string>
+    <string name="ios_search_hint">搜尋標題、演出者或專輯</string>
+    <string name="ios_browse_empty">這個分類中還沒有媒體</string>
+    <string name="ios_rename_failed">重新命名失敗，目標名稱可能已存在。</string>
+    <string name="ios_network_type">類型</string>
 </resources>

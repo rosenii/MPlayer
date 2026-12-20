@@ -15,7 +15,9 @@ import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
 import platform.UniformTypeIdentifiers.UTTypeAudio
+import platform.UniformTypeIdentifiers.UTTypeData
 import platform.UniformTypeIdentifiers.UTTypeMovie
+import platform.UniformTypeIdentifiers.UTTypePlainText
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
@@ -35,7 +37,7 @@ private fun topViewController(): UIViewController? {
 /** Files app picker (iCloud Drive, On My iPhone, SMB shares, …). The system hands over copies, which are moved into the library. */
 fun pickMediaFiles(onImported: () -> Unit) {
     val presenter = topViewController() ?: return
-    val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOfNotNull(UTTypeMovie, UTTypeAudio), asCopy = true)
+    val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOfNotNull(UTTypeMovie, UTTypeAudio, UTTypePlainText, UTTypeData), asCopy = true)
     picker.allowsMultipleSelection = true
     val delegate = FilePickerDelegate { urls ->
         var any = false

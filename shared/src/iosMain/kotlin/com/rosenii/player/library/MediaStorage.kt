@@ -5,25 +5,36 @@ package com.rosenii.player.library
 import com.rosenii.player.KeyValueStore
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.AVFoundation.AVMetadataCommonKeyAlbumName
+import platform.AVFoundation.AVMetadataCommonKeyArtwork
+import platform.AVFoundation.AVMetadataCommonKeyArtist
+import platform.AVFoundation.AVMetadataCommonKeyTitle
+import platform.AVFoundation.AVMetadataItem
 import platform.AVFoundation.AVURLAsset
 import platform.CoreMedia.CMTimeGetSeconds
+import platform.Foundation.NSData
 import platform.Foundation.NSDate
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileCreationDate
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileModificationDate
 import platform.Foundation.NSFileSize
+import platform.Foundation.NSFileType
+import platform.Foundation.NSFileTypeDirectory
 import platform.Foundation.NSNumber
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
+import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.create
 import platform.Foundation.timeIntervalSince1970
 
 /**
- * The imported library is simply the folder Documents/Media: scanning it is the whole index, so files that the user drops
- * in through the Files app (UIFileSharingEnabled) show up too. Only the file name is ever remembered, because the app
- * container's path changes when the app is reinstalled.
+ * The imported library is the folder Documents/Media. Scanning it is the whole index, so files (and folders) dropped in
+ * through the Files app show up too. Only relative paths are ever remembered, because the container path changes when
+ * the app is reinstalled.
  */
 object MediaStorage {
     private val fm get() = NSFileManager.defaultManager
@@ -36,30 +47,123 @@ object MediaStorage {
         dir
     }
 
-    /** Every media file in the folder, newest first. Durations are probed once per file and cached in [store]. */
-    fun scan(store: KeyValueStore): List<LocalMedia> {
-        val names = fm.contentsOfDirectoryAtPath(directory, error = null) ?: return emptyList()
-        return names.mapNotNull { entry ->
-            val name = entry as? String ?: return@mapNotNull null
+    private data class Probe(
+        val title: String? = null,
+        val artist: String? = null,
+        val album: String? = null,
+        val durationMs: Long = 0L,
+    )
+
+    /** Every media file in Documents/Media (recursively), newest first. Tags and durations are cached in [store]. */
+    fun scan(store: KeyValueStore, filterShortAudio: Boolean = false): List<LocalMedia> {
+        val files = ArrayList<Pair<String, String>>() // absolute path to relative path
+        walk(directory, "", files)
+        val result = files.mapNotNull { (path, relative) ->
+            val name = relative.substringAfterLast('/')
             if (name.startsWith(".")) return@mapNotNull null
             val isVideo = LocalMediaTypes.isVideo(name) ?: return@mapNotNull null
-            val path = "$directory/$name"
             val attrs = fm.attributesOfItemAtPath(path, error = null)
             val size = (attrs?.get(NSFileSize) as? NSNumber)?.longLongValue ?: 0L
             val date = (attrs?.get(NSFileCreationDate) as? NSDate) ?: (attrs?.get(NSFileModificationDate) as? NSDate)
             val addedMs = ((date?.timeIntervalSince1970 ?: 0.0) * 1000.0).toLong()
-            val key = "media_duration:$name:$size"
-            val duration = store.getLong(key, -1L).takeIf { it >= 0L }
-                ?: probeDurationMs(path).also { store.edit().putLong(key, it).apply() }
-            LocalMedia(name, path, isVideo, size, duration, addedMs)
-        }.sortedByDescending { it.addedAtMs }
+            val key = "ios_media_meta_v1:$relative:$size"
+            val cached = decodeProbe(store.getString(key, null))
+            val probe = if (cached != null) {
+                cached
+            } else {
+                val fresh = probe(path)
+                store.edit().putString(key, encodeProbe(fresh)).apply()
+                fresh
+            }
+            if (!isVideo && filterShortAudio && probe.durationMs in 1..SHORT_AUDIO_LIMIT_MS) return@mapNotNull null
+            val dir = path.substringBeforeLast('/', "")
+            val base = name.substringBeforeLast('.', name)
+            val lrc = "$dir/$base.lrc"
+            val lyrics = lrc.takeIf { fm.fileExistsAtPath(it) }
+            val srt = "$dir/$base.srt".takeIf { fm.fileExistsAtPath(it) }
+            val vtt = "$dir/$base.vtt".takeIf { fm.fileExistsAtPath(it) }
+            LocalMedia(
+                fileName = name,
+                path = path,
+                isVideo = isVideo,
+                sizeBytes = size,
+                durationMs = probe.durationMs,
+                addedAtMs = addedMs,
+                titleOverride = probe.title,
+                artist = probe.artist,
+                album = probe.album,
+                folder = relative.substringBeforeLast('/', ""),
+                lyricsPath = lyrics ?: srt ?: vtt,
+            )
+        }
+        return result.sortedByDescending { it.addedAtMs }
     }
 
-    private fun probeDurationMs(path: String): Long {
+    private fun walk(dir: String, relative: String, out: MutableList<Pair<String, String>>) {
+        val entries = fm.contentsOfDirectoryAtPath(dir, error = null) ?: return
+        for (entry in entries) {
+            val name = entry as? String ?: continue
+            if (name.startsWith(".")) continue
+            val path = "$dir/$name"
+            val rel = if (relative.isEmpty()) name else "$relative/$name"
+            val attrs = fm.attributesOfItemAtPath(path, error = null)
+            if ((attrs?.get(NSFileType) as? String) == NSFileTypeDirectory) {
+                walk(path, rel, out)
+            } else {
+                out += path to rel
+            }
+        }
+    }
+
+    /** Reads the tags and duration of one file with AVAsset. Synchronous, called once per file and then cached. */
+    private fun probe(path: String): Probe {
         val asset = AVURLAsset.URLAssetWithURL(NSURL.fileURLWithPath(path), null)
         val seconds = CMTimeGetSeconds(asset.duration)
-        return if (seconds.isFinite() && seconds > 0.0) (seconds * 1000.0).toLong() else 0L
+        val durationMs = if (seconds.isFinite() && seconds > 0.0) (seconds * 1000.0).toLong() else 0L
+        val items = asset.commonMetadata.mapNotNull { it as? AVMetadataItem }
+        fun value(key: String): String? = items.firstOrNull { it.commonKey == key }
+            ?.stringValue?.trim()?.takeIf { it.isNotEmpty() }
+        return Probe(
+            title = value(AVMetadataCommonKeyTitle),
+            artist = value(AVMetadataCommonKeyArtist),
+            album = value(AVMetadataCommonKeyAlbumName),
+            durationMs = durationMs,
+        )
     }
+
+    /** Cover data embedded in a file, or null when it has none. */
+    fun artwork(path: String): NSData? {
+        val asset = AVURLAsset.URLAssetWithURL(NSURL.fileURLWithPath(path), null)
+        val item = asset.commonMetadata.mapNotNull { it as? AVMetadataItem }
+            .firstOrNull { it.commonKey == AVMetadataCommonKeyArtwork }
+        return item?.dataValue ?: (item?.value as? NSData)
+    }
+
+    fun readText(path: String): String? {
+        val data = NSData.dataWithContentsOfFile(path) ?: return null
+        return NSString.create(data = data, encoding = NSUTF8StringEncoding)?.toString()
+    }
+
+    private fun encodeProbe(probe: Probe): String = listOf(
+        probe.title.orEmpty(),
+        probe.artist.orEmpty(),
+        probe.album.orEmpty(),
+        probe.durationMs.toString(),
+    ).joinToString("\t") { clean(it) }
+
+    private fun decodeProbe(raw: String?): Probe? {
+        if (raw == null) return null
+        val p = raw.split('\t')
+        if (p.size < 4) return null
+        return Probe(
+            title = p[0].takeIf { it.isNotEmpty() },
+            artist = p[1].takeIf { it.isNotEmpty() },
+            album = p[2].takeIf { it.isNotEmpty() },
+            durationMs = p[3].toLongOrNull() ?: 0L,
+        )
+    }
+
+    private fun clean(value: String): String = value.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
     /** "name.mp4" → "name 2.mp4" → "name 3.mp4" … so importing the same file twice keeps both. */
     private fun uniquePath(name: String): String {
@@ -74,11 +178,23 @@ object MediaStorage {
         return "$directory/$candidate"
     }
 
-    /** Puts [source] into the library: [move] for a copy the system already made for us, copy otherwise. False when it is not a media file. */
+    /**
+     * Puts [source] into the library: a media file gets a unique name, while a .lrc/.srt/.vtt sidecar keeps its name so
+     * it sits next to the media of the same base name. [move] is true for the copy the document picker already made.
+     */
     fun importFile(source: NSURL, move: Boolean): Boolean {
         val name = source.lastPathComponent ?: return false
-        if (LocalMediaTypes.isVideo(name) == null) return false
-        val destination = NSURL.fileURLWithPath(uniquePath(name))
+        val media = LocalMediaTypes.isVideo(name) != null
+        val sidecar = LocalMediaTypes.isLyrics(name)
+        if (!media && !sidecar) return false
+        val destination: NSURL
+        if (media) {
+            destination = NSURL.fileURLWithPath(uniquePath(name))
+        } else {
+            val target = "$directory/$name"
+            fm.removeItemAtPath(target, error = null)
+            destination = NSURL.fileURLWithPath(target)
+        }
         return if (move) {
             fm.moveItemAtURL(source, toURL = destination, error = null)
         } else {
@@ -88,5 +204,31 @@ object MediaStorage {
 
     fun delete(media: LocalMedia) {
         fm.removeItemAtPath(media.path, error = null)
+        media.lyricsPath?.let { fm.removeItemAtPath(it, error = null) }
     }
+
+    /** Renames a library file (and its sidecar lyrics); returns the new file name, or null when it cannot be renamed. */
+    fun rename(media: LocalMedia, requested: String): String? {
+        val clean = requested.trim().replace('/', '_').replace('\\', '_')
+        if (clean.isEmpty() || clean == "." || clean == "..") return null
+        val oldName = media.fileName
+        val oldExt = oldName.substringAfterLast('.', "")
+        val hasExt = LocalMediaTypes.isVideo(clean) != null || LocalMediaTypes.isLyrics(clean)
+        val newName = if (oldExt.isNotEmpty() && !hasExt) "$clean.$oldExt" else clean
+        if (newName == oldName) return oldName
+        val target = NSURL.fileURLWithPath("${media.path.substringBeforeLast('/', "")}/$newName")
+        if (fm.fileExistsAtPath(target.path ?: return null)) return null
+        val source = NSURL.fileURLWithPath(media.path)
+        if (!fm.moveItemAtURL(source, toURL = target, error = null)) return null
+        val newBase = newName.substringBeforeLast('.', newName)
+        media.lyricsPath?.let { lyrics ->
+            val dir = lyrics.substringBeforeLast('/', "")
+            val ext = lyrics.substringAfterLast('.', "lrc")
+            val newLyrics = "$dir/$newBase.$ext"
+            if (lyrics != newLyrics) fm.moveItemAtPath(lyrics, toPath = newLyrics, error = null)
+        }
+        return newName
+    }
+
+    const val SHORT_AUDIO_LIMIT_MS = 60_000L
 }

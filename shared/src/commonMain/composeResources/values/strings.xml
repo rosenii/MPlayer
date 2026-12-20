@@ -1303,6 +1303,39 @@
     <string name="media_empty">No media yet</string>
     <string name="media_empty_summary">Tap + at the top right to import videos and music from Files or Photos.</string>
     <string name="media_delete_action">Delete</string>
-    <string name="media_delete_title">Delete “%1$s”?</string>
     <string name="media_delete_note">Only the copy inside MPlayer is removed. The original stays in Files or Photos.</string>
+    <string name="home_recent_title">Recently played</string>
+
+    <!-- iOS local library / playback additions -->
+    <string name="ios_auto_next">Autoplay next</string>
+    <string name="ios_auto_next_summary">Continue to the next item in the queue when one ends</string>
+    <string name="ios_loop_video">Loop a single video</string>
+    <string name="ios_library_stats">%1$d files · %2$s</string>
+    <string name="ios_queue_empty">The play queue is empty</string>
+    <string name="ios_settings_storage">Library storage</string>
+    <string name="ios_clear_library">Remove all imported media</string>
+    <string name="ios_clear_library_title">Remove all imported media?</string>
+    <string name="ios_clear_library_summary">All copies inside MPlayer are deleted. The original files in Files or Photos are not changed.</string>
+    <string name="ios_listen_count">%1$d plays</string>
+    <string name="ios_no_metadata">No tags</string>
+    <string name="ios_server_sources">Network sources</string>
+    <string name="ios_server_add">Add source</string>
+    <string name="ios_server_none">No network sources yet. Add a WebDAV or Emby server or play a direct stream.</string>
+    <string name="ios_direct_stream">Open stream URL</string>
+    <string name="ios_stream_title">Network stream</string>
+    <string name="ios_playlist_empty">No songs in this playlist yet</string>
+    <string name="ios_add_to_playlist">Add to playlist</string>
+    <string name="ios_favorite_remove">Remove from favorites</string>
+    <string name="ios_sort_title">Sort and view</string>
+    <string name="ios_sort_default">Default</string>
+    <string name="ios_sort_name">Name</string>
+    <string name="ios_sort_duration">Duration</string>
+    <string name="ios_sort_recent">Recently played</string>
+    <string name="ios_sort_ascending">Ascending</string>
+    <string name="ios_sort_descending">Descending</string>
+    <string name="ios_search_empty">No results</string>
+    <string name="ios_search_hint">Search title, artist or album</string>
+    <string name="ios_browse_empty">No media in this section</string>
+    <string name="ios_rename_failed">Could not rename this file. The name may already be taken.</string>
+    <string name="ios_network_type">Type</string>
 </resources>
