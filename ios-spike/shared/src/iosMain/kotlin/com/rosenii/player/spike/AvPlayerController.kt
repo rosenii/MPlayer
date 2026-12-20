@@ -51,7 +51,7 @@ class AvPlayerController : MediaPlayerController {
         if (audioSessionReady) return
         val session = AVAudioSession.sharedInstance()
         session.setCategory(AVAudioSessionCategoryPlayback, error = null)
-        session.setActive(true, error = null)
+        // No setActive(): AVPlayer activates the session itself when playback starts.
         audioSessionReady = true
     }
 
