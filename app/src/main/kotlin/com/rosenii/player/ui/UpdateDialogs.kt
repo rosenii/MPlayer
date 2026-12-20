@@ -67,13 +67,11 @@ fun UpdateDialogs(controller: UpdateController, backdrop: Backdrop?) {
                     )
                 }
                 if (release.notes.isNotBlank()) {
-                    Text(
-                        text = release.notes,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 13.sp,
+                    MarkdownText(
+                        markdown = release.notes,
                         modifier = Modifier
                             .padding(top = 12.dp)
-                            .heightIn(max = 180.dp)
+                            .heightIn(max = 240.dp)
                             .verticalScroll(rememberScrollState()),
                     )
                 }

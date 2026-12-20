@@ -43,6 +43,7 @@ object AppUpdate {
     private const val LATEST_URL = "https://api.github.com/repos/rosenii/mplayer/releases/latest"
     private const val PREFS = "settings"
     private const val KEY_IGNORED = "update_ignored_version"
+    private const val MAX_NOTES = 4000
     private const val APK_MIME = "application/vnd.android.package-archive"
 
     /** Set once per process so only a cold start runs the automatic check. */
@@ -106,18 +107,23 @@ object AppUpdate {
         return false
     }
 
-    /** GitHub's generated notes are markdown with links; keep the readable lines only. */
-    private fun cleanNotes(raw: String): String = raw.lineSequence()
-        .map { it.trim() }
-        .filterNot { it.startsWith("**Full Changelog**", ignoreCase = true) }
-        .map { line ->
-            line.replace(Regex("^#+\\s*"), "")
-                .replace(Regex("\\s+in\\s+https?://\\S+$"), "")
-                .replace(Regex("^[*-]\\s+"), "\u2022 ")
-        }
-        .filter { it.isNotBlank() }
-        .joinToString("\n")
-        .take(1000)
+    /**
+     * The release body is markdown (the matching CHANGELOG.md section) and is shown rendered, so it is kept as is. Only
+     * noise is dropped: HTML comments, GitHub's "Full Changelog" footer and the trailing " in <pr url>" of the old
+     * auto-generated notes. Long notes are cut at a line boundary.
+     */
+    private fun cleanNotes(raw: String): String {
+        val text = raw.replace("\r\n", "\n")
+            .replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+            .lineSequence()
+            .filterNot { it.trim().startsWith("**Full Changelog**", ignoreCase = true) }
+            .map { it.trimEnd().replace(Regex("\\s+in\\s+https?://\\S+$"), "") }
+            .joinToString("\n")
+            .trim()
+        if (text.length <= MAX_NOTES) return text
+        val cut = text.take(MAX_NOTES)
+        return cut.substringBeforeLast('\n', cut).trimEnd() + "\n\u2026"
+    }
 
     fun isIgnored(context: Context, version: String): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_IGNORED, null) == version

@@ -28,6 +28,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # A release needs CHANGELOG.md to have a section for its version; fail now rather than after a long build.
+      - name: Extract release notes from CHANGELOG.md
+        if: env.TAG != ''
+        run: |
+          TAG_VER="${TAG#v}"
+          APP_VER=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
+          if [ "$TAG_VER" != "$APP_VER" ]; then
+            echo "::error::Tag $TAG does not match versionName $APP_VER in app/build.gradle.kts"; exit 1
+          fi
+          chmod +x scripts/extract-changelog.sh
+          if ! scripts/extract-changelog.sh "$TAG_VER" CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"; then
+            echo "::error::CHANGELOG.md has no '## [$TAG_VER]' section; add one before releasing"; exit 1
+          fi
+          cat "$RUNNER_TEMP/release-notes.md"
+          echo "RELEASE_NOTES=$RUNNER_TEMP/release-notes.md" >> "$GITHUB_ENV"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -153,5 +169,6 @@ jobs:
           tag_name: ${{ env.TAG }}
           name: MPlayer ${{ env.TAG }}
           prerelease: ${{ github.event.inputs.prerelease == 'true' }}
-          generate_release_notes: true
+          body_path: ${{ env.RELEASE_NOTES }}
+          generate_release_notes: false
           files: dist/*
