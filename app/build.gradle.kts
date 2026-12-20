@@ -22,6 +22,7 @@ android {
         // can never disagree with what was built (key=version pairs, parsed in AboutScreen.kt).
         val componentVersions = listOf(
             "kotlin" to libs.versions.kotlin.get(),
+            "compose-multiplatform" to libs.versions.compose.multiplatform.get(),
             "miuix" to libs.versions.miuix.get(),
             "androidx-activity" to libs.versions.androidx.activity.get(),
             "androidx-navigationevent" to libs.versions.androidx.navigationevent.get(),
@@ -51,6 +52,10 @@ android {
     buildFeatures {
         buildConfig = true
     }
+
+    // The strings live in :shared as Compose Multiplatform resources (values*/strings.xml). The Android app reads the very same
+    // folders as Android resources, so the code that has not been moved to :shared yet keeps using R.string.
+    sourceSets.getByName("main").res.srcDir("../shared/src/commonMain/composeResources")
 
     // Signing values come from environment variables (set by the GitHub workflow from secrets).
     val keystorePath: String? = System.getenv("KEYSTORE_PATH")
@@ -94,6 +99,8 @@ android {
 }
 
 dependencies {
+    // The cross-platform UI (Miuix effects, glass material, settings / about pages, resources) shared with the iOS app.
+    implementation(project(":shared"))
     implementation(libs.miuix.ui)
     implementation(libs.miuix.nav)
     implementation(libs.miuix.preference)

@@ -32,4 +32,5 @@ dependencyResolutionManagement {
     }
 }
 
+include(":shared")
 include(":app")

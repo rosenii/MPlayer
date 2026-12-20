@@ -358,7 +358,7 @@ fun MainShell(
     }
     val homeLayout = remember(layout) { layout.copy(fileLayout = layout.layoutFor(ViewPage.Home)) }
 
-    val navLabels = visibleDestinations.map { stringResource(it.label) }
+    val navLabels = visibleDestinations.map { stringResource(it.labelRes) }
     val navItems = remember(navLabels, visibleDestinations) {
         visibleDestinations.mapIndexed { i, d -> GlassNavigationItem(d.icon, navLabels[i]) }
     }
@@ -374,7 +374,7 @@ fun MainShell(
                 .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
             topBar = {
                 if (!homeTabIsPage) GlassTopAppBar(
-                    title = stringResource(destination.label),
+                    title = stringResource(destination.labelRes),
                     isContentScrolled = contentUnderTopBar.value,
                     contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
                     backdrop = backdrop,
@@ -929,18 +929,6 @@ fun MainShell(
                 }
             }
         }
-    }
-}
-
-/** Outer Scaffold keeps the popup host outside the page that the glass bars record. */
-@Composable
-fun ShellHost(
-    modifier: Modifier = Modifier,
-    containerColor: Color = MiuixTheme.colorScheme.surface,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    Scaffold(modifier = modifier, containerColor = containerColor, contentWindowInsets = WindowInsets(0)) {
-        Box(modifier = Modifier.fillMaxSize(), content = content)
     }
 }
 

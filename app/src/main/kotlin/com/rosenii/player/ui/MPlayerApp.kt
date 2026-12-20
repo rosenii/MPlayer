@@ -127,7 +127,7 @@ import com.rosenii.player.player.playNextAll
 import com.rosenii.player.player.playQueue
 import com.rosenii.player.player.playUri
 import com.rosenii.player.player.rememberMediaController
-import com.rosenii.player.ui.pages.AboutScreen
+import com.rosenii.player.ui.pages.AndroidAboutScreen
 import com.rosenii.player.ui.pages.AggregateKind
 import com.rosenii.player.ui.pages.HideInvalidSources
 import com.rosenii.player.ui.pages.AppHomeAction
@@ -142,7 +142,7 @@ import com.rosenii.player.ui.pages.siteAggregateGroups
 import com.rosenii.player.ui.pages.CacheDownloadsScreen
 import com.rosenii.player.ui.pages.ImagesScreen
 import com.rosenii.player.ui.pages.DebugScreen
-import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
+import com.rosenii.player.ui.pages.AndroidThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.FavoritesScreen
 import com.rosenii.player.ui.pages.ArtistDirectoryScreen
 import com.rosenii.player.ui.pages.DiscoverCache
@@ -3202,11 +3202,11 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.About> {
-                    AboutScreen(onBack = popRoute, onOpenThirdParty = { openRoute(Route.ThirdPartyLicenses) })
+                    AndroidAboutScreen(onBack = popRoute, onOpenThirdParty = { openRoute(Route.ThirdPartyLicenses) })
                 }
 
                 entry<Route.ThirdPartyLicenses> {
-                    ThirdPartyLicensesScreen(onBack = popRoute)
+                    AndroidThirdPartyLicensesScreen(onBack = popRoute)
                 }
 
                 entry<Route.ProConfig> {
@@ -3474,18 +3474,6 @@ private fun SystemBarsAppearance(isDark: Boolean) {
         }
         onDispose { }
     }
-}
-
-object ThemeMode {
-    const val System = 0
-    const val Light = 1
-    const val Dark = 2
-}
-
-/** Video surface used by the player. Values match the order of the settings dropdown. */
-object RenderMode {
-    const val Surface = 0
-    const val Texture = 1
 }
 
 /**

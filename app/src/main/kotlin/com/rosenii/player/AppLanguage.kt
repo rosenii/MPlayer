@@ -10,43 +10,6 @@ import android.os.LocaleList
 import java.util.Locale
 
 /**
- * Languages the user can pick in Settings. Keep in sync with `res/xml/locales_config.xml`
- * and the `values-*` resource folders. [nativeName] is shown untranslated so a language stays
- * recognisable even when the UI is in one the user cannot read; [System] has none and uses
- * a translated "Follow system" label instead.
- */
-enum class AppLanguage(val tag: String, val nativeName: String?) {
-    System("", null),
-    English("en", "English"),
-    SimplifiedChinese("zh-CN", "简体中文"),
-    TraditionalChinese("zh-TW", "繁體中文"),
-    Japanese("ja", "日本語"),
-    Korean("ko", "한국어"),
-    Russian("ru", "Русский"),
-    Spanish("es", "Español"),
-    French("fr", "Français"),
-    German("de", "Deutsch"),
-    ;
-
-    companion object {
-        fun fromTag(tag: String?): AppLanguage = entries.firstOrNull { it.tag == tag } ?: System
-
-        /** Maps a platform locale (e.g. one set from the system per-app language screen) to an entry. */
-        fun fromLocale(locale: Locale): AppLanguage {
-            if (locale.language == "zh") {
-                val traditional = locale.script.equals("Hant", ignoreCase = true) ||
-                    locale.country in TRADITIONAL_REGIONS
-                return if (traditional) TraditionalChinese else SimplifiedChinese
-            }
-            return entries.firstOrNull { it.tag.isNotEmpty() && Locale.forLanguageTag(it.tag).language == locale.language }
-                ?: System
-        }
-
-        private val TRADITIONAL_REGIONS = setOf("TW", "HK", "MO")
-    }
-}
-
-/**
  * In-app language switching.
  *
  * Android 13+ stores the choice with the system (`LocaleManager`), so it also shows up in
@@ -60,7 +23,7 @@ object AppLocale {
     fun current(context: Context): AppLanguage {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val locales = context.getSystemService(LocaleManager::class.java).applicationLocales
-            return if (locales.isEmpty) AppLanguage.System else AppLanguage.fromLocale(locales[0])
+            return if (locales.isEmpty) AppLanguage.System else languageOf(locales[0])
         }
         val tag = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LANGUAGE, null)
         return AppLanguage.fromTag(tag)
@@ -100,4 +63,17 @@ object AppLocale {
         }
         return null
     }
+}
+
+private val TRADITIONAL_REGIONS = setOf("TW", "HK", "MO")
+
+/** Maps a platform locale (e.g. one set from the system per-app language screen) to an entry. */
+private fun languageOf(locale: Locale): AppLanguage {
+    if (locale.language == "zh") {
+        val traditional = locale.script.equals("Hant", ignoreCase = true) ||
+            locale.country in TRADITIONAL_REGIONS
+        return if (traditional) AppLanguage.TraditionalChinese else AppLanguage.SimplifiedChinese
+    }
+    return AppLanguage.entries.firstOrNull { it.tag.isNotEmpty() && Locale.forLanguageTag(it.tag).language == locale.language }
+        ?: AppLanguage.System
 }

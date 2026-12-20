@@ -7,6 +7,8 @@ import android.os.Looper
 import android.util.Log
 import com.rosenii.player.network.SpiderCrashGuard
 import com.rosenii.player.network.SpiderPopupGuard
+import com.rosenii.player.ui.AppGlass
+import com.rosenii.player.ui.load
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -25,7 +27,7 @@ class PlayerApplication : SpiderAwareApplication() {
 
     override fun onCreate() {
         super.onCreate()
-        com.rosenii.player.ui.AppGlass.load(this)
+        AppGlass.load(this)
         // `super`: the app's own tracker must not be replayed to itself.
         super.registerActivityLifecycleCallbacks(tracker)
         CrashLog.install(this)

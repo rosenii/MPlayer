@@ -1,6 +1,8 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.5.0"
+# Compose Multiplatform (the :shared module); the Android app gets the same androidx.compose version through it and Miuix.
+compose-multiplatform = "1.13.0"
 # Built from upstream main by scripts/publish-miuix-main.sh (0.9.5 stable is not on Maven Central yet).
 miuix = "0.9.5-alpha-main"
 androidx-activity = "1.13.0"
@@ -21,6 +23,22 @@ quickjs = "3.2.3"
 hiddenapibypass = "6.2"
 
 [libraries]
+# --- :shared (Kotlin Multiplatform) -------------------------------------------------------------------------------
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
+compose-runtime-saveable = { module = "org.jetbrains.compose.runtime:runtime-saveable", version.ref = "compose-multiplatform" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
+compose-animation = { module = "org.jetbrains.compose.animation:animation", version.ref = "compose-multiplatform" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
+compose-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
+# Root (multiplatform) coordinates of Miuix: Gradle picks the android / ios variant per target.
+miuix-common-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
+miuix-common-nav = { module = "top.yukonga.miuix.kmp:miuix-nav", version.ref = "miuix" }
+miuix-common-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
+miuix-common-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
+miuix-common-material = { module = "top.yukonga.miuix.kmp:miuix-material", version.ref = "miuix" }
+miuix-common-blur = { module = "top.yukonga.miuix.kmp:miuix-blur", version.ref = "miuix" }
+miuix-common-glass = { module = "top.yukonga.miuix.kmp:miuix-glass", version.ref = "miuix" }
+# --- Android app ---------------------------------------------------------------------------------------------------
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }
 miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav-android", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference-android", version.ref = "miuix" }
@@ -51,4 +69,8 @@ androidx-media3-ui-compose = { module = "androidx.media3:media3-ui-compose", ver
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
+# AGP 9's Kotlin Multiplatform library plugin (replaces com.android.library inside a KMP module).
+androidKotlinMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
 composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
