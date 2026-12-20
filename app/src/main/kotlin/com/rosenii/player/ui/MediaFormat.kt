@@ -1,4 +1,4 @@
-@file:JvmName("MediaDescriptions")
+@file:kotlin.jvm.JvmName("AndroidMediaFormatKt")
 
 package com.rosenii.player.ui
 

@@ -10,8 +10,11 @@ import platform.AVFoundation.AVMetadataCommonKeyArtwork
 import platform.AVFoundation.AVMetadataCommonKeyArtist
 import platform.AVFoundation.AVMetadataCommonKeyTitle
 import platform.AVFoundation.AVMetadataItem
-import platform.AVFoundation.AVURLAsset
+import platform.AVFoundation.commonKey
 import platform.AVFoundation.commonMetadata
+import platform.AVFoundation.dataValue
+import platform.AVFoundation.stringValue
+import platform.AVFoundation.AVURLAsset
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.Foundation.NSData
 import platform.Foundation.NSDate
@@ -24,13 +27,13 @@ import platform.Foundation.NSFileType
 import platform.Foundation.NSFileTypeDirectory
 import platform.Foundation.NSNumber
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.dataWithContentsOfFile
 import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
-import platform.Foundation.dataWithContentsOfFile
 import platform.Foundation.timeIntervalSince1970
 
 /**
@@ -123,7 +126,7 @@ object MediaStorage {
         val seconds = CMTimeGetSeconds(asset.duration)
         val durationMs = if (seconds.isFinite() && seconds > 0.0) (seconds * 1000.0).toLong() else 0L
         val items = asset.commonMetadata.mapNotNull { it as? AVMetadataItem }
-        fun value(key: String): String? = items.firstOrNull { it.commonKey == key }
+        fun value(key: String?): String? = items.firstOrNull { it.commonKey == key }
             ?.stringValue?.trim()?.takeIf { it.isNotEmpty() }
         return Probe(
             title = value(AVMetadataCommonKeyTitle),
@@ -138,7 +141,7 @@ object MediaStorage {
         val asset = AVURLAsset.URLAssetWithURL(NSURL.fileURLWithPath(path), null)
         val item = asset.commonMetadata.mapNotNull { it as? AVMetadataItem }
             .firstOrNull { it.commonKey == AVMetadataCommonKeyArtwork }
-        return item?.dataValue ?: (item?.value as? NSData)
+        return item?.dataValue ?: (item?.value() as? NSData)
     }
 
     fun readText(path: String): String? {

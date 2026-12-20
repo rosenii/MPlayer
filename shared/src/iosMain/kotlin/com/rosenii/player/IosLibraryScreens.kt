@@ -294,7 +294,7 @@ fun IosBrowsePage(
                 }
             }
         }
-        item { Spacer(Modifier.height(12.dp)) }
+        item(key = "browse-spacer") { Spacer(Modifier.height(12.dp)) }
 
         if (kind == LibraryKind.Folders && openFolder == null) {
             val folders = sorted.groupBy { it.folder }.toList().sortedBy { (folder, _) ->
@@ -363,7 +363,7 @@ fun IosFavoritesScreen(
                     )
                 }
             }
-            item { Spacer(Modifier.height(12.dp)) }
+            item(key = "fav-spacer") { Spacer(Modifier.height(12.dp)) }
             if (shown.isEmpty()) {
                 item(key = "fav-empty") { EmptyCard(stringResource(Res.string.favorites_tab_empty)) }
             } else {
@@ -422,7 +422,7 @@ fun IosHistoryScreen(
                     }
                 }
             }
-            item { Spacer(Modifier.height(4.dp)) }
+            item(key = "history-spacer") { Spacer(Modifier.height(4.dp)) }
             if (rows.isEmpty()) {
                 item(key = "history-empty") {
                     EmptyCard(
