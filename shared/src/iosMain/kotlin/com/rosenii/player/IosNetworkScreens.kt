@@ -383,7 +383,7 @@ fun IosRemoteBrowserScreen(
                     }
                 }
                 else -> {
-                    Spacer(Modifier.height(12.dp))
+                    item { Spacer(Modifier.height(12.dp)) }
                     val list = current
                     val playable = list.filter { !it.isDir && it.url.isNotEmpty() }
                     items(list, key = { it.path + "|" + it.name }) { entry ->

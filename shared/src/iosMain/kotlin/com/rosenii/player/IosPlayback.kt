@@ -475,7 +475,7 @@ fun rememberIosPlaybackManager(): IosPlaybackManager {
 }
 
 /** A UIView whose only content is an AVPlayerLayer kept the size of the view. */
-private class IosPlayerContainerView(player: AVPlayer, gravity: String) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
+private class IosPlayerContainerView(player: AVPlayer, gravity: String?) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
     private val playerLayer = AVPlayerLayer.playerLayerWithPlayer(player)
 
     init {
@@ -517,7 +517,7 @@ fun IosArtworkView(data: NSData, modifier: Modifier) {
         UIKitView(
             factory = {
                 UIImageView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)).apply {
-                    contentMode = UIViewContentModeScaleAspectFill
+                    contentMode = UIViewContentMode.UIViewContentModeScaleAspectFill
                     clipsToBounds = true
                     this.image = image
                 }

@@ -1,3 +1,5 @@
+@file:JvmName("MediaDescriptions")
+
 package com.rosenii.player.ui
 
 import androidx.compose.runtime.Composable
