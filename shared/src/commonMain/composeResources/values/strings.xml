@@ -1297,4 +1297,12 @@
     <string name="glass_reset_all_summary">Clears every custom item and the overall multipliers</string>
     <string name="queue_song_skipped">Couldn’t play “%1$s”, skipped to the next song</string>
     <string name="ios_tab_pending">This page is coming to iOS in an upcoming update.</string>
+    <string name="media_import">Import</string>
+    <string name="media_import_files">Import from Files</string>
+    <string name="media_import_photos">Import from Photos</string>
+    <string name="media_empty">No media yet</string>
+    <string name="media_empty_summary">Tap + at the top right to import videos and music from Files or Photos.</string>
+    <string name="media_delete_action">Delete</string>
+    <string name="media_delete_title">Delete “%1$s”?</string>
+    <string name="media_delete_note">Only the copy inside MPlayer is removed. The original stays in Files or Photos.</string>
 </resources>

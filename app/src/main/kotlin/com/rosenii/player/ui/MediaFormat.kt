@@ -6,15 +6,6 @@ import com.rosenii.player.R
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.RecentPlay
 
-/** "1:05" / "1:02:03"; negative or unknown values become "0:00". */
-fun formatDuration(ms: Long): String {
-    val totalSeconds = (ms / 1_000L).coerceAtLeast(0L)
-    val hours = totalSeconds / 3_600L
-    val minutes = (totalSeconds % 3_600L) / 60L
-    val seconds = totalSeconds % 60L
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(minutes, seconds)
-}
-
 /** "Movies · 12:34" for videos, just the artist for audio (music cards show no duration). */
 @Composable
 fun mediaDescription(entry: MediaEntry): String {

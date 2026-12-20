@@ -14,5 +14,7 @@ struct ContentView: View {
         ComposeView()
             .ignoresSafeArea(.keyboard) // Compose handles the keyboard itself
             .ignoresSafeArea(.all)      // edge to edge; Compose applies the safe-area insets
+            // Never let the black window show through if the Compose view is ever inset.
+            .background(Color(UIColor.systemBackground).ignoresSafeArea())
     }
 }

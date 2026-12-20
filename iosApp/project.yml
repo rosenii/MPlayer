@@ -23,6 +23,9 @@ targets:
       properties:
         CFBundleDisplayName: MPlayer
         UILaunchScreen: {}
+        # Files app: shows the app's Documents folder ("On My iPhone > MPlayer"), so media can also be dropped into Media/ by hand.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UIRequiredDeviceCapabilities: [arm64]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # Compose Multiplatform asks for this to render above 60 Hz on iPhone.
@@ -44,6 +47,10 @@ targets:
           - $(inherited)
           - -framework
           - shared
+          - -framework
+          - PhotosUI
+          - -framework
+          - UniformTypeIdentifiers
     preBuildScripts:
       - name: Build Kotlin framework
         basedOnDependencyAnalysis: false

@@ -1116,4 +1116,12 @@
     <string name="glass_footer">效果套用於所有彈窗、按鈕、選單和底欄。</string>
     <string name="queue_song_skipped">無法播放《%1$s》，已跳到下一首</string>
     <string name="ios_tab_pending">此頁面將在後續版本登陸 iOS。</string>
+    <string name="media_import">匯入</string>
+    <string name="media_import_files">從檔案匯入</string>
+    <string name="media_import_photos">從相簿匯入</string>
+    <string name="media_empty">還沒有媒體</string>
+    <string name="media_empty_summary">點右上角的 + 從「檔案」或「照片」匯入影片和音樂。</string>
+    <string name="media_delete_action">刪除</string>
+    <string name="media_delete_title">刪除「%1$s」？</string>
+    <string name="media_delete_note">只會刪除 MPlayer 內的副本，原始檔案仍保留在「檔案」或「照片」中。</string>
 </resources>

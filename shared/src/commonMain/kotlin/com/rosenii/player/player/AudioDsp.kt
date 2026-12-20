@@ -118,7 +118,7 @@ class AudioDsp(private val sampleRate: Int, private val channels: Int, val param
          * the album gain; the peak tag, when there is one, keeps a positive gain from clipping.
          */
         fun replayGain(tags: Map<String, String>): Float {
-            val t = tags.mapKeys { it.key.uppercase(java.util.Locale.ROOT) }
+            val t = tags.mapKeys { it.key.uppercase() }
             fun number(key: String) = t[key]?.trim()?.split(' ', 'd', 'D')?.firstOrNull()?.toFloatOrNull()
             var peak = number("REPLAYGAIN_TRACK_PEAK")
             var db = number("REPLAYGAIN_TRACK_GAIN")

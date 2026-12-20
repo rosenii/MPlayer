@@ -1288,4 +1288,12 @@
     <string name="glass_reset_all_summary">清除所有自定义项和整体倍率</string>
     <string name="queue_song_skipped">无法播放《%1$s》，已跳到下一首</string>
     <string name="ios_tab_pending">此页面将在后续版本登陆 iOS。</string>
+    <string name="media_import">导入</string>
+    <string name="media_import_files">从文件导入</string>
+    <string name="media_import_photos">从相册导入</string>
+    <string name="media_empty">还没有媒体</string>
+    <string name="media_empty_summary">点右上角的 + 从“文件”或“相册”导入视频和音乐。</string>
+    <string name="media_delete_action">删除</string>
+    <string name="media_delete_title">删除“%1$s”？</string>
+    <string name="media_delete_note">只会删除 MPlayer 内的副本，原文件仍保留在“文件”或“相册”中。</string>
 </resources>

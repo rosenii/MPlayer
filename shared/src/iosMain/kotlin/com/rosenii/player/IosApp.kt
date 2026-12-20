@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
@@ -15,6 +16,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.rosenii.player.library.LocalMedia
+import com.rosenii.player.library.MediaStorage
+import com.rosenii.player.library.pickMediaFiles
+import com.rosenii.player.library.pickPhotoVideos
+import com.rosenii.player.resources.media_import
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +64,6 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
-import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -95,6 +105,10 @@ fun IosApp() {
     var language by remember { mutableStateOf(AppLanguage.fromTag(store.getString(KEY_LANGUAGE, null))) }
     var layout by remember { mutableStateOf(LayoutSettings.read(store)) }
     val info = remember { bundleAppInfo() }
+    // The imported files (Documents/Media); re-scanned after every import / delete. `playing` is what the player page shows.
+    var library by remember { mutableStateOf(MediaStorage.scan(store)) }
+    val reloadLibrary: () -> Unit = { library = MediaStorage.scan(store) }
+    var playing by remember { mutableStateOf<LocalMedia?>(null) }
     val controller = remember(themeMode) {
         ThemeController(
             when (themeMode) {
@@ -116,7 +130,8 @@ fun IosApp() {
             onBack = popRoute,
             transition = keepPagesBelowTransition,
             effects = NavDisplayEffects(
-                cornerClipRadius = rememberNavSystemCornerRadius(),
+                // iOS already rounds the window itself; clipping to a second "system radius" left black strips at the edges.
+                cornerClipRadius = 0.dp,
                 backdropColor = MiuixTheme.colorScheme.surface,
             ),
         ) {
@@ -147,8 +162,20 @@ fun IosApp() {
                     versionName = info.versionName,
                     onOpenGlassAppearance = { openRoute(Route.GlassAppearance) },
                     onOpenAbout = { openRoute(Route.About) },
+                    library = library,
+                    onImportFiles = { pickMediaFiles(reloadLibrary) },
+                    onImportPhotos = { pickPhotoVideos(reloadLibrary) },
+                    onOpenMedia = {
+                        playing = it
+                        openRoute(Route.Player)
+                    },
+                    onDeleteMedia = {
+                        MediaStorage.delete(it)
+                        reloadLibrary()
+                    },
                 )
             }
+            entry<Route.Player> { playing?.let { IosPlayerScreen(media = it, onBack = popRoute) } }
             entry<Route.GlassAppearance> { GlassAppearanceScreen(onBack = popRoute) }
             entry<Route.About> {
                 AboutScreen(
@@ -176,7 +203,14 @@ private fun IosMainShell(
     versionName: String,
     onOpenGlassAppearance: () -> Unit,
     onOpenAbout: () -> Unit,
+    library: List<LocalMedia>,
+    onImportFiles: () -> Unit,
+    onImportPhotos: () -> Unit,
+    onOpenMedia: (LocalMedia) -> Unit,
+    onDeleteMedia: (LocalMedia) -> Unit,
 ) {
+    var showImport by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<LocalMedia?>(null) }
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
@@ -217,6 +251,18 @@ private fun IosMainShell(
                     stroke = AppGlass.buttonStroke(),
                     buttonShadow = AppGlass.buttonShadow(),
                     buttonShape = AppGlass.buttonShape(),
+                    actions = {
+                        if (destination == Destination.Browse) {
+                            GlassIconButton(onClick = { showImport = true }) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                                    contentDescription = stringResource(Res.string.media_import),
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
+                        }
+                    },
                 )
             },
             bottomBar = {
@@ -259,6 +305,9 @@ private fun IosMainShell(
                             onOpenGlassAppearance = onOpenGlassAppearance,
                             onOpenAbout = onOpenAbout,
                         )
+                        Destination.Browse -> PageList(listState, scrollBehavior, innerPadding) {
+                            mediaLibraryItems(library, onOpen = onOpenMedia, onDelete = { deleteTarget = it })
+                        }
                         else -> PageList(listState, scrollBehavior, innerPadding) {
                             item(key = "pending") {
                                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
@@ -270,5 +319,19 @@ private fun IosMainShell(
                 }
             }
         }
+
+        MediaImportSheet(
+            show = showImport,
+            backdrop = backdrop,
+            onDismiss = { showImport = false },
+            onFiles = onImportFiles,
+            onPhotos = onImportPhotos,
+        )
+        MediaDeleteSheet(
+            target = deleteTarget,
+            backdrop = backdrop,
+            onDismiss = { deleteTarget = null },
+            onConfirm = onDeleteMedia,
+        )
     }
 }
