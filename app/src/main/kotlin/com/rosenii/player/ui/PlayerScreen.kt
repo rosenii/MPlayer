@@ -1542,6 +1542,15 @@ private fun PlayerContent(
         playMode = mode
         player.shuffleModeEnabled = mode == PlayMode.Shuffle
         player.repeatMode = if (mode == PlayMode.RepeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
+        // Kept for the next song / queue / launch: the mode is the user's choice, not something each start resets.
+        com.rosenii.player.player.MusicPlayMode.save(
+            context,
+            when (mode) {
+                PlayMode.Shuffle -> com.rosenii.player.player.MusicPlayMode.SHUFFLE
+                PlayMode.RepeatOne -> com.rosenii.player.player.MusicPlayMode.REPEAT_ONE
+                PlayMode.Sequential -> com.rosenii.player.player.MusicPlayMode.SEQUENTIAL
+            },
+        )
     }
     var showModeMenu by remember { mutableStateOf(false) }
     val modeAnchor = rememberGlassPopupAnchor()

@@ -753,6 +753,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     request.title,
                     request.startPositionMs,
                     networkMusic = request.networkAudio || SearchSongs.find(request.uri.toString()) != null,
+                    music = isMusicUri(context, request.uri.toString(), publicLibrary) || request.networkAudio ||
+                        SearchSongs.find(request.uri.toString()) != null,
                 )
             }
         }
@@ -1609,6 +1611,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     if (p != null && pendingPlay == null && p.currentMediaItem != null) {
                         p.shuffleModeEnabled = true
                         p.repeatMode = Player.REPEAT_MODE_ALL
+                        com.rosenii.player.player.MusicPlayMode.save(context, com.rosenii.player.player.MusicPlayMode.SHUFFLE)
                         return@launch
                     }
                     delay(250)
