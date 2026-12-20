@@ -108,10 +108,12 @@ import com.rosenii.player.network.AudioFeed
 import com.rosenii.player.network.AudioSong
 import com.rosenii.player.network.AudioSources
 import com.rosenii.player.network.MusicPluginEngine
+import com.rosenii.player.network.PluginSheet
 import com.rosenii.player.network.PlayHeaders
 import com.rosenii.player.network.EmbyImageType
 import com.rosenii.player.network.EmbyItem
 import com.rosenii.player.network.SearchSongInfo
+import com.rosenii.player.network.LazySong
 import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SongDownloader
 import com.rosenii.player.network.EmbyBackend
@@ -196,6 +198,7 @@ private val MUSIC_EXTENSIONS = setOf(
 
 /** True for audio-only items: library songs, audio file names/URLs, Emby `/Audio/` streams, audio MIME types. */
 private fun isMusicUri(context: Context, uri: String, library: MediaLibrary): Boolean {
+    if (LazySong.isLazy(uri)) return true
     if (library.music.any { it.uri == uri }) return true
     val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return false
     if (parsed.pathSegments.any { it.equals("Audio", ignoreCase = true) } &&
@@ -230,6 +233,12 @@ private const val LIVE_MAX_RETRIES = 6
 
 /** The next batch of a music source is loaded when this many songs (the playing one included) are left in the queue. */
 private const val AUDIO_FEED_REMAINING = 3
+
+/** How many queued songs are handed to the player in one go when a long list is added to the play queue. */
+private const val QUEUE_APPEND_CHUNK = 150
+
+/** The most pages of a playlist that are fetched in the background to queue the whole of it. */
+private const val QUEUE_MAX_PAGES = 100
 
 /** A pending playback request, kept while the media controller is still connecting. */
 private data class PlayRequest(
@@ -1713,72 +1722,123 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             sameMedia((m.localConfiguration?.uri ?: m.requestMetadata.mediaUri)?.toString(), uri)
         }
     }
-    // The other music favorites after the one that was tapped: local songs are queued as they are, site / music-source
-    // songs are resolved in the background (a few at a time, keeping the favorites' order) and appended behind the
-    // playing queue, which starts with [firstUri]. Stops when that queue is gone (something else was started).
+    // The songs that follow the one that was tapped (the rest of a playlist / favorites / search results) are put into the
+    // play queue all at once and WITHOUT being resolved: local songs as they are, every site / music-source song as a
+    // cheap placeholder (see LazySong) that the playback service resolves only when the song is about to play. Resolving
+    // them here, a few at a time, is what made a new queue slow to fill and lose the songs whose lookup failed.
     val favoriteQueueJob = remember { arrayOfNulls<Job>(1) }
+    val lazyQueueItem: (FavoriteItem, String) -> QueueItem = { item, level ->
+        val plugin = MusicPluginEngine.isAudioSiteKey(item.siteKey)
+        QueueItem(
+            LazySong.uriFor(
+                SearchSongInfo(
+                    siteKey = item.siteKey,
+                    siteName = "",
+                    itemId = item.target,
+                    title = item.name,
+                    artist = item.artist,
+                    coverUrl = item.thumbnailUri,
+                    durationMs = 0L,
+                    extra = item.extra,
+                    // Part of a music-source song's identity in the network music cache (see NetworkMusicCache.keyForSong).
+                    quality = if (plugin) level else "",
+                ),
+            ),
+            item.name,
+            item.artist,
+        )
+    }
+    // Adds [items] behind the playing queue once [ready] says the queue they belong to is the one that plays (the tapped
+    // song has replaced the old queue). A few hundred at a time: one huge call would block the UI and the player's binder.
+    val appendQueueChunks: suspend (List<QueueItem>, (Player) -> Boolean) -> Unit = append@{ items, ready ->
+        for (chunk in items.chunked(QUEUE_APPEND_CHUNK)) {
+            var done = false
+            repeat(20) {
+                if (!done) {
+                    val p = player
+                    if (p != null && pendingPlay == null && ready(p)) done = p.appendAll(chunk)
+                    if (!done) delay(500)
+                }
+            }
+            if (!done) return@append
+            delay(20)
+        }
+    }
     val queueFavoriteFollowers: (List<FavoriteItem>, String) -> Unit = { followers, firstUri ->
         favoriteQueueJob[0]?.cancel()
         val list = if (proSettings.unlocked) followers else followers.filter { it.kind == FavoriteKind.LocalMedia }
         if (list.isNotEmpty()) {
             favoriteQueueJob[0] = scope.launch {
                 val byUri = mediaLibrary.library.items.associateBy { it.uri }
-                val needsNet = list.any { it.kind == FavoriteKind.NetworkSong }
-                val subs = if (needsNet) withContext(Dispatchers.IO) { SubscriptionStore(context).load() } else null
-                // Offline these lists may not be available; cached songs do not need them.
-                val vodAll = if (subs != null) withContext(Dispatchers.IO) { runCatching { VodAggregate.sites(subs) }.getOrDefault(emptyList()) } else emptyList()
-                val audioAll = if (subs != null) withContext(Dispatchers.IO) { runCatching { AudioSources.list(subs) }.getOrDefault(emptyList()) } else emptyList()
-                // Not (completely) cached: asked of its music source / site.
-                suspend fun resolveOnline(item: FavoriteItem): MediaEntry? =
-                    if (MusicPluginEngine.isAudioSiteKey(item.siteKey)) {
-                        val source = MusicPluginEngine.sourceOf(item.siteKey, audioAll)
-                        if (source == null) {
-                            null
-                        } else {
-                            prepareAudio(
-                                MusicPluginEngine.songFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra),
-                            )
-                        }
-                    } else {
-                        val site = vodAll.firstOrNull { it.bindKey == item.siteKey }
-                        val song = site?.let { favoriteVodSong(item, it) }
-                        val resolved = song?.let { resolveMusicSong(it) }
-                        if (song == null || site == null || resolved == null || !resolved.first.isAudioUrl(resolved.second)) {
-                            null
-                        } else {
-                            val (provider, url) = resolved
-                            val entry = AudioFeed.entryFor(song.item, url, site.name)
-                            val info = searchSongInfoOf(song, provider, entry.title)
-                            SearchSongs.register(url, info)
-                            keepSiteStream(info, url)
-                            entry
-                        }
+                val level = com.rosenii.player.network.NetMusicQuality.level(context)
+                val items = list.mapNotNull { item ->
+                    when (item.kind) {
+                        FavoriteKind.LocalMedia -> byUri[item.target]?.let { QueueItem(Uri.parse(it.uri), it.title, it.artist) }
+                        FavoriteKind.NetworkSong -> lazyQueueItem(item, level)
+                        else -> null
                     }
-                suspend fun resolveOne(item: FavoriteItem): MediaEntry? = try {
-                    when {
-                        item.kind == FavoriteKind.LocalMedia -> byUri[item.target]
-                        item.kind != FavoriteKind.NetworkSong -> null
-                        else -> cachedFavoriteEntry(item) ?: resolveOnline(item)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
                 }
-                list.chunked(4).forEach { group ->
-                    val entries = coroutineScope { group.map { async { resolveOne(it) } }.awaitAll() }.filterNotNull()
-                    if (entries.isEmpty()) return@forEach
-                    val items = entries.map { QueueItem(Uri.parse(it.uri), it.title, it.artist) }
-                    var done = false
-                    repeat(20) {
-                        if (!done) {
-                            val p = player
-                            // Not before the pending request has replaced the old queue with the tapped song.
-                            if (p != null && pendingPlay == null && queueHas(p, firstUri)) done = p.appendAll(items)
-                            if (!done) delay(500)
-                        }
+                appendQueueChunks(items) { p -> queueHas(p, firstUri) }
+            }
+        }
+    }
+    // More songs of a list that was already played / queued (the playlist pages that had not been loaded yet): added behind
+    // that queue, unresolved like the rest, while the song [anchor] of the list is still in the queue that plays.
+    val queueHasSong: (Player, String) -> Boolean = { p, key ->
+        (0 until p.mediaItemCount).any { i ->
+            val m = p.getMediaItemAt(i)
+            val uri = (m.localConfiguration?.uri ?: m.requestMetadata.mediaUri)?.toString()
+            uri != null && SearchSongs.find(uri)?.let { "${it.siteKey}\u0000${it.itemId}" } == key
+        }
+    }
+    val appendAudioNow: suspend (AudioSong, List<AudioSong>) -> Unit = append@{ anchor, more ->
+        if (more.isEmpty()) return@append
+        val anchorKey = "${MusicPluginEngine.siteKeyOf(anchor.source)}\u0000${anchor.id}"
+        val level = com.rosenii.player.network.NetMusicQuality.level(context)
+        val items = more.map { other ->
+            lazyQueueItem(
+                FavoriteItem(
+                    kind = FavoriteKind.NetworkSong,
+                    name = other.title,
+                    target = other.id,
+                    thumbnailUri = other.coverUrl,
+                    siteKey = MusicPluginEngine.siteKeyOf(other.source),
+                    artist = other.artist,
+                    extra = other.raw,
+                ),
+                level,
+            )
+        }
+        // The songs that were loaded when the list was played go in first (their job starts the moment the tapped song is
+        // in the queue), so the pages that follow them keep the list's order.
+        var waited = 0
+        while (waited++ < 40) {
+            val p = player
+            if (p != null && pendingPlay == null && queueHasSong(p, anchorKey)) break
+            delay(250)
+        }
+        favoriteQueueJob[0]?.join()
+        appendQueueChunks(items) { p -> queueHasSong(p, anchorKey) }
+    }
+    val musicQueueRemainingPages: (PluginSheet, Int, List<AudioSong>) -> Unit = { sheet, loadedPage, played ->
+        val anchor = played.firstOrNull()
+        if (anchor != null) {
+            scope.launch {
+                val known = played.mapTo(HashSet()) { it.id }
+                var page = loadedPage
+                while (page < QUEUE_MAX_PAGES) {
+                    page++
+                    val next = try {
+                        MusicPluginEngine.sheetSongs(sheet, page)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        break
                     }
-                    if (!done) return@launch
+                    // A page with nothing new ends the list (some plugins ignore the page number).
+                    val fresh = next.songs.filter { known.add(it.id) }
+                    if (fresh.isNotEmpty()) appendAudioNow(anchor, fresh)
+                    if (next.isEnd || fresh.isEmpty()) break
                 }
             }
         }
@@ -2011,7 +2071,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     }
                 }
             },
-            download = { info, url ->
+            download = { info, queuedUrl ->
+                val url = LazySong.streamOf(queuedUrl)
                 if (SongDownloader.statusOf(url) == SongDownloader.Status.Idle) {
                     Toast.makeText(context, downloadStartedText, Toast.LENGTH_SHORT).show()
                     scope.launch {
@@ -2081,6 +2142,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val latestMusicAudioPlayNext by rememberUpdatedState(musicAudioPlayNext)
     val latestMusicAudioPlayAll by rememberUpdatedState(musicAudioPlayAll)
     val latestMusicAudioQueueAll by rememberUpdatedState(musicAudioQueueAll)
+    val latestMusicQueueRemaining by rememberUpdatedState(musicQueueRemainingPages)
     val latestMusicProviderFor by rememberUpdatedState(musicProviderFor)
     // M Pro gates subscriptions, so a locked app searches locally only (the binding itself is kept).
     val musicNetworkSearch = remember(musicBoundKeys, proSettings.unlocked) {
@@ -2099,6 +2161,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             playNextAudio = { song -> latestMusicAudioPlayNext(song) },
             playAllAudio = { songs, shuffle -> latestMusicAudioPlayAll(songs, shuffle) },
             queueAllAudio = { songs -> latestMusicAudioQueueAll(songs) },
+            queueRemainingPages = { sheet, page, played -> latestMusicQueueRemaining(sheet, page, played) },
         )
     }
 

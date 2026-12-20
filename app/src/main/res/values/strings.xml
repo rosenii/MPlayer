@@ -1295,4 +1295,5 @@
     <string name="glass_group_reset">Reset this group</string>
     <string name="glass_reset_all">Reset everything</string>
     <string name="glass_reset_all_summary">Clears every custom item and the overall multipliers</string>
+    <string name="queue_song_skipped">Couldn’t play “%1$s”, skipped to the next song</string>
 </resources>

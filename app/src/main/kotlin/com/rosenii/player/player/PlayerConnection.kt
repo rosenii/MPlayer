@@ -100,7 +100,7 @@ data class QueueItem(val uri: Uri, val title: String, val artist: String? = null
 private fun songRequest(uri: Uri, networkMusic: Boolean): MediaItem.RequestMetadata {
     val builder = MediaItem.RequestMetadata.Builder().setMediaUri(uri)
     val scheme = uri.scheme?.lowercase()
-    if (networkMusic && (scheme == "http" || scheme == "https")) {
+    if (networkMusic && (scheme == "http" || scheme == "https" || scheme == com.rosenii.player.network.LazySong.SCHEME)) {
         builder.setExtras(Bundle().apply { putBoolean(com.rosenii.player.network.NetworkMusicCache.EXTRA, true) })
     }
     return builder.build()

@@ -181,6 +181,16 @@ fun DiscoverListScreen(
         }
     }
 
+    // Play / "+" take the whole list: the pages that are not loaded yet are fetched in the background and queued behind
+    // the songs that start now (the app does that, so it goes on after this page is left for the player).
+    fun queueRemainingPages(played: List<AudioSong>) {
+        val target = shown ?: return
+        val done = state as? AudioSearch.Done ?: return
+        // A search filter on this page plays only the songs that match it: the other pages are not part of that.
+        if (done.more == MoreResults.End || searchQuery.isNotBlank()) return
+        network?.queueRemainingPages?.invoke(target, done.page, played)
+    }
+
     // The next page is asked for as the end of the list comes into view.
     LaunchedEffect(listState, sheet) {
         snapshotFlow {
@@ -254,8 +264,14 @@ fun DiscoverListScreen(
                                     sheet = shown ?: sheet,
                                     songs = (state as? AudioSearch.Done)?.songs.orEmpty(),
                                     hasMore = (state as? AudioSearch.Done)?.more.let { it != null && it != MoreResults.End },
-                                    onPlay = { songs, shuffle -> network.playAllAudio(songs, shuffle) },
-                                    onNewQueue = { songs -> network.queueAllAudio(songs) },
+                                    onPlay = { songs, shuffle ->
+                                        network.playAllAudio(songs, shuffle)
+                                        queueRemainingPages(songs)
+                                    },
+                                    onNewQueue = { songs ->
+                                        network.queueAllAudio(songs)
+                                        queueRemainingPages(songs)
+                                    },
                                 )
                             }
                             audioSourceResults(sheet.source, shownState, FileLayout.List, network, ::loadMore) { song, siblings ->

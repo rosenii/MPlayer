@@ -1286,4 +1286,5 @@
     <string name="glass_group_reset">恢复此组默认</string>
     <string name="glass_reset_all">全部恢复默认</string>
     <string name="glass_reset_all_summary">清除所有自定义项和整体倍率</string>
+    <string name="queue_song_skipped">无法播放《%1$s》，已跳到下一首</string>
 </resources>

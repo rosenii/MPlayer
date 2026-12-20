@@ -21,7 +21,9 @@ import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.extractor.metadata.id3.InternalFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
@@ -46,6 +48,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.rosenii.player.network.HttpClients
+import com.rosenii.player.network.LazySong
 import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetSongMeta
 import com.rosenii.player.network.NetworkDataSourceFactory
@@ -180,10 +183,20 @@ class PlaybackService : MediaSessionService() {
         val http = OkHttpDataSource.Factory(callFactory).setUserAgent(BROWSER_USER_AGENT)
         // smb:// goes to the SMB data source, ftp(es|s):// to the FTP one; every other scheme to ExoPlayer's default one.
         // Network songs (marked by the music player) go through the disk cache of Settings → Network music cache.
-        val dataSources = com.rosenii.player.network.NetworkMusicCache.Factory(
+        val cachingSources = com.rosenii.player.network.NetworkMusicCache.Factory(
             this,
             NetworkDataSourceFactory(DefaultDataSource.Factory(this, http)),
         )
+        // Songs queued from playlists / search results / favorites are only placeholders (see LazySong): the real
+        // stream is asked of the song's plugin / site here, when the player opens it, i.e. when it is about to play.
+        val appContext = applicationContext
+        val dataSources = ResolvingDataSource.Factory(cachingSources) { spec: DataSpec ->
+            if (LazySong.isLazy(spec.uri)) {
+                spec.withUri(Uri.parse(LazySong.resolveBlocking(appContext, spec.uri.toString())))
+            } else {
+                spec
+            }
+        }
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSources)
         if (custom) mediaSourceFactory.setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(s.loadRetries))
 
@@ -257,6 +270,7 @@ class PlaybackService : MediaSessionService() {
             if (s.stuckRecover) player.addListener(StuckRecovery(player))
         }
         player.addListener(CoverFiller(player))
+        player.addListener(LazySongSkipper(player))
         player.addListener(MusicQueueLoop(player))
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) = updateSubtitleSlots(player)
@@ -590,8 +604,12 @@ class PlaybackService : MediaSessionService() {
                             // What the song is, for Settings → Cache & downloads → Cache.
                             val title = item.mediaMetadata.title?.toString().orEmpty()
                             val artist = item.mediaMetadata.artist?.toString()
-                            val info = com.rosenii.player.network.SearchSongs.find(uri.toString())
-                            runCatching { com.rosenii.player.network.NetworkMusicCache.writeInfo(applicationContext, key, info, title, artist) }
+                            // A placeholder (see LazySong) is only described once it is resolved: a queued playlist
+                            // can hold thousands of them, and each one would be a file written right here.
+                            if (!LazySong.isLazy(uri)) {
+                                val info = com.rosenii.player.network.SearchSongs.find(uri.toString())
+                                runCatching { com.rosenii.player.network.NetworkMusicCache.writeInfo(applicationContext, key, info, title, artist) }
+                            }
                         }
                     }
                     // A VOD link that is an HLS playlist without `.m3u8` in it: ExoPlayer needs to be told.
@@ -659,6 +677,67 @@ class PlaybackService : MediaSessionService() {
     }
 
     /**
+     * A song of the queue that cannot be resolved when its turn comes (its music source is gone, the plugin has no stream,
+     * the site is down) must not stop the music. ExoPlayer reports such a failure when it prepares the NEXT song, which
+     * is up to a buffer's length before the current one ends, and stops playing: so the failed song is taken out of the
+     * queue and the player resumes where it was, with the song after it as the next one.
+     * A queued song that fails on its stream while it is playing (a signed address that expired) is opened once more
+     * first, which resolves it again. Gives up after a run of failures with no song resolved in between, so a lost
+     * connection does not take the whole queue away one song at a time.
+     */
+    private inner class LazySongSkipper(private val player: ExoPlayer) : Player.Listener {
+        private var failuresInRow = 0
+        private var seenResolved = 0
+        private var retriedUri: String? = null
+
+        private fun uriAt(index: Int): String? =
+            player.getMediaItemAt(index).let { (it.localConfiguration?.uri ?: it.requestMetadata.mediaUri)?.toString() }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (exoPlayer !== player || player.mediaItemCount == 0) return
+            var failedUri: String? = null
+            var cause: Throwable? = error
+            while (cause != null) {
+                if (cause is LazySong.ResolveException) {
+                    failedUri = cause.uri
+                    break
+                }
+                cause = cause.cause
+            }
+            val current = player.currentMediaItemIndex
+            val failed = if (failedUri != null) {
+                (0 until player.mediaItemCount).firstOrNull { uriAt(it) == failedUri } ?: return
+            } else {
+                if (!LazySong.isLazy(uriAt(current))) return
+                // The stream of a queued song broke while it was playing: resolving it again may give a good one.
+                val uri = uriAt(current)
+                if (retriedUri != uri && player.currentPosition > 0L) {
+                    retriedUri = uri
+                    player.prepare()
+                    return
+                }
+                current
+            }
+            val resolved = LazySong.resolvedCount
+            if (resolved != seenResolved) {
+                seenResolved = resolved
+                failuresInRow = 0
+            }
+            val title = player.getMediaItemAt(failed).mediaMetadata.title?.toString().orEmpty()
+            AppLog.playback("队列歌曲无法播放，已跳过：$title", error.message.orEmpty())
+            if (player.mediaItemCount < 2 || ++failuresInRow > MAX_SKIPS_IN_ROW) return
+            android.widget.Toast.makeText(
+                applicationContext,
+                getString(R.string.queue_song_skipped, title),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+            player.removeMediaItem(failed)
+            player.prepare()
+            player.play()
+        }
+    }
+
+    /**
      * Music never stops at the end of the queue: in order wraps round to the first song, shuffle keeps going.
      * Done here so it also holds with the player screen closed. Videos keep their own play mode.
      */
@@ -716,6 +795,7 @@ class PlaybackService : MediaSessionService() {
         const val BYTES_PER_MEGABYTE = 1024 * 1024
         const val MAX_RECOVERY_ATTEMPTS = 2
         const val FILL_WINDOW = 40
+        const val MAX_SKIPS_IN_ROW = 8
         const val RECOVERY_RESET_DISTANCE_MS = 10_000L
         const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"

@@ -138,7 +138,12 @@ object SearchSongs {
         }, "search-songs-save").start()
     }
 
-    fun find(url: String?): SearchSongInfo? = url?.let { byUrl[keyOf(it)] }
+    /**
+     * The song a stream address (or a queue placeholder, see [LazySong]) belongs to. A placeholder is looked up in the
+     * lazy registry first, which is not limited to the latest 400 songs like the one of resolved streams: a queued
+     * playlist can hold thousands of them. The saved registry still answers for one from an earlier run.
+     */
+    fun find(url: String?): SearchSongInfo? = url?.let { LazySong.infoOf(it) ?: byUrl[keyOf(it)] }
 
     /** The artist line shown for a search result (same choice as the result cards). */
     fun artistOf(item: EmbyItem): String? =

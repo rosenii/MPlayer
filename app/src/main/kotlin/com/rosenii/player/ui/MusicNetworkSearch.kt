@@ -22,6 +22,7 @@ import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.network.EmbyBackend
 import com.rosenii.player.network.EmbyImageType
 import com.rosenii.player.network.AudioSong
+import com.rosenii.player.network.PluginSheet
 import com.rosenii.player.network.AudioSource
 import com.rosenii.player.network.EmbyItem
 import com.rosenii.player.network.MusicPluginEngine
@@ -100,6 +101,12 @@ class MusicNetworkSearch(
      * current page (the player does not open), with a toast saying how many songs the new list holds.
      */
     val queueAllAudio: (songs: List<AudioSong>) -> Unit = { _ -> },
+    /**
+     * The pages of [sheet] after [loadedPage] (the playlist page only loads a page at a time): fetched in the background
+     * and queued behind [played], the songs that were just handed to [playAllAudio] / [queueAllAudio], so that Play and
+     * "+" take the whole playlist. Queued unresolved, like every queued song; stops when another queue starts.
+     */
+    val queueRemainingPages: (sheet: PluginSheet, loadedPage: Int, played: List<AudioSong>) -> Unit = { _, _, _ -> },
 )
 
 val LocalMusicNetworkSearch = compositionLocalOf<MusicNetworkSearch?> { null }

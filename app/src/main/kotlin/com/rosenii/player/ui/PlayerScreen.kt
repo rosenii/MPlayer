@@ -135,6 +135,7 @@ import com.rosenii.player.player.DanmakuRegistry
 import com.rosenii.player.player.DanmakuSettings
 import com.rosenii.player.network.SearchSongInfo
 import com.rosenii.player.network.MusicPluginEngine
+import com.rosenii.player.network.LazySong
 import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SongDownloader
 import com.rosenii.player.player.PREF_AUTO_PIP
@@ -954,7 +955,7 @@ private fun PlayerContent(
     }
 
     // A song streamed from a music source / bound site has no tags or .lrc beside it: its cover and lyrics come from its search result / plugin.
-    val remoteSong = if (musicMode) mediaUri?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()?.let(SearchSongs::find) else null
+    val remoteSong = if (musicMode) mediaUri?.takeIf { it.scheme == "http" || it.scheme == "https" || LazySong.isLazy(it) }?.toString()?.let(SearchSongs::find) else null
     val trackInfo = rememberTrackInfo(mediaUri.takeIf { musicMode }, remoteSong)
     val lyricsState = rememberLyrics(mediaUri.takeIf { musicMode }, remoteSong)
     // Sound quality tier of the current song (HQ / SQ / Hi-Res); null = standard quality, no button.
@@ -2023,12 +2024,12 @@ private fun PlayerContent(
                     },
                     isFavorite = isFavoriteNow,
                     downloadStatus = if (searchSong != null && mediaUri != null) {
-                        SongDownloader.statusOf(mediaUri.toString())
+                        SongDownloader.statusOf(LazySong.streamOf(mediaUri).toString())
                     } else {
                         null
                     },
                     onDownload = if (searchSong != null && netSong != null && mediaUri != null) {
-                        { netSong.download(searchSong, mediaUri.toString()) }
+                        { netSong.download(searchSong, LazySong.streamOf(mediaUri).toString()) }
                     } else {
                         null
                     },
