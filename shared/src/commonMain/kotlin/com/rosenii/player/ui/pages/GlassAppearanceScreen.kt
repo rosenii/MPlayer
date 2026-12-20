@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.rosenii.player.formatFixed
 import com.rosenii.player.rememberSettingsStore
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -359,7 +360,7 @@ fun GlassAppearanceScreen(onBack: () -> Unit) {
 
 @Composable
 private fun Param(
-    title: Int,
+    title: StringResource,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     suffix: String = "",
@@ -374,7 +375,7 @@ private fun Param(
     )
 }
 
-private fun presetTitle(preset: GlassPreset): Int = when (preset) {
+private fun presetTitle(preset: GlassPreset): StringResource = when (preset) {
     GlassPreset.Default -> Res.string.glass_preset_default
     GlassPreset.Clear -> Res.string.glass_preset_clear
     GlassPreset.Mist -> Res.string.glass_preset_mist
@@ -384,7 +385,7 @@ private fun presetTitle(preset: GlassPreset): Int = when (preset) {
     GlassPreset.Custom -> Res.string.glass_preset_custom
 }
 
-private fun presetSummary(preset: GlassPreset): Int = when (preset) {
+private fun presetSummary(preset: GlassPreset): StringResource = when (preset) {
     GlassPreset.Default -> Res.string.glass_preset_default_summary
     GlassPreset.Clear -> Res.string.glass_preset_clear_summary
     GlassPreset.Mist -> Res.string.glass_preset_mist_summary
