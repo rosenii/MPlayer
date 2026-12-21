@@ -18,34 +18,23 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+  # Both jobs must consume the same source revision and version catalog.
+  MIUIX_REF: 797f6c2eda876f8985b26fd76e98ccec3adb2e1b
 
 jobs:
-  build:
+  android:
+    name: Android APK
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
 
       - name: Validate shared source layout
         run: python3 scripts/check-shared.py
-
-      # A release needs CHANGELOG.md to have a section for its version; fail now rather than after a long build.
-      - name: Extract release notes from CHANGELOG.md
-        if: env.TAG != ''
-        run: |
-          TAG_VER="${TAG#v}"
-          APP_VER=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
-          if [ "$TAG_VER" != "$APP_VER" ]; then
-            echo "::error::Tag $TAG does not match versionName $APP_VER in app/build.gradle.kts"; exit 1
-          fi
-          chmod +x scripts/extract-changelog.sh
-          if ! scripts/extract-changelog.sh "$TAG_VER" CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"; then
-            echo "::error::CHANGELOG.md has no '## [$TAG_VER]' section; add one before releasing"; exit 1
-          fi
-          cat "$RUNNER_TEMP/release-notes.md"
-          echo "RELEASE_NOTES=$RUNNER_TEMP/release-notes.md" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -57,24 +46,16 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Resolve Miuix main commit
-        id: miuix
-        run: echo "sha=$(git ls-remote https://github.com/compose-miuix-ui/miuix.git refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Miuix (main) build
+      - name: Cache Miuix publications
         id: miuix-cache
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/top/yukonga
-          key: miuix-main-${{ hashFiles('scripts/publish-miuix-main.sh') }}-${{ steps.miuix.outputs.sha }}
+          key: miuix-split-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_REF }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
 
-      - name: Build Miuix from main source
+      - name: Publish Miuix for Android
         if: steps.miuix-cache.outputs.cache-hit != 'true'
-        env:
-          MIUIX_REF: ${{ steps.miuix.outputs.sha }}
-        run: |
-          chmod +x scripts/publish-miuix-main.sh
-          scripts/publish-miuix-main.sh "$RUNNER_TEMP/miuix-src"
+        run: bash scripts/publish-miuix-main.sh "$RUNNER_TEMP/miuix-src"
 
       - name: Cache Media3 FFmpeg decoder
         id: ffmpeg-cache
@@ -146,57 +127,152 @@ jobs:
             cp "$f" "dist/MPlayer-v${VER}-${abi}.apk"
           done
           cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-v${VER}.txt" || true
-          echo "VER=$VER" >> "$GITHUB_ENV"
+          for abi in universal arm64-v8a armeabi-v7a x86_64; do
+            test -s "dist/MPlayer-v${VER}-${abi}.apk"
+          done
           ls -lh dist
 
-      # One unzipped artifact per file (archive: false allows a single file per step).
-      - name: Upload universal APK
+      - name: Upload signed APKs and mapping
         if: steps.signing.outputs.ready == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
-          path: dist/MPlayer-v${{ env.VER }}-universal.apk
-          archive: false
+          name: MPlayer-android-release
+          path: dist/*
           if-no-files-found: error
 
-      - name: Upload arm64-v8a APK
-        if: steps.signing.outputs.ready == 'true'
-        uses: actions/upload-artifact@v7
+  ios:
+    name: iOS unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate shared source layout
+        run: python3 scripts/check-shared.py
+
+      - uses: actions/setup-java@v4
         with:
-          path: dist/MPlayer-v${{ env.VER }}-arm64-v8a.apk
-          archive: false
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Cache Miuix publications
+        id: miuix-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/top/yukonga
+          key: miuix-split-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_REF }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
+
+      - name: Restore or rebuild device and simulator libraries
+        run: |
+          if ! python3 scripts/check-miuix-ios.py; then
+            bash scripts/publish-miuix-main.sh "$RUNNER_TEMP/miuix-src"
+            python3 scripts/check-miuix-ios.py
+          fi
+
+      - name: Run offline MusicFree smoke tests on Apple Silicon
+        run: |
+          test "$(uname -m)" = arm64
+          bash gradlew :shared:iosSimulatorArm64Test --no-daemon --stacktrace
+          python3 - <<'PYTHON'
+          import pathlib, xml.etree.ElementTree as ET
+          reports = pathlib.Path('shared/build/test-results/iosSimulatorArm64Test')
+          cases = [case for path in reports.glob('*.xml') for case in ET.parse(path).iter('testcase')
+                   if 'MusicFreeSmokeTest' in case.get('classname', '') and not list(case.iter('skipped'))]
+          if len(cases) < 2:
+              raise SystemExit('Expected two MusicFree smoke tests to run')
+          PYTHON
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: iosApp
+        run: xcodegen generate
+
+      - name: Build (unsigned, device)
+        working-directory: iosApp
+        run: |
+          chmod +x ../gradlew
+          VERSION=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' ../app/build.gradle.kts)
+          test -n "$VERSION"
+          xcodebuild \
+            -project MPlayer.xcodeproj -scheme MPlayer \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Verify packaged MusicFree modules
+        working-directory: iosApp
+        run: |
+          for src in ../app/src/main/resources/musicfree/*.js; do
+            cmp "$src" "build/Build/Products/Release-iphoneos/MPlayer.app/musicfree/$(basename "$src")"
+          done
+
+      - name: Package .ipa
+        working-directory: iosApp
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/MPlayer.app Payload/
+          zip -qry MPlayer-unsigned.ipa Payload
+          unzip -tq MPlayer-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MPlayer-ios-unsigned
+          path: iosApp/MPlayer-unsigned.ipa
           if-no-files-found: error
 
-      - name: Upload armeabi-v7a APK
-        if: steps.signing.outputs.ready == 'true'
-        uses: actions/upload-artifact@v7
+  publish:
+    name: Publish Android and iOS together
+    needs: [android, ios]
+    if: ${{ success() && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
         with:
-          path: dist/MPlayer-v${{ env.VER }}-armeabi-v7a.apk
-          archive: false
-          if-no-files-found: error
-
-      - name: Upload x86_64 APK
-        if: steps.signing.outputs.ready == 'true'
-        uses: actions/upload-artifact@v7
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check version, tag and release notes
+        run: |
+          set -euo pipefail
+          VER=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          [[ -n "$VER" && "$TAG" == "v$VER" ]] || { echo '::error::Tag must match v + Android versionName'; exit 1; }
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)" || { echo '::error::Tag already points to a different commit'; exit 1; }
+          fi
+          bash scripts/extract-changelog.sh "$VER" CHANGELOG.md > release-notes.md
+          test -s release-notes.md
+      - uses: actions/download-artifact@v4
         with:
-          path: dist/MPlayer-v${{ env.VER }}-x86_64.apk
-          archive: false
-          if-no-files-found: error
-
-      - name: Upload R8 mapping
-        if: steps.signing.outputs.ready == 'true'
-        uses: actions/upload-artifact@v7
+          name: MPlayer-android-release
+          path: dist
+      - uses: actions/download-artifact@v4
         with:
-          path: dist/mapping-v${{ env.VER }}.txt
-          archive: false
-          if-no-files-found: warn
-
-      - name: Publish GitHub Release
-        if: env.TAG != '' && steps.signing.outputs.ready == 'true'
+          name: MPlayer-ios-unsigned
+          path: dist
+      - name: Verify both platforms before publishing
+        run: |
+          for abi in universal arm64-v8a armeabi-v7a x86_64; do
+            test -s "dist/MPlayer-${TAG}-${abi}.apk"
+          done
+          test -s dist/MPlayer-unsigned.ipa
+          unzip -tq dist/MPlayer-unsigned.ipa
+      - name: Publish one GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
           name: MPlayer ${{ env.TAG }}
-          prerelease: ${{ github.event.inputs.prerelease == 'true' }}
-          body_path: ${{ env.RELEASE_NOTES }}
-          generate_release_notes: false
+          prerelease: ${{ inputs.prerelease || false }}
+          body_path: release-notes.md
+          fail_on_unmatched_files: true
           files: dist/*

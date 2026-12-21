@@ -22,14 +22,18 @@ chmod +x "$DIR/gradlew"
 # Only the modules MPlayer depends on (plus their project dependencies) are published.
 (
   cd "$DIR"
+  modules=(core squircle icons-symbol material blur ui nav preference glass)
+  tasks=()
+  for module in "${modules[@]}"; do
+    if [[ $(uname -s) == Darwin ]]; then
+      # Upstream uses KOTLIN_ARCHIVE. Emit distinct Native publications for mavenLocal.
+      for target in KotlinMultiplatform IosArm64 IosSimulatorArm64; do
+        tasks+=(":miuix-${module}:publish${target}PublicationToMavenLocal")
+      done
+    else
+      tasks+=(":miuix-${module}:publishToMavenLocal")
+    fi
+  done
   ./gradlew --no-daemon --no-configuration-cache --stacktrace -Palpha=-main \
-    :miuix-core:publishToMavenLocal \
-    :miuix-squircle:publishToMavenLocal \
-    :miuix-icons-symbol:publishToMavenLocal \
-    :miuix-material:publishToMavenLocal \
-    :miuix-blur:publishToMavenLocal \
-    :miuix-ui:publishToMavenLocal \
-    :miuix-nav:publishToMavenLocal \
-    :miuix-preference:publishToMavenLocal \
-    :miuix-glass:publishToMavenLocal
+    -Pkotlin.publicationFormat=LEGACY_MULTIPLE_PUBLICATIONS "${tasks[@]}"
 )
