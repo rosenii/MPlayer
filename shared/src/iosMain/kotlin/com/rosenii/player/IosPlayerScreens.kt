@@ -47,6 +47,8 @@ import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.ShellHost
+import com.rosenii.player.ui.SharedMusicTransport
+import com.rosenii.player.ui.SharedVideoControls
 import com.rosenii.player.ui.TimedText
 import com.rosenii.player.ui.TimedTextLine
 import com.rosenii.player.ui.effect.BgEffectBackground
@@ -404,79 +406,34 @@ private fun IosVideoPlayerContent(
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
-        if (controlsVisible) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlayerIconButton(MiuixIcons.Symbol.Back.toImageVector(), stringResource(Res.string.player_back), onBack, dark = true)
-                    Text(
-                        text = track.title,
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                    )
-                    PlayerIconButton(MiuixIcons.Symbol.More.toImageVector(), stringResource(Res.string.player_more), onMore, dark = true)
+        SharedVideoControls(
+            title = track.title,
+            isPlaying = playback.status == PlayStatus.Playing,
+            isLoading = playback.status == PlayStatus.Loading,
+            error = if (playback.status == PlayStatus.Failed) playback.error ?: "" else null,
+            positionMs = playback.positionMs,
+            durationMs = playback.durationMs,
+            knownDuration = playback.durationMs > 0L,
+            dragFraction = scrubbing,
+            controlsVisible = controlsVisible,
+            onScrub = onScrubbing,
+            onScrubFinished = {
+                val fraction = scrubbing
+                if (fraction != null && playback.durationMs > 0L) {
+                    playback.seekToMs((fraction * playback.durationMs).toLong())
                 }
-                if (playback.status == PlayStatus.Failed) {
-                    Text(
-                        text = playback.error ?: "",
-                        color = Color(0xFFFF7676),
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    PlayerIconButton(
-                        icon = if (playback.status == PlayStatus.Playing || playback.status == PlayStatus.Loading) {
-                            MiuixIcons.Symbol.Pause.toImageVector()
-                        } else {
-                            MiuixIcons.Symbol.Play.toImageVector()
-                        },
-                        contentDescription = stringResource(
-                            if (playback.status == PlayStatus.Playing || playback.status == PlayStatus.Loading) Res.string.player_pause else Res.string.player_play,
-                        ),
-                        onClick = playback::toggle,
-                        size = 76,
-                        dark = true,
-                    )
-                }
-                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                    if (canSkipIntro || canSkipOutro) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (canSkipIntro) {
-                                PlayerChip(stringResource(Res.string.skip_intro) + " +${state.playbackSettings.skipIntroSec}s", onClick = { playback.seekToMs(introMs) })
-                            }
-                            if (canSkipOutro) {
-                                PlayerChip(stringResource(Res.string.skip_outro) + " -${state.playbackSettings.skipOutroSec}s", onClick = { playback.seekToMs(playback.durationMs - outroMs) })
-                            }
-                        }
-                    }
-                    IosPlayerProgress(playback, scrubbing, onScrubbing, light = true)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PlayerChip(stringResource(Res.string.music_previous), onClick = playback::previous)
-                        PlayerChip(playModeLabel(playback.playMode), onClick = playback::cyclePlayMode)
-                        PlayerChip(stringResource(Res.string.music_next), onClick = playback::next)
-                    }
-                }
-            }
-        }
+                onScrubbing(null)
+            },
+            onSeekBy = { playback.seekByMs(it) },
+            onTogglePlay = playback::toggle,
+            onBack = onBack,
+            onMore = onMore,
+            backdrop = null,
+            skipIntroLabel = if (canSkipIntro) stringResource(Res.string.skip_intro) + " +${state.playbackSettings.skipIntroSec}s" else null,
+            onSkipIntro = if (canSkipIntro) ({ playback.seekToMs(introMs) }) else null,
+            skipOutroLabel = if (canSkipOutro) stringResource(Res.string.skip_outro) + " -${state.playbackSettings.skipOutroSec}s" else null,
+            onSkipOutro = if (canSkipOutro) ({ playback.seekToMs(playback.durationMs - outroMs) }) else null,
+        )
     }
 }
 
@@ -633,26 +590,16 @@ private fun IosMusicPlayerContent(
                         )
                     }
                     IosPlayerProgress(playback, scrubbing, onScrubbing, light = false)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PlayerIconButton(MiuixIcons.Symbol.ChevronBackward.toImageVector(), stringResource(Res.string.music_previous), playback::previous, size = 44)
-                        PlayerIconButton(
-                            icon = if (playback.status == PlayStatus.Playing || playback.status == PlayStatus.Loading) {
-                                MiuixIcons.Symbol.Pause.toImageVector()
-                            } else {
-                                MiuixIcons.Symbol.Play.toImageVector()
-                            },
-                            contentDescription = stringResource(
-                                if (playback.status == PlayStatus.Playing || playback.status == PlayStatus.Loading) Res.string.player_pause else Res.string.player_play,
-                            ),
-                            onClick = playback::toggle,
-                            size = 64,
-                        )
-                        PlayerIconButton(MiuixIcons.Symbol.ChevronForward.toImageVector(), stringResource(Res.string.music_next), playback::next, size = 44)
-                    }
+                    SharedMusicTransport(
+                        isPlaying = playback.status == PlayStatus.Playing,
+                        isLoading = playback.status == PlayStatus.Loading,
+                        onPrevious = playback::previous,
+                        onTogglePlay = playback::toggle,
+                        onNext = playback::next,
+                        modifier = Modifier.padding(top = 10.dp),
+                        backdrop = null,
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,

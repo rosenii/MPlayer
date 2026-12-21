@@ -78,6 +78,34 @@ data class SettingsUiState(
     val debugEnabled: Boolean = true,
 )
 
+/**
+ * What the current build can actually do. The shared settings page hides rows whose backing feature does not exist
+ * on a platform instead of showing an Android-only switch that only opens an "unsupported" notice on iOS.
+ */
+@Immutable
+data class SettingsCapabilities(
+    /** Pages that may be chosen as the app's Home. Empty falls back to every [LibraryKind]. */
+    val homeKinds: List<LibraryKind> = LibraryKind.entries,
+    val renderMode: Boolean = true,
+    val autoPip: Boolean = true,
+    val gestureSettings: Boolean = true,
+    val subtitleStyle: Boolean = true,
+    val defaultChannel: Boolean = true,
+    val filterShortAudio: Boolean = true,
+    val musicEffects: Boolean = true,
+    val autoFetchSongMeta: Boolean = true,
+    val musicSearchQueueMode: Boolean = true,
+    val netMusicQuality: Boolean = true,
+    val netMusicCache: Boolean = true,
+    val cacheDownloads: Boolean = true,
+    val spiderPopup: Boolean = true,
+    val customDns: Boolean = true,
+    val privateSpace: Boolean = true,
+    val audioOutput: Boolean = true,
+    val media3: Boolean = true,
+    val debug: Boolean = true,
+)
+
 /** Callbacks from the shared settings UI; platforms apply them to their own state and engine. */
 interface SettingsUiActions {
     fun onOpenPro() {}
@@ -148,6 +176,7 @@ fun SharedSettingsPage(
     versionName: String,
     onOpenGlassAppearance: () -> Unit,
     onOpenAbout: () -> Unit,
+    capabilities: SettingsCapabilities = SettingsCapabilities(),
     extraContent: LazyListScope.() -> Unit = {},
     dialogs: @Composable () -> Unit = {},
 ) {
@@ -156,24 +185,19 @@ fun SharedSettingsPage(
         stringResource(Res.string.settings_render_surface),
         stringResource(Res.string.settings_render_texture),
     )
-    val appHomeKinds = listOf(
-        null,
-        LibraryKind.Music,
-        LibraryKind.Videos,
-        LibraryKind.Folders,
-        LibraryKind.Images,
-        LibraryKind.Aggregate,
-        LibraryKind.Emby,
-    )
-    val appHomeItems = listOf(
-        stringResource(Res.string.home_default),
-        stringResource(Res.string.browse_music),
-        stringResource(Res.string.browse_videos),
-        stringResource(Res.string.browse_folders),
-        stringResource(Res.string.browse_images),
-        stringResource(Res.string.aggregate_title),
-        "Emby",
-    )
+    val supportedHomeKinds = capabilities.homeKinds.ifEmpty { LibraryKind.entries }
+    val appHomeKinds = listOf<LibraryKind?>(null) + supportedHomeKinds
+    val appHomeItems = appHomeKinds.map { kind ->
+        when (kind) {
+            null -> stringResource(Res.string.home_default)
+            LibraryKind.Music -> stringResource(Res.string.browse_music)
+            LibraryKind.Videos -> stringResource(Res.string.browse_videos)
+            LibraryKind.Folders -> stringResource(Res.string.browse_folders)
+            LibraryKind.Images -> stringResource(Res.string.browse_images)
+            LibraryKind.Aggregate -> stringResource(Res.string.aggregate_title)
+            LibraryKind.Emby -> "Emby"
+        }
+    }
     val appHomeSelected = appHomeKinds.indexOf(state.activeHome?.takeIf { state.proUnlocked }).coerceAtLeast(0)
     val aspectItems = listOf(
         stringResource(Res.string.player_aspect_original),
@@ -282,36 +306,42 @@ fun SharedSettingsPage(
             }
         },
         layoutExtras = {
-            GlassDropdownPreference(
-                title = stringResource(Res.string.settings_custom_home),
-                summary = stringResource(Res.string.settings_custom_home_summary),
-                items = appHomeItems,
-                selectedIndex = appHomeSelected,
-                onSelectedIndexChange = { actions.onPickAppHome(appHomeKinds.getOrElse(it) { null }) },
-                backdrop = backdrop,
-            )
+            if (supportedHomeKinds.isNotEmpty()) {
+                GlassDropdownPreference(
+                    title = stringResource(Res.string.settings_custom_home),
+                    summary = stringResource(Res.string.settings_custom_home_summary),
+                    items = appHomeItems,
+                    selectedIndex = appHomeSelected,
+                    onSelectedIndexChange = { actions.onPickAppHome(appHomeKinds.getOrElse(it) { null }) },
+                    backdrop = backdrop,
+                )
+            }
         },
         homeContentExtras = {
-            GlassDropdownPreference(
-                title = stringResource(Res.string.home_pull_private),
-                items = switchLabels,
-                selectedIndex = if (layout.homePullPrivate) 0 else 1,
-                onSelectedIndexChange = { actions.onHomePullPrivateChange(it == 0) },
-                backdrop = backdrop,
-            )
+            if (capabilities.privateSpace) {
+                GlassDropdownPreference(
+                    title = stringResource(Res.string.home_pull_private),
+                    items = switchLabels,
+                    selectedIndex = if (layout.homePullPrivate) 0 else 1,
+                    onSelectedIndexChange = { actions.onHomePullPrivateChange(it == 0) },
+                    backdrop = backdrop,
+                )
+            }
         },
         middle = {
             item(key = "playback-title") { SmallTitle(text = stringResource(Res.string.settings_playback)) }
             item(key = "playback") {
                 Card(modifier = cardModifier) {
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.settings_render),
-                        summary = stringResource(Res.string.settings_render_summary),
-                        items = renderItems,
-                        selectedIndex = state.renderMode.coerceIn(0, 1),
-                        onSelectedIndexChange = actions::onRenderModeChange,
-                        backdrop = backdrop,
-                    )
+                    if (capabilities.renderMode) {
+                        GlassDropdownPreference(
+                            title = stringResource(Res.string.settings_render),
+                            summary = stringResource(Res.string.settings_render_summary),
+                            items = renderItems,
+                            selectedIndex = state.renderMode.coerceIn(0, 1),
+                            onSelectedIndexChange = actions::onRenderModeChange,
+                            backdrop = backdrop,
+                        )
+                    }
                     SwitchPreference(
                         title = stringResource(Res.string.settings_resume),
                         summary = stringResource(Res.string.settings_resume_summary),
@@ -324,21 +354,27 @@ fun SharedSettingsPage(
                         checked = state.backgroundPlayback,
                         onCheckedChange = actions::onBackgroundPlaybackChange,
                     )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_auto_pip),
-                        summary = stringResource(Res.string.settings_auto_pip_summary),
-                        checked = state.autoPip,
-                        onCheckedChange = actions::onAutoPipChange,
-                    )
-                    ArrowPreference(
-                        title = stringResource(Res.string.gesture_title),
-                        summary = stringResource(Res.string.gesture_entry_summary),
-                        onClick = actions::onOpenGestureSettings,
-                    )
-                    ArrowPreference(
-                        title = stringResource(Res.string.subtitle_style),
-                        onClick = actions::onOpenSubtitleStyle,
-                    )
+                    if (capabilities.autoPip) {
+                        SwitchPreference(
+                            title = stringResource(Res.string.settings_auto_pip),
+                            summary = stringResource(Res.string.settings_auto_pip_summary),
+                            checked = state.autoPip,
+                            onCheckedChange = actions::onAutoPipChange,
+                        )
+                    }
+                    if (capabilities.gestureSettings) {
+                        ArrowPreference(
+                            title = stringResource(Res.string.gesture_title),
+                            summary = stringResource(Res.string.gesture_entry_summary),
+                            onClick = actions::onOpenGestureSettings,
+                        )
+                    }
+                    if (capabilities.subtitleStyle) {
+                        ArrowPreference(
+                            title = stringResource(Res.string.subtitle_style),
+                            onClick = actions::onOpenSubtitleStyle,
+                        )
+                    }
                     GlassDropdownPreference(
                         title = stringResource(Res.string.settings_default_aspect),
                         summary = stringResource(Res.string.settings_default_aspect_summary),
@@ -347,13 +383,15 @@ fun SharedSettingsPage(
                         onSelectedIndexChange = actions::onDefaultAspectChange,
                         backdrop = backdrop,
                     )
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.settings_default_channels),
-                        items = channelItems,
-                        selectedIndex = state.defaultChannel.coerceIn(0, 2),
-                        onSelectedIndexChange = actions::onDefaultChannelChange,
-                        backdrop = backdrop,
-                    )
+                    if (capabilities.defaultChannel) {
+                        GlassDropdownPreference(
+                            title = stringResource(Res.string.settings_default_channels),
+                            items = channelItems,
+                            selectedIndex = state.defaultChannel.coerceIn(0, 2),
+                            onSelectedIndexChange = actions::onDefaultChannelChange,
+                            backdrop = backdrop,
+                        )
+                    }
                     ArrowPreference(
                         title = stringResource(Res.string.skip_title),
                         onClick = actions::onOpenSkipSettings,
@@ -363,63 +401,75 @@ fun SharedSettingsPage(
             item(key = "music-title") { SmallTitle(text = stringResource(Res.string.settings_music_playback)) }
             item(key = "music") {
                 Card(modifier = cardModifier) {
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_filter_short_audio),
-                        summary = stringResource(Res.string.settings_filter_short_audio_summary),
-                        checked = state.filterShortAudio,
-                        onCheckedChange = actions::onFilterShortAudioChange,
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_music_flow),
-                        summary = stringResource(Res.string.settings_music_flow_summary),
-                        checked = layout.musicFlowBackground,
-                        onCheckedChange = actions::onMusicFlowChange,
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_music_lyrics_blur),
-                        summary = stringResource(Res.string.settings_music_lyrics_blur_summary),
-                        checked = state.proUnlocked && layout.musicLyricsBlur,
-                        onCheckedChange = actions::onMusicLyricsBlurChange,
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_music_auto_meta),
-                        summary = stringResource(Res.string.settings_music_auto_meta_summary),
-                        checked = state.autoFetchSongMeta,
-                        onCheckedChange = actions::onAutoFetchSongMetaChange,
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_music_mini_lyrics),
-                        summary = stringResource(Res.string.settings_music_mini_lyrics_summary),
-                        checked = layout.musicMiniLyrics,
-                        onCheckedChange = actions::onMusicMiniLyricsChange,
-                    )
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.settings_search_queue_mode),
-                        summary = stringResource(Res.string.settings_search_queue_mode_summary),
-                        items = searchQueueModeItems,
-                        selectedIndex = state.searchQueueMode.coerceIn(0, 2),
-                        onSelectedIndexChange = actions::onSearchQueueModeChange,
-                        backdrop = backdrop,
-                    )
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.settings_net_music_default_quality),
-                        summary = stringResource(Res.string.settings_net_music_default_quality_summary),
-                        items = netMusicQualityItems,
-                        selectedIndex = state.netMusicQuality.coerceIn(0, 4),
-                        onSelectedIndexChange = actions::onNetMusicQualityChange,
-                        backdrop = backdrop,
-                    )
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.settings_net_music_cache),
-                        summary = stringResource(Res.string.settings_net_music_cache_summary),
-                        items = netMusicCacheItems,
-                        selectedIndex = netMusicCacheOptions.indexOf(state.netMusicCacheMb).coerceAtLeast(0),
-                        onSelectedIndexChange = { index ->
-                            actions.onNetMusicCacheChange(index, netMusicCacheOptions.getOrElse(index) { 0 })
-                        },
-                        backdrop = backdrop,
-                    )
-                    if (state.netMusicCacheMb > 0) {
+                    if (capabilities.filterShortAudio) {
+                        SwitchPreference(
+                            title = stringResource(Res.string.settings_filter_short_audio),
+                            summary = stringResource(Res.string.settings_filter_short_audio_summary),
+                            checked = state.filterShortAudio,
+                            onCheckedChange = actions::onFilterShortAudioChange,
+                        )
+                    }
+                    if (capabilities.musicEffects) {
+                        SwitchPreference(
+                            title = stringResource(Res.string.settings_music_flow),
+                            summary = stringResource(Res.string.settings_music_flow_summary),
+                            checked = layout.musicFlowBackground,
+                            onCheckedChange = actions::onMusicFlowChange,
+                        )
+                        SwitchPreference(
+                            title = stringResource(Res.string.settings_music_lyrics_blur),
+                            summary = stringResource(Res.string.settings_music_lyrics_blur_summary),
+                            checked = state.proUnlocked && layout.musicLyricsBlur,
+                            onCheckedChange = actions::onMusicLyricsBlurChange,
+                        )
+                        SwitchPreference(
+                            title = stringResource(Res.string.settings_music_mini_lyrics),
+                            summary = stringResource(Res.string.settings_music_mini_lyrics_summary),
+                            checked = layout.musicMiniLyrics,
+                            onCheckedChange = actions::onMusicMiniLyricsChange,
+                        )
+                    }
+                    if (capabilities.autoFetchSongMeta) {
+                        SwitchPreference(
+                            title = stringResource(Res.string.settings_music_auto_meta),
+                            summary = stringResource(Res.string.settings_music_auto_meta_summary),
+                            checked = state.autoFetchSongMeta,
+                            onCheckedChange = actions::onAutoFetchSongMetaChange,
+                        )
+                    }
+                    if (capabilities.musicSearchQueueMode) {
+                        GlassDropdownPreference(
+                            title = stringResource(Res.string.settings_search_queue_mode),
+                            summary = stringResource(Res.string.settings_search_queue_mode_summary),
+                            items = searchQueueModeItems,
+                            selectedIndex = state.searchQueueMode.coerceIn(0, 2),
+                            onSelectedIndexChange = actions::onSearchQueueModeChange,
+                            backdrop = backdrop,
+                        )
+                    }
+                    if (capabilities.netMusicQuality) {
+                        GlassDropdownPreference(
+                            title = stringResource(Res.string.settings_net_music_default_quality),
+                            summary = stringResource(Res.string.settings_net_music_default_quality_summary),
+                            items = netMusicQualityItems,
+                            selectedIndex = state.netMusicQuality.coerceIn(0, 4),
+                            onSelectedIndexChange = actions::onNetMusicQualityChange,
+                            backdrop = backdrop,
+                        )
+                    }
+                    if (capabilities.netMusicCache) {
+                        GlassDropdownPreference(
+                            title = stringResource(Res.string.settings_net_music_cache),
+                            summary = stringResource(Res.string.settings_net_music_cache_summary),
+                            items = netMusicCacheItems,
+                            selectedIndex = netMusicCacheOptions.indexOf(state.netMusicCacheMb).coerceAtLeast(0),
+                            onSelectedIndexChange = { index ->
+                                actions.onNetMusicCacheChange(index, netMusicCacheOptions.getOrElse(index) { 0 })
+                            },
+                            backdrop = backdrop,
+                        )
+                    }
+                    if (capabilities.netMusicCache && state.netMusicCacheMb > 0) {
                         val songs = state.netMusicCacheSongs
                         BasicComponent(
                             title = stringResource(Res.string.settings_net_music_cache_clear),
@@ -429,60 +479,78 @@ fun SharedSettingsPage(
                     }
                 }
             }
-            item(key = "advanced-title") { SmallTitle(text = stringResource(Res.string.settings_advanced)) }
-            item(key = "advanced") {
-                Card(modifier = cardModifier) {
-                    ArrowPreference(
-                        title = stringResource(Res.string.cache_downloads_title),
-                        summary = stringResource(Res.string.cache_downloads_summary),
-                        onClick = actions::onOpenCacheDownloads,
-                    )
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.settings_spider_popup),
-                        summary = stringResource(Res.string.settings_spider_popup_summary),
-                        items = spiderPopupItems,
-                        selectedIndex = state.spiderPopupMode.coerceIn(0, 2),
-                        onSelectedIndexChange = actions::onSpiderPopupModeChange,
-                        backdrop = backdrop,
-                    )
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.settings_custom_dns),
-                        summary = customDnsSummary,
-                        items = customDnsItems,
-                        selectedIndex = state.customDnsChoice.coerceIn(0, 6),
-                        onSelectedIndexChange = { index ->
-                            if (index == 6) {
-                                customDnsInput = state.customDnsUrl
-                                showCustomDns = true
-                            } else {
-                                actions.onCustomDnsChange(index, null)
-                            }
-                        },
-                        backdrop = backdrop,
-                    )
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.settings_private_hide),
-                        summary = privateHideSummary,
-                        items = privateHideItems,
-                        selectedIndex = state.privateHideMode.coerceIn(0, 1),
-                        onSelectedIndexChange = actions::onPrivateHideModeChange,
-                        backdrop = backdrop,
-                    )
-                    ArrowPreference(
-                        title = stringResource(Res.string.audio_output_title),
-                        summary = stringResource(Res.string.audio_output_entry_summary),
-                        onClick = actions::onOpenAudioOutput,
-                    )
-                    ArrowPreference(
-                        title = stringResource(Res.string.media3_title),
-                        summary = stringResource(if (state.media3Enabled) Res.string.media3_entry_summary_on else Res.string.media3_entry_summary_off),
-                        onClick = actions::onOpenMedia3Settings,
-                    )
-                    ArrowPreference(
-                        title = stringResource(Res.string.debug_title),
-                        summary = stringResource(if (state.debugEnabled) Res.string.debug_entry_summary_on else Res.string.debug_entry_summary_off),
-                        onClick = actions::onOpenDebug,
-                    )
+            val hasAdvanced = capabilities.cacheDownloads || capabilities.spiderPopup || capabilities.customDns ||
+                capabilities.privateSpace || capabilities.audioOutput || capabilities.media3 || capabilities.debug
+            if (hasAdvanced) {
+                item(key = "advanced-title") { SmallTitle(text = stringResource(Res.string.settings_advanced)) }
+                item(key = "advanced") {
+                    Card(modifier = cardModifier) {
+                    if (capabilities.cacheDownloads) {
+                        ArrowPreference(
+                            title = stringResource(Res.string.cache_downloads_title),
+                            summary = stringResource(Res.string.cache_downloads_summary),
+                            onClick = actions::onOpenCacheDownloads,
+                        )
+                    }
+                    if (capabilities.spiderPopup) {
+                        GlassDropdownPreference(
+                            title = stringResource(Res.string.settings_spider_popup),
+                            summary = stringResource(Res.string.settings_spider_popup_summary),
+                            items = spiderPopupItems,
+                            selectedIndex = state.spiderPopupMode.coerceIn(0, 2),
+                            onSelectedIndexChange = actions::onSpiderPopupModeChange,
+                            backdrop = backdrop,
+                        )
+                    }
+                    if (capabilities.customDns) {
+                        GlassDropdownPreference(
+                            title = stringResource(Res.string.settings_custom_dns),
+                            summary = customDnsSummary,
+                            items = customDnsItems,
+                            selectedIndex = state.customDnsChoice.coerceIn(0, 6),
+                            onSelectedIndexChange = { index ->
+                                if (index == 6) {
+                                    customDnsInput = state.customDnsUrl
+                                    showCustomDns = true
+                                } else {
+                                    actions.onCustomDnsChange(index, null)
+                                }
+                            },
+                            backdrop = backdrop,
+                        )
+                    }
+                    if (capabilities.privateSpace) {
+                        GlassDropdownPreference(
+                            title = stringResource(Res.string.settings_private_hide),
+                            summary = privateHideSummary,
+                            items = privateHideItems,
+                            selectedIndex = state.privateHideMode.coerceIn(0, 1),
+                            onSelectedIndexChange = actions::onPrivateHideModeChange,
+                            backdrop = backdrop,
+                        )
+                    }
+                    if (capabilities.audioOutput) {
+                        ArrowPreference(
+                            title = stringResource(Res.string.audio_output_title),
+                            summary = stringResource(Res.string.audio_output_entry_summary),
+                            onClick = actions::onOpenAudioOutput,
+                        )
+                    }
+                    if (capabilities.media3) {
+                        ArrowPreference(
+                            title = stringResource(Res.string.media3_title),
+                            summary = stringResource(if (state.media3Enabled) Res.string.media3_entry_summary_on else Res.string.media3_entry_summary_off),
+                            onClick = actions::onOpenMedia3Settings,
+                        )
+                    }
+                    if (capabilities.debug) {
+                        ArrowPreference(
+                            title = stringResource(Res.string.debug_title),
+                            summary = stringResource(if (state.debugEnabled) Res.string.debug_entry_summary_on else Res.string.debug_entry_summary_off),
+                            onClick = actions::onOpenDebug,
+                        )
+                    }
+                    }
                 }
             }
             extraContent()

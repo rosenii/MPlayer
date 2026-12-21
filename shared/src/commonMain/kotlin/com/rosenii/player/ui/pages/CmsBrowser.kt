@@ -105,13 +105,17 @@ class CmsBrowser(private val fetch: suspend (String) -> String) {
 }
 
 internal fun LazyListScope.cmsList(browser: CmsBrowser, scope: CoroutineScope,
+                                   onClose: (() -> Unit)? = null,
                                    play: (List<Pair<String, String>>, Int) -> Unit) {
     val site = browser.site ?: return
     val detail = browser.detail
     item("cms:header") {
         Column(Modifier.padding(horizontal = PageHorizontalPadding)) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                TextButton(text = stringResource(Res.string.player_back), onClick = browser::back)
+                TextButton(
+                    text = stringResource(Res.string.player_back),
+                    onClick = { if (browser.detail != null || onClose == null) browser.back() else onClose() },
+                )
                 Text(text = detail?.title ?: site.name, modifier = Modifier.padding(start = 12.dp))
             }
             if (detail == null) {

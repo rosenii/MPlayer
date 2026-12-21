@@ -135,7 +135,7 @@ class SubscriptionController(
     var liveLoading by mutableStateOf(false)
     private var liveTask: Job? = null
 
-    private suspend fun readChannels(live: VodLive): List<LiveChannel> {
+    suspend fun readChannels(live: VodLive): List<LiveChannel> {
         val raw = live.raw.trim()
         return withContext(Dispatchers.Default) {
             val inline = if (raw.startsWith('{')) IptvParser.parseInline(raw) else emptyList()

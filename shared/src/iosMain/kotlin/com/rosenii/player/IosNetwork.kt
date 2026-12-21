@@ -25,18 +25,26 @@ data class IosRemoteEntry(
     val sizeBytes: Long = 0L,
     val url: String = "",
     val isVideo: Boolean = true,
+    /** Emby overview / production year shown under the title, like Android's Emby cards. */
+    val summary: String? = null,
 )
 
 @Stable
 class IosNetworkStore(private val store: KeyValueStore) {
-    private suspend fun fetchSubscription(url: String): String {
-        val response = iosHttp(url)
-        require(response.status in 200..299 && response.text.length <= 4 * 1024 * 1024)
+    /** Shared HTTP text fetch for subscriptions and the shared VOD browser. */
+    suspend fun fetchText(url: String): String {
+        // Same limits / User-Agent as Android's VodConfigParser download, so sources that only serve TVBox clients
+        // are read on iOS too.
+        val response = iosHttp(
+            url,
+            headers = mapOf("User-Agent" to "okhttp/4.12.0", "Accept" to "*/*"),
+        )
+        require(response.status in 200..299 && response.text.length <= 8 * 1024 * 1024)
         return response.text
     }
-    internal val musicClient = com.rosenii.player.network.MusicFreeClient(IosMusicFree, ::fetchSubscription)
+    internal val musicClient = com.rosenii.player.network.MusicFreeClient(IosMusicFree, ::fetchText)
     val subscriptions = com.rosenii.player.ui.pages.SubscriptionController(store,
-        fetch = ::fetchSubscription,
+        fetch = ::fetchText,
         resolve = { base, relative ->
             NSURL(string = relative, relativeToURL = NSURL.URLWithString(base))?.absoluteString ?: relative
         },
@@ -163,7 +171,13 @@ private suspend fun iosHttp(
             continuation.resumeWith(Result.failure(RuntimeException(error.localizedDescription)))
         } else {
             val status = (response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
-            val text = data?.let { NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString() } ?: ""
+            // Some TVBox configurations are hidden as Base64 at the end of an image file; reading those bytes as
+            // UTF-8 fails (NSString returns null). Latin-1 keeps every byte, so the ASCII marker / Base64 tail still
+            // reaches SubscriptionContent.unwrap().
+            val text = data?.let {
+                NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString()
+                    ?: NSString.create(data = it, encoding = NSISOLatin1StringEncoding)?.toString()
+            } ?: ""
             continuation.resumeWith(Result.success(IosHttpResponse(status, data, text)))
         }
     }
@@ -314,6 +328,19 @@ private suspend fun listEmby(source: IosNetworkSource, path: String): List<IosRe
         val type = item["Type"] as? String ?: ""
         val isAudio = type == "Audio"
         val playable = type in setOf("Movie", "Episode", "Video", "Audio", "MusicVideo", "Trailer")
+        val overview = (item["Overview"] as? String)?.takeIf { it.isNotBlank() }
+        val year = (item["ProductionYear"] as? NSNumber)?.intValue?.takeIf { it > 0 }
+        val typeLabel = when (type) {
+            "Series" -> "剧集"
+            "Season" -> "季"
+            "Episode" -> "单集"
+            "Movie" -> "电影"
+            "MusicAlbum" -> "专辑"
+            "Audio" -> "歌曲"
+            else -> null
+        }
+        val summary = listOfNotNull(typeLabel, year?.toString(), overview?.take(120))
+            .joinToString(" · ").takeIf { it.isNotBlank() }
         val url = if (!playable) "" else if (isAudio) {
             "$base/Audio/${percentEncode(id)}/stream?static=true&api_key=${percentEncode(session.token)}"
         } else {
@@ -325,6 +352,7 @@ private suspend fun listEmby(source: IosNetworkSource, path: String): List<IosRe
             isDir = !playable,
             url = url,
             isVideo = !isAudio,
+            summary = summary,
         )
     }
 }

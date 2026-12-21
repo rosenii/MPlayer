@@ -191,13 +191,6 @@ fun DiscoverFloatingBar(
     stacked: Boolean = false,
 ) {
     val host = LocalDiscoverBarHost.current ?: return
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = AppGlass.style(isDark)
-    val buttonSize = GlassTopAppBarDefaults.ButtonSize
-    // The capsule is exactly as tall as the two round buttons beside it.
-    val height = buttonSize
-    val shape = AppGlass.shape(height / 2)
-    val onSurface = MiuixTheme.colorScheme.onSurface
     val track = rememberBarTrack(host.player)
     val searching = inlineSearch?.active == true
     // While a song plays, its artist line shows the lyric line being sung (when the song has synced lyrics).
@@ -220,178 +213,67 @@ fun DiscoverFloatingBar(
     } else {
         null
     }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (stacked) {
-                    Modifier
-                } else {
-                    Modifier.navigationBarsPadding().imePadding().padding(horizontal = 24.dp).padding(bottom = 12.dp)
-                },
-            ),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GlassIconButton(
-            onClick = {
-                onBeforeHome?.invoke()
-                if (onPlaylists != null) onPlaylists() else host.onHome()
-            },
-            backdrop = backdrop,
-            size = buttonSize,
-            style = style,
-            shadow = AppGlass.shadow(GlassShadows.Float),
-            modifier = if (onPlaylists != null) Modifier.navTransitionSource(
-                                    route = Route.Playlists,
-                                    cornerRadius = 24.dp,
-                                    containerColor = MiuixTheme.colorScheme.surfaceContainer,
-                                    shape = CircleShape,
-                                    sourceKey = "discover-bar-playlists",
-                                ) else Modifier,
-            stroke = AppGlass.buttonStroke(),
-            material = AppGlass.buttonMaterial(),
-            shape = AppGlass.shape((buttonSize) / 2),
-        ) {
-            Icon(
-                imageVector = if (onPlaylists != null) MiuixIcons.Symbol.Playlist.toImageVector() else HomeFillIcon,
-                contentDescription = stringResource(if (onPlaylists != null) R.string.discover_bar_playlists else R.string.discover_bar_home),
-                modifier = Modifier.size(26.dp),
-                tint = onSurface,
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .height(height)
-                // The player page expands out of the capsule and closes back into it: one continuous motion.
-                .navTransitionSource(
-                    route = Route.Player,
-                    cornerRadius = height / 2,
-                    containerColor = MiuixTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(height / 2),
-                    sourceKey = "discover-bar-capsule",
+    val (leftIcon, leftDescription) = floatingBarLeft(onPlaylists != null)
+    val subtitle: (@Composable () -> Unit)? = if (lyricLine != null) {
+        {
+            Crossfade(targetState = lyricLine, animationSpec = tween(240), label = "barSubtitle") { line ->
+                LyricText(
+                    line = line,
+                    active = true,
+                    alpha = 0.6f,
+                    position = barPosition,
+                    onColor = MiuixTheme.colorScheme.onSurface,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Normal,
+                    lineHeight = 14.sp,
+                    textAlign = TextAlign.Start,
+                    maxLines = 1,
                 )
-                .glassPanel(
-                    backdrop = backdrop,
-                    shape = shape,
-                    style = style,
-                    material = AppGlass.buttonMaterial(),
-                    stroke = AppGlass.stroke(isDark, GlassTopAppBarDefaults.buttonStroke()),
-                    shadow = AppGlass.shadow(GlassShadows.Float),
-                    fallback = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainerHigh),
-                )
-                .clip(shape)
-                .then(
-                    if (!searching && track != null) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = host.onOpenPlayer,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (inlineSearch != null && searching) {
-                InlineSearchField(inlineSearch, onSurface)
-            } else {
-                Spacer(Modifier.width(8.dp))
-                MediaArtwork(
-                    uri = track?.coverUri,
-                    isVideo = false,
-                    modifier = Modifier.size(height - 14.dp),
-                    cornerRadius = 9.dp,
-                    iconSize = 18.dp,
-                )
-                Column(
-                    modifier = Modifier.weight(1f).padding(start = 10.dp, end = 6.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = track?.title ?: stringResource(R.string.discover_bar_idle),
-                        color = onSurface,
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (lyricLine != null) {
-                        Crossfade(targetState = lyricLine, animationSpec = tween(240), label = "barSubtitle") { line ->
-                            LyricText(
-                                line = line,
-                                active = true,
-                                alpha = 0.6f,
-                                position = barPosition,
-                                onColor = onSurface,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Normal,
-                                lineHeight = 14.sp,
-                                textAlign = TextAlign.Start,
-                                maxLines = 1,
-                            )
-                        }
-                    } else {
-                        track?.artist?.let { artist ->
-                            Text(
-                                text = artist,
-                                color = onSurface.copy(alpha = 0.6f),
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .size(height)
-                        .clip(shape)
-                        .clickable(enabled = track != null) {
-                            val p = host.player ?: return@clickable
-                            if (p.playWhenReady && p.playbackState != Player.STATE_ENDED) {
-                                p.pause()
-                            } else {
-                                if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition()
-                                p.play()
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = (if (track?.playing == true) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
-                        contentDescription = stringResource(R.string.player_play),
-                        modifier = Modifier.size(22.dp),
-                        tint = onSurface.copy(alpha = if (track != null) 1f else 0.35f),
-                    )
-                }
             }
         }
-
-        GlassIconButton(
-            onClick = if (searching) inlineSearch!!.onClose else onSearch,
-            backdrop = backdrop,
-            size = buttonSize,
-            style = style,
-            shadow = AppGlass.shadow(GlassShadows.Float),
-            stroke = AppGlass.buttonStroke(),
-            material = AppGlass.buttonMaterial(),
-            shape = AppGlass.shape((buttonSize) / 2),
-        ) {
-            Icon(
-                imageVector = (if (searching || closeInstead) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Search).toImageVector(),
-                contentDescription = stringResource(R.string.action_search),
-                modifier = Modifier.size(28.dp),
-                tint = onSurface,
-            )
-        }
+    } else {
+        null
     }
+
+    AppFloatingBar(
+        backdrop = backdrop,
+        state = track?.let {
+            FloatingBarState(
+                title = it.title,
+                artist = it.artist,
+                coverUri = it.coverUri,
+                playing = it.playing,
+            )
+        },
+        leftIcon = leftIcon,
+        leftDescription = leftDescription,
+        leftRoute = if (onPlaylists != null) Route.Playlists else null,
+        leftSourceKey = "discover-bar-playlists",
+        onLeft = { if (onPlaylists != null) onPlaylists() else host.onHome() },
+        onOpenPlayer = host.onOpenPlayer,
+        onPlayPause = {
+            val p = host.player
+            if (p != null) {
+                if (p.playWhenReady && p.playbackState != Player.STATE_ENDED) {
+                    p.pause()
+                } else {
+                    if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition()
+                    p.play()
+                }
+            }
+        },
+        onSearch = onSearch,
+        modifier = modifier,
+        leftBefore = onBeforeHome,
+        searching = searching,
+        searchQuery = inlineSearch?.query.orEmpty(),
+        searchHint = inlineSearch?.hint.orEmpty(),
+        onSearchQueryChange = { inlineSearch?.onQueryChange?.invoke(it) },
+        onCloseSearch = { inlineSearch?.onClose?.invoke() },
+        closeInstead = closeInstead,
+        stacked = stacked,
+        subtitle = subtitle,
+    )
 }
 
 /** The capsule while the bar searches its page: a single-line field that takes the keyboard at once. */

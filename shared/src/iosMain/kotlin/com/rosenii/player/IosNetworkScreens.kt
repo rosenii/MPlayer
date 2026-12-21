@@ -66,14 +66,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** Platform bindings for shared source and subscription sections. */
 @Composable
 fun BoxScope.IosNetworkPage(
-    moreAnchor: top.yukonga.miuix.kmp.glass.GlassPopupAnchor,
-    addAnchor: top.yukonga.miuix.kmp.glass.GlassPopupAnchor,
     state: IosAppState,
+    editor: NetworkSourceEditor,
+    deleteTarget: IosNetworkSource?,
+    onDeleteTargetChange: (IosNetworkSource?) -> Unit,
     listState: LazyListState,
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
     backdrop: Backdrop,
     onOpenSource: (IosNetworkSource) -> Unit,
+    onOpenVodSite: (com.rosenii.player.network.VodSite) -> Unit,
+    onOpenLive: (com.rosenii.player.network.VodLive) -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
     val model = state.network.subscriptions
@@ -93,9 +96,6 @@ fun BoxScope.IosNetworkPage(
             refreshing = false
         }
     }
-    var deleteTarget by remember { mutableStateOf<IosNetworkSource?>(null) }
-    val editor = remember { NetworkSourceEditor() }
-
     val subscriptionScope = rememberCoroutineScope()
     LaunchedEffect(model.tab, model.subTab, model.entries, model.refreshVersion, model.hideInvalid) {
         if (model.tab == 1 && model.subTab != 2 && (model.hideInvalid || model.refreshVersion > 0)) {
@@ -133,29 +133,17 @@ fun BoxScope.IosNetworkPage(
                 onOpenPlayer()
             }
             subscriptionList(model, subscriptionScope, state.layout.view(ViewPage.Network),
-                state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid, columns) { episodes, index ->
+                state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid, columns,
+                onOpenSite = onOpenVodSite,
+                onOpenLive = onOpenLive,
+            ) { episodes, index ->
                 state.playQueue(episodes.map { (name, url) -> remoteIosTrack(url, name, true) }, index)
                 onOpenPlayer()
             }
     }
-    NetworkMoreMenu(moreAnchor, backdrop, model.showMore, model.tab, model.selection.active,
-        model.hideInvalid, model.groupSites, model.hideNonMedia, { model.showMore = false },
-        { model.hideInvalid = !model.hideInvalid; model.persistView() },
-        { model.groupSites = !model.groupSites; model.persistView() },
-        { model.hideNonMedia = !model.hideNonMedia; model.persistView() },
-        toggleSelectionMode = model.selection::toggleMode,
-        allowSelect = model.tab == 0 || model.subTab != 0 || model.cms.site == null,
-        refresh = {
-            model.showMore = false
-            if (model.tab == 0 || model.subTab != 2) model.refreshVersion++
-            else model.entries.filter { it.enabled }.forEach { model.reload(subscriptionScope, it) }
-        },
-    )
-    NetworkAddMenu(addAnchor, backdrop, model.chooseSource, NetworkSourceType.entries,
-        onDismiss = { model.chooseSource = false }, onChoose = { model.chooseSource = false; editor.openConfig(it) })
     NetworkSourceDialog(editor, backdrop,
         onDelete = {
-            deleteTarget = state.network.sources.firstOrNull { it.id == editor.editingId }
+            onDeleteTargetChange(state.network.sources.firstOrNull { it.id == editor.editingId })
             editor.closeConfig()
         },
         onSave = {
@@ -163,9 +151,9 @@ fun BoxScope.IosNetworkPage(
             editor.closeConfig()
         },
     )
-    DeleteSourceDialog(deleteTarget?.name, backdrop, { deleteTarget = null }) {
+    DeleteSourceDialog(deleteTarget?.name, backdrop, { onDeleteTargetChange(null) }) {
         deleteTarget?.let { state.network.remove(it.id) }
-        deleteTarget = null
+        onDeleteTargetChange(null)
     }
 }
 
@@ -233,7 +221,7 @@ fun IosRemoteBrowserScreen(
                         Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
                             BasicComponent(
                                 title = entry.name,
-                                summary = if (entry.isDir) {
+                                summary = entry.summary ?: if (entry.isDir) {
                                     stringResource(Res.string.browse_folders)
                                 } else {
                                     (if (entry.isVideo) stringResource(Res.string.media_type_video) else stringResource(Res.string.media_type_music)) +

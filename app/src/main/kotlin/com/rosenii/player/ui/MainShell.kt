@@ -854,17 +854,6 @@ fun MainShell(
     }
 }
 
-/** What the bottom bar needs to know about the audio that is currently playing. */
-data class NowPlaying(
-    val uri: String?,
-    /** Cover address of a streamed song (its stream has no tags to read); null for local files. */
-    val artwork: String? = null,
-    /** True for a video played as audio only: its cover is a video frame instead of embedded artwork. */
-    val isVideo: Boolean,
-    /** False while paused: the cover keeps its angle but stops turning. */
-    val spinning: Boolean,
-)
-
 /**
  * Shrinks the floating player bar into the spot of the cover button at the right end of the navigation bar below it
  * ([progress] 0 = shown, 1 = gone). The bar keeps its layout height, so the list above never jumps; once gone it is
@@ -889,35 +878,6 @@ private fun Modifier.collapseIntoCover(progress: () -> Float): Modifier = this
         // Keeps the glass buttons' shadows from being clipped by an offscreen layer while fading.
         compositingStrategy = CompositingStrategy.ModulateAlpha
     }
-
-/** Round cover of the playing audio. Turns clockwise at a constant speed while [NowPlaying.spinning]. */
-@Composable
-private fun SpinningCover(
-    nowPlaying: NowPlaying,
-    size: androidx.compose.ui.unit.Dp,
-    contentDescription: String,
-) {
-    val angle = remember { Animatable(0f) }
-    LaunchedEffect(nowPlaying.spinning) {
-        if (nowPlaying.spinning) {
-            while (isActive) {
-                angle.animateTo(angle.value + 360f, tween(durationMillis = 12_000, easing = LinearEasing))
-                // Keep the value small; 360 degrees is the same picture as 0.
-                angle.snapTo(angle.value % 360f)
-            }
-        }
-    }
-    MediaArtwork(
-        uri = nowPlaying.artwork ?: nowPlaying.uri,
-        isVideo = nowPlaying.isVideo,
-        modifier = Modifier
-            .size(size)
-            .semantics { this.contentDescription = contentDescription }
-            .graphicsLayer { rotationZ = angle.value },
-        cornerRadius = size / 2,
-        iconSize = size * 0.45f,
-    )
-}
 
 /** One choice of the bottom bar's switch-Home sheet; a check mark shows the one the Home tab shows now. */
 @Composable

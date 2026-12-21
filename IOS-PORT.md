@@ -15,6 +15,17 @@
 - Android 完整应用离线编译未通过依赖解析（Media3 FFmpeg、QuickJS Android 等未缓存）。本地没有 Xcode。没有 GitHub 工作流运行结果。不能据此认定任一发行版构建成功。
 - 已有 iOS 模拟器 QuickJS 离线测试：异步搜索、原始歌曲字段、去重、取链和禁用插件不下载。测试由 iOS 工作流在 macOS 上执行，本地仅核实任务注册。
 
+## 2026-12-21 iOS 对齐修复
+
+- 播放器：抽出共享 `PlayerChrome.kt`（Android 的玻璃顶栏、居中快进/快退/播放、进度条和音乐传输按钮），iOS 视频控制层与音乐传输/进度已改用这套共享组件。
+- 悬浮播放栏：Android 的 `DiscoverFloatingBar` 改为调用共享 `AppFloatingBar`；iOS 删除自建迷你播放条，音乐页和“音乐设为首页”使用同一悬浮栏，其他页面在底栏显示 Android 同款旋转封面按钮。
+- 底栏与首页：主壳补上底栏搜索按钮、搜索浮层和封面/搜索切换；`HomePages` 模型移到 `commonMain`，iOS 接入自定义首页、长按底栏切换首页和 `LibraryScreenCore` 嵌入式首页。
+- 视频/音乐页：iOS 媒体页绑定共享库页的排序/视图菜单、搜索、更多菜单、设为首页、音乐悬浮栏和歌单入口。
+- 设置：`SharedSettingsPage` 增加 `SettingsCapabilities`，iOS 不再显示 Media3、渲染器、画中画、手势、字幕样式、音频输出、调试日志、缓存下载、蜘蛛弹窗、自定义 DNS、隐私空间等 Android-only 行；M Pro 改为独立路由，避免与主壳“设置”标题双顶栏重叠；Pro 功能列表同步裁剪。
+- 网络与订阅：网络源“添加/更多”弹出菜单提升到 `ShellHost` 根层，避免被页面内容背景遮挡；完整订阅解析（注释/尾逗号、隐藏 Base64、仓库、单站点、插件数组/脚本、IPTV 判定）放入共享 `SubscriptionContent`，iOS 下载补 User-Agent、8 MB 限制和二进制响应的 Latin-1 兜底。
+- Emby/VOD/IPTV：VOD 站点和 IPTV 列表改为独立路由页；IPTV 按分组列出频道并带线路信息，VOD 复用共享 `CmsBrowser`；Emby 条目补充类型/年份/简介展示。
+- 已知剩余：播放器整体布局（尤其音乐页封面取色/歌词面板）与 Android 仍有细节差异；Emby 的继续观看、详情页标记/进度回传、完整搜索未移植；iOS 音乐页“绑定音乐站点”和网络搜索未实现，因此对应菜单项不显示。
+
 ## 在 GitHub 上复核
 
 1. 将压缩包解压到仓库根目录，保留 `.github`、`gradle/wrapper`、`app`、`shared`、`iosApp`、`scripts`。先不要打发布标签。

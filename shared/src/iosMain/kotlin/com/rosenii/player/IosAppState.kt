@@ -20,6 +20,7 @@ import com.rosenii.player.library.LocalRecents
 import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.ui.LayoutSettings
+import com.rosenii.player.ui.HomePages
 import com.rosenii.player.ui.ThemeMode
 import platform.Foundation.NSDate
 import platform.Foundation.NSUserDefaults
@@ -45,6 +46,17 @@ class IosAppState(
     var layout by mutableStateOf(LayoutSettings.read(store))
         private set
 
+    /** The rest of the Settings rows (M Pro, search/music choices, home page …), persisted like Android's. */
+    var misc by mutableStateOf(IosMiscSettings.read(store))
+        private set
+
+    /** Pages the user made the app's Home, and which one is active; shared model with Android. */
+    var homePages by mutableStateOf(HomePages.read(store))
+        private set
+
+    val proUnlocked: Boolean get() = misc.proUnlocked
+    val activeHome: LibraryKind? get() = homePages.active
+
     var playbackSettings by mutableStateOf(IosPlaybackSettings.read(store))
         private set
 
@@ -68,6 +80,14 @@ class IosAppState(
     var remainingMinutes by mutableIntStateOf(0)
 
     init {
+        // Older iOS builds stored only the current home page (ios_home_page); migrate it into the shared list.
+        if (homePages.pages.isEmpty() && misc.homePage.isNotBlank()) {
+            val legacy = LibraryKind.entries.firstOrNull { it.name == misc.homePage && it in IosSettingsCapabilities.homeKinds }
+            if (legacy != null) {
+                homePages = HomePages(pages = listOf(legacy), current = legacy)
+                homePages.write(store)
+            }
+        }
         playback.settings = playbackSettings
         playback.onPosition = { track, positionMs, durationMs ->
             val name = track.localFileName
@@ -110,6 +130,35 @@ class IosAppState(
     fun updateLayout(next: LayoutSettings) {
         layout = next
         LayoutSettings.write(store, next)
+    }
+
+    fun updateMisc(next: IosMiscSettings) {
+        misc = next
+        IosMiscSettings.write(store, next)
+    }
+
+    /** Settings → 布局 → 自定义首页: make [kind] the Home tab (or regular Home for null). */
+    fun pickHomePage(kind: LibraryKind?) {
+        val next = if (kind == null) homePages.select(null) else homePages.set(kind)
+        homePages = next
+        next.write(store)
+        updateMisc(misc.copy(homePage = kind?.name.orEmpty()))
+    }
+
+    /** Library More menu: add/remove [kind] from the Home choices. */
+    fun toggleHomePage(kind: LibraryKind) {
+        val next = if (kind in homePages.pages) homePages.unset(kind) else homePages.set(kind)
+        homePages = next
+        next.write(store)
+        updateMisc(misc.copy(homePage = next.current?.name.orEmpty()))
+    }
+
+    /** Bottom navigation long-press: switch the active Home page without changing the list. */
+    fun selectHomePage(kind: LibraryKind?) {
+        val next = homePages.select(kind)
+        homePages = next
+        next.write(store)
+        updateMisc(misc.copy(homePage = next.current?.name.orEmpty()))
     }
 
     fun updatePlaybackSettings(next: IosPlaybackSettings) {

@@ -1,6 +1,5 @@
 package com.rosenii.player.ui
 
-import android.content.SharedPreferences
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -10,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalViewConfiguration
+import com.rosenii.player.KeyValueStore
 import com.rosenii.player.library.LibraryKind
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 
@@ -34,8 +34,8 @@ data class HomePages(
     /** Switches the Home tab to [kind] (null = regular Home) without changing the list. */
     fun select(kind: LibraryKind?): HomePages = copy(current = kind?.takeIf { it in pages })
 
-    fun write(prefs: SharedPreferences) {
-        prefs.edit()
+    fun write(store: KeyValueStore) {
+        store.edit()
             .putString(KEY_PAGES, pages.joinToString(",") { it.name })
             .putString(KEY_CURRENT, current?.name.orEmpty())
             .apply()
@@ -45,10 +45,10 @@ data class HomePages(
         private const val KEY_PAGES = "home_pages"
         private const val KEY_CURRENT = "home_page_current"
 
-        fun read(prefs: SharedPreferences): HomePages {
+        fun read(store: KeyValueStore): HomePages {
             fun kind(name: String) = LibraryKind.entries.firstOrNull { it.name == name }
-            val pages = prefs.getString(KEY_PAGES, "").orEmpty().split(',').mapNotNull { kind(it) }.distinct()
-            val current = kind(prefs.getString(KEY_CURRENT, "").orEmpty())
+            val pages = store.getString(KEY_PAGES, "").orEmpty().split(',').mapNotNull { kind(it) }.distinct()
+            val current = kind(store.getString(KEY_CURRENT, "").orEmpty())
             return HomePages(pages, current?.takeIf { it in pages })
         }
     }

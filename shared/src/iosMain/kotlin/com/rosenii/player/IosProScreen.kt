@@ -80,13 +80,8 @@ fun IosProScreen(
     val unlocked = settings.proUnlocked
     val features = listOf(
         stringResource(Res.string.player_audio_only) to stringResource(Res.string.pro_feature_listen_summary),
-        stringResource(Res.string.settings_music_lyrics_blur) to stringResource(Res.string.pro_feature_blur_summary),
-        stringResource(Res.string.subtitle_style) to stringResource(Res.string.pro_feature_subtitle_summary),
         stringResource(Res.string.network_tab_subscriptions) to stringResource(Res.string.pro_feature_subscriptions_summary),
         stringResource(Res.string.pro_feature_home_title) to stringResource(Res.string.pro_feature_home_summary),
-        stringResource(Res.string.private_title) to stringResource(Res.string.pro_feature_private_summary),
-        stringResource(Res.string.music_cast) to stringResource(Res.string.pro_feature_music_cast_summary),
-        stringResource(Res.string.audio_usb) to stringResource(Res.string.pro_feature_usb_summary),
     )
     IosSubPage(title = stringResource(Res.string.pro_title), onBack = onBack) { padding, backdrop, listState, scrollBehavior ->
         PageList(listState, scrollBehavior, padding) {
