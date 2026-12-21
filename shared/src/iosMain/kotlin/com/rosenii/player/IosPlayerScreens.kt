@@ -80,7 +80,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val PlayerSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 private val PlayerSpeedLabels = listOf("0.5×", "0.75×", "1.0×", "1.25×", "1.5×", "2.0×")
-private val SleepChoices = listOf(0, 15, 30, 60, 90, 120)
+private val SleepChoices = listOf(0, 15, 30, 45, 60, 90, 120)
 
 @Composable
 private fun playModeLabel(mode: IosPlayMode): String = stringResource(
@@ -155,7 +155,7 @@ fun IosPlayerScreen(
             onQueue = { showQueue = true },
             onSleep = { showSleep = true },
             onInfo = { showInfo = true },
-            sleepAtMs = state.sleepAtMs,
+            remainingSleep = state.remainingMinutes,
         )
     } else {
         IosVideoPlayerContent(
@@ -196,18 +196,33 @@ fun IosPlayerScreen(
             showPlaylistPicker = true
         },
     )
+    val live = track.live
+    if (showQueue && live != null) {
+        androidx.compose.ui.window.Popup(onDismissRequest = { showQueue = false }) {
+            com.rosenii.player.ui.LiveChannelPanel(
+                session = live,
+                onSelect = { index -> playback.selectLive(index); showQueue = false },
+                onNextSource = {
+                    val count = live.channel?.urls?.size ?: 0
+                    if (count > 1) playback.selectLive(live.index, (live.sourceIndex + 1) % count)
+                },
+                onDismiss = { showQueue = false },
+            )
+        }
+    }
     IosQueueSheet(
-        show = showQueue,
+        show = showQueue && live == null,
         backdrop = backdrop,
         playback = playback,
         onDismiss = { showQueue = false },
     )
     IosSleepSheet(
         show = showSleep,
+        selected = state.sleepTimer?.minutes ?: 0,
         backdrop = backdrop,
         onDismiss = { showSleep = false },
         onSelect = { minutes ->
-            state.sleepAtMs = if (minutes <= 0) 0L else nowMs() + minutes * 60_000L
+            state.sleepTimer = if (minutes <= 0) null else IosAppState.SleepTimer(minutes)
             showSleep = false
         },
     )
@@ -306,22 +321,22 @@ private fun IosPlayerProgress(
     light: Boolean,
 ) {
     val duration = playback.durationMs
-    val fraction = scrubbing ?: if (duration > 0L) {
-        (playback.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    // A tap may end before Compose has recomposed with the new drag fraction.
+    val lastDrag = remember(playback.currentTrack?.id) { mutableStateOf<Float?>(null) }
     val timeColor = if (light) Color.White else MiuixTheme.colorScheme.onSurfaceVariantSummary
     Column(modifier = Modifier.fillMaxWidth()) {
-        Slider(
-            value = fraction,
-            onValueChange = { onScrubbing(it) },
-            onValueChangeFinished = {
-                scrubbing?.let { playback.seekToMs((it * duration).toLong()) }
+        com.rosenii.player.ui.PlaybackSeekBar(
+            positionMs = playback.positionMs, durationMs = duration, dragFraction = scrubbing,
+            enabled = duration > 0 && playback.currentTrack?.live == null,
+            onSeekDrag = { lastDrag.value = it; onScrubbing(it) },
+            onSeekFinished = {
+                lastDrag.value?.let { playback.seekToMs((it * duration).toLong()) }
+                lastDrag.value = null
                 onScrubbing(null)
             },
-            enabled = duration > 0L,
-            modifier = Modifier.fillMaxWidth(),
+            backdrop = null, style = com.rosenii.player.ui.AppGlass.style(light),
+            accentLight = if (light) Color.White else MiuixTheme.colorScheme.primary,
+            trackColor = timeColor.copy(alpha = 0.2f),
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
@@ -478,7 +493,7 @@ private fun IosMusicPlayerContent(
     onQueue: () -> Unit,
     onSleep: () -> Unit,
     onInfo: () -> Unit,
-    sleepAtMs: Long,
+    remainingSleep: Int,
 ) {
     val playback = state.playback
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -490,7 +505,7 @@ private fun IosMusicPlayerContent(
         if (lyricIndex >= 0) lyricsState.animateScrollToItem((lyricIndex - 2).coerceAtLeast(0))
     }
     val duration = if (playback.durationMs > 0L) playback.durationMs else track.durationMs
-    val remainingSleep = if (sleepAtMs > 0L) ((sleepAtMs - nowMs() + 59_999L) / 60_000L).coerceAtLeast(1L) else 0L
+
 
     Box(modifier = Modifier.fillMaxSize().background(background)) {
         BgEffectBackground(
@@ -646,7 +661,7 @@ private fun IosMusicPlayerContent(
                 ) {
                     TextButton(text = stringResource(Res.string.music_queue), onClick = onQueue)
                     TextButton(
-                        text = if (remainingSleep > 0L) stringResource(Res.string.music_sleep_running, remainingSleep.toInt()) else stringResource(Res.string.music_sleep_timer),
+                        text = if (remainingSleep > 0) stringResource(Res.string.music_sleep_running, remainingSleep.toInt()) else stringResource(Res.string.music_sleep_timer),
                         onClick = onSleep,
                     )
                     TextButton(text = stringResource(Res.string.music_info), onClick = onInfo)
@@ -721,7 +736,7 @@ private fun IosPlayerMoreSheet(
                     summary = playModeLabel(playback.playMode),
                     onClick = playback::cyclePlayMode,
                 )
-                BasicComponent(title = stringResource(Res.string.music_queue), onClick = onQueue)
+                BasicComponent(title = stringResource(if (track.live != null) Res.string.live_channels else Res.string.music_queue), onClick = onQueue)
                 BasicComponent(title = stringResource(Res.string.music_sleep_timer), onClick = onSleep)
                 BasicComponent(title = stringResource(Res.string.music_info), onClick = onInfo)
                 if (hasPlaylistAction) {
@@ -756,31 +771,40 @@ private fun IosQueueSheet(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
             )
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).padding(horizontal = 16.dp).padding(bottom = 24.dp),
-            ) {
-                itemsIndexed(queue, key = { index, item -> "${item.id}-$index" }) { index, item ->
-                    Card(modifier = Modifier.padding(bottom = 8.dp)) {
-                        BasicComponent(
-                            title = (if (index == playback.currentIndex) "▸ " else "") + item.title,
-                            summary = item.artist ?: if (item.remote) stringResource(Res.string.ios_stream_title) else if (item.isVideo) {
-                                stringResource(Res.string.media_type_video)
-                            } else {
-                                stringResource(Res.string.media_type_music)
-                            },
-                            onClick = {
-                                playback.playQueue(queue, index, 0L)
-                                onDismiss()
-                            },
-                            endActions = {
-                                TextButton(
-                                    text = "✕",
-                                    onClick = { playback.removeAt(index) },
-                                )
-                            },
-                        )
-                    }
+            val rows = remember(queue) {
+                val seen = mutableMapOf<String, Int>()
+                queue.map { track ->
+                    val nth = (seen[track.id] ?: 0) + 1
+                    seen[track.id] = nth
+                    com.rosenii.player.ui.QueueEntry("${track.id}#$nth", track.localPath, track.title, track.artist)
                 }
+            }
+            var selecting by remember(show) { mutableStateOf(false) }
+            var selected by remember(show, rows) { mutableStateOf(emptySet<String>()) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                TextButton(text = stringResource(if (selecting) Res.string.action_cancel else Res.string.network_select),
+                    onClick = { selecting = !selecting; selected = emptySet() })
+                com.rosenii.player.ui.MusicQueueList(
+                    entries = rows, currentIndex = playback.currentIndex, selecting = selecting, selected = selected,
+                    onItemClick = { index -> playback.playQueue(queue, index); onDismiss() },
+                    onToggleSelect = { key -> selected = if (key in selected) selected - key else selected + key },
+                    onMove = playback::moveTrack,
+                    titleColor = MiuixTheme.colorScheme.onSurface,
+                    subColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    accentColor = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
+                )
+                if (selecting) com.rosenii.player.ui.SelectionActionBar(
+                    visible = true, backdrop = backdrop, selectedCount = selected.size,
+                    onSelectAll = { selected = rows.mapTo(mutableSetOf()) { it.key } },
+                    onInvert = { selected = rows.mapTo(mutableSetOf()) { it.key } - selected },
+                    onDelete = {
+                        playback.removeTracks(rows.indices.filter { rows[it].key in selected }.toSet())
+                        selecting = false
+                        if (playback.queue.isEmpty()) onDismiss()
+                    },
+                    onCancel = { selecting = false; selected = emptySet() },
+                )
             }
         }
     }
@@ -788,6 +812,7 @@ private fun IosQueueSheet(
 
 @Composable
 private fun IosSleepSheet(
+    selected: Int,
     show: Boolean,
     backdrop: Backdrop,
     onDismiss: () -> Unit,
@@ -805,7 +830,8 @@ private fun IosSleepSheet(
             Card {
                 SleepChoices.forEach { minutes ->
                     BasicComponent(
-                        title = if (minutes == 0) stringResource(Res.string.music_sleep_off) else stringResource(Res.string.music_sleep_minutes, minutes),
+                        title = (if (selected == minutes) "✓  " else "") +
+                            (if (minutes == 0) stringResource(Res.string.music_sleep_off) else stringResource(Res.string.music_sleep_minutes, minutes)), 
                         onClick = { onSelect(minutes) },
                     )
                 }

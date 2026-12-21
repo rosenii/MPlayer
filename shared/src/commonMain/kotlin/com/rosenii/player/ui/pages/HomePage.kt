@@ -37,12 +37,13 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.hasQualityBadge
@@ -128,14 +129,14 @@ fun HomePage(
         if (layout.homeRecentLimit > 0) {
             item(key = "recent-title") {
                 // "View all >" opens the play history page.
-                SectionTitleWithViewAll(text = stringResource(R.string.home_recent), onViewAll = onOpenPlayHistory)
+                SectionTitleWithViewAll(text = stringResource(Res.string.home_recent), onViewAll = onOpenPlayHistory)
             }
             if (recent.isEmpty()) {
                 item(key = "recent-empty") {
                     Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                         BasicComponent(
-                            title = stringResource(R.string.home_recent_empty),
-                            summary = stringResource(R.string.home_recent_empty_summary),
+                            title = stringResource(Res.string.home_recent_empty),
+                            summary = stringResource(Res.string.home_recent_empty_summary),
                         )
                     }
                 }
@@ -175,14 +176,14 @@ fun HomePage(
         if (layout.homeFavoritesLimit > 0) {
         item(key = "favorites-title") {
             // Same title as the other sections, with "View all >" on the right opening the favorites page.
-            SectionTitleWithViewAll(text = stringResource(R.string.home_favorites), onViewAll = onOpenAllFavorites)
+            SectionTitleWithViewAll(text = stringResource(Res.string.home_favorites), onViewAll = onOpenAllFavorites)
         }
         if (favorites.isEmpty()) {
             item(key = "favorites-empty") {
                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                     BasicComponent(
-                        title = stringResource(R.string.home_favorites_empty),
-                        summary = stringResource(R.string.home_favorites_empty_summary),
+                        title = stringResource(Res.string.home_favorites_empty),
+                        summary = stringResource(Res.string.home_favorites_empty_summary),
                     )
                 }
             }
@@ -204,7 +205,7 @@ fun HomePage(
         }
 
         if (layout.homeAddedLimit > 0 && hasMediaPermission && library.items.isNotEmpty()) {
-            item(key = "added-title") { SmallTitle(text = stringResource(R.string.home_recent_added)) }
+            item(key = "added-title") { SmallTitle(text = stringResource(Res.string.home_recent_added)) }
             val limit = layout.homeAddedLimit
             val addedPages = library.items.take(limit * HOME_MAX_PAGES).chunked(limit)
             item(key = "added") {
@@ -219,18 +220,18 @@ fun HomePage(
         }
 
         if (layout.homeLibraryVisible) {
-            item(key = "library-title") { SmallTitle(text = stringResource(R.string.home_library)) }
+            item(key = "library-title") { SmallTitle(text = stringResource(Res.string.home_library)) }
             item(key = "library") {
                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                     when {
                         libraryLoading && library.isEmpty -> BasicComponent(
-                            title = stringResource(R.string.home_library_scanning),
+                            title = stringResource(Res.string.home_library_scanning),
                             endActions = { InfiniteProgressIndicator() },
                         )
 
                         !hasMediaPermission -> BasicComponent(
-                            title = stringResource(R.string.media_permission_title),
-                            summary = stringResource(R.string.media_permission_summary),
+                            title = stringResource(Res.string.media_permission_title),
+                            summary = stringResource(Res.string.media_permission_summary),
                             startAction = {
                                 Icon(
                                     imageVector = MiuixIcons.Symbol.Folder.toImageVector(),
@@ -241,7 +242,7 @@ fun HomePage(
                             },
                             endActions = {
                                 TextButton(
-                                    text = stringResource(R.string.media_permission_grant),
+                                    text = stringResource(Res.string.media_permission_grant),
                                     onClick = onRequestPermission,
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                 )
@@ -250,26 +251,26 @@ fun HomePage(
                         )
 
                         library.isEmpty -> BasicComponent(
-                            title = stringResource(R.string.home_library_empty),
-                            summary = stringResource(R.string.home_library_empty_summary),
+                            title = stringResource(Res.string.home_library_empty),
+                            summary = stringResource(Res.string.home_library_empty_summary),
                         )
 
                         else -> {
                             LibraryArrow(
-                                title = stringResource(R.string.browse_videos),
-                                summary = pluralStringResource(R.plurals.media_count_videos, library.videos.size, library.videos.size),
+                                title = stringResource(Res.string.browse_videos),
+                                summary = pluralStringResource(Res.plurals.media_count_videos, library.videos.size, library.videos.size),
                                 icon = MiuixIcons.Symbol.Video,
                                 onClick = { onOpenLibrary(LibraryKind.Videos) },
                             )
                             LibraryArrow(
-                                title = stringResource(R.string.browse_music),
-                                summary = pluralStringResource(R.plurals.media_count_music, library.music.size, library.music.size),
+                                title = stringResource(Res.string.browse_music),
+                                summary = pluralStringResource(Res.plurals.media_count_music, library.music.size, library.music.size),
                                 icon = MiuixIcons.Symbol.Music1,
                                 onClick = { onOpenLibrary(LibraryKind.Music) },
                             )
                             LibraryArrow(
-                                title = stringResource(R.string.browse_folders),
-                                summary = pluralStringResource(R.plurals.media_count_folders, library.folders.size, library.folders.size),
+                                title = stringResource(Res.string.browse_folders),
+                                summary = pluralStringResource(Res.plurals.media_count_folders, library.folders.size, library.folders.size),
                                 icon = MiuixIcons.Symbol.Folder,
                                 onClick = { onOpenLibrary(LibraryKind.Folders) },
                             )
@@ -283,8 +284,8 @@ fun HomePage(
             item(key = "all-hidden") {
                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                     BasicComponent(
-                        title = stringResource(R.string.home_all_hidden),
-                        summary = stringResource(R.string.home_all_hidden_summary),
+                        title = stringResource(Res.string.home_all_hidden),
+                        summary = stringResource(Res.string.home_all_hidden_summary),
                     )
                 }
             }
@@ -293,7 +294,7 @@ fun HomePage(
     if (onPullDown != null && pullProgress > 0.3f) {
         Text(
             text = stringResource(
-                if (pullProgress >= 1f) R.string.home_pull_release else R.string.home_pull_keep,
+                if (pullProgress >= 1f) Res.string.home_pull_release else Res.string.home_pull_keep,
             ),
             color = MiuixTheme.colorScheme.primary,
             fontSize = 15.sp,
@@ -356,139 +357,6 @@ private fun MediaPageContent(
     }
 }
 
-/** A favorite resolved against the current library, so local files show their real duration/artist. */
-internal data class ResolvedFavorite(
-    val item: FavoriteItem,
-    val media: MediaEntry?,
-    val description: String?,
-    val folderSummary: String?,
-)
-
-@Composable
-internal fun resolveFavorite(item: FavoriteItem, library: MediaLibrary): ResolvedFavorite = when (item.kind) {
-    FavoriteKind.LocalFolder -> {
-        val folder = library.folders.firstOrNull { it.path == item.target }
-        ResolvedFavorite(
-            item = item,
-            media = null,
-            description = null,
-            folderSummary = folder?.let {
-                pluralStringResource(R.plurals.media_count_items, it.items.size, it.items.size)
-            },
-        )
-    }
-
-    FavoriteKind.RemoteFolder -> ResolvedFavorite(
-        item = item,
-        media = null,
-        description = null,
-        folderSummary = stringResource(R.string.home_favorite_network_folder),
-    )
-
-    FavoriteKind.VodSite -> ResolvedFavorite(
-        item = item,
-        media = null,
-        description = null,
-        folderSummary = stringResource(R.string.network_subtab_sites),
-    )
-
-    FavoriteKind.VodLive -> ResolvedFavorite(
-        item = item,
-        media = null,
-        description = null,
-        folderSummary = stringResource(R.string.network_subtab_iptv),
-    )
-
-    FavoriteKind.EmbyTitle, FavoriteKind.VodTitle -> ResolvedFavorite(
-        item = item,
-        media = favoriteMediaEntry(item, "title:${item.key}").copy(title = item.name, fileName = item.name),
-        description = stringResource(R.string.media_type_video),
-        folderSummary = null,
-    )
-
-    FavoriteKind.LocalMedia -> {
-        val entry = library.items.firstOrNull { it.uri == item.target } ?: favoriteMediaEntry(item, item.target)
-        ResolvedFavorite(item = item, media = entry, description = null, folderSummary = null)
-    }
-
-    FavoriteKind.DiscoverSheet, FavoriteKind.DiscoverArtist -> ResolvedFavorite(
-        item = item,
-        media = favoriteMediaEntry(item, "discover:${item.key}").copy(title = item.name, fileName = item.name, artist = item.artist),
-        description = stringResource(
-            when {
-                item.kind == FavoriteKind.DiscoverArtist -> R.string.discover_artist
-                item.target.startsWith("t:") -> R.string.discover_chart
-                item.target.startsWith("a:") -> R.string.discover_album
-                else -> R.string.discover_playlist
-            },
-        ),
-        folderSummary = null,
-    )
-
-    FavoriteKind.NetworkSong -> ResolvedFavorite(
-        item = item,
-        media = favoriteMediaEntry(item, "netfav:${item.key}").copy(artist = item.artist, folderName = item.name),
-        description = null,
-        folderSummary = null,
-    )
-
-    FavoriteKind.RemoteFile -> ResolvedFavorite(
-        item = item,
-        media = favoriteMediaEntry(item, item.thumbnailUri ?: item.target),
-        description = stringResource(if (item.isVideo) R.string.media_type_video else R.string.media_type_music),
-        folderSummary = null,
-    )
-}
-
-/** The cover of a favorited site song or title poster (loaded from its URL); null for every other favorite, which draws its own. */
-internal fun favoriteArtwork(item: FavoriteItem): (@Composable (Modifier, androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit)? =
-    if (item.kind == FavoriteKind.NetworkSong || item.kind == FavoriteKind.EmbyTitle || item.kind == FavoriteKind.VodTitle ||
-        item.kind == FavoriteKind.DiscoverSheet || item.kind == FavoriteKind.DiscoverArtist
-    ) {
-        { modifier, cornerRadius, iconSize ->
-            val context = androidx.compose.ui.platform.LocalContext.current
-            com.rosenii.player.ui.CoverUrlImage(
-                url = item.thumbnailUri,
-                resolveKey = "lazy:${item.key}",
-                resolveUrl = if (item.kind == FavoriteKind.NetworkSong && item.thumbnailUri == null &&
-                    com.rosenii.player.network.MusicPluginEngine.isAudioSiteKey(item.siteKey)
-                ) {
-                    {
-                        com.rosenii.player.network.NetSongMeta.lazyCoverUrl(
-                            context, item.siteKey, item.target, item.name, item.artist, item.extra,
-                        )
-                    }
-                } else {
-                    null
-                },
-                modifier = modifier,
-                cornerRadius = cornerRadius,
-                iconSize = iconSize,
-                // A site song's cover found by "Get cover & lyrics" is kept on disk under the song's identity.
-                fetchedCoverKey = if (item.kind == FavoriteKind.NetworkSong) "net:${item.siteKey}:${item.target}" else null,
-            )
-        }
-    } else {
-        null
-    }
-
-/** Placeholder entry for a favorite the library does not currently list (offline, deleted or no permission). */
-private fun favoriteMediaEntry(item: FavoriteItem, uri: String) = MediaEntry(
-    id = 0L,
-    uri = uri,
-    fileName = item.name,
-    title = item.name.substringBeforeLast('.', item.name),
-    artist = null,
-    album = null,
-    durationMs = 0L,
-    dateAddedMs = 0L,
-    sizeBytes = 0L,
-    mimeType = null,
-    folderPath = "",
-    folderName = "",
-    isVideo = item.isVideo,
-)
-
 /** One page of favorites (folders and files mixed) in the layout chosen in Settings. */
 @Composable
 private fun FavoritesPageContent(
@@ -505,7 +373,7 @@ private fun FavoritesPageContent(
                 val item = favorite.item
                 if (item.isFolder) {
                     FolderRowCard(
-                        name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                        name = item.name.ifBlank { stringResource(Res.string.media_unknown_folder) },
                         summary = favorite.folderSummary,
                         onClick = { onOpen(item) },
                         onLongClick = { onManage(item) },
@@ -541,7 +409,7 @@ private fun FavoritesPageContent(
                         val media = favorite.media
                         if (item.isFolder) {
                             FolderGridCard(
-                                name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                                name = item.name.ifBlank { stringResource(Res.string.media_unknown_folder) },
                                 summary = favorite.folderSummary,
                                 onClick = { onOpen(item) },
                                 onLongClick = { onManage(item) },
@@ -641,7 +509,7 @@ private fun RecentGridCard(
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
-                        contentDescription = stringResource(R.string.home_recent_remove),
+                        contentDescription = stringResource(Res.string.home_recent_remove),
                         tint = Color.White,
                         modifier = Modifier.size(16.dp),
                     )
@@ -735,7 +603,7 @@ private fun RecentRow(
             IconButton(onClick = onRemove) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
-                    contentDescription = stringResource(R.string.home_recent_remove),
+                    contentDescription = stringResource(Res.string.home_recent_remove),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                     modifier = Modifier.size(20.dp),
                 )
@@ -815,7 +683,7 @@ fun HomeSearchResults(
 
     val contentTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SearchResultsTopGap
     if (recentHits.isEmpty() && favoriteHits.isEmpty() && addedHits.isEmpty()) {
-        SearchHint(stringResource(R.string.search_empty), contentTop)
+        SearchHint(stringResource(Res.string.search_empty), contentTop)
         return
     }
 
@@ -827,7 +695,7 @@ fun HomeSearchResults(
     ) {
         val grid = layout.fileLayout == FileLayout.Grid
         if (recentHits.isNotEmpty()) {
-            item(key = "search-recent-title") { SmallTitle(text = stringResource(R.string.home_recent)) }
+            item(key = "search-recent-title") { SmallTitle(text = stringResource(Res.string.home_recent)) }
             if (grid) {
                 items(
                     items = recentHits.chunked(2),
@@ -850,7 +718,7 @@ fun HomeSearchResults(
             }
         }
         if (favoriteHits.isNotEmpty()) {
-            item(key = "search-favorites-title") { SmallTitle(text = stringResource(R.string.home_favorites)) }
+            item(key = "search-favorites-title") { SmallTitle(text = stringResource(Res.string.home_favorites)) }
             if (grid) {
                 items(
                     items = favoriteHits.chunked(2),
@@ -868,7 +736,7 @@ fun HomeSearchResults(
                             val media = favorite.media
                             if (item.isFolder) {
                                 FolderGridCard(
-                                    name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                                    name = item.name.ifBlank { stringResource(Res.string.media_unknown_folder) },
                                     summary = favorite.folderSummary,
                                     onClick = { onOpenFavorite(item) },
                                     sourceRoute = folderSourceRoute(item),
@@ -897,7 +765,7 @@ fun HomeSearchResults(
                     val media = favorite.media
                     if (item.isFolder) {
                         FolderRowCard(
-                            name = item.name.ifBlank { stringResource(R.string.media_unknown_folder) },
+                            name = item.name.ifBlank { stringResource(Res.string.media_unknown_folder) },
                             summary = favorite.folderSummary,
                             onClick = { onOpenFavorite(item) },
                             sourceRoute = folderSourceRoute(item),
@@ -918,7 +786,7 @@ fun HomeSearchResults(
             }
         }
         if (addedHits.isNotEmpty()) {
-            item(key = "search-added-title") { SmallTitle(text = stringResource(R.string.home_recent_added)) }
+            item(key = "search-added-title") { SmallTitle(text = stringResource(Res.string.home_recent_added)) }
             mediaItems(entries = addedHits, layout = layout.fileLayout, onClick = onPlayMedia)
         }
     }
@@ -962,7 +830,7 @@ private fun SectionTitleWithViewAll(text: String, onViewAll: () -> Unit) {
                 .padding(vertical = 6.dp, horizontal = 2.dp),
         ) {
             Text(
-                text = stringResource(R.string.emby_view_all),
+                text = stringResource(Res.string.emby_view_all),
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 fontSize = 14.sp,
                 maxLines = 1,

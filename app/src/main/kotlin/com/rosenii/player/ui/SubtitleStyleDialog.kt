@@ -72,20 +72,6 @@ private fun RowTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * Title on the left, a Miuix switch on the right. Drawn here instead of with SwitchPreference, whose own side
- * padding pushed it away from the left / right edges the other rows use.
- */
-@Composable
-internal fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RowTitle(text = title, modifier = Modifier.weight(1f).padding(end = 12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
 
 /**
  * Glass dialog for the subtitle look: ASS override, font colour, outline colour and width, size and position.
@@ -213,53 +199,6 @@ private fun BorderWidthRow(width: Float, onChange: (Float) -> Unit) {
     }
 }
 
-/** Label (with an optional value under it) and a glass slider. */
-@Composable
-internal fun SliderRow(
-    label: String,
-    valueText: String?,
-    fraction: Float,
-    glass: top.yukonga.miuix.kmp.material.GlassStyle,
-    onFraction: (Float) -> Unit,
-    onReset: (() -> Unit)? = null,
-) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.width(LabelWidth)) {
-            RowTitle(text = label)
-            if (valueText != null) {
-                Text(text = valueText, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = RowValueSize)
-            }
-        }
-        GlassSlider(
-            fraction = fraction,
-            onFractionChange = onFraction,
-            onFractionChangeFinished = {},
-            backdrop = null,
-            style = glass,
-            modifier = Modifier.weight(1f),
-            playedColor = MiuixTheme.colorScheme.primary,
-            fallbackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.15f),
-        )
-        if (onReset != null) SliderResetButton(onClick = onReset)
-    }
-}
-
-/** Bottom buttons of both dialogs: reset on the left, save (closes the dialog) on the right. */
-@Composable
-internal fun ResetSaveButtons(onReset: () -> Unit, onSave: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        GlassDialogButton(onClick = onReset, modifier = Modifier.weight(1f)) {
-            Text(text = stringResource(R.string.music_reset), style = MiuixTheme.textStyles.button)
-        }
-        // The dialog's own primary (theme-blue) button role.
-        GlassDialogButton(onClick = onSave, modifier = Modifier.weight(1f), role = GlassDialogButtonRole.Primary) {
-            Text(text = stringResource(R.string.action_save), style = MiuixTheme.textStyles.button)
-        }
-    }
-}
 
 /** "HEX: #AARRGGBB" field under the palette. Applies as soon as 6 (opaque) or 8 hex digits are typed. */
 @Composable

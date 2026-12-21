@@ -429,9 +429,6 @@ private fun InlineSearchField(search: DiscoverBarSearch, onSurface: Color) {
 /** How much room a list needs under its last item so the floating bar does not cover it. */
 val FloatingBarClearance = 120.dp
 
-/** True while the Music page, as the Home tab, shows the floating player bar: its 歌单 and search buttons are then in the bar, not the top bar. */
-val LocalMusicHomeBar = androidx.compose.runtime.compositionLocalOf { false }
-
 /**
  * Wraps the results of a search overlay with the floating player bar at the bottom: the bar blurs the results under
  * it, its right button closes the search ([onClose]) and its left button (home, or 歌单 when [onPlaylists] is set)

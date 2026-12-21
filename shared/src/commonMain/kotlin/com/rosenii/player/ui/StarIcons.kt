@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 // Miuix ships no filled star symbol, so the favourite button draws its own pair.
 
 /** Filled star: the track is a favourite. */
-internal val StarFillIcon: ImageVector by lazy {
+val StarFillIcon: ImageVector by lazy {
     ImageVector.Builder("StarFill", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = SolidColor(Color.Black),
@@ -36,7 +36,7 @@ internal val StarFillIcon: ImageVector by lazy {
 }
 
 /** Outlined star: the track is not a favourite. */
-internal val StarOutlineIcon: ImageVector by lazy {
+val StarOutlineIcon: ImageVector by lazy {
     ImageVector.Builder("StarOutline", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = null,
@@ -61,7 +61,7 @@ internal val StarOutlineIcon: ImageVector by lazy {
 }
 
 /** Download: an arrow into a tray. Miuix has no download symbol, so the music screen draws its own. */
-internal val DownloadIcon: ImageVector by lazy {
+val DownloadIcon: ImageVector by lazy {
     ImageVector.Builder("Download", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = null,
@@ -82,7 +82,7 @@ internal val DownloadIcon: ImageVector by lazy {
 }
 
 /** Clock with a hand turning back: the listening history entry on the Music page. */
-internal val HistoryIcon: ImageVector by lazy {
+val HistoryIcon: ImageVector by lazy {
     ImageVector.Builder("History", 24.dp, 24.dp, 24f, 24f).apply {
         path(
             fill = null,

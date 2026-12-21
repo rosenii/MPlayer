@@ -4,7 +4,7 @@ package com.rosenii.player.library
 
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
-import platform.Foundation.NSURL
+import platform.Foundation.*
 import platform.PhotosUI.PHPickerConfiguration
 import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
@@ -43,6 +43,30 @@ fun pickMediaFiles(onImported: () -> Unit) {
         var any = false
         urls.forEach { if (MediaStorage.importFile(it, move = true)) any = true }
         if (any) onImported()
+    }
+    activeDelegate = delegate
+    picker.delegate = delegate
+    presenter.presentViewController(picker, animated = true, completion = null)
+}
+
+/** Read a single copied subscription without importing it into the media library. */
+fun pickSubscriptionFile(onResult: (String?) -> Unit) {
+    val presenter = topViewController() ?: return onResult(null)
+    val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOfNotNull(UTTypeData), asCopy = true)
+    picker.allowsMultipleSelection = false
+    val delegate = FilePickerDelegate { urls ->
+        val path = urls.singleOrNull()?.path
+        val file = path?.let { NSFileHandle.fileHandleForReadingAtPath(it) }
+        val limit = 4UL * 1024UL * 1024UL
+        val text = try {
+            file?.readDataOfLength(limit + 1UL)?.takeIf { it.length <= limit }?.let {
+                NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString()
+                    ?.removePrefix("\uFEFF")?.trim()?.takeIf(String::isNotEmpty)
+            }
+        } finally {
+            file?.closeFile()
+        }
+        onResult(text)
     }
     activeDelegate = delegate
     picker.delegate = delegate

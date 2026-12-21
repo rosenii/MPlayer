@@ -8,12 +8,14 @@ on:
     branches: [main]
     paths:
       - "shared/**"
+      - "app/src/main/resources/musicfree/**"
       - "iosApp/**"
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - "gradle.properties"
       - "gradle/**"
       - "scripts/publish-miuix-main.sh"
+      - "scripts/check-shared.py"
       - ".github/workflows/ios.yml"
 
 jobs:
@@ -22,6 +24,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+
+      - name: Validate shared source layout
+        run: python3 scripts/check-shared.py
 
       - uses: actions/setup-java@v4
         with:
@@ -57,7 +62,27 @@ jobs:
       - name: Check the iOS klibs were published
         run: |
           ls ~/.m2/repository/top/yukonga/miuix/kmp/ | tr '\n' ' '; echo
-          find ~/.m2/repository/top/yukonga/miuix/kmp -iname '*ios*' -maxdepth 2 | sort
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          root = Path.home() / '.m2/repository/top/yukonga/miuix/kmp'
+          targets = list(root.glob('*iosarm64*/*.*/**/*.klib')) or list(root.glob('*iosarm64*/**/*.klib'))
+          if not targets:
+              raise SystemExit('Missing Miuix iOS arm64 klibs')
+          print('Verified', len(targets), 'device libraries')
+          PYTHON
+
+      - name: Run offline MusicFree smoke tests on Apple Silicon
+        run: |
+          test "$(uname -m)" = arm64
+          bash gradlew :shared:iosSimulatorArm64Test --no-daemon --stacktrace
+          python3 - <<'PYTHON'
+          import pathlib, xml.etree.ElementTree as ET
+          reports = pathlib.Path('shared/build/test-results/iosSimulatorArm64Test')
+          cases = [case for path in reports.glob('*.xml') for case in ET.parse(path).iter('testcase')
+                   if 'MusicFreeSmokeTest' in case.get('classname', '') and not list(case.iter('skipped'))]
+          if len(cases) < 2:
+              raise SystemExit('Expected two MusicFree smoke tests to run')
+          PYTHON
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -76,6 +101,13 @@ jobs:
             -derivedDataPath build \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Verify packaged MusicFree modules
+        working-directory: iosApp
+        run: |
+          for src in ../app/src/main/resources/musicfree/*.js; do
+            cmp "$src" "build/Build/Products/Release-iphoneos/MPlayer.app/musicfree/$(basename "$src")"
+          done
 
       - name: Package .ipa
         working-directory: iosApp

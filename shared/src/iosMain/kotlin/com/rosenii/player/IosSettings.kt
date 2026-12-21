@@ -23,6 +23,8 @@ data class IosPlaybackSettings(
     /** Seconds skipped by the intro/outro buttons of the video player; 0 hides the button. */
     val skipIntroSec: Int = 0,
     val skipOutroSec: Int = 0,
+    /** Prefer skip times marked by the network source (Emby chapters), as on Android. */
+    val skipPreferSource: Boolean = true,
 ) {
     companion object {
         const val KEY_RESUME = "resume_playback"
@@ -35,6 +37,7 @@ data class IosPlaybackSettings(
         const val KEY_KEEP_SCREEN = "ios_keep_screen_on"
         const val KEY_SKIP_INTRO = "ios_skip_intro"
         const val KEY_SKIP_OUTRO = "ios_skip_outro"
+        const val KEY_SKIP_PREFER_SOURCE = "skip_prefer_source"
 
         fun read(store: KeyValueStore): IosPlaybackSettings = IosPlaybackSettings(
             resumePlayback = store.getBoolean(KEY_RESUME, true),
@@ -47,6 +50,7 @@ data class IosPlaybackSettings(
             keepScreenOn = store.getBoolean(KEY_KEEP_SCREEN, true),
             skipIntroSec = store.getInt(KEY_SKIP_INTRO, 0).coerceIn(0, 300),
             skipOutroSec = store.getInt(KEY_SKIP_OUTRO, 0).coerceIn(0, 300),
+            skipPreferSource = store.getBoolean(KEY_SKIP_PREFER_SOURCE, true),
         )
 
         fun write(store: KeyValueStore, settings: IosPlaybackSettings) {
@@ -61,6 +65,88 @@ data class IosPlaybackSettings(
                 .putBoolean(KEY_KEEP_SCREEN, settings.keepScreenOn)
                 .putInt(KEY_SKIP_INTRO, settings.skipIntroSec)
                 .putInt(KEY_SKIP_OUTRO, settings.skipOutroSec)
+                .putBoolean(KEY_SKIP_PREFER_SOURCE, settings.skipPreferSource)
+                .apply()
+        }
+    }
+}
+
+
+/**
+ * The remaining Settings rows that Android keeps in its "settings" preferences and that do not belong to
+ * the player/layout itself. They are persisted here so the shared settings UI shows the same saved choices on iOS.
+ */
+@Immutable
+data class IosMiscSettings(
+    val proUnlocked: Boolean = false,
+    val renderMode: Int = 0,
+    val autoPip: Boolean = true,
+    val defaultChannel: Int = 0,
+    val autoFetchSongMeta: Boolean = true,
+    val searchQueueMode: Int = 0,
+    val netMusicQuality: Int = 0,
+    val netMusicCacheMb: Int = 0,
+    val spiderPopupMode: Int = 1,
+    val customDnsChoice: Int = 0,
+    val customDnsUrl: String = "",
+    val privateHideMode: Int = 0,
+    val media3Enabled: Boolean = false,
+    val debugEnabled: Boolean = true,
+    /** Page chosen as the app's Home (same choices as Android's HomePages), or null for the normal Home. */
+    val homePage: String = "",
+) {
+    companion object {
+        private const val KEY_PRO = "pro_unlocked"
+        private const val KEY_RENDER = "ios_render_mode"
+        private const val KEY_AUTO_PIP = "auto_pip"
+        private const val KEY_CHANNEL = "audio_channel_mode"
+        private const val KEY_AUTO_META = "ios_auto_fetch_song_meta"
+        private const val KEY_SEARCH_QUEUE = "search_queue_mode"
+        private const val KEY_QUALITY = "ios_net_music_quality"
+        private const val KEY_CACHE_MB = "ios_net_music_cache_mb"
+        private const val KEY_SPIDER = "spider_popup_mode"
+        private const val KEY_DNS_CHOICE = "custom_dns_choice"
+        private const val KEY_DNS_URL = "custom_dns_url"
+        private const val KEY_PRIVATE_HIDE = "private_hide_mode"
+        private const val KEY_MEDIA3 = "ios_media3_enabled"
+        private const val KEY_DEBUG = "debug_log_enabled"
+        private const val KEY_HOME_PAGE = "ios_home_page"
+
+        fun read(store: KeyValueStore): IosMiscSettings = IosMiscSettings(
+            proUnlocked = store.getBoolean(KEY_PRO, false),
+            renderMode = store.getInt(KEY_RENDER, 0).coerceIn(0, 1),
+            autoPip = store.getBoolean(KEY_AUTO_PIP, true),
+            defaultChannel = store.getInt(KEY_CHANNEL, 0).coerceIn(0, 2),
+            autoFetchSongMeta = store.getBoolean(KEY_AUTO_META, true),
+            searchQueueMode = store.getInt(KEY_SEARCH_QUEUE, 0).coerceIn(0, 2),
+            netMusicQuality = store.getInt(KEY_QUALITY, 0).coerceIn(0, 4),
+            netMusicCacheMb = store.getInt(KEY_CACHE_MB, 0).coerceIn(0, 1000),
+            spiderPopupMode = store.getInt(KEY_SPIDER, 1).coerceIn(0, 2),
+            customDnsChoice = store.getInt(KEY_DNS_CHOICE, 0).coerceIn(0, 6),
+            customDnsUrl = store.getString(KEY_DNS_URL, "").orEmpty(),
+            privateHideMode = store.getInt(KEY_PRIVATE_HIDE, 0).coerceIn(0, 1),
+            media3Enabled = store.getBoolean(KEY_MEDIA3, false),
+            debugEnabled = store.getBoolean(KEY_DEBUG, true),
+            homePage = store.getString(KEY_HOME_PAGE, "").orEmpty(),
+        )
+
+        fun write(store: KeyValueStore, settings: IosMiscSettings) {
+            store.edit()
+                .putBoolean(KEY_PRO, settings.proUnlocked)
+                .putInt(KEY_RENDER, settings.renderMode)
+                .putBoolean(KEY_AUTO_PIP, settings.autoPip)
+                .putInt(KEY_CHANNEL, settings.defaultChannel)
+                .putBoolean(KEY_AUTO_META, settings.autoFetchSongMeta)
+                .putInt(KEY_SEARCH_QUEUE, settings.searchQueueMode)
+                .putInt(KEY_QUALITY, settings.netMusicQuality)
+                .putInt(KEY_CACHE_MB, settings.netMusicCacheMb)
+                .putInt(KEY_SPIDER, settings.spiderPopupMode)
+                .putInt(KEY_DNS_CHOICE, settings.customDnsChoice)
+                .putString(KEY_DNS_URL, settings.customDnsUrl)
+                .putInt(KEY_PRIVATE_HIDE, settings.privateHideMode)
+                .putBoolean(KEY_MEDIA3, settings.media3Enabled)
+                .putBoolean(KEY_DEBUG, settings.debugEnabled)
+                .putString(KEY_HOME_PAGE, settings.homePage)
                 .apply()
         }
     }

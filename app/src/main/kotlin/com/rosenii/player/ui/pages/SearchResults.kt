@@ -78,10 +78,6 @@ import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Gap between the search input capsule and the first result row. */
-val SearchResultsTopGap: Dp = GlassSearchOverlayDefaults.BarHeight +
-    GlassSearchOverlayDefaults.VerticalPadding * 2f + 12.dp
-
 /** Typing pauses this long before the bound sites are asked (a spider call per keystroke would be wasteful). */
 private const val NETWORK_DEBOUNCE_MS = 450L
 private const val AUDIO_DEBOUNCE_MS = 300L
@@ -108,24 +104,7 @@ fun SearchResults(
         MusicSearchResults(query, state, layout, library, hasMediaPermission, network, bottomPadding, onPlay)
         return
     }
-    val results = remember(query, library) { library.search(query) }
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val contentTop = topInset + SearchResultsTopGap
-    when {
-        !hasMediaPermission -> SearchHint(stringResource(R.string.search_permission), contentTop)
-        results.isEmpty() -> SearchHint(stringResource(R.string.search_empty), contentTop)
-        else -> {
-            // Only touch the list state while the result list is attached.
-            LaunchedEffect(query) { state.scrollToItem(0) }
-            LazyColumn(
-                state = state,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = contentTop, bottom = 24.dp),
-            ) {
-                mediaItems(entries = results, layout = layout, onClick = onPlay)
-            }
-        }
-    }
+    LocalSearchResults(query, state, layout, library, hasMediaPermission, bottomPadding, onPlay)
 }
 
 /** Tabs of the music search, in this order: 本地 / 音源 / 站点. */
@@ -403,15 +382,3 @@ private fun MusicSearchResults(
     }
 }
 
-@Composable
-internal fun SearchHint(text: String, topPadding: Dp) {
-    Box(
-        modifier = Modifier.fillMaxSize().padding(top = topPadding + 24.dp),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Text(
-            text = text,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-    }
-}

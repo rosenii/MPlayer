@@ -1008,20 +1008,8 @@ internal fun MusicPlayerScreen(
             }
         }
         // Seek bar with elapsed / remaining time.
-        GlassSlider(
-            fraction = dragFraction ?: if (knownDuration) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
-            onFractionChange = onSeekDrag,
-            onFractionChangeFinished = onSeekFinished,
-            backdrop = backdrop,
-            style = style,
-            enabled = knownDuration,
-            thickness = SliderHeight,
-            draggingThickness = SliderHeight + 4.dp,
-            playedColor = accentLight,
-            bufferedColor = accentLight.copy(alpha = 0.35f),
-            fallbackColor = trackColor,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        PlaybackSeekBar(positionMs, durationMs, dragFraction, knownDuration, onSeekDrag, onSeekFinished,
+            backdrop, style, accentLight, trackColor)
         Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -21,18 +20,21 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.library.LocalMedia
+import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.media_type_music
 import com.rosenii.player.resources.media_type_video
 import com.rosenii.player.resources.player_back
 import com.rosenii.player.ui.AppGlass
-import com.rosenii.player.ui.PageList
+import com.rosenii.player.ui.MediaArtworkLoader
 import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.formatDuration
 import com.rosenii.player.library.formatFileSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
+import platform.Foundation.NSData
+import platform.Foundation.NSURL
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -116,31 +118,17 @@ fun IosMediaRow(
     onMore: (() -> Unit)? = null,
     moreLabel: String = "⋯",
 ) {
-    Card(modifier = Modifier.padding(horizontal = com.rosenii.player.ui.PageHorizontalPadding).padding(bottom = 8.dp)) {
-        BasicComponent(
-            title = media.title,
-            summary = summary,
-            onClick = onPlay,
-            endActions = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onToggleFavorite != null) {
-                        TextButton(
-                            text = if (favorite) "♥" else "♡",
-                            onClick = onToggleFavorite,
-                            modifier = Modifier.size(40.dp),
-                        )
-                    }
-                    if (onMore != null) {
-                        TextButton(
-                            text = moreLabel,
-                            onClick = onMore,
-                            modifier = Modifier.size(40.dp),
-                        )
-                    }
-                }
-            },
-        )
-    }
+    com.rosenii.player.ui.MediaRowCard(
+        entry = media.toMediaEntry(), description = summary, onClick = onPlay, onLongClick = onMore,
+        trailing = { modifier ->
+            Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+                if (onToggleFavorite != null) TextButton(
+                    text = if (favorite) "♥" else "♡", onClick = onToggleFavorite, modifier = Modifier.size(40.dp),
+                )
+                if (onMore != null) TextButton(text = moreLabel, onClick = onMore, modifier = Modifier.size(40.dp))
+            }
+        },
+    )
 }
 
 /** Type, artist/album or folder, duration and size in one line. */
@@ -177,4 +165,23 @@ fun IosHint(text: String, modifier: Modifier = Modifier) {
         fontSize = 13.sp,
         modifier = modifier.fillMaxWidth().padding(horizontal = com.rosenii.player.ui.PageHorizontalPadding).padding(vertical = 8.dp),
     )
+}
+
+/** iOS implementation of the shared [MediaArtworkLoader]: read embedded artwork from local files via AVAsset. */
+object IosMediaArtworkLoader : MediaArtworkLoader {
+    override suspend fun load(uri: String, isVideo: Boolean): Any? {
+        val path = when {
+            uri.startsWith("/") -> uri
+            else -> NSURL.URLWithString(uri)?.path
+        } ?: return null
+        if (!path.startsWith("/")) return null
+        return withContext(Dispatchers.Default) {
+            runCatching { MediaStorage.artwork(path) }.getOrNull()
+        }
+    }
+
+    @Composable
+    override fun Render(data: Any, modifier: Modifier) {
+        if (data is NSData) IosArtworkView(data, modifier)
+    }
 }

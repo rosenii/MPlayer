@@ -44,6 +44,8 @@ data class IosTrack(
     val sizeBytes: Long = 0L,
     val folder: String = "",
     val remote: Boolean = false,
+    val live: com.rosenii.player.network.LiveSession? = null,
+    val lanItem: (() -> AVPlayerItem?)? = null,
 )
 
 fun LocalMedia.toIosTrack(): IosTrack = IosTrack(
@@ -176,6 +178,20 @@ class IosPlaybackManager {
         loadCurrent(autoplay, startMs)
     }
 
+    /** Keep the rest of the queue intact, including manually appended tracks. */
+    fun selectLive(index: Int, sourceIndex: Int = 0) {
+        val session = currentTrack?.live ?: return
+        val next = session.copy(index = index, sourceIndex = sourceIndex)
+        val url = next.url ?: return
+        val target = queue.indexOfFirst { it.live?.channels === session.channels && it.live.index == index }
+        if (target < 0) return
+        queue = queue.toMutableList().apply {
+            this[target] = this[target].copy(id = url, url = url, live = next)
+        }
+        currentIndex = target
+        loadCurrent(autoplay = true)
+    }
+
     fun playTrack(track: IosTrack, startMs: Long = 0L, autoplay: Boolean = true) {
         playQueue(listOf(track), 0, startMs, autoplay)
     }
@@ -214,7 +230,13 @@ class IosPlaybackManager {
             error = "Invalid address"
             return
         }
-        val item = AVPlayerItem.playerItemWithURL(nsUrl)
+        val item = if (track.lanItem == null) AVPlayerItem.playerItemWithURL(nsUrl) else track.lanItem.invoke()
+        if (item == null) {
+            player.replaceCurrentItemWithPlayerItem(null)
+            status = PlayStatus.Failed
+            error = "Network media unavailable"
+            return
+        }
         item.audioTimePitchAlgorithm = AVAudioTimePitchAlgorithmSpectral
         player.replaceCurrentItemWithPlayerItem(item)
         pendingSeekMs = startMs.coerceAtLeast(0L)
@@ -365,6 +387,27 @@ class IosPlaybackManager {
             return
         }
         advance(fromEnd = true)
+    }
+
+    fun moveTrack(from: Int, to: Int) {
+        if (from !in queue.indices || to !in queue.indices || from == to) return
+        queue = queue.toMutableList().apply { add(to, removeAt(from)) }
+        currentIndex = com.rosenii.player.ui.movedPlaybackIndex(currentIndex, from, to)
+    }
+
+    fun removeTracks(indices: Set<Int>) {
+        val old = currentIndex
+        val keepPlaying = status == PlayStatus.Playing || status == PlayStatus.Loading
+        val remaining = queue.filterIndexed { index, _ -> index !in indices }
+        if (remaining.size == queue.size) return
+        queue = remaining
+        if (remaining.isEmpty()) {
+            currentIndex = -1
+            stop()
+            return
+        }
+        currentIndex = (old - indices.count { it in 0 until old }).coerceIn(0, remaining.lastIndex)
+        if (old in indices) loadCurrent(autoplay = keepPlaying)
     }
 
     fun removeAt(index: Int) {

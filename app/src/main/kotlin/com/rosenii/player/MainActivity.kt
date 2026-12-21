@@ -12,10 +12,20 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.rosenii.player.ui.AndroidMediaArtworkLoader
+import com.rosenii.player.ui.AndroidMediaVideoTagLoader
+import com.rosenii.player.ui.AudioQualityBadge
+import com.rosenii.player.ui.AndroidFavoriteArtwork
+import com.rosenii.player.ui.LocalMediaArtworkLoader
+import com.rosenii.player.ui.LocalMediaQualityBadge
+import com.rosenii.player.ui.LocalMediaVideoTagLoader
+import com.rosenii.player.ui.pages.LocalFavoriteArtwork
 import com.rosenii.player.ui.MPlayerApp
 
 class MainActivity : ComponentActivity() {
@@ -40,7 +50,20 @@ class MainActivity : ComponentActivity() {
         // A cold start from the notification (the activity was gone, the service kept playing).
         // The same intent is redelivered after a recreation, so it is only honoured on a fresh start.
         if (savedInstanceState == null) handleIntent(intent)
-        setContent { MPlayerApp(openPlayerRequest = openPlayerRequest, externalOpen = externalOpen) }
+        setContent {
+            val artworkLoader = remember { AndroidMediaArtworkLoader(applicationContext) }
+            val videoTagLoader = remember { AndroidMediaVideoTagLoader(applicationContext) }
+            CompositionLocalProvider(
+                LocalMediaArtworkLoader provides artworkLoader,
+                LocalMediaVideoTagLoader provides videoTagLoader,
+                LocalFavoriteArtwork provides AndroidFavoriteArtwork,
+                LocalMediaQualityBadge provides { entry, onClick, modifier ->
+                    AudioQualityBadge(entry, onClick, modifier)
+                },
+            ) {
+                MPlayerApp(openPlayerRequest = openPlayerRequest, externalOpen = externalOpen)
+            }
+        }
         if (savedInstanceState == null) showLastCrash()
         // The deferred start-up work (see StartupTasks) begins once the first frame is on screen.
         val decor = window.decorView

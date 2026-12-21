@@ -1,12 +1,10 @@
 package com.rosenii.player
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,11 +13,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.formatFileSize
-import com.rosenii.player.resources.*
-import com.rosenii.player.ui.LayoutSettings
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.action_cancel
+import com.rosenii.player.resources.home_library
+import com.rosenii.player.resources.media_delete
+import com.rosenii.player.resources.audio_output_title
+import com.rosenii.player.resources.cache_downloads_title
+import com.rosenii.player.resources.debug_title
+import com.rosenii.player.resources.gesture_title
+import com.rosenii.player.resources.ios_clear_library
+import com.rosenii.player.resources.ios_clear_library_summary
+import com.rosenii.player.resources.ios_clear_library_title
+import com.rosenii.player.resources.ios_library_stats
+import com.rosenii.player.resources.ios_settings_storage
+import com.rosenii.player.resources.media3_title
+import com.rosenii.player.resources.player_aspect_original
+import com.rosenii.player.resources.pro_locked_toast
+import com.rosenii.player.resources.pro_title
+import com.rosenii.player.resources.settings_auto_pip
+import com.rosenii.player.resources.settings_render
+import com.rosenii.player.resources.settings_skip_intro_outro
+import com.rosenii.player.resources.subtitle_style
 import com.rosenii.player.ui.PageHorizontalPadding
-import com.rosenii.player.ui.pages.CommonSettingsPage
+import com.rosenii.player.ui.pages.SettingsUiActions
+import com.rosenii.player.ui.pages.SettingsUiState
+import com.rosenii.player.ui.pages.SharedSettingsPage
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -30,11 +50,13 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Settings with the shared Appearance / Layout / About page plus the iOS playback and storage sections. */
+/**
+ * iOS settings: the same shared settings page as Android, with M Pro, video/music playback, advanced,
+ * appearance/layout/about and native dialogs. Unsupported Android-only pages show the same row and title
+ * with a native explanation.
+ */
 @Composable
 fun IosSettingsPage(
     state: IosAppState,
@@ -47,26 +69,190 @@ fun IosSettingsPage(
     onOpenAbout: () -> Unit,
     onClearLibrary: () -> Unit,
 ) {
-    val layout = state.layout
-    val playbackSettings = state.playbackSettings
+    var misc by remember { mutableStateOf(IosMiscSettings.read(state.store)) }
+    val updateMisc: (IosMiscSettings) -> Unit = {
+        misc = it
+        IosMiscSettings.write(state.store, it)
+    }
+    var showPro by remember { mutableStateOf(false) }
+    var showSkip by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    val aspectItems = listOf(
-        stringResource(Res.string.player_aspect_original),
-        stringResource(Res.string.player_aspect_fill),
-        stringResource(Res.string.player_aspect_crop),
-    )
-    val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-    val speedItems = speeds.map { if (it == 1f) "1.0×" else "${it}×" }
-    val speedIndex = speeds.indexOfFirst { kotlin.math.abs(it - playbackSettings.defaultSpeed) < 0.01f }.coerceAtLeast(0)
-    val skipChoices = listOf(0, 30, 60, 90, 120, 180)
-    val skipItems = skipChoices.map { if (it == 0) stringResource(Res.string.settings_off) else "$it s" }
+    var notice by remember { mutableStateOf<IosSettingsNotice?>(null) }
+    val zh = state.language == AppLanguage.SimplifiedChinese || state.language == AppLanguage.TraditionalChinese
+    fun explain(title: String, english: String, chinese: String) {
+        notice = IosSettingsNotice(title, if (zh) chinese else english)
+    }
+    val renderTitle = stringResource(Res.string.settings_render)
+    val autoPipTitle = stringResource(Res.string.settings_auto_pip)
+    val gestureTitle = stringResource(Res.string.gesture_title)
+    val subtitleTitle = stringResource(Res.string.subtitle_style)
+    val cacheTitle = stringResource(Res.string.cache_downloads_title)
+    val audioOutputTitle = stringResource(Res.string.audio_output_title)
+    val media3Title = stringResource(Res.string.media3_title)
+    val debugTitle = stringResource(Res.string.debug_title)
+    val proTitle = stringResource(Res.string.pro_title)
+    val proLocked = stringResource(Res.string.pro_locked_toast)
 
-    CommonSettingsPage(
-        state = listState,
+    if (showPro) {
+        IosProScreen(settings = misc, onChange = updateMisc, onBack = { showPro = false })
+        return
+    }
+
+    val activeHome = LibraryKind.entries.firstOrNull { it.name == misc.homePage }
+    val uiState = SettingsUiState(
+        proUnlocked = misc.proUnlocked,
+        activeHome = activeHome,
+        renderMode = misc.renderMode,
+        resumePlayback = state.playbackSettings.resumePlayback,
+        backgroundPlayback = state.playbackSettings.backgroundPlayback,
+        autoPip = misc.autoPip,
+        defaultAspect = state.playbackSettings.defaultAspect,
+        defaultChannel = misc.defaultChannel,
+        filterShortAudio = state.playbackSettings.filterShortAudio,
+        autoFetchSongMeta = misc.autoFetchSongMeta,
+        searchQueueMode = misc.searchQueueMode,
+        netMusicQuality = misc.netMusicQuality,
+        netMusicCacheMb = misc.netMusicCacheMb,
+        netMusicCacheSongs = null,
+        spiderPopupMode = misc.spiderPopupMode,
+        customDnsChoice = misc.customDnsChoice,
+        customDnsUrl = misc.customDnsUrl,
+        privateHideMode = misc.privateHideMode,
+        media3Enabled = misc.media3Enabled,
+        debugEnabled = misc.debugEnabled,
+    )
+    val actions = object : SettingsUiActions {
+        override fun onOpenPro() { showPro = true }
+        override fun onPickAppHome(kind: LibraryKind?) {
+            if (misc.proUnlocked) updateMisc(misc.copy(homePage = kind?.name.orEmpty())) else notice = IosSettingsNotice(proTitle, proLocked)
+        }
+        override fun onHomePullPrivateChange(enabled: Boolean) {
+            if (misc.proUnlocked) state.updateLayout(state.layout.copy(homePullPrivate = enabled)) else notice = IosSettingsNotice(proTitle, proLocked)
+        }
+        override fun onRenderModeChange(index: Int) {
+            explain(
+                renderTitle,
+                "iOS always renders video with AVPlayerLayer. SurfaceView/TextureView are Android-only.",
+                "iOS 端统一使用 AVPlayerLayer 渲染视频，SurfaceView / TextureView 仅适用于 Android。",
+            )
+        }
+        override fun onResumePlaybackChange(enabled: Boolean) {
+            state.updatePlaybackSettings(state.playbackSettings.copy(resumePlayback = enabled))
+        }
+        override fun onBackgroundPlaybackChange(enabled: Boolean) {
+            state.updatePlaybackSettings(state.playbackSettings.copy(backgroundPlayback = enabled))
+        }
+        override fun onAutoPipChange(enabled: Boolean) {
+            explain(
+                autoPipTitle,
+                "Picture-in-picture is not implemented in the iOS build yet. Video stops when the app goes to the background unless background playback is on.",
+                "iOS 版尚未实现画中画；未开启后台播放时，应用进入后台会暂停视频。",
+            )
+        }
+        override fun onOpenGestureSettings() {
+            explain(
+                gestureTitle,
+                "Custom gesture settings are Android-only in this build. iOS currently supports tap for controls and double-tap on the left/right side to seek 10 seconds.",
+                "手势设置页目前仅 Android 版提供。iOS 当前支持单击显示/隐藏控制栏、双击左右区域快退/快进 10 秒。",
+            )
+        }
+        override fun onOpenSubtitleStyle() {
+            if (misc.proUnlocked) {
+                explain(
+                    subtitleTitle,
+                    "Custom subtitle styling is Android-only in this build. iOS shows external LRC/SRT/VTT subtitles with the default style.",
+                    "自定义字幕样式目前仅 Android 版提供。iOS 使用默认样式显示外挂 LRC / SRT / VTT 字幕。",
+                )
+            } else {
+                notice = IosSettingsNotice(proTitle, proLocked)
+            }
+        }
+        override fun onDefaultAspectChange(index: Int) {
+            state.updatePlaybackSettings(state.playbackSettings.copy(defaultAspect = index.coerceIn(0, 2)))
+        }
+        override fun onDefaultChannelChange(index: Int) {
+            updateMisc(misc.copy(defaultChannel = index.coerceIn(0, 2)))
+        }
+        override fun onOpenSkipSettings() { showSkip = true }
+        override fun onFilterShortAudioChange(enabled: Boolean) {
+            state.updatePlaybackSettings(state.playbackSettings.copy(filterShortAudio = enabled))
+        }
+        override fun onMusicFlowChange(enabled: Boolean) {
+            state.updateLayout(state.layout.copy(musicFlowBackground = enabled))
+        }
+        override fun onMusicLyricsBlurChange(enabled: Boolean) {
+            if (misc.proUnlocked) state.updateLayout(state.layout.copy(musicLyricsBlur = enabled)) else notice = IosSettingsNotice(proTitle, proLocked)
+        }
+        override fun onAutoFetchSongMetaChange(enabled: Boolean) {
+            updateMisc(misc.copy(autoFetchSongMeta = enabled))
+        }
+        override fun onMusicMiniLyricsChange(enabled: Boolean) {
+            state.updateLayout(state.layout.copy(musicMiniLyrics = enabled))
+        }
+        override fun onSearchQueueModeChange(index: Int) {
+            updateMisc(misc.copy(searchQueueMode = index.coerceIn(0, 2)))
+        }
+        override fun onNetMusicQualityChange(index: Int) {
+            updateMisc(misc.copy(netMusicQuality = index.coerceIn(0, 4)))
+        }
+        override fun onNetMusicCacheChange(index: Int, megabytes: Int) {
+            updateMisc(misc.copy(netMusicCacheMb = megabytes))
+        }
+        override fun onClearNetMusicCache() {
+            updateMisc(misc.copy(netMusicCacheMb = misc.netMusicCacheMb))
+        }
+        override fun onOpenCacheDownloads() {
+            explain(
+                cacheTitle,
+                "Video downloads and the network music cache are not implemented in the iOS build.",
+                "iOS 版尚未实现视频下载和网络音乐缓存。",
+            )
+        }
+        override fun onSpiderPopupModeChange(index: Int) {
+            updateMisc(misc.copy(spiderPopupMode = index.coerceIn(0, 2)))
+        }
+        override fun onCustomDnsChange(choice: Int, customUrl: String?) {
+            updateMisc(
+                misc.copy(
+                    customDnsChoice = choice.coerceIn(0, 6),
+                    customDnsUrl = if (choice == 6 && customUrl != null) customUrl else misc.customDnsUrl,
+                ),
+            )
+        }
+        override fun onPrivateHideModeChange(index: Int) {
+            updateMisc(misc.copy(privateHideMode = index.coerceIn(0, 1)))
+        }
+        override fun onOpenAudioOutput() {
+            explain(
+                audioOutputTitle,
+                "Audio focus, volume balance, equalizer, effects and output sampling are Android-only in this build; iOS plays through AVAudioSession.",
+                "音频焦点、音量平衡、均衡器、音效和输出采样率目前仅 Android 版提供；iOS 通过 AVAudioSession 播放。",
+            )
+        }
+        override fun onOpenMedia3Settings() {
+            explain(
+                media3Title,
+                "iOS uses AVPlayer instead of Media3/ExoPlayer, so the Media3 options do not apply.",
+                "iOS 使用 AVPlayer 而不是 Media3 / ExoPlayer，因此 Media3 选项不适用。",
+            )
+        }
+        override fun onOpenDebug() {
+            explain(
+                debugTitle,
+                "The on-device debug log viewer is Android-only in this build.",
+                "本机调试日志页面目前仅 Android 版提供。",
+            )
+        }
+    }
+
+    SharedSettingsPage(
+        state = uiState,
+        actions = actions,
+        stateHolder = listState,
         scrollBehavior = scrollBehavior,
         contentPadding = contentPadding,
         backdrop = backdrop,
-        layout = layout,
+        layout = state.layout,
         onLayoutChange = state::updateLayout,
         themeMode = state.themeMode,
         onThemeModeChange = state::setThemeMode,
@@ -75,104 +261,7 @@ fun IosSettingsPage(
         versionName = versionName,
         onOpenGlassAppearance = onOpenGlassAppearance,
         onOpenAbout = onOpenAbout,
-        middle = {
-            item(key = "ios-video-title") { SmallTitle(text = stringResource(Res.string.settings_playback)) }
-            item(key = "ios-video") {
-                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_resume),
-                        summary = stringResource(Res.string.settings_resume_summary),
-                        checked = playbackSettings.resumePlayback,
-                        onCheckedChange = { state.updatePlaybackSettings(playbackSettings.copy(resumePlayback = it)) },
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_background_play),
-                        summary = stringResource(Res.string.settings_background_play_summary),
-                        checked = playbackSettings.backgroundPlayback,
-                        onCheckedChange = { state.updatePlaybackSettings(playbackSettings.copy(backgroundPlayback = it)) },
-                    )
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.settings_default_aspect),
-                        items = aspectItems,
-                        selectedIndex = playbackSettings.defaultAspect,
-                        onSelectedIndexChange = { state.updatePlaybackSettings(playbackSettings.copy(defaultAspect = it)) },
-                        backdrop = backdrop,
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.ios_auto_next),
-                        summary = stringResource(Res.string.ios_auto_next_summary),
-                        checked = playbackSettings.autoPlayNext,
-                        onCheckedChange = { state.updatePlaybackSettings(playbackSettings.copy(autoPlayNext = it)) },
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.ios_loop_video),
-                        summary = stringResource(Res.string.player_loop),
-                        checked = playbackSettings.loopVideo,
-                        onCheckedChange = { state.updatePlaybackSettings(playbackSettings.copy(loopVideo = it)) },
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.player_keep_screen_on),
-                        checked = playbackSettings.keepScreenOn,
-                        onCheckedChange = { state.updatePlaybackSettings(playbackSettings.copy(keepScreenOn = it)) },
-                    )
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.player_skip_intro_outro) + " · " + stringResource(Res.string.skip_intro),
-                        items = skipItems,
-                        selectedIndex = skipChoices.indexOf(playbackSettings.skipIntroSec).coerceAtLeast(0),
-                        onSelectedIndexChange = {
-                            state.updatePlaybackSettings(playbackSettings.copy(skipIntroSec = skipChoices.getOrElse(it) { 0 }))
-                        },
-                        backdrop = backdrop,
-                    )
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.player_skip_intro_outro) + " · " + stringResource(Res.string.skip_outro),
-                        items = skipItems,
-                        selectedIndex = skipChoices.indexOf(playbackSettings.skipOutroSec).coerceAtLeast(0),
-                        onSelectedIndexChange = {
-                            state.updatePlaybackSettings(playbackSettings.copy(skipOutroSec = skipChoices.getOrElse(it) { 0 }))
-                        },
-                        backdrop = backdrop,
-                    )
-                }
-            }
-            item(key = "ios-music-title") { SmallTitle(text = stringResource(Res.string.settings_music_playback)) }
-            item(key = "ios-music") {
-                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.player_speed) + " · " + stringResource(Res.string.audio_speed),
-                        items = speedItems,
-                        selectedIndex = speedIndex,
-                        onSelectedIndexChange = {
-                            state.updatePlaybackSettings(playbackSettings.copy(defaultSpeed = speeds.getOrElse(it) { 1f }))
-                        },
-                        backdrop = backdrop,
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_filter_short_audio),
-                        summary = stringResource(Res.string.settings_filter_short_audio_summary),
-                        checked = playbackSettings.filterShortAudio,
-                        onCheckedChange = { state.updatePlaybackSettings(playbackSettings.copy(filterShortAudio = it)) },
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_music_flow),
-                        summary = stringResource(Res.string.settings_music_flow_summary),
-                        checked = layout.musicFlowBackground,
-                        onCheckedChange = { state.updateLayout(layout.copy(musicFlowBackground = it)) },
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_music_lyrics_blur),
-                        summary = stringResource(Res.string.settings_music_lyrics_blur_summary),
-                        checked = layout.musicLyricsBlur,
-                        onCheckedChange = { state.updateLayout(layout.copy(musicLyricsBlur = it)) },
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_music_mini_lyrics),
-                        summary = stringResource(Res.string.settings_music_mini_lyrics_summary),
-                        checked = layout.musicMiniLyrics,
-                        onCheckedChange = { state.updateLayout(layout.copy(musicMiniLyrics = it)) },
-                    )
-                }
-            }
+        extraContent = {
             item(key = "ios-storage-title") { SmallTitle(text = stringResource(Res.string.ios_settings_storage)) }
             item(key = "ios-storage") {
                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
@@ -191,31 +280,40 @@ fun IosSettingsPage(
                 }
             }
         },
-    )
-
-    GlassDialog(
-        material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.dialogStroke(),
-        show = confirmClear,
-        onDismissRequest = { confirmClear = false },
-        backdrop = backdrop,
-        title = stringResource(Res.string.ios_clear_library_title),
-        summary = stringResource(Res.string.ios_clear_library_summary),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            GlassDialogButton(onClick = { confirmClear = false }, modifier = Modifier.weight(1f)) {
-                Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
-            }
-            GlassDialogButton(
-                onClick = {
-                    confirmClear = false
-                    onClearLibrary()
-                },
-                modifier = Modifier.weight(1f),
-                role = GlassDialogButtonRole.Destructive,
+        dialogs = {
+            IosSkipSettingsDialog(
+                show = showSkip,
+                backdrop = backdrop,
+                settings = state.playbackSettings,
+                onDismiss = { showSkip = false },
+                onApply = state::updatePlaybackSettings,
+            )
+            IosSettingsNoticeDialog(notice = notice, backdrop = backdrop, onDismiss = { notice = null })
+            GlassDialog(
+                material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
+                stroke = com.rosenii.player.ui.AppGlass.dialogStroke(),
+                show = confirmClear,
+                onDismissRequest = { confirmClear = false },
+                backdrop = backdrop,
+                title = stringResource(Res.string.ios_clear_library_title),
+                summary = stringResource(Res.string.ios_clear_library_summary),
             ) {
-                Text(text = stringResource(Res.string.media_delete), style = MiuixTheme.textStyles.button)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GlassDialogButton(onClick = { confirmClear = false }, modifier = Modifier.weight(1f)) {
+                        Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    }
+                    GlassDialogButton(
+                        onClick = {
+                            confirmClear = false
+                            onClearLibrary()
+                        },
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Destructive,
+                    ) {
+                        Text(text = stringResource(Res.string.media_delete), style = MiuixTheme.textStyles.button)
+                    }
+                }
             }
-        }
-    }
+        },
+    )
 }

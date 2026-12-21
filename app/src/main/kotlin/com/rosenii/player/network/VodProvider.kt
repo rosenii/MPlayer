@@ -747,7 +747,7 @@ class VodProvider(
 
     private data class VodClass(val id: String, val name: String, val parent: Int)
 
-    private data class VodLine(val name: String, val episodes: List<Pair<String, String>>)
+
 
     private data class VodEntry(
         val id: String,
@@ -853,16 +853,7 @@ class VodProvider(
         actor: String, director: String, content: String, typeName: String, score: String, classText: String,
         duration: String, playFrom: String, playUrl: String,
     ): VodEntry {
-        val names = playFrom.split("$$$")
-        val lines = playUrl.split("$$$").mapIndexedNotNull { index, group ->
-            val episodes = group.split('#').mapNotNull { segment ->
-                val cut = segment.indexOf('$')
-                val title = if (cut < 0) "" else segment.substring(0, cut).trim()
-                val url = (if (cut < 0) segment else segment.substring(cut + 1)).trim()
-                if (url.isEmpty()) null else title to url
-            }
-            if (episodes.isEmpty()) null else VodLine(names.getOrNull(index)?.trim().orEmpty().ifBlank { "${index + 1}" }, episodes)
-        }
+        val lines = CmsCatalog.lines(playFrom, playUrl)
         val minutes = duration.toLongOrNull()?.takeIf { it in 1..600 }
         return VodEntry(
             id = id,

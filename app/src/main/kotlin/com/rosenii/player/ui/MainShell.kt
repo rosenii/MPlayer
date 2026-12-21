@@ -411,23 +411,7 @@ fun MainShell(
                     actions = {
                         val showSort = viewPage != null
                         if (showSort) {
-                            GlassIconButton(
-                                onClick = { showSortMenu = true },
-                                modifier = Modifier.glassPopupAnchor(
-                                    anchor = sortAnchor,
-                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                                    floating = true,
-                                ),
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
-                                    contentDescription = stringResource(R.string.sort_title),
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .glassPopupAnchorContent(sortAnchor),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
+                            PageSortButton(sortAnchor) { showSortMenu = true }
                             if (destination == Destination.Network) Spacer(Modifier.width(4.dp))
                         }
                         if (coverMode && destination != Destination.Network) {
@@ -442,84 +426,22 @@ fun MainShell(
                             }
                         }
                         if (destination == Destination.Network) {
-                            GlassIconButton(
-                                onClick = {
-                                    // On the subscription tab "+" opens the add-subscription dialog directly.
-                                    if (networkState.tab == 1) networkState.openSubscriptionAdd() else networkState.showAddMenu = true
-                                },
-                                modifier = Modifier.glassPopupAnchor(
-                                    anchor = networkState.addAnchor,
-                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                                    floating = true,
-                                ),
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                                    contentDescription = stringResource(R.string.network_add),
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .glassPopupAnchorContent(networkState.addAnchor),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
+                            com.rosenii.player.ui.pages.NetworkAddButton(networkState.addAnchor) {
+                                if (networkState.tab == 1) networkState.openSubscriptionAdd() else networkState.showAddMenu = true
                             }
                             Spacer(Modifier.width(4.dp))
-                            GlassIconButton(
-                                onClick = { networkState.showMoreMenu = true },
-                                modifier = Modifier.glassPopupAnchor(
-                                    anchor = networkState.moreAnchor,
-                                    cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                                    floating = true,
-                                ),
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                                    contentDescription = stringResource(R.string.network_more),
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .glassPopupAnchorContent(networkState.moreAnchor),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
+                            com.rosenii.player.ui.pages.NetworkMoreButton(networkState.moreAnchor) {
+                                networkState.showMoreMenu = true
                             }
                         }
                     },
                     bottomContent = {
                         if (destination == Destination.Network) {
                             val tabSurface = if (contentUnderTopBar.value) 1f else 0f
-                            Column(
-                                modifier = Modifier
-                                    .padding(horizontal = PageHorizontalPadding)
-                                    .padding(top = 6.dp, bottom = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                GlassSegmentedTabRow(
-                                    tabs = listOf(
-                                        stringResource(R.string.network_tab_sources),
-                                        stringResource(R.string.network_tab_subscriptions),
-                                    ),
-                                    selectedIndex = networkState.tab,
-                                    onSelect = {
-                                        if (it == 1 && !proUnlocked) shellContext.toastProLocked() else networkState.selectTab(it)
-                                    },
-                                    backdrop = backdrop,
-                                    surfaceAlpha = tabSurface,
-                                )
-                                // Second row under 订阅源: 站点 / IPTV / 订阅.
-                                if (networkState.tab == 1) {
-                                    GlassTabRow(
-                                        tabs = listOf(
-                                            stringResource(R.string.network_subtab_sites),
-                                            stringResource(R.string.network_subtab_iptv),
-                                            stringResource(R.string.network_subtab_subscriptions),
-                                        ),
-                                        selectedIndex = networkState.subTab,
-                                        onSelect = { networkState.subTab = it },
-                                        backdrop = backdrop,
-                                        surfaceAlpha = tabSurface,
-                                        height = GlassTabRowDefaults.NeutralHeight,
-                                        colors = GlassTabRowDefaults.neutralColors(),
-                                    )
-                                }
-                            }
+                            com.rosenii.player.ui.pages.NetworkTabs(networkState.tab, networkState.subTab, backdrop, tabSurface,
+                                selectTab = {
+                                    if (it == 1 && !proUnlocked) shellContext.toastProLocked() else networkState.selectTab(it)
+                                }, selectSubTab = { networkState.subTab = it })
                         }
                     },
             material = AppGlass.buttonMaterial(),

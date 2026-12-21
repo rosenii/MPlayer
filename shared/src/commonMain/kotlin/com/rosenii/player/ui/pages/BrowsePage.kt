@@ -1,6 +1,5 @@
 package com.rosenii.player.ui.pages
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableFloatStateOf
@@ -20,12 +19,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.R
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.ui.PageHorizontalPadding
@@ -70,7 +70,6 @@ fun BrowsePage(
     onPullDown: (() -> Unit)? = null,
 ) {
     var showNetworkDialog by remember { mutableStateOf(false) }
-    var streamUrl by remember { mutableStateOf("") }
 
     var pullProgress by remember { mutableFloatStateOf(0f) }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -84,13 +83,13 @@ fun BrowsePage(
         pullDownResistance = 0.6f,
         onPullProgress = { pullProgress = it },
     ) {
-        item(key = "media-title") { SmallTitle(text = stringResource(R.string.browse_media_library)) }
+        item(key = "media-title") { SmallTitle(text = stringResource(Res.string.browse_media_library)) }
         item(key = "media") {
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                 if (!hasMediaPermission) {
                     BasicComponent(
-                        title = stringResource(R.string.media_permission_title),
-                        summary = stringResource(R.string.media_permission_summary),
+                        title = stringResource(Res.string.media_permission_title),
+                        summary = stringResource(Res.string.media_permission_summary),
                         startAction = {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Folder.toImageVector(),
@@ -101,7 +100,7 @@ fun BrowsePage(
                         },
                         endActions = {
                             TextButton(
-                                text = stringResource(R.string.media_permission_grant),
+                                text = stringResource(Res.string.media_permission_grant),
                                 onClick = onRequestPermission,
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
@@ -110,32 +109,32 @@ fun BrowsePage(
                     )
                 } else {
                     LibraryArrow(
-                        title = stringResource(R.string.browse_videos),
-                        summary = pluralStringResource(R.plurals.media_count_videos, library.videos.size, library.videos.size),
+                        title = stringResource(Res.string.browse_videos),
+                        summary = pluralStringResource(Res.plurals.media_count_videos, library.videos.size, library.videos.size),
                         icon = MiuixIcons.Symbol.Video,
                         onClick = { onOpenLibrary(LibraryKind.Videos) },
                     )
                     LibraryArrow(
-                        title = stringResource(R.string.browse_music),
-                        summary = pluralStringResource(R.plurals.media_count_music, library.music.size, library.music.size),
+                        title = stringResource(Res.string.browse_music),
+                        summary = pluralStringResource(Res.plurals.media_count_music, library.music.size, library.music.size),
                         icon = MiuixIcons.Symbol.Music1,
                         onClick = { onOpenLibrary(LibraryKind.Music) },
                     )
                     LibraryArrow(
-                        title = stringResource(R.string.browse_folders),
-                        summary = pluralStringResource(R.plurals.media_count_folders, library.folders.size, library.folders.size),
+                        title = stringResource(Res.string.browse_folders),
+                        summary = pluralStringResource(Res.plurals.media_count_folders, library.folders.size, library.folders.size),
                         icon = MiuixIcons.Symbol.Folder,
                         onClick = { onOpenLibrary(LibraryKind.Folders) },
                     )
                     LibraryArrow(
-                        title = stringResource(R.string.browse_images),
-                        summary = stringResource(R.string.images_count, library.images.size),
+                        title = stringResource(Res.string.browse_images),
+                        summary = stringResource(Res.string.images_count, library.images.size),
                         icon = MiuixIcons.Symbol.File,
                         onClick = onOpenImages,
                     )
                     LibraryArrow(
-                        title = stringResource(R.string.browse_rescan),
-                        summary = stringResource(R.string.browse_rescan_summary),
+                        title = stringResource(Res.string.browse_rescan),
+                        summary = stringResource(Res.string.browse_rescan_summary),
                         icon = MiuixIcons.Symbol.Refresh,
                         onClick = onRefreshLibrary,
                         trailing = {
@@ -146,12 +145,12 @@ fun BrowsePage(
             }
         }
 
-        item(key = "sources-title") { SmallTitle(text = stringResource(R.string.browse_sources)) }
+        item(key = "sources-title") { SmallTitle(text = stringResource(Res.string.browse_sources)) }
         item(key = "sources") {
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                 ArrowPreference(
-                    title = stringResource(R.string.browse_open_file),
-                    summary = stringResource(R.string.browse_open_file_summary),
+                    title = stringResource(Res.string.browse_open_file),
+                    summary = stringResource(Res.string.browse_open_file_summary),
                     startAction = {
                         Icon(
                             imageVector = MiuixIcons.Symbol.File.toImageVector(),
@@ -163,8 +162,8 @@ fun BrowsePage(
                     onClick = onOpenFile,
                 )
                 ArrowPreference(
-                    title = stringResource(R.string.browse_network),
-                    summary = stringResource(R.string.browse_network_summary),
+                    title = stringResource(Res.string.browse_network),
+                    summary = stringResource(Res.string.browse_network_summary),
                     startAction = {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Wlan.toImageVector(),
@@ -181,7 +180,7 @@ fun BrowsePage(
     if (onPullDown != null && pullProgress > 0.3f) {
         Text(
             text = stringResource(
-                if (pullProgress >= 1f) R.string.home_pull_release else R.string.home_pull_keep,
+                if (pullProgress >= 1f) Res.string.home_pull_release else Res.string.home_pull_keep,
             ),
             color = MiuixTheme.colorScheme.primary,
             fontSize = 15.sp,
@@ -194,56 +193,12 @@ fun BrowsePage(
     }
     }
 
-    val trimmedUrl = streamUrl.trim()
-    val urlValid = (trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")) &&
-        Uri.parse(trimmedUrl).host?.isNotBlank() == true
-    OverlayDialog(
-        title = stringResource(R.string.browse_network_dialog),
+    DirectUrlDialog(
         show = showNetworkDialog,
-        onDismissRequest = { showNetworkDialog = false },
-    ) {
-        TextField(
-            value = streamUrl,
-            onValueChange = { streamUrl = it },
-            label = stringResource(R.string.browse_network_url),
-            singleLine = true,
-            maxLines = 1,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Go,
-            ),
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-        if (streamUrl.isNotBlank() && !urlValid) {
-            Text(
-                text = stringResource(R.string.browse_network_invalid),
-                color = MiuixTheme.colorScheme.error,
-                style = MiuixTheme.textStyles.body2,
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
-            )
-        }
-        Row(
-            modifier = Modifier.padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            TextButton(
-                text = stringResource(R.string.action_cancel),
-                onClick = { showNetworkDialog = false },
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                text = stringResource(R.string.browse_network_play),
-                onClick = {
-                    onPlayStream(trimmedUrl)
-                    showNetworkDialog = false
-                    streamUrl = ""
-                },
-                enabled = urlValid,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
+        hasHost = ::hasHttpHost,
+        onDismiss = { showNetworkDialog = false },
+        onPlay = onPlayStream,
+    )
 }
 
 @Composable

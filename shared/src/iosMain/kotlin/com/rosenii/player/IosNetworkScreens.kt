@@ -37,7 +37,25 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.rosenii.player.ui.pages.DirectUrlDialog
+import com.rosenii.player.ui.pages.SharedNetworkPage
+import com.rosenii.player.ui.ViewPage
+import com.rosenii.player.ui.pages.hasHttpHost
+import com.rosenii.player.ui.pages.subscriptionList
+import com.rosenii.player.ui.pages.PluginSearch
+import com.rosenii.player.ui.pages.pluginSearch
+import com.rosenii.player.ui.pages.SubscriptionOverlays
+import com.rosenii.player.library.pickSubscriptionFile
+import androidx.compose.runtime.rememberCoroutineScope
+import com.rosenii.player.ui.pages.NetworkAddMenu
+import com.rosenii.player.ui.pages.NetworkMoreMenu
+import com.rosenii.player.ui.pages.NetworkKey
+import androidx.compose.foundation.layout.BoxScope
+import com.rosenii.player.ui.pages.NetworkSourceEditor
+import com.rosenii.player.ui.pages.NetworkSourceDialog
+import com.rosenii.player.ui.pages.DeleteSourceDialog
+import com.rosenii.player.network.NetworkSource
+import com.rosenii.player.network.NetworkSourceType
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
@@ -45,9 +63,11 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** The Network tab: direct streams and the saved WebDAV / Emby / OpenList servers. */
+/** Platform bindings for shared source and subscription sections. */
 @Composable
-fun IosNetworkPage(
+fun BoxScope.IosNetworkPage(
+    moreAnchor: top.yukonga.miuix.kmp.glass.GlassPopupAnchor,
+    addAnchor: top.yukonga.miuix.kmp.glass.GlassPopupAnchor,
     state: IosAppState,
     listState: LazyListState,
     scrollBehavior: ScrollBehavior,
@@ -56,274 +76,95 @@ fun IosNetworkPage(
     onOpenSource: (IosNetworkSource) -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
-    var showDirect by remember { mutableStateOf(false) }
-    var showAdd by remember { mutableStateOf(false) }
+    val model = state.network.subscriptions
+    val statuses = remember { androidx.compose.runtime.mutableStateMapOf<Long, com.rosenii.player.ui.pages.SourceStatus>() }
+    var refreshing by remember { mutableStateOf(false) }
+    val savedSources = state.network.sources
+    LaunchedEffect(savedSources, model.tab, model.refreshVersion) {
+        refreshing = model.tab == 0 && model.refreshVersion > 0 && savedSources.isNotEmpty()
+        try {
+            if (model.tab == 0) {
+                com.rosenii.player.ui.pages.checkSourceConnections(savedSources, statuses, { it.id }) { source ->
+                    listNetworkDirectory(source, "")
+                    true
+                }
+            }
+        } finally {
+            refreshing = false
+        }
+    }
     var deleteTarget by remember { mutableStateOf<IosNetworkSource?>(null) }
-    LaunchedEffect(deleteTarget) { /* keeps the confirmation in sync when the list changes */ }
+    val editor = remember { NetworkSourceEditor() }
 
-    PageList(listState, scrollBehavior, contentPadding) {
-        item(key = "network-direct") {
-            Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp).padding(bottom = 12.dp)) {
-                BasicComponent(
-                    title = stringResource(Res.string.ios_direct_stream),
-                    summary = stringResource(Res.string.browse_network_summary),
-                    onClick = { showDirect = true },
-                )
-            }
-        }
-        item(key = "network-title") { SmallTitle(text = stringResource(Res.string.ios_server_sources)) }
-        item(key = "network-add") {
-            Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
-                BasicComponent(
-                    title = stringResource(Res.string.ios_server_add),
-                    summary = stringResource(Res.string.network_empty_summary),
-                    onClick = { showAdd = true },
-                )
-            }
-        }
-        val sources = state.network.sources
-        if (sources.isEmpty()) {
-            item(key = "network-empty") {
-                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
-                    BasicComponent(title = stringResource(Res.string.ios_server_none))
-                }
-            }
-        } else {
-            items(sources, key = { "source-${it.id}" }) { source ->
-                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                    BasicComponent(
-                        title = source.name,
-                        summary = source.type.label + " · " + source.address,
-                        onClick = { onOpenSource(source) },
-                        endActions = {
-                            TextButton(
-                                text = "⋯",
-                                onClick = { deleteTarget = source },
-                            )
-                        },
-                    )
-                }
-            }
+    val subscriptionScope = rememberCoroutineScope()
+    LaunchedEffect(model.tab, model.subTab, model.entries, model.refreshVersion, model.hideInvalid) {
+        if (model.tab == 1 && model.subTab != 2 && (model.hideInvalid || model.refreshVersion > 0)) {
+            model.probeSubscriptions(live = model.subTab == 1)
         }
     }
-
-    IosDirectUrlDialog(
-        show = showDirect,
-        backdrop = backdrop,
-        onDismiss = { showDirect = false },
-        onPlay = { url ->
-            val name = url.substringBefore('?').substringAfterLast('/').ifBlank { "Stream" }
-            val isAudio = LocalMediaTypes.isVideo(name) == false
-            state.playStream(url, name, isVideo = !isAudio)
-            onOpenPlayer()
+    LaunchedEffect(model.tab, model.subTab, model.cms.site, model.cms.detail) {
+        listState.scrollToItem(0)
+    }
+    val search = remember(model.entries, model.tab, model.subTab) { PluginSearch(state.network.musicClient) }
+    androidx.compose.runtime.DisposableEffect(search) { onDispose { search.clear() } }
+    com.rosenii.player.ui.pages.SubscriptionChannels(model) { session ->
+        val tracks = session.channels.mapIndexed { index, channel ->
+            val live = session.copy(index = index, sourceIndex = if (index == session.index) session.sourceIndex else 0)
+            remoteIosTrack(live.url ?: channel.urls.first(), channel.name, true).copy(live = live)
+        }
+        state.playQueue(tracks, session.index)
+        onOpenPlayer()
+    }
+    SubscriptionOverlays(state.network.subscriptions, backdrop, subscriptionScope, ::pickSubscriptionFile)
+    SharedNetworkPage(listState, scrollBehavior, contentPadding, model.tab, savedSources,
+        state.layout.view(ViewPage.Network), state.layout.layoutFor(ViewPage.Network),
+        openSource = { item ->
+            if (model.selection.active) model.selection.toggle(NetworkKey(item.id))
+            else onOpenSource(item)
+        },
+        openEdit = { if (model.selection.active) model.selection.toggle(NetworkKey(it.id)) else editor.openEdit(it) },
+        refreshing = refreshing, statuses = statuses, selectionMode = model.selection.active,
+        selectedIds = model.selection.keys.mapTo(mutableSetOf()) { it.id },
+        toggleSelection = { model.selection.toggle(NetworkKey(it)) },
+    ) {
+            if (model.subTab == 2 && !model.selection.active) pluginSearch(model.entries, search, subscriptionScope) { url, entry ->
+                state.playQueue(listOf(remoteIosTrack(url, entry.title, false, entry.artist)), 0)
+                onOpenPlayer()
+            }
+            subscriptionList(model, subscriptionScope, state.layout.view(ViewPage.Network),
+                state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid) { episodes, index ->
+                state.playQueue(episodes.map { (name, url) -> remoteIosTrack(url, name, true) }, index)
+                onOpenPlayer()
+            }
+    }
+    NetworkMoreMenu(moreAnchor, backdrop, model.showMore, model.tab, model.selection.active,
+        model.hideInvalid, model.groupSites, model.hideNonMedia, { model.showMore = false },
+        { model.hideInvalid = !model.hideInvalid; model.persistView() },
+        { model.groupSites = !model.groupSites; model.persistView() },
+        { model.hideNonMedia = !model.hideNonMedia; model.persistView() },
+        toggleSelectionMode = model.selection::toggleMode,
+        allowSelect = model.tab == 0 || model.subTab != 0 || model.cms.site == null,
+        refresh = {
+            model.showMore = false
+            if (model.tab == 0 || model.subTab != 2) model.refreshVersion++
+            else model.entries.filter { it.enabled }.forEach { model.reload(subscriptionScope, it) }
         },
     )
-    IosAddNetworkSourceDialog(
-        show = showAdd,
-        backdrop = backdrop,
-        onDismiss = { showAdd = false },
-        onCreate = { type, name, address, username, password, root ->
-            val source = state.network.add(type, name, address, username, password, root)
-            showAdd = false
-            onOpenSource(source)
+    NetworkAddMenu(addAnchor, backdrop, model.chooseSource, NetworkSourceType.entries,
+        onDismiss = { model.chooseSource = false }, onChoose = { model.chooseSource = false; editor.openConfig(it) })
+    NetworkSourceDialog(editor, backdrop,
+        onDelete = {
+            deleteTarget = state.network.sources.firstOrNull { it.id == editor.editingId }
+            editor.closeConfig()
+        },
+        onSave = {
+            editor.draft()?.let { state.network.save(it, editor.editingId) }
+            editor.closeConfig()
         },
     )
-    val deleting = deleteTarget
-    GlassDialog(
-        material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.dialogStroke(),
-        show = deleting != null,
-        onDismissRequest = { deleteTarget = null },
-        backdrop = backdrop,
-        title = stringResource(Res.string.network_delete_title),
-        summary = stringResource(Res.string.network_delete_summary, deleting?.name ?: ""),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            GlassDialogButton(onClick = { deleteTarget = null }, modifier = Modifier.weight(1f)) {
-                Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
-            }
-            GlassDialogButton(
-                onClick = {
-                    deleting?.let { state.network.remove(it.id) }
-                    deleteTarget = null
-                },
-                modifier = Modifier.weight(1f),
-                role = GlassDialogButtonRole.Destructive,
-            ) {
-                Text(text = stringResource(Res.string.media_delete), style = MiuixTheme.textStyles.button)
-            }
-        }
-    }
-}
-
-@Composable
-private fun IosDirectUrlDialog(
-    show: Boolean,
-    backdrop: Backdrop,
-    onDismiss: () -> Unit,
-    onPlay: (String) -> Unit,
-) {
-    var url by remember(show) { mutableStateOf("") }
-    var invalid by remember(show) { mutableStateOf(false) }
-    GlassDialog(
-        material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.dialogStroke(),
-        show = show,
-        onDismissRequest = onDismiss,
-        backdrop = backdrop,
-        title = stringResource(Res.string.browse_network_dialog),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            TextField(
-                value = url,
-                onValueChange = {
-                    url = it
-                    invalid = false
-                },
-                label = stringResource(Res.string.browse_network_url),
-                singleLine = true,
-                maxLines = 1,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            )
-            if (invalid) {
-                Text(
-                    text = stringResource(Res.string.browse_network_invalid),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
-                }
-                GlassDialogButton(
-                    onClick = {
-                        val clean = url.trim()
-                        if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
-                            invalid = true
-                        } else {
-                            onDismiss()
-                            onPlay(clean)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Primary,
-                    enabled = url.isNotBlank(),
-                ) {
-                    Text(text = stringResource(Res.string.browse_network_play), style = MiuixTheme.textStyles.button)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun IosAddNetworkSourceDialog(
-    show: Boolean,
-    backdrop: Backdrop,
-    onDismiss: () -> Unit,
-    onCreate: (IosNetworkType, String, String, String, String, String) -> Unit,
-) {
-    val types = IosNetworkType.entries
-    var typeIndex by remember(show) { mutableIntStateOf(0) }
-    var name by remember(show) { mutableStateOf("") }
-    var address by remember(show) { mutableStateOf("") }
-    var username by remember(show) { mutableStateOf("") }
-    var password by remember(show) { mutableStateOf("") }
-    var root by remember(show) { mutableStateOf("/") }
-    val type = types.getOrElse(typeIndex) { IosNetworkType.WebDav }
-    GlassDialog(
-        material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.dialogStroke(),
-        show = show,
-        onDismissRequest = onDismiss,
-        backdrop = backdrop,
-        title = stringResource(Res.string.ios_server_add),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Card {
-                GlassDropdownPreference(
-                    title = stringResource(Res.string.ios_network_type),
-                    items = types.map { it.label },
-                    selectedIndex = typeIndex,
-                    onSelectedIndexChange = { typeIndex = it },
-                    backdrop = backdrop,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            TextField(
-                value = name,
-                onValueChange = { name = it },
-                label = stringResource(Res.string.network_name),
-                singleLine = true,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            )
-            TextField(
-                value = address,
-                onValueChange = { address = it },
-                label = stringResource(Res.string.network_address),
-                singleLine = true,
-                maxLines = 1,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            )
-            if (type != IosNetworkType.Emby) {
-                TextField(
-                    value = root,
-                    onValueChange = { root = it },
-                    label = stringResource(Res.string.network_root),
-                    singleLine = true,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                )
-            }
-            TextField(
-                value = username,
-                onValueChange = { username = it },
-                label = stringResource(Res.string.network_username),
-                singleLine = true,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            )
-            TextField(
-                value = password,
-                onValueChange = { password = it },
-                label = stringResource(Res.string.network_password),
-                singleLine = true,
-                maxLines = 1,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            )
-            val hint = when (type) {
-                IosNetworkType.WebDav -> null
-                IosNetworkType.Emby -> stringResource(Res.string.network_hint_emby)
-                IosNetworkType.OpenList -> stringResource(Res.string.network_hint_openlist)
-            }
-            if (hint != null) {
-                Text(
-                    text = hint,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
-                }
-                GlassDialogButton(
-                    onClick = { onCreate(type, name, address, username, password, root) },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Primary,
-                    enabled = address.isNotBlank(),
-                ) {
-                    Text(text = stringResource(Res.string.network_save), style = MiuixTheme.textStyles.button)
-                }
-            }
-        }
+    DeleteSourceDialog(deleteTarget?.name, backdrop, { deleteTarget = null }) {
+        deleteTarget?.let { state.network.remove(it.id) }
+        deleteTarget = null
     }
 }
 
@@ -355,7 +196,8 @@ fun IosRemoteBrowserScreen(
         },
     ) { padding, _, listState, scrollBehavior ->
         PageList(listState, scrollBehavior, padding) {
-            val current = entries
+            val current = entries?.filter { it.isDir || !state.network.subscriptions.hideNonMedia ||
+                source.type == IosNetworkType.Emby || LocalMediaTypes.isVideo(it.name) != null }
             when {
                 error != null -> {
                     item(key = "remote-error") {
@@ -402,7 +244,10 @@ fun IosRemoteBrowserScreen(
                                     } else {
                                         val index = playable.indexOf(entry).coerceAtLeast(0)
                                         val tracks = playable.map {
-                                            remoteIosTrack(it.url, it.name.substringBeforeLast('.', it.name), it.isVideo)
+                                            val track = remoteIosTrack(it.url, it.name.substringBeforeLast('.', it.name), it.isVideo)
+                                            if (source.type != IosNetworkType.Smb && source.type != IosNetworkType.Ftp) track else track.copy(lanItem = {
+                                                LanBridge.provider?.playerItem(lanRequest(source, it.path, it.sizeBytes))
+                                            })
                                         }
                                         state.playQueue(tracks, index)
                                         onOpenPlayer()

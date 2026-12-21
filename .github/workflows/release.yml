@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    # Every push to main builds the signed APKs and uploads them as a workflow artifact; only a v* tag publishes a release.
+    # Untagged builds without signing secrets produce a debug artifact only.
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
@@ -27,6 +27,9 @@ jobs:
       TAG: ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Validate shared source layout
+        run: python3 scripts/check-shared.py
 
       # A release needs CHANGELOG.md to have a section for its version; fail now rather than after a long build.
       - name: Extract release notes from CHANGELOG.md
@@ -88,17 +91,36 @@ jobs:
           chmod +x scripts/publish-media3-ffmpeg.sh
           scripts/publish-media3-ffmpeg.sh "$RUNNER_TEMP/media3-src"
 
-      - name: Decode keystore
+      - name: Check signing availability
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::Secret KEYSTORE_BASE64 is not set"; exit 1
+            if [ -n "$TAG" ]; then
+              echo "::error::A release tag requires signing secrets"; exit 1
+            fi
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Android without release credentials
+        if: steps.signing.outputs.ready == 'false'
+        run: bash gradlew :app:assembleDebug --no-daemon
+
+      - name: Upload debug APKs
+        if: steps.signing.outputs.ready == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MPlayer-android-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
 
       - name: Build signed release APKs (R8 enabled)
+        if: steps.signing.outputs.ready == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -108,6 +130,7 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon
 
       - name: Collect APKs
+        if: steps.signing.outputs.ready == 'true'
         run: |
           mkdir -p dist
           VER=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
@@ -128,6 +151,7 @@ jobs:
 
       # One unzipped artifact per file (archive: false allows a single file per step).
       - name: Upload universal APK
+        if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: dist/MPlayer-v${{ env.VER }}-universal.apk
@@ -135,6 +159,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload arm64-v8a APK
+        if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: dist/MPlayer-v${{ env.VER }}-arm64-v8a.apk
@@ -142,6 +167,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload armeabi-v7a APK
+        if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: dist/MPlayer-v${{ env.VER }}-armeabi-v7a.apk
@@ -149,6 +175,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload x86_64 APK
+        if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: dist/MPlayer-v${{ env.VER }}-x86_64.apk
@@ -156,6 +183,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload R8 mapping
+        if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
           path: dist/mapping-v${{ env.VER }}.txt
@@ -163,7 +191,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Publish GitHub Release
-        if: env.TAG != ''
+        if: env.TAG != '' && steps.signing.outputs.ready == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}

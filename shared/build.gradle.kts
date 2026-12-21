@@ -59,7 +59,14 @@ kotlin {
         commonMain {
             kotlin.srcDir(generateSharedBuildInfo)
         }
+        iosTest.dependencies {
+            implementation(kotlin("test"))
+        }
+        iosMain.dependencies {
+            implementation("io.github.dokar3:quickjs-kt:1.1.4")
+        }
         commonMain.dependencies {
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
             api(libs.compose.runtime)
             api(libs.compose.runtime.saveable)
             api(libs.compose.foundation)

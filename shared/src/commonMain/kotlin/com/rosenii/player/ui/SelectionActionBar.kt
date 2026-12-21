@@ -22,13 +22,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rosenii.player.R
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
@@ -69,7 +70,7 @@ fun SelectionActionBar(
     bottomInset: Dp = 0.dp,
     horizontalPadding: Dp = 16.dp,
     /** The destructive capsule's label: 全部删除, or 全部停用 where items are switched off instead. */
-    deleteText: String = stringResource(R.string.selection_delete_all),
+    deleteText: String = stringResource(Res.string.selection_delete_all),
     /** When set, the last capsule is this action (inert while nothing is selected) instead of 取消, e.g. 全部停用. */
     endText: String? = null,
     onEnd: (() -> Unit)? = null,
@@ -94,14 +95,14 @@ fun SelectionActionBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SelectionCapsule(
-                text = stringResource(R.string.selection_select_all),
+                text = stringResource(Res.string.selection_select_all),
                 backdrop = backdrop,
                 style = style,
                 onClick = onSelectAll,
                 modifier = Modifier.weight(1f),
             )
             SelectionCapsule(
-                text = stringResource(R.string.selection_invert),
+                text = stringResource(Res.string.selection_invert),
                 backdrop = backdrop,
                 style = style,
                 onClick = onInvert,
@@ -127,7 +128,7 @@ fun SelectionActionBar(
                 )
             } else {
                 SelectionCapsule(
-                    text = stringResource(R.string.action_cancel),
+                    text = stringResource(Res.string.action_cancel),
                     backdrop = backdrop,
                     style = style,
                     onClick = onCancel,
@@ -193,7 +194,7 @@ fun SelectionDeleteDialog(
     summary: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    title: String = stringResource(R.string.selection_delete_title),
+    title: String = stringResource(Res.string.selection_delete_title),
 ) {
     GlassDialog(
         material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
@@ -208,14 +209,14 @@ fun SelectionDeleteDialog(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
             }
             GlassDialogButton(
                 onClick = onConfirm,
                 modifier = Modifier.weight(1f),
                 role = GlassDialogButtonRole.Destructive,
             ) {
-                Text(text = stringResource(R.string.selection_delete_all), style = MiuixTheme.textStyles.button)
+                Text(text = stringResource(Res.string.selection_delete_all), style = MiuixTheme.textStyles.button)
             }
         }
     }

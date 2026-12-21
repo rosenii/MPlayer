@@ -156,23 +156,6 @@ import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Icon of a source type: OpenList and Emby use their own logo drawable, the rest a Miuix symbol. */
-@DrawableRes
-private fun NetworkSourceType.iconRes(): Int? = when (this) {
-    NetworkSourceType.OpenList -> R.drawable.ic_source_openlist
-    NetworkSourceType.Emby -> R.drawable.ic_source_emby
-    else -> null
-}
-
-private fun NetworkSourceType.symbol(): VariableSymbol? = when (this) {
-    NetworkSourceType.WebDav -> MiuixIcons.Symbol.CloudFill
-    NetworkSourceType.Smb -> MiuixIcons.Symbol.Computer
-    NetworkSourceType.Ftp -> MiuixIcons.Symbol.Router
-    else -> null
-}
-
-/** Result of the last connection check of a source; a source without an entry has not been checked yet. */
-enum class SourceStatus { Connected, Failed }
 
 /**
  * UI state for the Network destination. Sources are persisted by [NetworkSourceStore]; types that
@@ -187,7 +170,7 @@ class NetworkPageState(
     private val subscriptionStore: SubscriptionStore,
     private val scope: CoroutineScope,
     private val appContext: Context,
-) {
+) : NetworkSourceEditor(), SubscriptionFields {
     var sources by mutableStateOf<List<NetworkSource>>(emptyList())
         private set
     /** 0 = 网络源 (the configured servers), 1 = 订阅源 (subscriptions). */
@@ -269,13 +252,13 @@ class NetworkPageState(
         subscriptionStore.save(list)
     }
 
-    var showSubscriptionDialog by mutableStateOf(false)
+    override var showSubscriptionDialog by mutableStateOf(false)
         private set
     /** Id of the subscription open in the dialog; null while adding a new one. */
-    var editingSubscriptionId by mutableStateOf<Long?>(null)
+    override var editingSubscriptionId by mutableStateOf<Long?>(null)
         private set
-    var subscriptionName by mutableStateOf("")
-    var subscriptionAddress by mutableStateOf("")
+    override var subscriptionName by mutableStateOf("")
+    override var subscriptionAddress by mutableStateOf("")
     var deletingSubscription by mutableStateOf<Subscription?>(null)
         private set
     /** Subscriptions being downloaded / parsed right now. */
@@ -295,19 +278,8 @@ class NetworkPageState(
     /** True while the 全部删除 confirmation of the selected network sources is up. */
     var confirmingDeleteSelected by mutableStateOf(false)
         private set
-    var configType by mutableStateOf<NetworkSourceType?>(null)
-        private set
-    var editingId by mutableStateOf<Long?>(null)
-        private set
     var deletingSource by mutableStateOf<NetworkSource?>(null)
         private set
-    var configName by mutableStateOf("")
-    var configAddress by mutableStateOf("")
-    var configUsername by mutableStateOf("")
-    var configPassword by mutableStateOf("")
-    /** Fingerprint of the server certificate trusted for the source being edited; "" when none. */
-    var configCertSha256 by mutableStateOf("")
-    var configRoot by mutableStateOf("/")
     var refreshing by mutableStateOf(false)
     var refreshGeneration by mutableIntStateOf(0)
         private set
@@ -370,23 +342,10 @@ class NetworkPageState(
 
     /** Checks every browsable source in parallel; each status dot appears as soon as its check finishes. */
     suspend fun checkConnections() {
-        val current = sources
-        statuses.keys.retainAll(current.map { it.id }.toSet())
-        coroutineScope {
-            current.forEach { source ->
-                val provider = createRemoteProvider(source) ?: return@forEach
-                launch {
-                    val connected = try {
-                        provider.checkConnection()
-                        true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        false
-                    }
-                    statuses[source.id] = if (connected) SourceStatus.Connected else SourceStatus.Failed
-                }
-            }
+        checkSourceConnections(sources.filter { it.type.isBrowsable }, statuses, { it.id }) { source ->
+            val provider = createRemoteProvider(source) ?: return@checkSourceConnections false
+            provider.checkConnection()
+            true
         }
     }
 
@@ -407,7 +366,7 @@ class NetworkPageState(
         showSubscriptionDialog = true
     }
 
-    fun closeSubscriptionDialog() {
+    override fun closeSubscriptionDialog() {
         showSubscriptionDialog = false
         editingSubscriptionId = null
         subscriptionName = ""
@@ -446,11 +405,8 @@ class NetworkPageState(
             }
         }
         val editing = editingSubscriptionId
-        val id = editing ?: ((subscriptions.maxOfOrNull { it.id } ?: 0L) + 1L)
-        // The sites and lives found earlier stay until the new address has been parsed successfully.
-        val previous = subscriptions.firstOrNull { it.id == id }
-        // Editing keeps the parsed sites / lists and every on / off switch.
-        val entry = previous?.copy(name = name, address = address) ?: Subscription(id, name, address, audio = audio)
+        val entry = entryForSave(subscriptions, name, audio) ?: return
+        val id = entry.id
         subscriptions = if (editing != null) subscriptions.map { if (it.id == id) entry else it } else subscriptions + entry
         subscriptionStore.save(subscriptions)
         if (editing == null && VodConfigParser.isRemote(address)) {
@@ -518,7 +474,7 @@ class NetworkPageState(
                 val config = VodConfigParser.load(subscription.address)
                 updateSubscription(id) {
                     // Plugins found: a music-source subscription; otherwise whatever hint the entry was added with is dropped.
-                    it.copy(spider = config.spider, sites = config.sites, lives = config.lives, plugins = config.plugins, audio = config.plugins.isNotEmpty(), settings = config.settings)
+                    it.withConfig(config)
                 }
                 // A new or changed subscription: check the sites / IPTV lists it brought in (others keep their result).
                 SourceHealth.checkMissing(appContext, subscriptions)
@@ -559,17 +515,17 @@ class NetworkPageState(
     }
 
     fun setSiteEnabled(id: Long, site: VodSite, on: Boolean) {
-        updateSubscription(id) { it.copy(disabledSites = if (on) it.disabledSites - site.toggleId else it.disabledSites + site.toggleId) }
+        updateSubscription(id) { it.withSite(site, on) }
         SourceHealth.checkMissing(appContext, subscriptions)
     }
 
     fun setLiveEnabled(id: Long, live: VodLive, on: Boolean) {
-        updateSubscription(id) { it.copy(disabledLives = if (on) it.disabledLives - live.toggleId else it.disabledLives + live.toggleId) }
+        updateSubscription(id) { it.withLive(live, on) }
         SourceHealth.checkMissing(appContext, subscriptions)
     }
 
     fun setPluginEnabled(id: Long, plugin: MusicPlugin, on: Boolean) {
-        updateSubscription(id) { it.copy(disabledPlugins = if (on) it.disabledPlugins - plugin.pluginKey else it.disabledPlugins + plugin.pluginKey) }
+        updateSubscription(id) { it.withPlugin(plugin, on) }
     }
 
     private fun updateSubscription(id: Long, transform: (Subscription) -> Subscription) {
@@ -578,7 +534,7 @@ class NetworkPageState(
     }
 
     /** Closes the edit dialog and asks the user to confirm deleting the subscription being edited. */
-    fun requestDeleteSubscription() {
+    override fun requestDeleteSubscription() {
         val id = editingSubscriptionId ?: return
         deletingSubscription = subscriptions.firstOrNull { it.id == id }
         closeSubscriptionDialog()
@@ -765,42 +721,16 @@ class NetworkPageState(
         clearSelection()
     }
 
-    fun openConfig(type: NetworkSourceType) {
-        editingId = null
-        configType = type
-        configName = type.label
-        configAddress = ""
-        configUsername = ""
-        configPassword = ""
-        configCertSha256 = ""
-        configRoot = "/"
+    override fun openConfig(type: NetworkSourceType) {
+        super.openConfig(type)
         showAddMenu = false
     }
 
-    fun openEdit(source: NetworkSource) {
-        editingId = source.id
-        configType = source.type
-        configName = source.name
-        configAddress = source.address
-        configUsername = source.username
-        configPassword = source.password
-        configCertSha256 = source.trustedCertSha256
-        configRoot = source.rootPath
+    override fun openEdit(source: NetworkSource) {
+        super.openEdit(source)
         showAddMenu = false
         showMoreMenu = false
     }
-
-    fun closeConfig() {
-        editingId = null
-        configType = null
-        configName = ""
-        configAddress = ""
-        configUsername = ""
-        configPassword = ""
-        configCertSha256 = ""
-        configRoot = "/"
-    }
-
     /** Closes the edit dialog and asks the user to confirm deleting the source being edited. */
     fun requestDelete() {
         val id = editingId ?: return
@@ -821,14 +751,14 @@ class NetworkPageState(
 
     /** Saves the source being added or edited; no connection is made until it is opened. */
     fun saveConfig() {
-        val type = configType ?: return
-        if (configAddress.isBlank()) return
-        val name = configName.ifBlank { type.label }
-        val address = configAddress.trim()
-        val username = configUsername.trim()
-        val password = configPassword
-        val certSha256 = configCertSha256
-        val rootPath = "/" + configRoot.trim().trim('/')
+        val sourceDraft = draft() ?: return
+        val type = sourceDraft.type
+        val name = sourceDraft.name
+        val address = sourceDraft.address
+        val username = sourceDraft.username
+        val password = sourceDraft.password
+        val certSha256 = sourceDraft.trustedCertSha256
+        val rootPath = sourceDraft.rootPath
         val editId = editingId
         if (editId != null) statuses.remove(editId)
         commit(
@@ -947,11 +877,6 @@ fun NetworkPage(
     }
 
     LaunchedEffect(state.sources, state.refreshGeneration) { state.checkConnections() }
-    // Source ids grow with each added source, so the id doubles as the "added" order.
-    val shownSources = remember(state.sources, view) {
-        state.sources.sortedFor(view, added = { it.id }, name = { it.name })
-    }
-
     // Each tab starts at the top; the first composition keeps the scroll position it came back with.
     var shownTab by remember { mutableIntStateOf(state.tab) }
     LaunchedEffect(state.tab) {
@@ -1015,7 +940,9 @@ fun NetworkPage(
         state.aggregateLiveGroups = aggregateLives
     }
 
-    PageList(listState, scrollBehavior, contentPadding) {
+    SharedNetworkPage(listState, scrollBehavior, contentPadding, state.tab, state.sources, view, layout,
+        openSource, state::openEdit, state.refreshing, state.statuses, state.selectionMode, state.selectedIds,
+        state::toggleSelection) {
         if (state.tab == 1) {
             item(key = "subscription-title") {
                 SmallTitle(
@@ -1203,27 +1130,6 @@ fun NetworkPage(
                 // (its site rows need the width); the collapsed ones keep pairing up around it.
                 val expandedIds = state.expandedSubscriptions
                 val grid = layout == FileLayout.Grid
-                fun rowsOf(list: List<Subscription>): List<List<Subscription>> =
-                    if (grid) {
-                        buildList {
-                            var pending: Subscription? = null
-                            for (subscription in list) {
-                                if (subscription.id in expandedIds) {
-                                    pending?.let { add(listOf(it)) }
-                                    pending = null
-                                    add(listOf(subscription))
-                                } else if (pending == null) {
-                                    pending = subscription
-                                } else {
-                                    add(listOf(pending, subscription))
-                                    pending = null
-                                }
-                            }
-                            pending?.let { add(listOf(it)) }
-                        }
-                    } else {
-                        list.map { listOf(it) }
-                    }
                 val byKind = shownSubscriptions.groupBy { it.kind() }
                 SubscriptionKind.entries.forEach { kind ->
                     val list = byKind[kind].orEmpty()
@@ -1247,7 +1153,7 @@ fun NetworkPage(
                         )
                     }
                     if (!folded) {
-                        items(rowsOf(list), key = { row -> "subscription-${row.joinToString("|") { it.id.toString() }}" }) { row ->
+                        items(subscriptionRows(list, grid, expandedIds), key = { row -> "subscription-${row.joinToString("|") { it.id.toString() }}" }) { row ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1269,192 +1175,11 @@ fun NetworkPage(
                     }
                 }
             }
-            return@PageList
         }
-        item(key = "network-title") { SmallTitle(text = stringResource(R.string.network_title)) }
-        if (state.refreshing) {
-            item(key = "network-refreshing") {
-                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                    BasicComponent(
-                        title = stringResource(R.string.network_refreshing),
-                        endActions = { InfiniteProgressIndicator() },
-                    )
-                }
-            }
-        }
-        if (state.sources.isEmpty()) {
-            item(key = "network-empty") {
-                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                    BasicComponent(
-                        title = stringResource(R.string.network_empty),
-                        summary = stringResource(R.string.network_empty_summary),
-                    )
-                }
-            }
-        } else if (layout == FileLayout.Grid) {
-            items(
-                items = shownSources.chunked(2),
-                key = { chunk -> "network-${chunk.joinToString("|") { it.id.toString() }}" },
-            ) { chunk ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = PageHorizontalPadding)
-                        .padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    chunk.forEach { source ->
-                        NetworkGridCard(
-                            source = source,
-                            status = state.statuses[source.id],
-                            selectionMode = state.selectionMode,
-                            selected = source.id in state.selectedIds,
-                            onClick = { openSource(source) },
-                            onLongClick = { state.openEdit(source) },
-                            onToggleSelection = { state.toggleSelection(source.id) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (chunk.size < 2) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        } else {
-            items(shownSources, key = { it.id }) { source ->
-                Card(
-                    modifier = Modifier
-                        .padding(horizontal = PageHorizontalPadding)
-                        .padding(bottom = 8.dp)
-                        .then(networkSourceModifier(source)),
-                    onClick = { openSource(source) },
-                    onLongPress = { state.openEdit(source) },
-                ) {
-                    NetworkSourceRow(
-                        source = source,
-                        status = state.statuses[source.id],
-                        selectionMode = state.selectionMode,
-                        selected = source.id in state.selectedIds,
-                        onToggleSelection = { state.toggleSelection(source.id) },
-                    )
-                }
-            }
-        }
+
     }
 }
 
-/**
- * The cards of one 订阅源 section (站点 / IPTV / 订阅): one per row in list layout, two per row in grid
- * layout, following the same 网格 / 列表 choice as the 网络源 tab.
- */
-private fun <T> LazyListScope.subscriptionItems(
-    entries: List<T>,
-    grid: Boolean,
-    keyOf: (T) -> String,
-    title: (T) -> String,
-    summary: @Composable (T) -> String,
-    onLongPress: ((T) -> Unit)? = null,
-    onClick: ((T) -> Unit)? = null,
-    sourceOf: @Composable (T) -> Modifier = { Modifier },
-    /** Drawn over the card's top-right corner (a status dot or label). */
-    overlay: @Composable BoxScope.(T) -> Unit = {},
-    /** Space kept free at the end of a card's title for the [overlay] (grid cards). */
-    titleReserve: @Composable (T) -> androidx.compose.ui.unit.Dp = { 0.dp },
-    /** Same, for the list layout (where the [overlay] sits over the card's [BasicComponent]). */
-    listTitleReserve: @Composable (T) -> androidx.compose.ui.unit.Dp = { 0.dp },
-    /** Select mode: a tick box shows on each card and tapping a card ticks it ([isSelected] / [onToggle]). */
-    selectionMode: Boolean = false,
-    isSelected: (T) -> Boolean = { false },
-    onToggle: (T) -> Unit = {},
-) {
-    val tap: (T) -> (() -> Unit)? = { entry ->
-        if (selectionMode) ({ onToggle(entry) }) else onClick?.let { { it(entry) } }
-    }
-    val press: (T) -> (() -> Unit)? = { entry ->
-        if (selectionMode) ({ onToggle(entry) }) else onLongPress?.let { { it(entry) } }
-    }
-    if (!grid) {
-        items(entries, key = keyOf) { entry ->
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = PageHorizontalPadding)
-                    .padding(bottom = 8.dp)
-                    .then(sourceOf(entry)),
-                onClick = tap(entry),
-                onLongPress = press(entry),
-            ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent(
-                        modifier = Modifier.padding(end = listTitleReserve(entry)),
-                        title = title(entry),
-                        summary = summary(entry),
-                        endActions = {
-                            if (selectionMode) {
-                                Checkbox(
-                                    state = if (isSelected(entry)) ToggleableState.On else ToggleableState.Off,
-                                    onClick = { onToggle(entry) },
-                                )
-                            }
-                        },
-                    )
-                    overlay(entry)
-                }
-            }
-        }
-        return
-    }
-    items(items = entries.chunked(2), key = { chunk -> chunk.joinToString("|", transform = keyOf) }) { chunk ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PageHorizontalPadding)
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            chunk.forEach { entry ->
-                Card(
-                    modifier = Modifier.weight(1f).then(sourceOf(entry)),
-                    onClick = tap(entry),
-                    onLongPress = press(entry),
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(
-                                text = title(entry),
-                                color = MiuixTheme.colorScheme.onBackground,
-                                fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(end = titleReserve(entry)),
-                            )
-                            Text(
-                                text = summary(entry),
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                            if (selectionMode) {
-                                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                                    Checkbox(
-                                        state = if (isSelected(entry)) ToggleableState.On else ToggleableState.Off,
-                                        onClick = { onToggle(entry) },
-                                    )
-                                }
-                            }
-                        }
-                        overlay(entry)
-                    }
-                }
-            }
-            if (chunk.size < 2) {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
 
 private class SiteGroup(val id: Long, val name: String, val entries: List<VodSiteEntry>)
 
@@ -1571,15 +1296,7 @@ private fun SiteGroupHeader(
     }
 }
 
-@Composable
-private fun SubscriptionEmptyCard() {
-    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-        BasicComponent(
-            title = stringResource(R.string.subscription_category_empty),
-            summary = stringResource(R.string.subscription_category_empty_summary),
-        )
-    }
-}
+
 
 /** "48 sites · 4 live lists", or that the subscription is loading / could not be read. */
 @Composable
@@ -1606,48 +1323,6 @@ private fun subscriptionSummary(state: NetworkPageState, subscription: Subscript
  * Type icon: OpenList and Emby show their own logo drawable (full colour, not tinted); the generic
  * protocols use Miuix symbols tinted with [tint].
  */
-@Composable
-private fun SourceTypeIcon(
-    type: NetworkSourceType,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    logoSize: androidx.compose.ui.unit.Dp = 28.dp,
-) {
-    val res = type.iconRes()
-    val symbol = type.symbol()
-    // WebDAV is always drawn in the theme's blue, like the full-colour OpenList and Emby logos.
-    val iconTint = if (type == NetworkSourceType.WebDav) MiuixTheme.colorScheme.primary else tint
-    if (res != null) {
-        Image(
-            painter = painterResource(res),
-            contentDescription = null,
-            modifier = modifier.size(logoSize),
-        )
-    } else if (symbol != null) {
-        Icon(
-            imageVector = symbol.toImageVector(),
-            contentDescription = null,
-            tint = iconTint,
-            modifier = modifier,
-        )
-    }
-}
-
-/** Green when the last connection check succeeded, red when it failed. */
-@Composable
-private fun StatusDot(status: SourceStatus, modifier: Modifier = Modifier) {
-    val connected = status == SourceStatus.Connected
-    val description = stringResource(
-        if (connected) R.string.network_status_connected else R.string.network_status_failed,
-    )
-    Box(
-        modifier = modifier
-            .size(8.dp)
-            .clip(CircleShape)
-            .background(if (connected) Color(0xFF34C759) else Color(0xFFFF3B30))
-            .semantics { contentDescription = description },
-    )
-}
 
 internal fun siteFavorite(entry: VodSiteEntry): FavoriteItem =
     FavoriteItem(kind = FavoriteKind.VodSite, name = entry.name, target = entry.name)
@@ -1672,34 +1347,6 @@ internal fun liveFavorite(entry: VodLiveEntry): FavoriteItem =
  * invalid address, bad response, …), grey while it is being checked, and "暂不支持" for site types
  * this app cannot run (script sites).
  */
-/** The refresh button in a subscription card's bottom-right corner; a spinner while that subscription loads. */
-@Composable
-private fun SubscriptionUpdateButton(loading: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .clickable(enabled = enabled && !loading, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (loading) {
-            InfiniteProgressIndicator(modifier = Modifier.size(20.dp))
-        } else {
-            Icon(
-                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                contentDescription = stringResource(R.string.subscription_update),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 1f else 0.4f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-/**
- * One subscription. List / expanded: title top left, enable switch top right, update button bottom right.
- * Collapsed grid cell: type icon top left, update button and switch top right, title and summary below. Tapping the card
- * expands it downwards into its sites and IPTV lists, each with its own switch.
- */
 @Composable
 private fun SubscriptionCard(
     state: NetworkPageState,
@@ -1707,194 +1354,24 @@ private fun SubscriptionCard(
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val expanded = subscription.id in state.expandedSubscriptions
-    val enabled = subscription.enabled
-    val remote = VodConfigParser.isRemote(subscription.address)
-    val summary = subscriptionSummary(state, subscription).let {
-        if (enabled) it else stringResource(R.string.subscription_disabled) + " · " + it
-    }
-    val titleColor = MiuixTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.5f)
-    val selecting = state.selectionMode
-    val selected = subscription.id in state.selectedSubscriptionIds
-    // Select mode: tapping (or pressing) a card ticks it instead of expanding / editing it.
-    val selectionCheckbox: @Composable () -> Unit = {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Checkbox(
-                state = if (selected) ToggleableState.On else ToggleableState.Off,
-                onClick = { state.toggleSubscriptionSelection(subscription.id) },
-            )
-        }
-    }
-    Card(
-        modifier = modifier,
-        onClick = {
-            if (selecting) state.toggleSubscriptionSelection(subscription.id)
-            else state.toggleSubscriptionExpanded(subscription.id)
-        },
-        onLongPress = {
-            if (selecting) state.toggleSubscriptionSelection(subscription.id)
-            else state.openSubscriptionEdit(subscription)
-        },
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-            if (compact) {
-                // Grid cell: type icon top left, update button and switch top right, title and summary below.
-                val audio = subscription.isAudio
-                val iptv = !audio && (VodConfigParser.looksLikeIptv(subscription.address) ||
-                    (subscription.sites.isEmpty() && subscription.lives.isNotEmpty()))
-                Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = (if (audio) MiuixIcons.Symbol.Music1 else if (iptv) MiuixIcons.Symbol.Tv else MiuixIcons.Symbol.ShortVideo).toImageVector(),
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 1f else 0.5f),
-                            modifier = Modifier.padding(start = 4.dp).size(28.dp),
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        if (remote) {
-                            SubscriptionUpdateButton(
-                                loading = subscription.id in state.loadingSubscriptions,
-                                enabled = enabled,
-                                onClick = { state.loadSubscription(subscription.id, toastResult = true) },
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
-                        Switch(
-                            checked = enabled,
-                            onCheckedChange = { state.setSubscriptionEnabled(subscription.id, it) },
-                        )
-                    }
-                    Spacer(modifier = Modifier.padding(top = 6.dp))
-                    Text(
-                        text = subscription.name,
-                        color = titleColor,
-                        fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = summary,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                    if (selecting) selectionCheckbox()
-                }
-            } else {
-            Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = if (selecting) 8.dp else 14.dp)) {
-                // Title top left, enable switch top right, update button just left of the switch.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = subscription.name,
-                        color = titleColor,
-                        fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    )
-                    if (remote) {
-                        SubscriptionUpdateButton(
-                            loading = subscription.id in state.loadingSubscriptions,
-                            enabled = enabled,
-                            onClick = { state.loadSubscription(subscription.id, toastResult = true) },
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
-                    Switch(
-                        checked = enabled,
-                        onCheckedChange = { state.setSubscriptionEnabled(subscription.id, it) },
-                    )
-                }
-                Text(
-                    text = summary,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 4.dp),
-                )
-                if (selecting) selectionCheckbox()
-            }
-            }
-            if (expanded) {
-                if (subscription.sites.isEmpty() && subscription.lives.isEmpty() && subscription.plugins.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.subscription_category_empty),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                    )
-                }
-                if (subscription.sites.isNotEmpty()) {
-                    SubscriptionSectionLabel(stringResource(R.string.network_subtab_sites))
-                    subscription.sites.forEach { site ->
-                        SubscriptionToggleRow(
-                            title = site.name,
-                            checked = site.toggleId !in subscription.disabledSites,
-                            enabled = enabled,
-                            onCheckedChange = { state.setSiteEnabled(subscription.id, site, it) },
-                        )
-                    }
-                }
-                if (subscription.plugins.isNotEmpty()) {
-                    SubscriptionSectionLabel(stringResource(R.string.subscription_section_plugins))
-                    subscription.plugins.forEach { plugin ->
-                        SubscriptionToggleRow(
-                            title = if (plugin.version.isBlank()) plugin.name else "${plugin.name} · ${plugin.version}",
-                            checked = plugin.pluginKey !in subscription.disabledPlugins,
-                            enabled = enabled,
-                            onCheckedChange = { state.setPluginEnabled(subscription.id, plugin, it) },
-                        )
-                    }
-                }
-                if (subscription.lives.isNotEmpty()) {
-                    SubscriptionSectionLabel(stringResource(R.string.network_subtab_iptv))
-                    subscription.lives.forEach { live ->
-                        SubscriptionToggleRow(
-                            title = live.name,
-                            checked = live.toggleId !in subscription.disabledLives,
-                            enabled = enabled,
-                            onCheckedChange = { state.setLiveEnabled(subscription.id, live, it) },
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.padding(bottom = 8.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SubscriptionSectionLabel(text: String) {
-    Text(
-        text = text,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
+    val id = subscription.id
+    SharedSubscriptionCard(
+        subscription = subscription, compact = compact, modifier = modifier,
+        description = subscriptionSummary(state, subscription),
+        expanded = id in state.expandedSubscriptions,
+        remote = VodConfigParser.isRemote(subscription.address),
+        playlist = VodConfigParser.looksLikeIptv(subscription.address),
+        loading = id in state.loadingSubscriptions,
+        selecting = state.selectionMode, selected = id in state.selectedSubscriptionIds,
+        onSelect = { state.toggleSubscriptionSelection(id) },
+        onExpand = { state.toggleSubscriptionExpanded(id) },
+        onEdit = { state.openSubscriptionEdit(subscription) },
+        onUpdate = { state.loadSubscription(id, toastResult = true) },
+        onEnabled = { state.setSubscriptionEnabled(id, it) },
+        onSite = { site, on -> state.setSiteEnabled(id, site, on) },
+        onLive = { live, on -> state.setLiveEnabled(id, live, on) },
+        onPlugin = { plugin, on -> state.setPluginEnabled(id, plugin, on) },
     )
-}
-
-/** One site / IPTV row inside an expanded subscription: its name and an on / off switch. */
-@Composable
-private fun SubscriptionToggleRow(title: String, checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            color = MiuixTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.4f),
-            fontSize = MiuixTheme.textStyles.body1.fontSize,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = 12.dp),
-        )
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
-    }
 }
 
 @Composable
@@ -1954,135 +1431,6 @@ private fun iptvListModifier(entry: VodLiveEntry): Modifier =
         sourceKey = "iptv-list-${VodLiveChecker.key(entry)}",
     )
 
-@Composable
-private fun networkSourceModifier(source: NetworkSource): Modifier =
-    if (source.type.isBrowsable) {
-        Modifier.navTransitionSource(
-            route = Route.Remote(source.id),
-            cornerRadius = CardDefaults.CornerRadius,
-            // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
-            shape = RoundedCornerShape(CardDefaults.CornerRadius),
-            containerColor = MiuixTheme.colorScheme.surfaceContainer,
-            sourceKey = "network-source-${source.id}",
-        )
-    } else {
-        Modifier
-    }
-
-@Composable
-private fun NetworkSourceRow(
-    source: NetworkSource,
-    status: SourceStatus?,
-    selectionMode: Boolean,
-    selected: Boolean,
-    onToggleSelection: () -> Unit,
-) {
-    val showDot = !selectionMode && status != null && source.type.isBrowsable
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SourceTypeIcon(source.type, MiuixTheme.colorScheme.primary, Modifier.padding(end = 16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = source.name,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = if (showDot) 12.dp else 0.dp),
-                )
-                // A long address is cut off with an ellipsis instead of wrapping onto more lines.
-                Text(
-                    text = stringResource(R.string.network_summary, source.type.label, source.address),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (selectionMode) {
-                Checkbox(
-                    state = if (selected) ToggleableState.On else ToggleableState.Off,
-                    onClick = onToggleSelection,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            } else if (!source.type.isBrowsable) {
-                Text(
-                    text = stringResource(R.string.network_status_unsupported),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
-        }
-        if (showDot && status != null) {
-            StatusDot(status, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp))
-        }
-    }
-}
-
-@Composable
-private fun NetworkGridCard(
-    source: NetworkSource,
-    status: SourceStatus?,
-    selectionMode: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onToggleSelection: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier.then(networkSourceModifier(source)),
-        onClick = onClick,
-        onLongPress = onLongClick,
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SourceTypeIcon(source.type, MiuixTheme.colorScheme.primary, Modifier.size(32.dp), logoSize = 32.dp)
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (selectionMode) {
-                        Checkbox(
-                            state = if (selected) ToggleableState.On else ToggleableState.Off,
-                            onClick = onToggleSelection,
-                        )
-                    } else if (!source.type.isBrowsable) {
-                        Text(
-                            text = stringResource(R.string.network_status_unsupported),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            fontSize = MiuixTheme.textStyles.body2.fontSize,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Text(
-                    text = source.name,
-                    color = MiuixTheme.colorScheme.onBackground,
-                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-                Text(
-                    text = stringResource(R.string.network_summary, source.type.label, source.address),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (!selectionMode && status != null && source.type.isBrowsable) {
-                StatusDot(status, Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp))
-            }
-        }
-    }
-}
 
 /** Menus and the configuration sheet for the Network destination. */
 @Composable
@@ -2090,224 +1438,14 @@ fun BoxScope.NetworkPageOverlays(
     state: NetworkPageState,
     backdrop: Backdrop,
 ) {
-    val addEntries = remember {
-        listOf(
-            DropdownEntry(
-                NetworkSourceType.entries.map { type ->
-                    DropdownItem(
-                        text = type.label,
-                        icon = { modifier ->
-                            SourceTypeIcon(type, MiuixTheme.colorScheme.onSurface, modifier)
-                        },
-                        onClick = { state.openConfig(type) },
-                    )
-                },
-            ),
-        )
-    }
-    val selectLabel = stringResource(R.string.network_select)
-    val refreshLabel = stringResource(R.string.network_refresh)
-    val hideInvalidLabel = stringResource(R.string.subscription_hide_invalid)
-    val groupSitesLabel = stringResource(R.string.subscription_group_sites)
-    val hideNonMediaLabel = stringResource(R.string.network_hide_non_media)
-    val moreEntries = remember(
-        state.selectionMode, selectLabel, refreshLabel, state.tab, state.hideInvalid, state.groupSites,
-        state.hideNonMedia, hideInvalidLabel, groupSitesLabel, hideNonMediaLabel,
-    ) {
-        listOfNotNull(
-            if (state.tab != 1) null else DropdownEntry(
-                listOf(
-                    DropdownItem(
-                        text = hideInvalidLabel,
-                        selected = state.hideInvalid,
-                        onClick = { state.toggleHideInvalid() },
-                    ),
-                    DropdownItem(
-                        text = groupSitesLabel,
-                        selected = state.groupSites,
-                        onClick = { state.toggleGroupSites() },
-                    ),
-                ),
-            ),
-            if (state.tab == 1) null else DropdownEntry(
-                listOf(
-                    DropdownItem(
-                        text = hideNonMediaLabel,
-                        selected = state.hideNonMedia,
-                        onClick = { state.toggleHideNonMedia() },
-                    ),
-                ),
-            ),
-            DropdownEntry(
-                listOf(
-                    DropdownItem(
-                        text = selectLabel,
-                        selected = state.selectionMode,
-                        onClick = {
-                            state.toggleSelectionMode()
-                            state.showMoreMenu = false
-                        },
-                    ),
-                    DropdownItem(
-                        text = refreshLabel,
-                        onClick = { state.refresh() },
-                    ),
-                ),
-            ),
-        )
-    }
+    NetworkAddMenu(state.addAnchor, backdrop, state.showAddMenu, NetworkSourceType.entries,
+        onDismiss = { state.showAddMenu = false }, onChoose = state::openConfig)
+    NetworkMoreMenu(state.moreAnchor, backdrop, state.showMoreMenu, state.tab, state.selectionMode,
+        state.hideInvalid, state.groupSites, state.hideNonMedia, { state.showMoreMenu = false },
+        state::toggleHideInvalid, state::toggleGroupSites, state::toggleHideNonMedia,
+        state::toggleSelectionMode, state::refresh)
 
-    GlassIconDropdownMenu(
-        visuals = AppGlass.popupVisuals(),
-        show = state.showAddMenu,
-        onDismissRequest = { state.showAddMenu = false },
-        anchor = state.addAnchor,
-        anchorContent = {
-            Icon(
-                imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.size(26.dp),
-            )
-        },
-        entries = addEntries,
-        backdrop = backdrop,
-        collapseOnSelection = true,
-    )
-    GlassIconDropdownMenu(
-        visuals = AppGlass.popupVisuals(),
-        show = state.showMoreMenu,
-        onDismissRequest = { state.showMoreMenu = false },
-        anchor = state.moreAnchor,
-        anchorContent = {
-            Icon(
-                imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.size(26.dp),
-            )
-        },
-        entries = moreEntries,
-        backdrop = backdrop,
-        collapseOnSelection = true,
-    )
-
-    val type = state.configType
-    val dialogTitle = when {
-        type == null -> ""
-        state.editingId != null -> stringResource(R.string.network_edit_title, type.label)
-        else -> stringResource(R.string.network_add_title, type.label)
-    }
-    GlassDialog(
-        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
-        show = type != null,
-        onDismissRequest = { state.closeConfig() },
-        backdrop = backdrop,
-        title = dialogTitle,
-        summary = when {
-            type == null -> null
-            !type.isBrowsable -> stringResource(R.string.network_demo_note)
-            type == NetworkSourceType.OpenList -> stringResource(R.string.network_hint_openlist)
-            type == NetworkSourceType.Smb -> stringResource(R.string.network_hint_smb)
-            type == NetworkSourceType.Ftp -> stringResource(R.string.network_hint_ftp)
-            type == NetworkSourceType.Emby -> stringResource(R.string.network_hint_emby)
-            else -> null
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            NetworkTextField(
-                label = stringResource(R.string.network_name),
-                value = state.configName,
-                onValueChange = { state.configName = it },
-            )
-            NetworkTextField(
-                label = stringResource(R.string.network_address),
-                value = state.configAddress,
-                onValueChange = { state.configAddress = it },
-                keyboardType = KeyboardType.Uri,
-            )
-            // Emby always starts at the user's libraries, so it has no filesystem root to configure.
-            if (type?.isBrowsable == true && type != NetworkSourceType.Emby) {
-                NetworkTextField(
-                    label = stringResource(R.string.network_root),
-                    value = state.configRoot,
-                    onValueChange = { state.configRoot = it },
-                    keyboardType = KeyboardType.Uri,
-                )
-            }
-            NetworkTextField(
-                label = stringResource(R.string.network_username),
-                value = state.configUsername,
-                onValueChange = { state.configUsername = it },
-            )
-            NetworkTextField(
-                label = stringResource(R.string.network_password),
-                value = state.configPassword,
-                onValueChange = { state.configPassword = it },
-                password = true,
-            )
-            if (state.configCertSha256.isNotEmpty()) {
-                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                    Text(
-                        text = stringResource(R.string.network_cert_trusted),
-                        color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    )
-                    Text(
-                        text = CertFingerprint.pretty(state.configCertSha256).take(23) + "…",
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    )
-                    TextButton(
-                        text = stringResource(R.string.network_cert_remove),
-                        onClick = { state.configCertSha256 = "" },
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (state.editingId != null) {
-                    GlassDialogButton(
-                        onClick = { state.requestDelete() },
-                        modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Destructive,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.media_delete),
-                            style = MiuixTheme.textStyles.button,
-                        )
-                    }
-                } else {
-                    GlassDialogButton(
-                        onClick = { state.closeConfig() },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_cancel),
-                            style = MiuixTheme.textStyles.button,
-                        )
-                    }
-                }
-                GlassDialogButton(
-                    onClick = { state.saveConfig() },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Primary,
-                    enabled = state.configAddress.isNotBlank(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.network_save),
-                        style = MiuixTheme.textStyles.button,
-                    )
-                }
-            }
-        }
-    }
+    NetworkSourceDialog(state, backdrop, state::requestDelete, state::saveConfig) { CertFingerprint.pretty(it) }
 
     SubscriptionDialog(state = state, backdrop = backdrop)
 
@@ -2340,40 +1478,7 @@ fun BoxScope.NetworkPageOverlays(
         }
     }
 
-    val deleting = state.deletingSource
-    GlassDialog(
-        material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
-        show = deleting != null,
-        onDismissRequest = { state.cancelDelete() },
-        backdrop = backdrop,
-        title = stringResource(R.string.network_delete_title),
-        summary = stringResource(R.string.network_delete_summary, deleting?.name.orEmpty()),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            GlassDialogButton(
-                onClick = { state.cancelDelete() },
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = stringResource(R.string.action_cancel),
-                    style = MiuixTheme.textStyles.button,
-                )
-            }
-            GlassDialogButton(
-                onClick = { state.confirmDelete() },
-                modifier = Modifier.weight(1f),
-                role = GlassDialogButtonRole.Destructive,
-            ) {
-                Text(
-                    text = stringResource(R.string.media_delete),
-                    style = MiuixTheme.textStyles.button,
-                )
-            }
-        }
-    }
+    DeleteSourceDialog(state.deletingSource?.name, backdrop, state::cancelDelete, confirm = state::confirmDelete)
 
     SelectionDeleteDialog(
         show = state.confirmingDeleteSelected,
@@ -2404,40 +1509,7 @@ fun BoxScope.NetworkPageOverlays(
     )
 }
 
-@Composable
-internal fun NetworkTextField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    password: Boolean = false,
-    singleLine: Boolean = true,
-    bottomPadding: androidx.compose.ui.unit.Dp = 12.dp,
-) {
-    TextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = label,
-        singleLine = singleLine,
-        maxLines = if (singleLine) 1 else 6,
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType),
-        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = bottomPadding),
-    )
-}
 
-/** Small grey explanation under a dialog field. */
-@Composable
-internal fun NetworkFieldHint(text: String) {
-    Text(
-        text = text,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 12.dp),
-    )
-}
 
 /** Index of the 站点 tab under 订阅源 (the one shown when 订阅源 is opened). */
 const val SUBTAB_SITES = 0

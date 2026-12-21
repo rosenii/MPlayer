@@ -3,12 +3,18 @@ package com.rosenii.player
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import kotlin.time.TimeSource
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.LocalMedia
 import com.rosenii.player.library.LocalMediaTypes
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.library.MediaFolder
+import com.rosenii.player.library.MediaLibrary
+import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.LocalRecent
 import com.rosenii.player.library.LocalRecents
 import com.rosenii.player.library.MediaStorage
@@ -54,8 +60,12 @@ class IosAppState(
     /** Video is rendered as audio only ("Listen only"). Reset whenever a new queue starts. */
     var audioOnly by mutableStateOf(false)
 
-    /** Epoch millis at which playback pauses; 0 = no sleep timer. Kept here so it survives closing the player page. */
-    var sleepAtMs by mutableLongStateOf(0L)
+    class SleepTimer(val minutes: Int) {
+        private val start = TimeSource.Monotonic.markNow()
+        val remainingMs get() = (minutes * 60_000L - start.elapsedNow().inWholeMilliseconds).coerceAtLeast(0L)
+    }
+    var sleepTimer by mutableStateOf<SleepTimer?>(null)
+    var remainingMinutes by mutableIntStateOf(0)
 
     init {
         playback.settings = playbackSettings
@@ -205,5 +215,66 @@ class IosAppState(
     private companion object {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_LANGUAGE = "language"
+    }
+}
+
+/** Converts the iOS imported files into the shared library model used by the Android/iOS HomePage UI. */
+internal fun LocalMedia.toMediaEntry(): MediaEntry = MediaEntry(
+    id = fileName.hashCode().toLong(),
+    uri = path,
+    fileName = fileName,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    dateAddedMs = addedAtMs,
+    sizeBytes = sizeBytes,
+    mimeType = null,
+    folderPath = folder,
+    folderName = folderName,
+    isVideo = isVideo,
+)
+
+fun IosAppState.toSharedLibrary(): MediaLibrary {
+    val entries = library.map { it.toMediaEntry() }
+    val folders = library.groupBy { it.folder }.map { (path, items) ->
+        MediaFolder(path = path, name = items.first().folderName, items = items.map { it.toMediaEntry() })
+    }
+    return MediaLibrary(
+        items = entries,
+        videos = entries.filter { it.isVideo },
+        music = entries.filter { !it.isVideo },
+        folders = folders,
+    )
+}
+
+fun IosAppState.sharedRecent(): List<RecentPlay> {
+    val byName = library.associateBy { it.fileName }
+    return recents.mapNotNull { recent ->
+        val media = byName[recent.fileName] ?: return@mapNotNull null
+        RecentPlay(
+            uri = media.path,
+            title = media.title,
+            isVideo = media.isVideo,
+            durationMs = if (recent.durationMs > 0L) recent.durationMs else media.durationMs,
+            positionMs = recent.positionMs,
+            updatedAt = recent.playedAtMs,
+            artist = media.artist,
+            listenCount = recent.listenCount,
+        )
+    }
+}
+
+fun IosAppState.sharedFavorites(): List<FavoriteItem> {
+    val byName = library.associateBy { it.fileName }
+    return collections.favorites.map { favorite ->
+        val media = byName[favorite.fileName]
+        FavoriteItem(
+            kind = FavoriteKind.LocalMedia,
+            name = media?.title ?: favorite.fileName.substringBeforeLast('.', favorite.fileName),
+            target = media?.path ?: favorite.fileName,
+            isVideo = media?.isVideo ?: false,
+            addedAt = favorite.addedAtMs,
+        )
     }
 }

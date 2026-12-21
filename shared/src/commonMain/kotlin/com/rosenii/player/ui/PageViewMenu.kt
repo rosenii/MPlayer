@@ -4,13 +4,18 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.R
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -37,17 +42,17 @@ fun BoxScope.PageViewMenu(
     /** Overrides the sort options the page offers. */
     keysOverride: List<SortKey>? = null,
 ) {
-    val gridLabel = stringResource(R.string.settings_file_grid)
-    val listLabel = stringResource(R.string.settings_file_list)
-    val sortByLabel = stringResource(R.string.sort_by)
-    val ascendingLabel = stringResource(R.string.sort_ascending)
-    val descendingLabel = stringResource(R.string.sort_descending)
+    val gridLabel = stringResource(Res.string.settings_file_grid)
+    val listLabel = stringResource(Res.string.settings_file_list)
+    val sortByLabel = stringResource(Res.string.sort_by)
+    val ascendingLabel = stringResource(Res.string.sort_ascending)
+    val descendingLabel = stringResource(Res.string.sort_descending)
     val keyLabels = mapOf(
-        SortKey.Default to stringResource(R.string.sort_default),
-        SortKey.OpenDate to stringResource(R.string.sort_opened),
-        SortKey.AddedDate to stringResource(R.string.sort_added),
-        SortKey.Name to stringResource(R.string.sort_name),
-        SortKey.PlayCount to stringResource(R.string.sort_play_count),
+        SortKey.Default to stringResource(Res.string.sort_default),
+        SortKey.OpenDate to stringResource(Res.string.sort_opened),
+        SortKey.AddedDate to stringResource(Res.string.sort_added),
+        SortKey.Name to stringResource(Res.string.sort_name),
+        SortKey.PlayCount to stringResource(Res.string.sort_play_count),
     )
     // Network sources, their files and private items have no "opened" time, so that option is not offered there; only the
     // listening history can be ordered by how often a song was heard.
@@ -131,4 +136,25 @@ fun BoxScope.PageViewMenu(
         backdrop = backdrop,
         collapseOnSelection = false,
     )
+}
+
+@Composable
+fun PageSortButton(sortAnchor: GlassPopupAnchor, onClick: () -> Unit) {
+    GlassIconButton(
+        onClick = onClick,
+        modifier = Modifier.glassPopupAnchor(
+            anchor = sortAnchor,
+            cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+            floating = true,
+        ),
+    ) {
+        Icon(
+            imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+            contentDescription = stringResource(Res.string.sort_title),
+            modifier = Modifier
+                .size(28.dp)
+                .glassPopupAnchorContent(sortAnchor),
+            tint = MiuixTheme.colorScheme.onSurface,
+        )
+    }
 }

@@ -1,3 +1,5 @@
+@file:JvmName("AndroidMediaBadgesKt")
+
 package com.rosenii.player.ui
 
 import android.content.ContentResolver
@@ -5,75 +7,15 @@ import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
 import androidx.media3.common.Tracks
-import com.rosenii.player.R
 import com.rosenii.player.library.MediaEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.max
-import kotlin.math.min
-
-/** What a video card shows next to its description: the picture size, the video codec and the Dolby flags. */
-@Immutable
-data class VideoTags(
-    val width: Int,
-    val height: Int,
-    val dolbyVision: Boolean,
-    val atmos: Boolean,
-    /** "HEVC", "AVC", "AV1" ... or null when the video codec is unknown. */
-    val codec: String? = null,
-) {
-    /** "4K", "1080P" ... or null when the size is unknown. */
-    val resolution: String?
-        get() {
-            if (width <= 0 || height <= 0) return null
-            val long = max(width, height)
-            val short = min(width, height)
-            return when {
-                long >= 7600 || short >= 4300 -> "8K"
-                long >= 3800 || short >= 2100 -> "4K"
-                long >= 2500 || short >= 1400 -> "2K"
-                long >= 1900 || short >= 1000 -> "1080P"
-                long >= 1260 || short >= 700 -> "720P"
-                short >= 460 -> "480P"
-                else -> "SD"
-            }
-        }
-
-    val hasBadges: Boolean get() = resolution != null || codec != null || dolbyVision || atmos
-}
 
 /** The short codec name of a video track from its MIME type (and codecs string for Dolby Vision), or null. */
 internal fun videoCodecLabel(mime: String?, codecs: String?): String? {
@@ -262,70 +204,9 @@ object VideoTagStore {
     }
 }
 
-@Composable
-private fun rememberVideoTags(entry: MediaEntry): VideoTags? {
-    if (!entry.isVideo) return null
-    val context = LocalContext.current
-    var tags by remember(entry.uri, entry.sizeBytes, entry.dateAddedMs) { mutableStateOf(VideoTagStore.peek(entry)) }
-    LaunchedEffect(entry.uri, entry.sizeBytes, entry.dateAddedMs) {
-        if (tags == null) tags = VideoTagStore.load(context, entry)
-    }
-    return tags
-}
 
-@Composable
-private fun TextBadge(text: String, tint: Color? = null) {
-    val color = tint ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
-    Box(
-        modifier = Modifier
-            .border(0.8.dp, color.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
-            .padding(horizontal = 3.dp, vertical = 1.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = color,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
-    }
-}
-
-/** Picture size, video codec and the Dolby marks (plain text badges); draws only what the file actually has. */
-@Composable
-fun VideoBadges(tags: VideoTags, modifier: Modifier = Modifier, color: Color? = null) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        tags.resolution?.let { TextBadge(it, color) }
-        tags.codec?.let { TextBadge(it, color) }
-        if (tags.dolbyVision) TextBadge(stringResource(R.string.badge_dolby_vision), color)
-        if (tags.atmos) TextBadge(stringResource(R.string.badge_atmos), color)
-    }
-}
-
-/**
- * The second line of a media card: the description, then (for local videos) the badges. The description
- * gives way first, so the line stays one line tall and rows keep the same height as before.
- */
-@Composable
-fun MediaDescriptionLine(entry: MediaEntry, description: String?, modifier: Modifier = Modifier) {
-    val tags = rememberVideoTags(entry)
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = description ?: mediaDescription(entry),
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontSize = MiuixTheme.textStyles.body2.fontSize,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (tags != null && tags.hasBadges) {
-            Spacer(modifier = Modifier.width(6.dp))
-            VideoBadges(tags)
-        }
-    }
+/** Android implementation of the shared [MediaVideoTagLoader], probing local files with MediaExtractor. */
+class AndroidMediaVideoTagLoader(private val context: Context) : MediaVideoTagLoader {
+    override fun peek(entry: MediaEntry): VideoTags? = VideoTagStore.peek(entry)
+    override suspend fun load(entry: MediaEntry): VideoTags? = VideoTagStore.load(context, entry)
 }

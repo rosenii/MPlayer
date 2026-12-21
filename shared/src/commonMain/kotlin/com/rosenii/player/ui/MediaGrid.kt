@@ -1,7 +1,5 @@
 package com.rosenii.player.ui
 
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -32,12 +33,14 @@ private const val GRID_COLUMNS = 2
 private val GridArtworkHeight = 96.dp
 
 /**
- * Width / height of a grid card's artwork at this screen width (two columns, 8 dp gaps, 8 dp card padding). A video row
- * in the list shows its preview in this same shape, scaled down, so switching layouts keeps the picture's proportions.
+ * Width / height of a grid card's artwork at this window width (two columns, 8 dp gaps, 8 dp card padding). A video
+ * row in the list shows its preview in this same shape, scaled down, so switching layouts keeps the picture's
+ * proportions.
  */
 @Composable
 internal fun gridArtworkAspect(): Float {
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val widthPx = LocalWindowInfo.current.containerSize.width
+    val screenWidth = with(LocalDensity.current) { widthPx.toDp() }
     val cardWidth = (screenWidth - PageHorizontalPadding * 2 - 8.dp) / GRID_COLUMNS
     return ((cardWidth - 16.dp) / GridArtworkHeight).coerceIn(1f, 2.2f)
 }
@@ -51,7 +54,6 @@ fun LazyListScope.mediaItems(
     descriptionOf: ((MediaEntry) -> String)? = null,
     selectedUris: Set<String>? = null,
     showPlayNext: Boolean = true,
-    /** Replaces the end of every card (e.g. a listen count instead of the "+"). */
     trailingOf: (@Composable (MediaEntry, Modifier) -> Unit)? = null,
 ) {
     when (layout) {
@@ -128,12 +130,10 @@ fun MediaGridCard(
     description: String? = null,
     selected: Boolean? = null,
     showPlayNext: Boolean = true,
-    /** Replaces the local artwork (network results draw their cover); receives modifier, corner radius, icon size. */
     artwork: (@Composable (Modifier, Dp, Dp) -> Unit)? = null,
     onPlayNext: ((MediaEntry) -> Unit)? = null,
     showQualityBadge: Boolean = true,
     trailing: (@Composable (Modifier) -> Unit)? = null,
-    /** The page tapping the card opens, which the card expands into; a title favorite opens its detail page, not the player. */
     sourceRoute: NavKey = Route.Player,
     sourceKey: String = entry.uri,
 ) {
@@ -141,7 +141,6 @@ fun MediaGridCard(
         modifier = modifier.navTransitionSource(
             route = sourceRoute,
             cornerRadius = CardDefaults.CornerRadius,
-            // A plain round rect: miuix-nav cannot capture its own squircle outline (not convex since miuix b2c4c115).
             shape = RoundedCornerShape(CardDefaults.CornerRadius),
             containerColor = MiuixTheme.colorScheme.surfaceContainer,
             sourceKey = sourceKey,
@@ -167,10 +166,10 @@ fun MediaGridCard(
                     )
                 }
                 if (!entry.isVideo && showQualityBadge) {
-                    AudioQualityBadge(
-                        entry = entry,
-                        onClick = onClick,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                    LocalMediaQualityBadge.current?.invoke(
+                        entry,
+                        onClick,
+                        Modifier.align(Alignment.BottomEnd).padding(4.dp),
                     )
                 }
             }

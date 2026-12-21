@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
@@ -25,13 +26,17 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.LocalMedia
+import com.rosenii.player.library.LocalMediaTypes
+import com.rosenii.player.library.LocalRecents
 import com.rosenii.player.library.pickMediaFiles
 import com.rosenii.player.library.pickPhotoVideos
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.AppGlass
+import com.rosenii.player.ui.PageViewMenu
 import com.rosenii.player.ui.Destination
 import com.rosenii.player.ui.LayoutSettings
+import com.rosenii.player.ui.LocalMediaArtworkLoader
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.Route
@@ -40,6 +45,11 @@ import com.rosenii.player.ui.ThemeMode
 import com.rosenii.player.ui.ViewPage
 import com.rosenii.player.ui.pages.AboutScreen
 import com.rosenii.player.ui.pages.CommonAboutLibs
+import com.rosenii.player.ui.pages.BrowsePage
+import com.rosenii.player.ui.pages.HomePage
+import com.rosenii.player.ui.pages.LibraryScreenCore
+import com.rosenii.player.ui.sortedFor
+import com.rosenii.player.ui.pages.LocalSearchResults
 import com.rosenii.player.ui.pages.GlassAppearanceScreen
 import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.parseDependencyVersions
@@ -121,12 +131,20 @@ fun IosApp() {
     }
 
     // Sleep timer: runs above the navigation stack so leaving the player page does not cancel it.
-    LaunchedEffect(state.sleepAtMs) {
-        val target = state.sleepAtMs
-        if (target <= 0L) return@LaunchedEffect
-        while (nowMs() < target) delay(500L)
-        playback.pause()
-        state.sleepAtMs = 0L
+    val timer = state.sleepTimer
+    LaunchedEffect(timer) {
+        state.remainingMinutes = timer?.minutes ?: 0
+        if (timer == null) return@LaunchedEffect
+        while (state.sleepTimer === timer) {
+            val left = timer.remainingMs
+            state.remainingMinutes = ((left + 59_999L) / 60_000L).toInt()
+            if (left == 0L) {
+                state.sleepTimer = null
+                playback.pause()
+                break
+            }
+            delay(minOf(left, 1_000L))
+        }
     }
 
     // Video stops in background unless the user enabled background playback; coming back re-scans Files imports.
@@ -153,6 +171,7 @@ fun IosApp() {
         }
     }
 
+    CompositionLocalProvider(LocalMediaArtworkLoader provides IosMediaArtworkLoader) {
     MiuixTheme(controller = controller) {
         val backStack = remember { navBackStackOf(Route.Main) }
         val openRoute: (Route) -> Unit = { route -> if (route !in backStack) backStack.add(route) }
@@ -197,12 +216,95 @@ fun IosApp() {
                             onOpenFavorites = { openRoute(Route.Favorites(0)) },
                             onOpenHistory = { openRoute(Route.ListenHistory(0)) },
                             onOpenPlaylists = { openRoute(Route.Playlists) },
+                            onOpenLibrary = { kind -> openRoute(Route.Library(kind)) },
                             onOpenRemote = { source -> openRoute(Route.Remote(source.id, "")) },
                             onMore = { actionTarget = it },
                         )
                     }
                     entry<Route.Player> {
                         IosPlayerScreen(state = state, onBack = popRoute)
+                    }
+                    entry<Route.Library> { route ->
+                        val viewPage = when (route.kind) {
+                            LibraryKind.Music -> ViewPage.Music
+                            LibraryKind.Folders -> ViewPage.Folders
+                            else -> ViewPage.Videos
+                        }
+                        val currentView = state.layout.view(viewPage)
+                        val sharedLibrary = remember(state.library, state.layout, state.recents) {
+                            state.toSharedLibrary().sortedFor(
+                                state.layout.view(ViewPage.Videos), state.layout.view(ViewPage.Music),
+                                state.layout.view(ViewPage.Folders), state.recents.associate { recent ->
+                                    (state.library.firstOrNull { it.fileName == recent.fileName }?.path ?: recent.fileName) to recent.playedAtMs
+                                },
+                            )
+                        }
+                        val files = remember(state.library) { state.library.associateBy { it.path } }
+                        val mediaOf: (com.rosenii.player.library.MediaEntry) -> LocalMedia? = { files[it.uri] }
+                        LibraryScreenCore(
+                            kind = route.kind,
+                            initialFolderPath = route.folderPath,
+                            library = sharedLibrary,
+                            searchContent = { query, resultsState, _, close ->
+                                val scoped = remember(sharedLibrary, route.kind, route.folderPath) {
+                                    val base = sharedLibrary.scopedTo(route.kind)
+                                    if (route.folderPath == null) base else base.copy(items = base.items.filter { it.folderPath == route.folderPath })
+                                }
+                                LocalSearchResults(query, resultsState, state.layout.layoutFor(viewPage), scoped, true) { entry ->
+                                    mediaOf(entry)?.let { local ->
+                                        close()
+                                        state.play(local, scoped.search(query).mapNotNull(mediaOf))
+                                        openRoute(Route.Player)
+                                    }
+                                }
+                            },
+                            fileLayout = state.layout.layoutFor(viewPage),
+                            view = currentView,
+                            onViewChange = { next -> state.updateLayout(state.layout.withView(viewPage, next)) },
+                            onPlayAll = { entries ->
+                                val media = entries.mapNotNull(mediaOf)
+                                media.firstOrNull()?.let { first ->
+                                    state.play(first, media, fromStart = true)
+                                    openRoute(Route.Player)
+                                }
+                            },
+                            onPlayAllNext = { entries ->
+                                val tracks = entries.mapNotNull(mediaOf).map { it.toIosTrack() }
+                                if (tracks.isNotEmpty()) playback.playNext(tracks)
+                            },
+                            loading = false,
+                            hasMediaPermission = true,
+                            onRequestPermission = {},
+                            onRefreshLibrary = { state.reloadLibrary() },
+                            onBack = popRoute,
+                            onOpenFolder = { folder -> openRoute(Route.Library(route.kind, folder)) },
+                            onPlay = { entry ->
+                                mediaOf(entry)?.let { media ->
+                                    state.play(media)
+                                    openRoute(Route.Player)
+                                }
+                            },
+                            onRenameMedia = { entry, newName ->
+                                mediaOf(entry)?.let { media -> state.renameMedia(media, newName) }
+                            },
+                            onDeleteMedia = { entry -> mediaOf(entry)?.let { state.deleteMedia(it) } },
+                            onDeleteMediaMany = { entries -> entries.forEach { entry -> mediaOf(entry)?.let { state.deleteMedia(it) } } },
+                            favorites = state.sharedFavorites(),
+                            onSetFavorite = { favorite, makeFavorite ->
+                                state.library.firstOrNull { it.path == favorite.target }?.let { media ->
+                                    val isFavorite = state.collections.isFavorite(media.fileName)
+                                    if (isFavorite != makeFavorite) state.collections.toggleFavorite(media.fileName, nowMs())
+                                }
+                            },
+                            privateKeys = emptySet(),
+                            onSetPrivate = { _, _ -> },
+                            onSetPrivateMany = {},
+                            favoriteMusicCount = state.library.count { !it.isVideo && state.collections.isFavorite(it.fileName) },
+                            onOpenFavoriteMusic = { openRoute(Route.Favorites(0)) },
+                            listenHistoryCount = state.recents.size,
+                            onOpenListenHistory = { openRoute(Route.ListenHistory(0)) },
+                            onOpenPlaylists = { openRoute(Route.Playlists) },
+                        )
                     }
                     entry<Route.GlassAppearance> { GlassAppearanceScreen(onBack = popRoute) }
                     entry<Route.About> {
@@ -348,6 +450,7 @@ fun IosApp() {
             )
         }
     }
+    }
 }
 
 /** The tabbed shell: glass top bar, current tab page, mini player and the glass navigation bar. */
@@ -361,6 +464,7 @@ private fun IosMainShell(
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenPlaylists: () -> Unit,
+    onOpenLibrary: (LibraryKind) -> Unit,
     onOpenRemote: (IosNetworkSource) -> Unit,
     onMore: (LocalMedia) -> Unit,
 ) {
@@ -396,11 +500,11 @@ private fun IosMainShell(
     val navItems = remember(navLabels, visible) {
         visible.mapIndexed { index, destinationItem -> GlassNavigationItem(destinationItem.icon, navLabels[index]) }
     }
-    val sortPage = when (state.browseKind) {
-        LibraryKind.Music -> ViewPage.Music
-        LibraryKind.Folders -> ViewPage.Folders
-        else -> ViewPage.Videos
-    }
+    val networkMoreAnchor = top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor()
+    val networkAddAnchor = top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor()
+    val sortAnchor = top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor()
+    val sortPage = ViewPage.Network
+    LaunchedEffect(destination) { showSort = false }
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -417,23 +521,25 @@ private fun IosMainShell(
                     stroke = AppGlass.buttonStroke(),
                     buttonShadow = AppGlass.buttonShadow(),
                     buttonShape = AppGlass.buttonShape(),
+                    bottomContent = {
+                        if (destination == Destination.Network) {
+                            val model = state.network.subscriptions
+                            com.rosenii.player.ui.pages.NetworkTabs(model.tab, model.subTab, backdrop,
+                                if (contentUnderTopBar.value) 1f else 0f,
+                                selectTab = { model.selection.cancel(); model.tab = it; if (it == 1) model.subTab = 0 },
+                                selectSubTab = { model.selection.cancel(); model.subTab = it })
+                        }
+                    },
                     actions = {
-                        if (destination == Destination.Browse) {
-                            GlassIconButton(onClick = { showSort = true }) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
-                                    contentDescription = stringResource(Res.string.ios_sort_title),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(26.dp),
-                                )
+                        if (destination == Destination.Network) {
+                            com.rosenii.player.ui.PageSortButton(sortAnchor) { showSort = true }
+                            com.rosenii.player.ui.pages.NetworkAddButton(networkAddAnchor) {
+                                val model = state.network.subscriptions
+                                model.selection.cancel()
+                                if (model.tab == 1) model.open() else model.chooseSource = true
                             }
-                            GlassIconButton(onClick = { showImport = true }) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                                    contentDescription = stringResource(Res.string.media_import),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(28.dp),
-                                )
+                            com.rosenii.player.ui.pages.NetworkMoreButton(networkMoreAnchor) {
+                                state.network.subscriptions.showMore = true
                             }
                         }
                     },
@@ -445,6 +551,10 @@ private fun IosMainShell(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    if (destination == Destination.Network) {
+                        com.rosenii.player.ui.pages.NetworkSelectionActions(state.network.subscriptions,
+                            state.network.sources.map { it.id }, backdrop, state.network::removeAll)
+                    }
                     if (state.playback.currentTrack != null) {
                         IosMiniPlayerBar(state = state, onOpenPlayer = onOpenPlayer)
                     }
@@ -467,31 +577,69 @@ private fun IosMainShell(
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     when (destination) {
-                        Destination.Home -> IosHomePage(
-                            state = state,
-                            listState = listState,
+                        Destination.Home -> HomePage(
+                            state = listState,
                             scrollBehavior = scrollBehavior,
                             contentPadding = innerPadding,
-                            onOpenPlayer = onOpenPlayer,
-                            onOpenFavorites = onOpenFavorites,
-                            onOpenHistory = onOpenHistory,
-                            onOpenPlaylists = onOpenPlaylists,
-                            onOpenBrowse = { kind ->
-                                state.browseKind = kind
-                                if (Destination.Browse in visible) selected = Destination.Browse.ordinal
+                            layout = state.layout,
+                            recent = state.sharedRecent(),
+                            library = state.toSharedLibrary(),
+                            libraryLoading = false,
+                            hasMediaPermission = true,
+                            onRequestPermission = {},
+                            onOpenLibrary = onOpenLibrary,
+                            onPlayRecent = { recent ->
+                                state.library.firstOrNull { it.path == recent.uri }?.let { media ->
+                                    state.play(media, explicitStartMs = recent.positionMs)
+                                    onOpenPlayer()
+                                }
                             },
-                            onMore = onMore,
+                            onRemoveRecent = { recent ->
+                                state.library.firstOrNull { it.path == recent.uri }?.let { media ->
+                                    LocalRecents.remove(state.store, media.fileName)
+                                    state.updateRecents()
+                                }
+                            },
+                            onPlayMedia = { entry ->
+                                state.library.firstOrNull { it.path == entry.uri }?.let { media ->
+                                    state.play(media)
+                                    onOpenPlayer()
+                                }
+                            },
+                            favorites = state.sharedFavorites(),
+                            onOpenFavorite = { favorite ->
+                                state.library.firstOrNull { it.path == favorite.target }?.let { media ->
+                                    state.play(media)
+                                    onOpenPlayer()
+                                } ?: if (favorite.isFolder) onOpenLibrary(LibraryKind.Folders) else Unit
+                            },
+                            onManageFavorite = { favorite ->
+                                state.library.firstOrNull { it.path == favorite.target }?.let(onMore)
+                            },
+                            onOpenAllFavorites = onOpenFavorites,
+                            onOpenPlayHistory = onOpenHistory,
                         )
-                        Destination.Browse -> IosBrowsePage(
-                            state = state,
-                            listState = listState,
+                        Destination.Browse -> BrowsePage(
+                            state = listState,
                             scrollBehavior = scrollBehavior,
                             contentPadding = innerPadding,
-                            backdrop = backdrop,
-                            onOpenPlayer = onOpenPlayer,
-                            onMore = onMore,
+                            library = state.toSharedLibrary(),
+                            libraryLoading = false,
+                            hasMediaPermission = true,
+                            onRequestPermission = {},
+                            onRefreshLibrary = { state.reloadLibrary() },
+                            onOpenLibrary = onOpenLibrary,
+                            onOpenImages = {},
+                            onOpenFile = { showImport = true },
+                            onPlayStream = { url ->
+                                val name = url.substringBefore('?').substringAfterLast('/').ifBlank { "Stream" }
+                                state.playStream(url, name, isVideo = LocalMediaTypes.isVideo(name) != false)
+                                onOpenPlayer()
+                            },
                         )
                         Destination.Network -> IosNetworkPage(
+                            addAnchor = networkAddAnchor,
+                            moreAnchor = networkMoreAnchor,
                             state = state,
                             listState = listState,
                             scrollBehavior = scrollBehavior,
@@ -523,12 +671,15 @@ private fun IosMainShell(
             onFiles = { pickMediaFiles { state.reloadLibrary() } },
             onPhotos = { pickPhotoVideos { state.reloadLibrary() } },
         )
-        IosSortSheet(
-            show = showSort,
+        PageViewMenu(
+            show = showSort && destination == Destination.Network,
+            onDismissRequest = { showSort = false },
+            anchor = sortAnchor,
             backdrop = backdrop,
+            page = sortPage,
+            effectiveLayout = state.layout.layoutFor(sortPage),
             view = state.layout.view(sortPage),
-            onDismiss = { showSort = false },
-            onApply = { next -> state.updateLayout(state.layout.withView(sortPage, next)) },
+            onViewChange = { next -> state.updateLayout(state.layout.withView(sortPage, next)) },
         )
     }
 }

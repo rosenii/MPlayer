@@ -13,44 +13,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-/** One entry of a VOD configuration's `sites` array. [raw] keeps the whole JSON object for later playback work. */
-data class VodSite(
-    val key: String,
-    val name: String,
-    val type: Int,
-    val api: String,
-    val raw: String,
-)
-
-/** One entry of a VOD configuration's `lives` array (an IPTV list). */
-data class VodLive(
-    val name: String,
-    val url: String,
-    val type: Int,
-    val raw: String,
-)
-
-/** One MusicFree plugin of a music-source subscription: [url] is where its script lives (blank for pasted script text). */
-data class MusicPlugin(
-    val name: String,
-    val url: String,
-    val version: String = "",
-)
-
-/** What a subscription URL / file contained. */
-data class VodConfig(
-    val spider: String?,
-    val sites: List<VodSite>,
-    val lives: List<VodLive>,
-    /** MusicFree plugins (music-source subscription); empty for VOD / IPTV configurations. */
-    val plugins: List<MusicPlugin> = emptyList(),
-    /**
-     * The configuration's network-wide settings as a JSON object with the arrays `doh`, `ads`, `rules` and `headers`
-     * (only those it has); null when it has none. Applied app-wide by [ConfigNetwork].
-     */
-    val settings: String? = null,
-)
-
 /**
  * The site's `timeout` (seconds, a number or a numeric string) as milliseconds, or null when it has none.
  * Limited to 1..300 s so a typo cannot make a check or a request hang for ever.

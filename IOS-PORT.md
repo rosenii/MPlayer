@@ -1,35 +1,29 @@
-# iOS 移植说明
+# MPlayer 双端源码移植记录
 
-本次在原有 Kotlin Multiplatform / Compose Multiplatform iOS 骨架上补齐了 Android 端的主要本地与网络功能。
+这是阶段性源码，不是已验证的安装包。Android 与 iOS 仍有功能差异。没有在本地构建 IPA。
 
-## 已实现
+## 已接入的共享代码
 
-- **本地媒体库**：递归扫描 `Documents/Media`，读取标题 / 艺术家 / 专辑 / 时长 / 内嵌封面；支持从 Files 导入媒体与 `.lrc` / `.srt` / `.vtt` 文件、相册导入视频、删除、重命名、收藏、播放历史与播放次数。
-- **播放器**：AVPlayer 播放队列、顺序 / 列表循环 / 单曲循环 / 随机播放、倍速、断点续播、后台音频、锁屏控制与正在播放信息、迷你播放器、睡眠定时器、续播 / 自动下一项 / 单个视频循环 / 保持亮屏等设置。
-- **视频播放器**：全屏 AVPlayerLayer、进度拖动、上一项 / 下一项、双击左右区域快退 / 快进、单击显示 / 隐藏控制栏、原比例 / 拉伸 / 裁切画面、跳过片头片尾、外挂 LRC/SRT/VTT 字幕叠加、只听模式。
-- **音乐播放器**：封面（内嵌图）、标题 / 艺术家 / 专辑、逐行歌词与点击跳转、歌词滚动、迷你歌词、封面占位、播放队列、歌曲信息、歌单添加。
-- **媒体页面**：首页（最近播放 / 收藏 / 最近添加 / 媒体库入口）、视频 / 音乐 / 文件夹分类、搜索、排序、收藏页（歌曲 / 视频）、播放历史页、歌单列表与歌单详情（播放全部、重命名、删除、移除歌曲）。
-- **网络来源**：直链 HTTP / HLS 播放、WebDAV（PROPFIND）、Emby（登录、媒体库逐级浏览、视频 / 音频流）、OpenList（登录、`fs/list` 与 `d/` 下载地址），配置保存在本机。
-- **设置**：共享的外观 / 布局 / 关于页面，加上 iOS 的视频播放、音乐播放与存储设置。
-- **系统集成**：播放使用 AVPlayer；后台音频模式、锁屏 / 控制中心播放控制、局域网访问权限说明、文件共享和完整外部框架链接。
+- `shared/src/commonMain`：首页、浏览、媒体库主体、本地搜索结果、外观与设置主体、排序菜单、媒体卡片、字母索引、播放进度条、播放队列、跳过片头片尾弹窗。平台负责文件访问、播放引擎和部分入口回调。
+- 网络页复用两级标签、来源卡片、添加和更多菜单、编辑与删除弹窗、选择操作栏、订阅编辑器、分组卡片、网格行布局和分项开关。Android 的站点聚合、媒体详情、搜索、健康检测与 iOS 的实现仍有差异。
+- `shared/src/iosMain`：AVPlayer、文件与相册导入、来源存储、WebDAV、Emby、OpenList 和 QuickJS-KT。`iosApp/Sources`：Swift 桥接、AMSMB2、FTP / 隐式 FTPS 和 AVAsset 分段读取。
+- 订阅导入支持 HTTP(S)、粘贴和本地文件；支持部分 JSON CMS、仓库、M3U、TXT、内嵌频道与 MusicFree 插件。iOS 不加载 TVBox 蜘蛛 JAR。MusicFree 的脚本模块直接取自 Android 原资源目录，XcodeGen 打包时需要保留该目录。
 
-## 与 Android 版的已知差异
+## 验证边界
 
-以下能力依赖 Android 专有运行时或系统框架，没有在本次 iOS 版本中实现：
+- 本地已执行 `python3 scripts/check-shared.py` 和 `bash gradlew :shared:compileAndroidMain --offline`。前者是有限的结构检查，后者只检查 Android 目标的共享模块，不编译整个应用、Swift 或 iOS Kotlin/Native。
+- Android 完整应用离线编译未通过依赖解析（Media3 FFmpeg、QuickJS Android 等未缓存）。本地没有 Xcode。没有 GitHub 工作流运行结果。不能据此认定任一发行版构建成功。
+- 已有 iOS 模拟器 QuickJS 离线测试：异步搜索、原始歌曲字段、去重、取链和禁用插件不下载。测试由 iOS 工作流在 macOS 上执行，本地仅核实任务注册。
 
-- TVBox / VOD 订阅源、蜘蛛 JAR（DexClassLoader）、网页嗅探与 IPTV；
-- MusicFree 音源插件（QuickJS）及在线封面 / 歌词搜索获取；
-- DLNA 投屏与音乐投屏；
-- 隐私空间与生物识别验证；
-- M Pro 本地解锁界面；
-- 画中画（PiP）、手势配置页、均衡器、USB 独占输出；
-- SMB / FTP 网络来源（iOS 系统网络栈不提供 SMB/FTP 文件客户端）；
-- 内嵌字幕轨道切换与 ASS 样式覆盖（当前读取同目录外挂 LRC/SRT/VTT）。
+## 在 GitHub 上复核
 
-AVPlayer 能直接播放的格式受系统支持范围限制；MKV / AVI / OGG 等部分格式可能无法播放或没有声音，这是系统解码器差异。
+1. 将压缩包解压到仓库根目录，保留 `.github`、`gradle/wrapper`、`app`、`shared`、`iosApp`、`scripts`。先不要打发布标签。
+2. 从 Actions 分别手动运行 **Release**（tag 留空）和 **iOS**，选择相同提交。没有发布密钥时 Android 工作流走 Debug；正式标签必须配置签名。iOS 工作流使用 macOS Apple Silicon，执行模拟器测试、XcodeGen、未签名设备构建和插件资源检查。
+3. 保留两条运行链接、提交 SHA 和首个失败步骤的日志，分享前删去私有来源地址、账户、签名材料和令牌。请勿将密钥写入源码。
+4. 真机验收：五种来源分别测试根目录、子目录、带认证播放、拖动及切换；测试无效源过滤、批量停用、刷新后保留开关、切换 IPTV 线路、MusicFree 搜索和播放。仅加载可信来源的脚本。
 
-## 构建
+## 尚未对齐
 
-GitHub Actions 的 `.github/workflows/ios.yml` 已可生成未签名 `.ipa`。推送到 GitHub 后在 Actions 中运行 **iOS** 工作流即可；无需本地构建 IPA。
-
-首轮构建如果出现 Kotlin/Native API 签名差异，优先根据 CI 日志修正对应 `platform.*` 调用；本机无法运行 macOS / Xcode 或 iOS Kotlin/Native 编译器。
+- 显式 FTPES、完整 Emby 详情与标记、部分来源认证播放、证书交互、XML CMS、网页解析、聚合搜索与复杂插件仍需补齐或验证。QuickJS 运行时已写入源码，不等同于真实音源兼容性验证。
+- 播放器整体、歌单/历史、远端目录、部分设置仍有平台独立界面。画中画、手势配置、字幕样式、音效、隐私空间、投屏、下载缓存等未完全接通。AVPlayer 格式支持与 Media3 不同。
+- 账号信息目前随来源保存在设备偏好，导出或共享配置前应清理；后续应将敏感凭据迁移至 Keychain。普通 FTP 明文传输，只建议在可信测试网络使用。

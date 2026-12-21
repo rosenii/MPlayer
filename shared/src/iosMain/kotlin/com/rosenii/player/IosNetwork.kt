@@ -14,23 +14,8 @@ import com.rosenii.player.library.LocalMediaTypes
 import platform.Foundation.*
 import platform.Foundation.create
 
-enum class IosNetworkType(val label: String) {
-    WebDav("WebDAV"),
-    Emby("Emby"),
-    OpenList("OpenList"),
-}
-
-/** One network source saved on this device. Only the protocols that AVPlayer / the system stack can reach are offered. */
-@Immutable
-data class IosNetworkSource(
-    val id: Long,
-    val type: IosNetworkType,
-    val name: String,
-    val address: String,
-    val username: String = "",
-    val password: String = "",
-    val root: String = "/",
-)
+typealias IosNetworkType = com.rosenii.player.network.NetworkSourceType
+typealias IosNetworkSource = com.rosenii.player.network.NetworkSource
 
 /** A list entry of a network source. [path] is what the browser passes back for folders (URL, Emby item id, OpenList path). */
 data class IosRemoteEntry(
@@ -44,28 +29,32 @@ data class IosRemoteEntry(
 
 @Stable
 class IosNetworkStore(private val store: KeyValueStore) {
+    private suspend fun fetchSubscription(url: String): String {
+        val response = iosHttp(url)
+        require(response.status in 200..299 && response.text.length <= 4 * 1024 * 1024)
+        return response.text
+    }
+    internal val musicClient = com.rosenii.player.network.MusicFreeClient(IosMusicFree, ::fetchSubscription)
+    val subscriptions = com.rosenii.player.ui.pages.SubscriptionController(store,
+        fetch = ::fetchSubscription,
+        resolve = { base, relative ->
+            NSURL(string = relative, relativeToURL = NSURL.URLWithString(base))?.absoluteString ?: relative
+        },
+    )
     var sources by mutableStateOf(read())
         private set
 
-    fun add(type: IosNetworkType, name: String, address: String, username: String, password: String, root: String): IosNetworkSource {
-        val cleanAddress = normalizeAddress(type, address)
-        val id = nowMs().let { base -> generateSequence(base) { it + 1 }.first { candidate -> sources.none { it.id == candidate } } }
-        val source = IosNetworkSource(
-            id = id,
-            type = type,
-            name = name.trim().ifEmpty { type.label + " · " + cleanAddress.substringAfter("://") },
-            address = cleanAddress,
-            username = username.trim(),
-            password = password,
-            root = root.trim().ifEmpty { "/" }.let { if (it.startsWith('/')) it else "/$it" },
-        )
-        sources = listOf(source) + sources
+    fun save(draft: com.rosenii.player.network.NetworkSource, editingId: Long?) {
+        val id = editingId ?: generateSequence(nowMs()) { it + 1 }.first { candidate -> sources.none { it.id == candidate } }
+        val source = draft.copy(id = id, address = normalizeAddress(draft.type, draft.address))
+        sources = if (editingId == null) listOf(source) + sources else sources.map { if (it.id == id) source else it }
         write()
-        return source
     }
 
-    fun remove(id: Long) {
-        val next = sources.filterNot { it.id == id }
+    fun remove(id: Long) = removeAll(setOf(id))
+
+    fun removeAll(ids: Set<Long>) {
+        val next = sources.filterNot { it.id in ids }
         if (next.size != sources.size) {
             sources = next
             write()
@@ -74,6 +63,8 @@ class IosNetworkStore(private val store: KeyValueStore) {
 
     private fun normalizeAddress(type: IosNetworkType, raw: String): String {
         var address = raw.trim().trimEnd('/')
+        if (type == IosNetworkType.Ftp) return if ("://" in address) address else "ftp://$address"
+        if (type == IosNetworkType.Smb) return if (address.startsWith("smb://", true)) address else "smb://$address"
         if (!address.startsWith("http://", ignoreCase = true) && !address.startsWith("https://", ignoreCase = true)) {
             address = if (type == IosNetworkType.Emby || type == IosNetworkType.OpenList) "http://$address" else "https://$address"
         }
@@ -93,7 +84,7 @@ class IosNetworkStore(private val store: KeyValueStore) {
                 address = netUnescape(p[3]),
                 username = netUnescape(p[4]),
                 password = netUnescape(p[5]),
-                root = netUnescape(p[6]),
+                rootPath = netUnescape(p[6]),
             )
         }
 
@@ -106,7 +97,7 @@ class IosNetworkStore(private val store: KeyValueStore) {
                 netEscape(source.address),
                 netEscape(source.username),
                 netEscape(source.password),
-                netEscape(source.root),
+                netEscape(source.rootPath),
             ).joinToString("\t")
         }
         store.edit().putString(KEY, text).apply()
@@ -256,6 +247,7 @@ private suspend fun listWebDav(source: IosNetworkSource, url: String): List<IosR
         body = body,
     )
     if (response.status !in 200..299) throw RuntimeException("WebDAV ${response.status}")
+    require(response.text.contains("multistatus", ignoreCase = true)) { "Invalid WebDAV response" }
     val origin = originOf(source.address)
     val requestUrl = url.trimEnd('/')
     val blocks = Regex("<(?:[A-Za-z0-9]+:)?response(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?response>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
@@ -269,6 +261,7 @@ private suspend fun listWebDav(source: IosNetworkSource, url: String): List<IosR
         } else {
             "$requestUrl/$href"
         }
+        if (!originOf(fullUrl).equals(origin, ignoreCase = true)) return@mapNotNull null
         if (fullUrl.trimEnd('/') == requestUrl.trimEnd('/')) return@mapNotNull null
         val rawName = xmlField(block, "displayname")?.takeIf { it.isNotEmpty() }
             ?: percentDecode(href.trimEnd('/').substringAfterLast('/'))
@@ -313,8 +306,8 @@ private suspend fun listEmby(source: IosNetworkSource, path: String): List<IosRe
     }
     val response = iosHttp(queryUrl)
     if (response.status !in 200..299) throw RuntimeException("Emby ${response.status}")
-    val root = parseJson(response.data) as? Map<*, *> ?: return emptyList()
-    val items = (root["Items"] as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
+    val root = parseJson(response.data) as? Map<*, *> ?: error("Invalid Emby response")
+    val items = (root["Items"] as? List<*>)?.filterIsInstance<Map<*, *>>() ?: error("Missing Emby items")
     return items.mapNotNull { item ->
         val id = item["Id"] as? String ?: return@mapNotNull null
         val name = item["Name"] as? String ?: id
@@ -345,14 +338,14 @@ private suspend fun openListToken(source: IosNetworkSource): String? {
         body = """{"username":${jsonString(source.username)},"password":${jsonString(source.password)}}""",
     )
     if (response.status !in 200..299) throw RuntimeException("OpenList ${response.status}")
-    val root = parseJson(response.data) as? Map<*, *> ?: return null
-    return (root["data"] as? Map<*, *>)?.get("token") as? String
+    val root = parseJson(response.data) as? Map<*, *> ?: error("Invalid OpenList response")
+    return ((root["data"] as? Map<*, *>)?.get("token") as? String)?.takeIf { it.isNotBlank() } ?: error("OpenList login failed")
 }
 
 private suspend fun listOpenList(source: IosNetworkSource, path: String): List<IosRemoteEntry> {
     val token = openListToken(source)
     val base = source.address.trimEnd('/')
-    val cleanPath = if (path.isEmpty()) source.root else path
+    val cleanPath = if (path.isEmpty()) source.rootPath else path
     val headers = if (token != null) mapOf("Authorization" to token, "Content-Type" to "application/json") else mapOf("Content-Type" to "application/json")
     val response = iosHttp(
         url = "$base/api/fs/list",
@@ -361,8 +354,8 @@ private suspend fun listOpenList(source: IosNetworkSource, path: String): List<I
         body = """{"path":${jsonString(cleanPath)},"password":"","page":1,"per_page":200,"refresh":false}""",
     )
     if (response.status !in 200..299) throw RuntimeException("OpenList ${response.status}")
-    val root = parseJson(response.data) as? Map<*, *> ?: return emptyList()
-    val data = root["data"] as? Map<*, *> ?: return emptyList()
+    val root = parseJson(response.data) as? Map<*, *> ?: error("Invalid OpenList response")
+    val data = root["data"] as? Map<*, *> ?: error("OpenList list failed")
     val content = (data["content"] as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
     return content.mapNotNull { item ->
         val name = item["name"] as? String ?: return@mapNotNull null
@@ -408,12 +401,13 @@ suspend fun listNetworkDirectory(source: IosNetworkSource, path: String): List<I
     IosNetworkType.WebDav -> listWebDav(
         source,
         if (path.isEmpty()) {
-            val rootPart = if (source.root == "/") "" else encodePath(source.root).let { if (it.startsWith('/')) it else "/$it" }
+            val rootPart = if (source.rootPath == "/") "" else encodePath(source.rootPath).let { if (it.startsWith('/')) it else "/$it" }
             source.address.trimEnd('/') + rootPart
         } else {
             path
         },
     )
+    IosNetworkType.Smb, IosNetworkType.Ftp -> listLan(source, path)
     IosNetworkType.Emby -> listEmby(source, path)
     IosNetworkType.OpenList -> listOpenList(source, path)
 }

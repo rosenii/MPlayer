@@ -31,7 +31,7 @@ private const val DesignCenterY = 10f
  * dark themes and needs no resources.
  */
 @Composable
-internal fun CoverPlaceholder(modifier: Modifier = Modifier) {
+fun CoverPlaceholder(modifier: Modifier = Modifier) {
     val ink = MiuixTheme.colorScheme.onSecondaryContainer
     Canvas(modifier = modifier) {
         val maxWidth = 150.dp.toPx()

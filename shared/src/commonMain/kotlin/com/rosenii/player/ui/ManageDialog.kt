@@ -8,9 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.*
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.R
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
@@ -47,7 +48,7 @@ fun ManageDialog(
         show = show,
         onDismissRequest = onDismissRequest,
         backdrop = backdrop,
-        title = stringResource(R.string.manage_title),
+        title = stringResource(Res.string.manage_title),
         summary = name,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -59,7 +60,7 @@ fun ManageDialog(
             }
             if (onDisabledChange != null) {
                 SwitchPreference(
-                    title = stringResource(R.string.manage_disable),
+                    title = stringResource(Res.string.manage_disable),
                     checked = disabled,
                     onCheckedChange = onDisabledChange,
                     modifier = Modifier.padding(bottom = 8.dp),
@@ -77,7 +78,7 @@ fun ManageDialog(
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(
-                            text = stringResource(R.string.action_done),
+                            text = stringResource(Res.string.action_done),
                             style = MiuixTheme.textStyles.button,
                         )
                     }
@@ -93,7 +94,7 @@ private fun FavoriteSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     SwitchPreference(
-        title = stringResource(R.string.manage_favorite),
+        title = stringResource(Res.string.manage_favorite),
         checked = checked,
         onCheckedChange = onCheckedChange,
         modifier = Modifier.padding(bottom = 8.dp),
@@ -106,7 +107,7 @@ private fun PrivateSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     SwitchPreference(
-        title = stringResource(R.string.manage_private),
+        title = stringResource(Res.string.manage_private),
         checked = checked,
         onCheckedChange = onCheckedChange,
         modifier = Modifier.padding(bottom = 8.dp),
