@@ -47,6 +47,7 @@ import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.ShellHost
+import com.rosenii.player.ui.SharedMusicPlayerContent
 import com.rosenii.player.ui.SharedMusicTransport
 import com.rosenii.player.ui.SharedVideoControls
 import com.rosenii.player.ui.TimedText
@@ -55,6 +56,7 @@ import com.rosenii.player.ui.effect.BgEffectBackground
 import com.rosenii.player.ui.formatDuration
 import org.jetbrains.compose.resources.stringResource
 import platform.UIKit.UIApplication
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -364,10 +366,57 @@ private fun IosVideoPlayerContent(
     val playback = state.playback
     var controlsVisible by remember(track.id) { mutableStateOf(true) }
     val subtitle = TimedText.active(timedLines, playback.positionMs)
-    val introMs = state.playbackSettings.skipIntroSec * 1000L
-    val outroMs = state.playbackSettings.skipOutroSec * 1000L
-    val canSkipIntro = introMs > 0L && playback.positionMs < introMs && playback.durationMs > introMs + 1_000L
-    val canSkipOutro = outroMs > 0L && playback.durationMs > outroMs + 1_000L && playback.positionMs < playback.durationMs - outroMs
+    val fixedIntroMs = state.playbackSettings.skipIntroSec * 1000L
+    val fixedOutroMs = state.playbackSettings.skipOutroSec * 1000L
+    val introStartMs = track.skipIntroStartMs ?: 0L
+    val introEndMs = track.skipIntroEndMs ?: fixedIntroMs
+    val outroStartMs = track.creditsStartMs ?: if (fixedOutroMs > 0L) playback.durationMs - fixedOutroMs else 0L
+    val canSkipIntro = introEndMs > 0L && playback.positionMs >= introStartMs &&
+        playback.positionMs < introEndMs && playback.durationMs > introEndMs + 1_000L
+    val canSkipOutro = outroStartMs > 0L && playback.durationMs > outroStartMs + 1_000L &&
+        playback.positionMs < outroStartMs
+    val skipIntroLabel = if (track.skipIntroEndMs != null) {
+        stringResource(Res.string.skip_intro)
+    } else {
+        stringResource(Res.string.skip_intro) + " +${state.playbackSettings.skipIntroSec}s"
+    }
+    val skipOutroLabel = if (track.creditsStartMs != null) {
+        stringResource(Res.string.skip_outro)
+    } else {
+        stringResource(Res.string.skip_outro) + " -${state.playbackSettings.skipOutroSec}s"
+    }
+    // Emby chapter markers are applied automatically when the setting prefers the source markers, like Android.
+    // The fixed-seconds setting stays voluntary on iOS (its skip buttons appear at the bottom).
+    LaunchedEffect(track.id) {
+        if (!state.playbackSettings.skipPreferSource) return@LaunchedEffect
+        val introEnd = track.skipIntroEndMs
+        val introStart = track.skipIntroStartMs ?: 0L
+        val credits = track.creditsStartMs
+        if (introEnd == null && credits == null) return@LaunchedEffect
+        var introHandled = false
+        var creditsHandled = false
+        while (true) {
+            delay(500L)
+            if (playback.currentTrack?.id != track.id) break
+            val total = playback.durationMs
+            if (total <= 0L) continue
+            val now = playback.positionMs
+            if (introEnd != null && !introHandled) {
+                if (now >= introEnd) {
+                    introHandled = true
+                } else if (now >= introStart) {
+                    introHandled = true
+                    playback.seekToMs(introEnd)
+                    continue
+                }
+            }
+            if (credits != null && !creditsHandled && now >= credits) {
+                creditsHandled = true
+                playback.seekToMs(total)
+                break
+            }
+        }
+    }
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         IosVideoSurface(
             player = playback.player,
@@ -429,10 +478,10 @@ private fun IosVideoPlayerContent(
             onBack = onBack,
             onMore = onMore,
             backdrop = null,
-            skipIntroLabel = if (canSkipIntro) stringResource(Res.string.skip_intro) + " +${state.playbackSettings.skipIntroSec}s" else null,
-            onSkipIntro = if (canSkipIntro) ({ playback.seekToMs(introMs) }) else null,
-            skipOutroLabel = if (canSkipOutro) stringResource(Res.string.skip_outro) + " -${state.playbackSettings.skipOutroSec}s" else null,
-            onSkipOutro = if (canSkipOutro) ({ playback.seekToMs(playback.durationMs - outroMs) }) else null,
+            skipIntroLabel = if (canSkipIntro) skipIntroLabel else null,
+            onSkipIntro = if (canSkipIntro) ({ playback.seekToMs(introEndMs) }) else null,
+            skipOutroLabel = if (canSkipOutro) skipOutroLabel else null,
+            onSkipOutro = if (canSkipOutro) ({ playback.seekToMs(playback.durationMs) }) else null,
         )
     }
 }
@@ -454,168 +503,57 @@ private fun IosMusicPlayerContent(
 ) {
     val playback = state.playback
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val topColor = if (isDark) Color(0xFF1B1B2F) else Color(0xFFE8E5FF)
-    val background = Brush.verticalGradient(listOf(topColor, MiuixTheme.colorScheme.background))
-    val lyricIndex = TimedText.indexAt(timedLines, playback.positionMs)
-    val lyricsState = rememberLazyListState()
-    LaunchedEffect(lyricIndex, timedLines) {
-        if (lyricIndex >= 0) lyricsState.animateScrollToItem((lyricIndex - 2).coerceAtLeast(0))
-    }
     val duration = if (playback.durationMs > 0L) playback.durationMs else track.durationMs
-
-
-    Box(modifier = Modifier.fillMaxSize().background(background)) {
-        BgEffectBackground(
-            dynamicBackground = state.layout.musicFlowBackground,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+    SharedMusicPlayerContent(
+        title = track.title,
+        artist = track.artist ?: track.album,
+        isDark = isDark,
+        isPlaying = playback.status == PlayStatus.Playing,
+        isLoading = playback.status == PlayStatus.Loading,
+        error = if (playback.status == PlayStatus.Failed) playback.error else null,
+        positionMs = playback.positionMs,
+        durationMs = duration,
+        knownDuration = duration > 0L,
+        dragFraction = scrubbing,
+        lyrics = timedLines,
+        onLyricClick = { playback.seekToMs(it) },
+        onScrub = onScrubbing,
+        onScrubFinished = {
+            val fraction = scrubbing
+            if (fraction != null && duration > 0L) playback.seekToMs((fraction * duration).toLong())
+            onScrubbing(null)
+        },
+        onTogglePlay = playback::toggle,
+        onPrevious = playback::previous,
+        onNext = playback::next,
+        onBack = onBack,
+        onMore = onMore,
+        onQueue = onQueue,
+        onSleep = onSleep,
+        onInfo = onInfo,
+        onCyclePlayMode = playback::cyclePlayMode,
+        remainingSleepMinutes = remainingSleep,
+        flowBackground = state.layout.musicFlowBackground,
+        miniLyrics = state.layout.musicMiniLyrics,
+        artwork = { modifier ->
+            val coverModifier = modifier.clip(RoundedCornerShape(24.dp))
+            if (artwork != null) {
+                IosArtworkView(data = artwork, modifier = coverModifier)
+            } else {
+                Box(
+                    modifier = coverModifier.background(MiuixTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    PlayerIconButton(MiuixIcons.Symbol.Back.toImageVector(), stringResource(Res.string.player_back), onBack)
-                    Text(
-                        text = stringResource(Res.string.music_now_playing),
-                        color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.size(84.dp),
                     )
-                    PlayerIconButton(MiuixIcons.Symbol.More.toImageVector(), stringResource(Res.string.player_more), onMore)
-                }
-
-                com.rosenii.player.ui.AdaptiveMusicBody(
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
-                    artwork = { size ->
-                        val coverModifier = size.clip(RoundedCornerShape(24.dp))
-                        if (artwork != null) {
-                            IosArtworkView(data = artwork, modifier = coverModifier)
-                        } else {
-                            Box(
-                                modifier = coverModifier.background(MiuixTheme.colorScheme.surface),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
-                                    contentDescription = null,
-                                    tint = MiuixTheme.colorScheme.primary,
-                                    modifier = Modifier.size(84.dp),
-                                )
-                            }
-                        }
-                    },
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = track.title,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = track.artist ?: track.album ?: (if (track.remote) stringResource(Res.string.ios_stream_title) else ""),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-
-                    if (timedLines.isNotEmpty()) {
-                        LazyColumn(
-                            state = lyricsState,
-                            modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            itemsIndexed(timedLines) { index, line ->
-                                Text(
-                                    text = line.text,
-                                    color = if (index == lyricIndex) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    fontSize = if (index == lyricIndex) 17.sp else 14.sp,
-                                    fontWeight = if (index == lyricIndex) FontWeight.SemiBold else FontWeight.Normal,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { playback.seekToMs(line.startMs) }
-                                        .padding(vertical = 6.dp),
-                                )
-                            }
-                        }
-                    } else {
-                        Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = if (playback.status == PlayStatus.Loading) stringResource(Res.string.player_loading) else stringResource(Res.string.music_lyrics_empty),
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                fontSize = 14.sp,
-                            )
-                        }
-                    }
-
-                    if (state.layout.musicMiniLyrics) {
-                        val mini = timedLines.getOrNull(lyricIndex)?.text
-                        if (!mini.isNullOrBlank()) {
-                            Text(
-                                text = mini,
-                                color = MiuixTheme.colorScheme.primary,
-                                fontSize = 14.sp,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                            )
-                        }
-                    }
-
-                    if (playback.status == PlayStatus.Failed) {
-                        Text(
-                            text = playback.error ?: "",
-                            color = MiuixTheme.colorScheme.error,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
-                    }
-                    IosPlayerProgress(playback, scrubbing, onScrubbing, light = false)
-                    SharedMusicTransport(
-                        isPlaying = playback.status == PlayStatus.Playing,
-                        isLoading = playback.status == PlayStatus.Loading,
-                        onPrevious = playback::previous,
-                        onTogglePlay = playback::toggle,
-                        onNext = playback::next,
-                        modifier = Modifier.padding(top = 10.dp),
-                        backdrop = null,
-                        tint = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(text = stringResource(Res.string.music_queue), onClick = onQueue)
-                        TextButton(
-                            text = if (remainingSleep > 0) stringResource(Res.string.music_sleep_running, remainingSleep.toInt()) else stringResource(Res.string.music_sleep_timer),
-                            onClick = onSleep,
-                        )
-                        TextButton(text = stringResource(Res.string.music_info), onClick = onInfo)
-                    }
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable

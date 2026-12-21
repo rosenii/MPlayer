@@ -54,6 +54,10 @@ class IosAppState(
     var homePages by mutableStateOf(HomePages.read(store))
         private set
 
+    /** Music page's bound VOD sites, keyed `<subscription id>|<site toggleId>`, persisted like Android's binding. */
+    var boundSiteKeys by mutableStateOf(readBoundSites())
+        private set
+
     val proUnlocked: Boolean get() = misc.proUnlocked
     val activeHome: LibraryKind? get() = homePages.active
 
@@ -161,6 +165,14 @@ class IosAppState(
         updateMisc(misc.copy(homePage = next.current?.name.orEmpty()))
     }
 
+    fun updateBoundSites(keys: Set<String>) {
+        boundSiteKeys = keys
+        store.edit().putString(KEY_MUSIC_BOUND, keys.joinToString("\n")).apply()
+    }
+
+    private fun readBoundSites(): Set<String> =
+        store.getString(KEY_MUSIC_BOUND, "").orEmpty().split('\n').mapNotNull { it.takeIf(String::isNotBlank) }.toSet()
+
     fun updatePlaybackSettings(next: IosPlaybackSettings) {
         val filterChanged = next.filterShortAudio != playbackSettings.filterShortAudio
         playbackSettings = next
@@ -264,6 +276,7 @@ class IosAppState(
     private companion object {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_LANGUAGE = "language"
+        const val KEY_MUSIC_BOUND = "ios_music_bound_sites_v1"
     }
 }
 

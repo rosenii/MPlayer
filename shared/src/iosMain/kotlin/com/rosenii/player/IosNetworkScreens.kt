@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -44,6 +45,7 @@ import com.rosenii.player.ui.pages.hasHttpHost
 import com.rosenii.player.ui.pages.subscriptionList
 import com.rosenii.player.ui.pages.PluginSearch
 import com.rosenii.player.ui.pages.pluginSearch
+import com.rosenii.player.ui.pages.NetworkTextField
 import com.rosenii.player.ui.pages.SubscriptionOverlays
 import com.rosenii.player.library.pickSubscriptionFile
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,6 +64,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.coroutines.launch
 
 /** Platform bindings for shared source and subscription sections. */
 @Composable
@@ -135,7 +138,7 @@ fun BoxScope.IosNetworkPage(
             subscriptionList(model, subscriptionScope, state.layout.view(ViewPage.Network),
                 state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid, columns,
                 onOpenSite = onOpenVodSite,
-                onOpenLive = onOpenLive,
+                onOpenLive = onOpenLive
             ) { episodes, index ->
                 state.playQueue(episodes.map { (name, url) -> remoteIosTrack(url, name, true) }, index)
                 onOpenPlayer()
@@ -165,14 +168,22 @@ fun IosRemoteBrowserScreen(
     path: String,
     onBack: () -> Unit,
     onOpenFolder: (String) -> Unit,
+    onOpenDetail: ((String) -> Unit)? = null,
     onOpenPlayer: () -> Unit,
 ) {
     var entries by remember(source.id, path) { mutableStateOf<List<IosRemoteEntry>?>(null) }
     var error by remember(source.id, path) { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var query by remember(source.id, path) { mutableStateOf("") }
+    var searching by remember(source.id, path) { mutableStateOf(false) }
+    var searchResults by remember(source.id, path) { mutableStateOf<List<IosRemoteEntry>?>(null) }
+    var searchError by remember(source.id, path) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(source.id, path, reload) {
         entries = null
         error = null
+        searchResults = null
+        searchError = null
         runCatching { listNetworkDirectory(source, path) }
             .onSuccess { entries = it }
             .onFailure { error = it.message ?: it.toString() }
@@ -185,7 +196,48 @@ fun IosRemoteBrowserScreen(
         },
     ) { padding, _, listState, scrollBehavior ->
         PageList(listState, scrollBehavior, padding) {
-            val current = entries?.filter { it.isDir || !state.network.subscriptions.hideNonMedia ||
+            if (source.type == IosNetworkType.Emby) {
+                item(key = "emby-search") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = PageHorizontalPadding)
+                            .padding(top = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            NetworkTextField(
+                                label = stringResource(Res.string.action_search),
+                                value = query,
+                                onValueChange = {
+                                    query = it
+                                    if (it.isBlank()) {
+                                        searchResults = null
+                                        searchError = null
+                                    }
+                                },
+                                bottomPadding = 0.dp,
+                            )
+                        }
+                        TextButton(
+                            text = stringResource(Res.string.action_search),
+                            onClick = {
+                                val term = query.trim()
+                                if (term.isNotEmpty() && !searching) {
+                                    searching = true
+                                    searchError = null
+                                    scope.launch {
+                                        runCatching { searchNetworkDirectory(source, term) }
+                                            .onSuccess { searchResults = it }
+                                            .onFailure { searchError = it.message ?: it.toString() }
+                                        searching = false
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            val current = (searchResults ?: entries)?.filter { it.isDir || !state.network.subscriptions.hideNonMedia ||
                 source.type == IosNetworkType.Emby || LocalMediaTypes.isVideo(it.name) != null }
             when {
                 error != null -> {
@@ -196,6 +248,36 @@ fun IosRemoteBrowserScreen(
                                 summary = error,
                                 onClick = { reload++ },
                             )
+                        }
+                    }
+                }
+                searchError != null -> {
+                    item(key = "remote-search-error") {
+                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
+                            BasicComponent(
+                                title = stringResource(Res.string.remote_error_network),
+                                summary = searchError,
+                                onClick = {
+                                    val term = query.trim()
+                                    if (term.isNotBlank()) {
+                                        searching = true
+                                        searchError = null
+                                        scope.launch {
+                                            runCatching { searchNetworkDirectory(source, term) }
+                                                .onSuccess { searchResults = it }
+                                                .onFailure { searchError = it.message ?: it.toString() }
+                                            searching = false
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                searching -> {
+                    item(key = "remote-searching") {
+                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
+                            BasicComponent(title = stringResource(Res.string.network_refreshing))
                         }
                     }
                 }
@@ -218,28 +300,55 @@ fun IosRemoteBrowserScreen(
                     val list = current
                     val playable = list.filter { !it.isDir && it.url.isNotEmpty() }
                     items(list, key = { it.path + "|" + it.name }) { entry ->
+                        val defaultSummary = if (entry.isDir) {
+                            stringResource(Res.string.browse_folders)
+                        } else {
+                            (if (entry.isVideo) stringResource(Res.string.media_type_video) else stringResource(Res.string.media_type_music)) +
+                                (if (entry.sizeBytes > 0L) " · " + formatFileSize(entry.sizeBytes) else "")
+                        }
+                        val rowSummary = listOfNotNull(
+                            stringResource(Res.string.emby_continue_watching).takeIf { entry.resume },
+                            entry.summary,
+                        ).joinToString(" · ").ifBlank { defaultSummary }
                         Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
                             BasicComponent(
                                 title = entry.name,
-                                summary = entry.summary ?: if (entry.isDir) {
-                                    stringResource(Res.string.browse_folders)
-                                } else {
-                                    (if (entry.isVideo) stringResource(Res.string.media_type_video) else stringResource(Res.string.media_type_music)) +
-                                        (if (entry.sizeBytes > 0L) " · " + formatFileSize(entry.sizeBytes) else "")
-                                },
+                                summary = rowSummary,
                                 onClick = {
                                     if (entry.isDir) {
                                         onOpenFolder(entry.path)
+                                    } else if (source.type == IosNetworkType.Emby && onOpenDetail != null) {
+                                        onOpenDetail(entry.path)
                                     } else {
                                         val index = playable.indexOf(entry).coerceAtLeast(0)
-                                        val tracks = playable.map {
-                                            val track = remoteIosTrack(it.url, it.name.substringBeforeLast('.', it.name), it.isVideo)
-                                            if (source.type != IosNetworkType.Smb && source.type != IosNetworkType.Ftp) track else track.copy(lanItem = {
-                                                LanBridge.provider?.playerItem(lanRequest(source, it.path, it.sizeBytes))
-                                            })
+                                        scope.launch {
+                                            val markers = if (source.type == IosNetworkType.Emby) {
+                                                runCatching { embySkipMarkers(source, entry.path) }.getOrNull()
+                                            } else {
+                                                null
+                                            }
+                                            val tracks = playable.map {
+                                                var track = remoteIosTrack(it.url, it.name.substringBeforeLast('.', it.name), it.isVideo)
+                                                if (source.type == IosNetworkType.Emby) {
+                                                    track = track.copy(embySourceId = source.id, embyItemId = it.path)
+                                                }
+                                                if (source.type == IosNetworkType.Smb || source.type == IosNetworkType.Ftp) {
+                                                    track = track.copy(lanItem = {
+                                                        LanBridge.provider?.playerItem(lanRequest(source, it.path, it.sizeBytes))
+                                                    })
+                                                }
+                                                if (source.type == IosNetworkType.Emby && it.path == entry.path && markers != null) {
+                                                    track = track.copy(
+                                                        skipIntroStartMs = markers.introStartMs,
+                                                        skipIntroEndMs = markers.introEndMs,
+                                                        creditsStartMs = markers.creditsStartMs,
+                                                    )
+                                                }
+                                                track
+                                            }
+                                            state.playQueue(tracks, index, startMs = entry.resumePositionMs)
+                                            onOpenPlayer()
                                         }
-                                        state.playQueue(tracks, index)
-                                        onOpenPlayer()
                                     }
                                 },
                             )

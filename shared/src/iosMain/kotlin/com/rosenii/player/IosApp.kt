@@ -36,6 +36,7 @@ import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.library.LocalRecents
 import com.rosenii.player.library.pickMediaFiles
 import com.rosenii.player.library.pickPhotoVideos
+import com.rosenii.player.library.pickSubscriptionFile
 import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.VodLive
 import com.rosenii.player.network.VodSite
@@ -71,11 +72,17 @@ import com.rosenii.player.ui.pages.CommonAboutLibs
 import com.rosenii.player.ui.pages.BrowsePage
 import com.rosenii.player.ui.pages.HomePage
 import com.rosenii.player.ui.pages.LibraryScreenCore
+import com.rosenii.player.ui.pages.LibraryMusicHost
+import com.rosenii.player.ui.pages.MusicSiteBindSheet
+import com.rosenii.player.ui.pages.SubscriptionOverlays
 import com.rosenii.player.ui.sortedFor
 import com.rosenii.player.ui.pages.GlassAppearanceScreen
 import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.parseDependencyVersions
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import platform.Foundation.NSBundle
 import platform.Foundation.NSNotificationCenter
@@ -132,6 +139,51 @@ private val keepPagesBelowTransition: NavTransition = object : NavTransition by 
     override val opaqueDepth: Float = 2f
 }
 
+/** Writes the current Emby item's position back to the server, so Continue Watching and played state stay in sync. */
+@Composable
+private fun EmbyProgressReporter(state: IosAppState) {
+    val playback = state.playback
+    val track = playback.currentTrack
+    LaunchedEffect(track?.id, track?.embySourceId, track?.embyItemId) {
+        val activeTrack = track ?: return@LaunchedEffect
+        val itemId = activeTrack.embyItemId ?: return@LaunchedEffect
+        if (activeTrack.embySourceId <= 0L) return@LaunchedEffect
+        val source = state.network.sources.firstOrNull { it.id == activeTrack.embySourceId } ?: return@LaunchedEffect
+        val sessionId = "ios-${activeTrack.id.hashCode()}-${nowMs()}"
+        var started = false
+        var lastPosition = 0L
+        try {
+            while (isActive) {
+                val current = playback.currentTrack
+                if (current?.id != activeTrack.id) break
+                val position = playback.positionMs.coerceAtLeast(0L)
+                lastPosition = position
+                val status = playback.status
+                if (!started && status != PlayStatus.Loading && status != PlayStatus.Idle) {
+                    runCatching { reportEmbyPlaying(source, itemId, position, sessionId) }
+                    started = true
+                } else if (started) {
+                    runCatching {
+                        reportEmbyProgress(source, itemId, position, status != PlayStatus.Playing, sessionId)
+                    }
+                }
+                if (status == PlayStatus.Ended) {
+                    if (started) runCatching { reportEmbyStopped(source, itemId, position, sessionId) }
+                    started = false
+                    break
+                }
+                delay(5_000L)
+            }
+        } finally {
+            if (started) {
+                withContext(NonCancellable) {
+                    runCatching { reportEmbyStopped(source, itemId, lastPosition, sessionId) }
+                }
+            }
+        }
+    }
+}
+
 /**
  * The iOS app: theme, glass navigation shell, local library, player queue, network sources, settings and their
  * pushed pages. A single IosPlaybackManager lives as long as the composition, so audio keeps going across screens.
@@ -177,6 +229,7 @@ fun IosApp() {
             delay(minOf(left, 1_000L))
         }
     }
+    EmbyProgressReporter(state)
 
     // Video stops in background unless the user enabled background playback; coming back re-scans Files imports.
     DisposableEffect(playback) {
@@ -353,6 +406,30 @@ fun IosApp() {
                                 path = route.path,
                                 onBack = popRoute,
                                 onOpenFolder = { folder -> openRoute(Route.Remote(source.id, folder)) },
+                                onOpenDetail = { itemId -> openRoute(Route.EmbyDetail(source.id, itemId)) },
+                                onOpenPlayer = { openRoute(Route.Player) },
+                            )
+                        }
+                    }
+                    entry<Route.EmbyDetail> { route ->
+                        val source = state.network.sources.firstOrNull { it.id == route.sourceId }
+                        if (source == null) {
+                            IosSubPage(title = stringResource(Res.string.ios_server_sources), onBack = popRoute) { padding, _, listState, scrollBehavior ->
+                                PageList(listState, scrollBehavior, padding) {
+                                    item(key = "missing-emby-source") {
+                                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
+                                            BasicComponent(title = stringResource(Res.string.favorite_source_missing))
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            IosEmbyDetailScreen(
+                                state = state,
+                                source = source,
+                                itemId = route.itemId,
+                                onBack = popRoute,
+                                onOpenFolder = { itemId -> openRoute(Route.Remote(source.id, itemId)) },
                                 onOpenPlayer = { openRoute(Route.Player) },
                             )
                         }
@@ -1053,6 +1130,21 @@ private fun IosLibraryContent(
     }
     val files = remember(state.library) { state.library.associateBy { it.path } }
     val mediaOf: (com.rosenii.player.library.MediaEntry) -> LocalMedia? = { files[it.uri] }
+    val musicModel = state.network.subscriptions
+    var showMusicBind by remember { mutableStateOf(false) }
+    val musicSubscriptionScope = rememberCoroutineScope()
+    val musicHost = if (kind == LibraryKind.Music) {
+        object : LibraryMusicHost {
+            override val boundKeyCount: Int get() = state.boundSiteKeys.size
+            override fun openBindSheet() { showMusicBind = true }
+            override fun openSubscriptionAdd() {
+                musicModel.subTab = 2
+                musicModel.open()
+            }
+        }
+    } else {
+        null
+    }
     LibraryScreenCore(
         kind = kind,
         initialFolderPath = folderPath,
@@ -1062,11 +1154,29 @@ private fun IosLibraryContent(
                 val base = sharedLibrary.scopedTo(kind)
                 if (folderPath == null) base else base.copy(items = base.items.filter { it.folderPath == folderPath })
             }
-            LocalSearchResults(query, resultsState, state.layout.layoutFor(viewPage), scoped, true) { entry ->
-                mediaOf(entry)?.let { local ->
-                    close()
-                    state.play(local, scoped.search(query).mapNotNull(mediaOf))
-                    onOpenPlayer()
+            if (kind == LibraryKind.Music) {
+                IosMusicSearchResults(
+                    state = state,
+                    query = query,
+                    listState = resultsState,
+                    layout = state.layout.layoutFor(viewPage),
+                    library = scoped,
+                    onPlayLocal = { entry ->
+                        mediaOf(entry)?.let { local ->
+                            close()
+                            state.play(local, scoped.search(query).mapNotNull(mediaOf))
+                            onOpenPlayer()
+                        }
+                    },
+                    onOpenPlayer = onOpenPlayer,
+                )
+            } else {
+                LocalSearchResults(query, resultsState, state.layout.layoutFor(viewPage), scoped, true) { entry ->
+                    mediaOf(entry)?.let { local ->
+                        close()
+                        state.play(local, scoped.search(query).mapNotNull(mediaOf))
+                        onOpenPlayer()
+                    }
                 }
             }
         },
@@ -1122,6 +1232,23 @@ private fun IosLibraryContent(
         onToggleHomePage = onToggleHome,
         showSearchButton = showSearchButton,
         onOpenSearch = onOpenSearch,
+        musicHost = musicHost,
+        overlays = { overlayBackdrop ->
+            if (kind == LibraryKind.Music) {
+                SubscriptionOverlays(musicModel, overlayBackdrop, musicSubscriptionScope, ::pickSubscriptionFile)
+                MusicSiteBindSheet(
+                    show = showMusicBind,
+                    backdrop = overlayBackdrop,
+                    groups = state.musicBindGroups(),
+                    boundKeys = state.boundSiteKeys,
+                    onDismiss = { showMusicBind = false },
+                    onConfirm = { keys ->
+                        state.updateBoundSites(keys)
+                        showMusicBind = false
+                    },
+                )
+            }
+        },
         floatingBar = if (!embedded && kind == LibraryKind.Music) {
             { pageBackdrop, openPageSearch ->
                 IosPlayerFloatingBar(
