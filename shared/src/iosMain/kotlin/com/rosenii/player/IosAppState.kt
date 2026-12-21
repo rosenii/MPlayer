@@ -4,6 +4,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import kotlin.time.TimeSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.library.LibraryKind
@@ -64,7 +66,10 @@ class IosAppState(
     var playbackSettings by mutableStateOf(IosPlaybackSettings.read(store))
         private set
 
-    var library by mutableStateOf(MediaStorage.scan(store, playbackSettings.filterShortAudio))
+    // Scanning probes every file with AVAsset, synchronously. Doing that while the first frame is composed can run into
+    // the launch watchdog (or throw on an odd file) and kill the app at startup, so the library starts empty and is
+    // filled by loadLibrary() right after the first frame.
+    var library by mutableStateOf<List<LocalMedia>>(emptyList())
         private set
 
     var recents by mutableStateOf(LocalRecents.read(store))
@@ -182,7 +187,16 @@ class IosAppState(
     }
 
     fun reloadLibrary() {
-        library = MediaStorage.scan(store, playbackSettings.filterShortAudio)
+        library = runCatching { MediaStorage.scan(store, playbackSettings.filterShortAudio) }.getOrDefault(library)
+    }
+
+    /** First scan of Documents/Media, off the main thread and after the first frame. */
+    suspend fun loadLibrary() {
+        val filterShort = playbackSettings.filterShortAudio
+        val scanned = withContext(Dispatchers.Default) {
+            runCatching { MediaStorage.scan(store, filterShort) }.getOrNull()
+        }
+        if (scanned != null) library = scanned
     }
 
     fun updateRecents() {

@@ -282,6 +282,18 @@ jobs:
             cmp "$src" "build/Build/Products/Release-iphoneos/MPlayer.app/musicfree/$(basename "$src")"
           done
 
+      - name: Verify packaged Compose resources
+        working-directory: iosApp
+        run: |
+          app=build/Build/Products/Release-iphoneos/MPlayer.app
+          # Without compose-resources the first stringResource() call throws MissingResourceException and the app quits at launch.
+          if ! find "$app" -type d -name compose-resources | grep -q .; then
+            echo "compose-resources is missing from the app bundle:"
+            find "$app" -maxdepth 2 | head -60
+            exit 1
+          fi
+          find "$app" -type d -name compose-resources -exec find {} -maxdepth 4 \; | head -40
+
       - name: Package .ipa
         working-directory: iosApp
         run: |

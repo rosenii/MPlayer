@@ -205,6 +205,9 @@ fun IosApp() {
         )
     }
 
+    // First library scan: after the first frame, off the main thread.
+    LaunchedEffect(state) { state.loadLibrary() }
+
     // Read AVPlayer a few times a second so progress, ended state and failed state reach every screen.
     LaunchedEffect(playback) {
         while (true) {
