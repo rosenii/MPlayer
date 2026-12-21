@@ -34,7 +34,6 @@ import com.rosenii.player.resources.pro_locked_toast
 import com.rosenii.player.resources.pro_title
 import com.rosenii.player.resources.settings_auto_pip
 import com.rosenii.player.resources.settings_render
-import com.rosenii.player.resources.settings_skip_intro_outro
 import com.rosenii.player.resources.subtitle_style
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.pages.SettingsUiActions
