@@ -3,6 +3,8 @@ package com.rosenii.player.ui.pages
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -126,7 +128,15 @@ fun CommonSettingsPage(
         stringResource(Res.string.settings_home_library_value, libraryValue),
     )
 
-    PageList(state, scrollBehavior, contentPadding) {
+    // Keep controls within reading distance without narrowing the scroll gesture area.
+    val side = ((com.rosenii.player.ui.usableWindowWidth() - 800.dp) / 2).coerceAtLeast(0.dp)
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val settingsPadding = PaddingValues(
+        start = contentPadding.calculateStartPadding(direction) + side,
+        end = contentPadding.calculateEndPadding(direction) + side,
+        top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding(),
+    )
+    PageList(state, scrollBehavior, settingsPadding) {
         header()
         item(key = "appearance-title") { SmallTitle(text = stringResource(Res.string.settings_appearance)) }
         item(key = "appearance") {

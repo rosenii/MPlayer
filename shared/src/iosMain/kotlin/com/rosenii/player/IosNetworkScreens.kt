@@ -116,6 +116,7 @@ fun BoxScope.IosNetworkPage(
         onOpenPlayer()
     }
     SubscriptionOverlays(state.network.subscriptions, backdrop, subscriptionScope, ::pickSubscriptionFile)
+    val columns = com.rosenii.player.ui.windowGridColumns()
     SharedNetworkPage(listState, scrollBehavior, contentPadding, model.tab, savedSources,
         state.layout.view(ViewPage.Network), state.layout.layoutFor(ViewPage.Network),
         openSource = { item ->
@@ -132,7 +133,7 @@ fun BoxScope.IosNetworkPage(
                 onOpenPlayer()
             }
             subscriptionList(model, subscriptionScope, state.layout.view(ViewPage.Network),
-                state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid) { episodes, index ->
+                state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid, columns) { episodes, index ->
                 state.playQueue(episodes.map { (name, url) -> remoteIosTrack(url, name, true) }, index)
                 onOpenPlayer()
             }

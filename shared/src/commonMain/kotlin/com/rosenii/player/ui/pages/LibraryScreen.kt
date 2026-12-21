@@ -200,6 +200,7 @@ fun LibraryScreenCore(
     /** Name → A–Z/# index mapping; Android supplies ICU pinyin lookup, other platforms can use the default. */
     letterOf: (String) -> String = ::defaultIndexLetter,
 ) {
+    val gridColumns = com.rosenii.player.ui.windowGridColumns()
     val folderPath = initialFolderPath
     var editingEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -412,7 +413,7 @@ fun LibraryScreenCore(
                                         }
                                     } else if (fileLayout == FileLayout.Grid) {
                                         items(
-                                            items = library.folders.chunked(2),
+                                            items = library.folders.chunked(gridColumns),
                                             key = { chunk -> "folders-${chunk.joinToString("|") { it.path }}" },
                                         ) { chunk ->
                                             Row(
@@ -433,7 +434,7 @@ fun LibraryScreenCore(
                                                         modifier = Modifier.weight(1f),
                                                     )
                                                 }
-                                                if (chunk.size < 2) {
+                                                repeat(gridColumns - chunk.size) {
                                                     Spacer(modifier = Modifier.weight(1f))
                                                 }
                                             }
@@ -499,6 +500,7 @@ fun LibraryScreenCore(
                                         }
                                     } else {
                                         mediaItems(
+                                            columns = gridColumns,
                                             entries = entries,
                                             layout = fileLayout,
                                             onClick = { entry ->
@@ -521,13 +523,14 @@ fun LibraryScreenCore(
                         if (kind == LibraryKind.Music && (view.sort == SortKey.Name || view.sort == SortKey.Default) && entries.isNotEmpty() &&
                             hasMediaPermission && !selectionMode
                         ) {
-                            val columns = if (fileLayout == FileLayout.Grid) 2 else 1
+                            val columns = if (fileLayout == FileLayout.Grid) gridColumns else 1
+                            val headerRows = if (folder == null && (onOpenDiscover != null || onOpenFavoriteMusic != null || onOpenListenHistory != null)) 2 else 1
                             AlphabetIndexBar(
                                 names = entries.map { it.title },
                                 ascending = view.musicEffective().ascending,
                                 listState = listState,
                                 // Item 0 is the count title; grid layouts put two entries in one lazy item.
-                                lazyIndexOf = { 1 + it / columns },
+                                lazyIndexOf = { headerRows + it / columns },
                                 modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding(), bottom = innerPadding.calculateBottomPadding()),
                                 letterOf = letterOf,
                             )

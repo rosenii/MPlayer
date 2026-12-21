@@ -632,7 +632,6 @@ internal fun MusicPlayerScreen(
         if (darkTheme) lerp(accent, Color.White, 0.62f) else lerp(accent, Color.Black, 0.55f)
     }
     val palette = info?.palette ?: remember { variantsOf(DefaultBase) }
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     // Glass follows the light / dark theme (seek bar, volume bar, buttons).
     val style = remember(darkTheme) { musicGlassStyle(darkTheme) }
     val glassMaterial = remember(darkTheme) { musicGlassMaterial(darkTheme) }
@@ -1327,7 +1326,7 @@ internal fun MusicPlayerScreen(
             .graphicsLayer { translationY = panY.value }
             .background(accent),
     ) {
-        if (!isLandscape) {
+        if (!splitPlayer(maxWidth, maxHeight)) {
             // The artwork is a square, but never takes more than about half of a short screen.
             // It folds away while the queue or lyrics are open and the colour wash takes the whole screen.
             val coverHeight = minOf(maxWidth, maxHeight * 0.47f) * (1f - focusProgress)
@@ -1366,7 +1365,7 @@ internal fun MusicPlayerScreen(
             }
         } else {
             // Read here: inside the Row lambda the scope's maxHeight is not reachable (DSL scope rule).
-            val coverSide = maxHeight * (1f - focusProgress)
+            val coverSide = playerCoverWidth(maxWidth, maxHeight) * (1f - focusProgress)
             val coverEndFraction = coverSide / maxWidth
             Box(modifier = Modifier.fillMaxSize().then(backdropModifier)) {
                 MusicBackground(
@@ -1386,7 +1385,7 @@ internal fun MusicPlayerScreen(
                     dragModifier = handleDrag,
                     isPlaying = isPlaying,
                     castDeviceName = castDeviceName,
-                    modifier = Modifier.fillMaxHeight().width(coverSide).alpha(1f - focusProgress),
+                    modifier = Modifier.align(Alignment.CenterStart).size(coverSide).alpha(1f - focusProgress),
                 )
             }
             Row(modifier = Modifier.fillMaxSize()) {

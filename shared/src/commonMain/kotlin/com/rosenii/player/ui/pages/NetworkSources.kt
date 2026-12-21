@@ -226,7 +226,7 @@ fun LazyListScope.networkSourceItems(
     shownSources: List<NetworkSource>, layout: FileLayout,
     openSource: (NetworkSource) -> Unit, openEdit: (NetworkSource) -> Unit,
     refreshing: Boolean = false, statuses: Map<Long, SourceStatus> = emptyMap(),
-    selectionMode: Boolean = false, selectedIds: Set<Long> = emptySet(), toggleSelection: (Long) -> Unit = {},
+    selectionMode: Boolean = false, selectedIds: Set<Long> = emptySet(), toggleSelection: (Long) -> Unit = {}, columns: Int = 2,
 ) {
     item(key = "network-title") { SmallTitle(text = stringResource(Res.string.network_title)) }
     if (refreshing) {
@@ -250,7 +250,7 @@ fun LazyListScope.networkSourceItems(
         }
     } else if (layout == FileLayout.Grid) {
         items(
-            items = shownSources.chunked(2),
+            items = shownSources.chunked(columns),
             key = { chunk -> "network-${chunk.joinToString("|") { it.id.toString() }}" },
         ) { chunk ->
             Row(
@@ -272,7 +272,7 @@ fun LazyListScope.networkSourceItems(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (chunk.size < 2) {
+                repeat(columns - chunk.size) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }

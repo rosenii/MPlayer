@@ -29,7 +29,6 @@ import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private const val GRID_COLUMNS = 2
 private val GridArtworkHeight = 96.dp
 
 /**
@@ -39,9 +38,8 @@ private val GridArtworkHeight = 96.dp
  */
 @Composable
 internal fun gridArtworkAspect(): Float {
-    val widthPx = LocalWindowInfo.current.containerSize.width
-    val screenWidth = with(LocalDensity.current) { widthPx.toDp() }
-    val cardWidth = (screenWidth - PageHorizontalPadding * 2 - 8.dp) / GRID_COLUMNS
+    val columns = windowGridColumns()
+    val cardWidth = (usableWindowWidth() - PageHorizontalPadding * 2 - 8.dp * (columns - 1)) / columns
     return ((cardWidth - 16.dp) / GridArtworkHeight).coerceIn(1f, 2.2f)
 }
 
@@ -54,6 +52,7 @@ fun LazyListScope.mediaItems(
     descriptionOf: ((MediaEntry) -> String)? = null,
     selectedUris: Set<String>? = null,
     showPlayNext: Boolean = true,
+    columns: Int = 2,
     trailingOf: (@Composable (MediaEntry, Modifier) -> Unit)? = null,
 ) {
     when (layout) {
@@ -70,11 +69,11 @@ fun LazyListScope.mediaItems(
         }
 
         FileLayout.Grid -> items(
-            items = entries.chunked(GRID_COLUMNS),
+            items = entries.chunked(columns),
             key = { chunk -> chunk.joinToString("|") { it.uri } },
         ) { chunk ->
             MediaGridRow(
-                entries = chunk,
+                entries = chunk, columns = columns,
                 onClick = onClick,
                 onLongClick = onLongClick,
                 descriptionOf = descriptionOf,
@@ -94,6 +93,7 @@ fun MediaGridRow(
     descriptionOf: ((MediaEntry) -> String)? = null,
     selectedUris: Set<String>? = null,
     showPlayNext: Boolean = true,
+    columns: Int = 2,
     trailingOf: (@Composable (MediaEntry, Modifier) -> Unit)? = null,
 ) {
     Row(
@@ -115,7 +115,7 @@ fun MediaGridRow(
                 modifier = Modifier.weight(1f),
             )
         }
-        if (entries.size < GRID_COLUMNS) {
+        repeat((columns - entries.size).coerceAtLeast(0)) {
             Spacer(modifier = Modifier.weight(1f))
         }
     }

@@ -35,6 +35,8 @@ targets:
         CFBundleDisplayName: MPlayer
         UILaunchScreen: {}
         # Files app: shows the app's Documents folder ("On My iPhone > MPlayer"), so media can also be dropped into Media/ by hand.
+        UIRequiresFullScreen: false
+        "UISupportedInterfaceOrientations~ipad": [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UIRequiredDeviceCapabilities: [arm64]

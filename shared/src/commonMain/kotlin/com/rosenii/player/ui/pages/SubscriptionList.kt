@@ -21,7 +21,7 @@ private data class ChannelItem(val key: NetworkKey, val name: String, val parent
                                val site: VodSite? = null, val live: VodLive? = null)
 
 fun LazyListScope.subscriptionList(state: SubscriptionController, scope: CoroutineScope,
-                                   view: PageView, grid: Boolean,
+                                   view: PageView, grid: Boolean, columns: Int,
                                    play: (List<Pair<String, String>>, Int) -> Unit) {
     if (state.subTab == 0 && state.cms.site != null) {
         cmsList(state.cms, scope, play)
@@ -43,7 +43,7 @@ fun LazyListScope.subscriptionList(state: SubscriptionController, scope: Corouti
         val grouped = shown.groupBy { if (state.groupSites) it.parent.id else null }
         for ((id, members) in grouped) {
             if (id != null) item(key = "group:$id") { SmallTitle(text = members.first().parent.name) }
-            subscriptionItems(members, grid,
+            subscriptionItems(members, grid, columns = columns,
                 keyOf = { "${if (liveTab) "live" else "site"}:${it.parent.id}:${it.key.child}" },
                 title = { it.name }, summary = { it.parent.name },
                 overlay = { item ->
@@ -72,7 +72,7 @@ fun LazyListScope.subscriptionList(state: SubscriptionController, scope: Corouti
     }
     val sorted = state.entries.sortedFor(view, added = { it.id }, name = { it.name })
     val expandedIds = state.expanded.filterValues { it }.keys
-    items(subscriptionRows(sorted, grid, expandedIds), key = { row -> "subscription:${row.joinToString { it.id.toString() }}" }) { row ->
+    items(subscriptionRows(sorted, grid, expandedIds, columns), key = { row -> "subscription:${row.joinToString { it.id.toString() }}" }) { row ->
         Row(Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { entry ->
@@ -102,7 +102,7 @@ fun LazyListScope.subscriptionList(state: SubscriptionController, scope: Corouti
                     onPlugin = { plugin, on -> state.change(id) { it.withPlugin(plugin, on) } },
                 )
             }
-            if (grid && row.size == 1 && row.first().id !in expandedIds) Spacer(Modifier.weight(1f))
+            if (grid && row.first().id !in expandedIds) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

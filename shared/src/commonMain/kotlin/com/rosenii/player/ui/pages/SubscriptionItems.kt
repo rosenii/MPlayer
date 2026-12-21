@@ -23,6 +23,7 @@ fun <T> LazyListScope.subscriptionItems(
     entries: List<T>,
     grid: Boolean,
     keyOf: (T) -> String,
+    columns: Int = 2,
     title: (T) -> String,
     summary: @Composable (T) -> String,
     onLongPress: ((T) -> Unit)? = null,
@@ -75,7 +76,7 @@ fun <T> LazyListScope.subscriptionItems(
         }
         return
     }
-    items(items = entries.chunked(2), key = { chunk -> chunk.joinToString("|", transform = keyOf) }) { chunk ->
+    items(items = entries.chunked(columns), key = { chunk -> chunk.joinToString("|", transform = keyOf) }) { chunk ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -121,31 +122,31 @@ fun <T> LazyListScope.subscriptionItems(
                     }
                 }
             }
-            if (chunk.size < 2) {
+            repeat(columns - chunk.size) {
                 Spacer(modifier = Modifier.weight(1f))
             }
         }
     }
 }
 
-fun subscriptionRows(list: List<Subscription>, grid: Boolean, expandedIds: Set<Long>): List<List<Subscription>> =
-    if (grid) {
-        buildList {
-            var pending: Subscription? = null
-            for (subscription in list) {
-                if (subscription.id in expandedIds) {
-                    pending?.let { add(listOf(it)) }
-                    pending = null
-                    add(listOf(subscription))
-                } else if (pending == null) {
-                    pending = subscription
-                } else {
-                    add(listOf(pending, subscription))
-                    pending = null
-                }
-            }
-            pending?.let { add(listOf(it)) }
+fun subscriptionRows(list: List<Subscription>, grid: Boolean, expandedIds: Set<Long>, columns: Int = 2): List<List<Subscription>> {
+    if (!grid) return list.map { listOf(it) }
+    require(columns > 0)
+    return buildList {
+        val pending = mutableListOf<Subscription>()
+        fun flush() {
+            if (pending.isNotEmpty()) add(pending.toList())
+            pending.clear()
         }
-    } else {
-        list.map { listOf(it) }
+        for (item in list) {
+            if (item.id in expandedIds) {
+                flush()
+                add(listOf(item))
+            } else {
+                pending.add(item)
+                if (pending.size == columns) flush()
+            }
+        }
+        flush()
     }
+}

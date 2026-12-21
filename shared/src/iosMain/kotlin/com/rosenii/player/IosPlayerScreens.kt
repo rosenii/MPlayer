@@ -536,135 +536,135 @@ private fun IosMusicPlayerContent(
                     PlayerIconButton(MiuixIcons.Symbol.More.toImageVector(), stringResource(Res.string.player_more), onMore)
                 }
 
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val coverModifier = Modifier.fillMaxWidth(0.58f).aspectRatio(1f).clip(RoundedCornerShape(24.dp))
-                    if (artwork != null) {
-                        IosArtworkView(data = artwork, modifier = coverModifier)
-                    } else {
-                        Box(
-                            modifier = coverModifier.background(MiuixTheme.colorScheme.surface),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                                modifier = Modifier.size(84.dp),
-                            )
+                com.rosenii.player.ui.AdaptiveMusicBody(
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
+                    artwork = { size ->
+                        val coverModifier = size.clip(RoundedCornerShape(24.dp))
+                        if (artwork != null) {
+                            IosArtworkView(data = artwork, modifier = coverModifier)
+                        } else {
+                            Box(
+                                modifier = coverModifier.background(MiuixTheme.colorScheme.surface),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier.size(84.dp),
+                                )
+                            }
                         }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    },
                 ) {
-                    Text(
-                        text = track.title,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = track.artist ?: track.album ?: (if (track.remote) stringResource(Res.string.ios_stream_title) else ""),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-
-                if (timedLines.isNotEmpty()) {
-                    LazyColumn(
-                        state = lyricsState,
-                        modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp),
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        itemsIndexed(timedLines) { index, line ->
+                        Text(
+                            text = track.title,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = track.artist ?: track.album ?: (if (track.remote) stringResource(Res.string.ios_stream_title) else ""),
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+
+                    if (timedLines.isNotEmpty()) {
+                        LazyColumn(
+                            state = lyricsState,
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            itemsIndexed(timedLines) { index, line ->
+                                Text(
+                                    text = line.text,
+                                    color = if (index == lyricIndex) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    fontSize = if (index == lyricIndex) 17.sp else 14.sp,
+                                    fontWeight = if (index == lyricIndex) FontWeight.SemiBold else FontWeight.Normal,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { playback.seekToMs(line.startMs) }
+                                        .padding(vertical = 6.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                             Text(
-                                text = line.text,
-                                color = if (index == lyricIndex) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                fontSize = if (index == lyricIndex) 17.sp else 14.sp,
-                                fontWeight = if (index == lyricIndex) FontWeight.SemiBold else FontWeight.Normal,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { playback.seekToMs(line.startMs) }
-                                    .padding(vertical = 6.dp),
+                                text = if (playback.status == PlayStatus.Loading) stringResource(Res.string.player_loading) else stringResource(Res.string.music_lyrics_empty),
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                fontSize = 14.sp,
                             )
                         }
                     }
-                } else {
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+
+                    if (state.layout.musicMiniLyrics) {
+                        val mini = timedLines.getOrNull(lyricIndex)?.text
+                        if (!mini.isNullOrBlank()) {
+                            Text(
+                                text = mini,
+                                color = MiuixTheme.colorScheme.primary,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                            )
+                        }
+                    }
+
+                    if (playback.status == PlayStatus.Failed) {
                         Text(
-                            text = if (playback.status == PlayStatus.Loading) stringResource(Res.string.player_loading) else stringResource(Res.string.music_lyrics_empty),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            fontSize = 14.sp,
+                            text = playback.error ?: "",
+                            color = MiuixTheme.colorScheme.error,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(bottom = 4.dp),
                         )
                     }
-                }
-
-                if (state.layout.musicMiniLyrics) {
-                    val mini = timedLines.getOrNull(lyricIndex)?.text
-                    if (!mini.isNullOrBlank()) {
-                        Text(
-                            text = mini,
-                            color = MiuixTheme.colorScheme.primary,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    IosPlayerProgress(playback, scrubbing, onScrubbing, light = false)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PlayerIconButton(MiuixIcons.Symbol.ChevronBackward.toImageVector(), stringResource(Res.string.music_previous), playback::previous, size = 44)
+                        PlayerIconButton(
+                            icon = if (playback.status == PlayStatus.Playing || playback.status == PlayStatus.Loading) {
+                                MiuixIcons.Symbol.Pause.toImageVector()
+                            } else {
+                                MiuixIcons.Symbol.Play.toImageVector()
+                            },
+                            contentDescription = stringResource(
+                                if (playback.status == PlayStatus.Playing || playback.status == PlayStatus.Loading) Res.string.player_pause else Res.string.player_play,
+                            ),
+                            onClick = playback::toggle,
+                            size = 64,
                         )
+                        PlayerIconButton(MiuixIcons.Symbol.ChevronForward.toImageVector(), stringResource(Res.string.music_next), playback::next, size = 44)
                     }
-                }
-
-                if (playback.status == PlayStatus.Failed) {
-                    Text(
-                        text = playback.error ?: "",
-                        color = MiuixTheme.colorScheme.error,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
-                }
-                IosPlayerProgress(playback, scrubbing, onScrubbing, light = false)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlayerIconButton(MiuixIcons.Symbol.ChevronBackward.toImageVector(), stringResource(Res.string.music_previous), playback::previous, size = 44)
-                    PlayerIconButton(
-                        icon = if (playback.status == PlayStatus.Playing || playback.status == PlayStatus.Loading) {
-                            MiuixIcons.Symbol.Pause.toImageVector()
-                        } else {
-                            MiuixIcons.Symbol.Play.toImageVector()
-                        },
-                        contentDescription = stringResource(
-                            if (playback.status == PlayStatus.Playing || playback.status == PlayStatus.Loading) Res.string.player_pause else Res.string.player_play,
-                        ),
-                        onClick = playback::toggle,
-                        size = 64,
-                    )
-                    PlayerIconButton(MiuixIcons.Symbol.ChevronForward.toImageVector(), stringResource(Res.string.music_next), playback::next, size = 44)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(text = stringResource(Res.string.music_queue), onClick = onQueue)
-                    TextButton(
-                        text = if (remainingSleep > 0) stringResource(Res.string.music_sleep_running, remainingSleep.toInt()) else stringResource(Res.string.music_sleep_timer),
-                        onClick = onSleep,
-                    )
-                    TextButton(text = stringResource(Res.string.music_info), onClick = onInfo)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(text = stringResource(Res.string.music_queue), onClick = onQueue)
+                        TextButton(
+                            text = if (remainingSleep > 0) stringResource(Res.string.music_sleep_running, remainingSleep.toInt()) else stringResource(Res.string.music_sleep_timer),
+                            onClick = onSleep,
+                        )
+                        TextButton(text = stringResource(Res.string.music_info), onClick = onInfo)
+                    }
                 }
             }
         }

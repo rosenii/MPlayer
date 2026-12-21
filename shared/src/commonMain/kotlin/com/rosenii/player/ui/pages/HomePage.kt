@@ -109,6 +109,7 @@ fun HomePage(
     onOpenPlayHistory: () -> Unit = {},
     onPullDown: (() -> Unit)? = null,
 ) {
+    val gridColumns = com.rosenii.player.ui.windowGridColumns()
     val allHidden = layout.homeRecentLimit == 0 &&
         layout.homeFavoritesLimit == 0 &&
         layout.homeAddedLimit == 0 &&
@@ -148,7 +149,7 @@ fun HomePage(
                         val pageEntries = recentPages.getOrNull(page) ?: return@HomePager
                         if (layout.fileLayout == FileLayout.Grid) {
                             Column {
-                                pageEntries.chunked(2).forEach { chunk ->
+                                pageEntries.chunked(gridColumns).forEach { chunk ->
                                     RecentGridRow(
                                         entries = chunk,
                                         onPlay = onPlayRecent,
@@ -344,14 +345,15 @@ private fun MediaPageContent(
     layout: FileLayout,
     onClick: (MediaEntry) -> Unit,
 ) {
+    val gridColumns = com.rosenii.player.ui.windowGridColumns()
     Column {
         when (layout) {
             FileLayout.List -> entries.forEach { entry ->
                 MediaRowCard(entry = entry, onClick = { onClick(entry) })
             }
 
-            FileLayout.Grid -> entries.chunked(2).forEach { chunk ->
-                MediaGridRow(entries = chunk, onClick = onClick)
+            FileLayout.Grid -> entries.chunked(gridColumns).forEach { chunk ->
+                MediaGridRow(columns = gridColumns, entries = chunk, onClick = onClick)
             }
         }
     }
@@ -366,6 +368,7 @@ private fun FavoritesPageContent(
     onOpen: (FavoriteItem) -> Unit,
     onManage: (FavoriteItem) -> Unit,
 ) {
+    val gridColumns = com.rosenii.player.ui.windowGridColumns()
     val resolved = items.map { resolveFavorite(it, library) }
     Column {
         when (layout) {
@@ -396,7 +399,7 @@ private fun FavoritesPageContent(
                 }
             }
 
-            FileLayout.Grid -> resolved.chunked(2).forEach { chunk ->
+            FileLayout.Grid -> resolved.chunked(gridColumns).forEach { chunk ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -431,7 +434,7 @@ private fun FavoritesPageContent(
                             )
                         }
                     }
-                    if (chunk.size < 2) {
+                    repeat(gridColumns - chunk.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
@@ -446,6 +449,7 @@ private fun RecentGridRow(
     onPlay: (RecentPlay) -> Unit,
     onRemove: (RecentPlay) -> Unit,
 ) {
+    val gridColumns = com.rosenii.player.ui.windowGridColumns()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -461,7 +465,7 @@ private fun RecentGridRow(
                 modifier = Modifier.weight(1f),
             )
         }
-        if (entries.size < 2) {
+        repeat((gridColumns - entries.size).coerceAtLeast(0)) {
             Spacer(modifier = Modifier.weight(1f))
         }
     }
@@ -661,6 +665,7 @@ fun HomeSearchResults(
     onOpenFavorite: (FavoriteItem) -> Unit,
     onPlayMedia: (MediaEntry) -> Unit,
 ) {
+    val gridColumns = com.rosenii.player.ui.windowGridColumns()
     if (query.isBlank()) return
     val text = query.trim()
     val recentLimit = layout.homeRecentLimit
@@ -698,7 +703,7 @@ fun HomeSearchResults(
             item(key = "search-recent-title") { SmallTitle(text = stringResource(Res.string.home_recent)) }
             if (grid) {
                 items(
-                    items = recentHits.chunked(2),
+                    items = recentHits.chunked(gridColumns),
                     key = { chunk -> "search-recent-${chunk.joinToString("|") { it.uri }}" },
                 ) { chunk ->
                     RecentGridRow(entries = chunk, onPlay = onPlayRecent, onRemove = onRemoveRecent)
@@ -721,7 +726,7 @@ fun HomeSearchResults(
             item(key = "search-favorites-title") { SmallTitle(text = stringResource(Res.string.home_favorites)) }
             if (grid) {
                 items(
-                    items = favoriteHits.chunked(2),
+                    items = favoriteHits.chunked(gridColumns),
                     key = { chunk -> "search-fav-${chunk.joinToString("|") { it.key }}" },
                 ) { chunk ->
                     Row(
@@ -756,7 +761,7 @@ fun HomeSearchResults(
                                 )
                             }
                         }
-                        if (chunk.size < 2) Spacer(modifier = Modifier.weight(1f))
+                        repeat(gridColumns - chunk.size) { Spacer(modifier = Modifier.weight(1f)) }
                     }
                 }
             } else {
@@ -787,7 +792,7 @@ fun HomeSearchResults(
         }
         if (addedHits.isNotEmpty()) {
             item(key = "search-added-title") { SmallTitle(text = stringResource(Res.string.home_recent_added)) }
-            mediaItems(entries = addedHits, layout = layout.fileLayout, onClick = onPlayMedia)
+            mediaItems(columns = gridColumns, entries = addedHits, layout = layout.fileLayout, onClick = onPlayMedia)
         }
     }
 }

@@ -563,7 +563,7 @@ private fun IosMainShell(
                         selectedIndex = visible.indexOf(destination).coerceAtLeast(0),
                         onSelect = { selected = visible[it].ordinal },
                         backdrop = backdrop,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = com.rosenii.player.ui.navigationGutter()),
                         style = style,
                         trailingAction = null,
                         stroke = AppGlass.navStroke(),

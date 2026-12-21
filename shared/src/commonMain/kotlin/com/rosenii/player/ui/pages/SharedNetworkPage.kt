@@ -19,9 +19,10 @@ fun SharedNetworkPage(
     selectedIds: Set<Long>, toggleSelection: (Long) -> Unit,
     subscriptionContent: LazyListScope.() -> Unit,
 ) {
+    val columns = windowGridColumns()
     val shown = remember(sources, view) { sources.sortedFor(view, added = { it.id }, name = { it.name }) }
     PageList(listState, scrollBehavior, contentPadding) {
         if (tab == 1) subscriptionContent()
-        else networkSourceItems(shown, layout, openSource, openEdit, refreshing, statuses, selectionMode, selectedIds, toggleSelection)
+        else networkSourceItems(shown, layout, openSource, openEdit, refreshing, statuses, selectionMode, selectedIds, toggleSelection, columns)
     }
 }

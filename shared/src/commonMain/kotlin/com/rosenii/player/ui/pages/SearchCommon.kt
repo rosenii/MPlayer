@@ -48,6 +48,7 @@ fun SearchHint(text: String, topPadding: Dp) {
 fun LocalSearchResults(query: String, state: LazyListState, layout: FileLayout, library: MediaLibrary,
                        hasMediaPermission: Boolean, bottomPadding: Dp = 24.dp, onPlay: (MediaEntry) -> Unit) {
     if (query.isBlank()) return
+    val columns = com.rosenii.player.ui.windowGridColumns()
     val results = remember(query, library) { library.search(query) }
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val contentTop = topInset + SearchResultsTopGap
@@ -62,7 +63,7 @@ fun LocalSearchResults(query: String, state: LazyListState, layout: FileLayout, 
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = contentTop, bottom = bottomPadding),
             ) {
-                mediaItems(entries = results, layout = layout, onClick = onPlay)
+                mediaItems(columns = columns, entries = results, layout = layout, onClick = onPlay)
             }
         }
     }

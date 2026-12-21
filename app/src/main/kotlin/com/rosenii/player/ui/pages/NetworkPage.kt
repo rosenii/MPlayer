@@ -940,6 +940,7 @@ fun NetworkPage(
         state.aggregateLiveGroups = aggregateLives
     }
 
+    val gridColumns = com.rosenii.player.ui.windowGridColumns()
     SharedNetworkPage(listState, scrollBehavior, contentPadding, state.tab, state.sources, view, layout,
         openSource, state::openEdit, state.refreshing, state.statuses, state.selectionMode, state.selectedIds,
         state::toggleSelection) {
@@ -998,7 +999,7 @@ fun NetworkPage(
                     item(key = "subscription-sites-empty") { SubscriptionEmptyCard() }
                 } else {
                     if (!state.groupSites) {
-                        subscriptionItems(
+                        subscriptionItems(columns = gridColumns,
                             entries = shownSites,
                             grid = layout == FileLayout.Grid,
                             keyOf = { "site-${it.order}" },
@@ -1070,7 +1071,7 @@ fun NetworkPage(
                             )
                         }
                         if (!folded) {
-                            subscriptionItems(
+                            subscriptionItems(columns = gridColumns,
                                 entries = group.entries,
                                 grid = layout == FileLayout.Grid,
                                 keyOf = { "site-${it.order}" },
@@ -1093,7 +1094,7 @@ fun NetworkPage(
                 if (shownLives.isEmpty()) {
                     item(key = "subscription-lives-empty") { SubscriptionEmptyCard() }
                 } else {
-                    subscriptionItems(
+                    subscriptionItems(columns = gridColumns,
                         entries = shownLives,
                         grid = layout == FileLayout.Grid,
                         keyOf = { "live-${it.order}" },
@@ -1153,7 +1154,7 @@ fun NetworkPage(
                         )
                     }
                     if (!folded) {
-                        items(subscriptionRows(list, grid, expandedIds), key = { row -> "subscription-${row.joinToString("|") { it.id.toString() }}" }) { row ->
+                        items(subscriptionRows(list, grid, expandedIds, gridColumns), key = { row -> "subscription-${row.joinToString("|") { it.id.toString() }}" }) { row ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1169,7 +1170,7 @@ fun NetworkPage(
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
-                                if (grid && row.size < 2 && row.first().id !in expandedIds) Spacer(modifier = Modifier.weight(1f))
+                                if (grid && row.first().id !in expandedIds) repeat(gridColumns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                             }
                         }
                     }
