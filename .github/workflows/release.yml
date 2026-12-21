@@ -92,6 +92,55 @@ jobs:
         if: steps.signing.outputs.ready == 'false'
         run: bash gradlew :app:assembleDebug --no-daemon
 
+      - name: Rename debug APKs
+        if: steps.signing.outputs.ready == 'false'
+        run: |
+          mkdir -p dist-debug
+          for f in app/build/outputs/apk/debug/*.apk; do
+            name=$(basename "$f" .apk)
+            case "$name" in
+              *universal*)    abi=universal ;;
+              *arm64-v8a*)    abi=arm64-v8a ;;
+              *armeabi-v7a*)  abi=armeabi-v7a ;;
+              *x86_64*)       abi=x86_64 ;;
+              *) abi="$name" ;;
+            esac
+            cp "$f" "dist-debug/MPlayer-debug-${abi}.apk"
+          done
+          ls -lh dist-debug
+
+      - name: Upload debug APK (universal)
+        if: steps.signing.outputs.ready == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist-debug/MPlayer-debug-universal.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload debug APK (arm64-v8a)
+        if: steps.signing.outputs.ready == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist-debug/MPlayer-debug-arm64-v8a.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload debug APK (armeabi-v7a)
+        if: steps.signing.outputs.ready == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist-debug/MPlayer-debug-armeabi-v7a.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload debug APK (x86_64)
+        if: steps.signing.outputs.ready == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist-debug/MPlayer-debug-x86_64.apk
+          archive: false
+          if-no-files-found: error
+
       - name: Build signed release APKs (R8 enabled)
         if: steps.signing.outputs.ready == 'true'
         env:
@@ -103,66 +152,68 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon
 
       - name: Collect APKs
-        id: apk
-        env:
-          SIGNED: ${{ steps.signing.outputs.ready }}
+        id: ver
+        if: steps.signing.outputs.ready == 'true'
         run: |
-          set -euo pipefail
           mkdir -p dist
-          VER=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
-          test -n "$VER"
-          variant=release
-          prefix="MPlayer-v${VER}"
-          if [[ "$SIGNED" != true ]]; then
-            variant=debug
-            prefix="${prefix}-debug"
-          fi
-          for abi in universal arm64-v8a armeabi-v7a x86_64; do
-            files=(app/build/outputs/apk/"$variant"/*-"$abi"-*.apk)
-            [[ ${#files[@]} == 1 && -s "${files[0]}" ]] || { echo "::error::Expected one $abi APK"; exit 1; }
-            cp "${files[0]}" "dist/${prefix}-${abi}.apk"
+          VER=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          for f in app/build/outputs/apk/release/*.apk; do
+            name=$(basename "$f" .apk)
+            case "$name" in
+              *universal*)    abi=universal ;;
+              *arm64-v8a*)    abi=arm64-v8a ;;
+              *armeabi-v7a*)  abi=armeabi-v7a ;;
+              *x86_64*)       abi=x86_64 ;;
+              *) abi="$name" ;;
+            esac
+            cp "$f" "dist/MPlayer-v${VER}-${abi}.apk"
           done
-          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
-          if [[ "$SIGNED" == true && -s app/build/outputs/mapping/release/mapping.txt ]]; then
-            cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-v${VER}.txt"
-            echo "mapping=dist/mapping-v${VER}.txt" >> "$GITHUB_OUTPUT"
-          fi
+          cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-v${VER}.txt" || true
+          for abi in universal arm64-v8a armeabi-v7a x86_64; do
+            test -s "dist/MPlayer-v${VER}-${abi}.apk"
+          done
+          ls -lh dist
 
-      - name: Upload universal APK
+      - name: Upload signed APK (universal)
+        if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/${{ steps.apk.outputs.prefix }}-universal.apk
+          path: dist/MPlayer-v${{ steps.ver.outputs.version }}-universal.apk
           archive: false
           if-no-files-found: error
 
-      - name: Upload arm64-v8a APK
+      - name: Upload signed APK (arm64-v8a)
+        if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/${{ steps.apk.outputs.prefix }}-arm64-v8a.apk
+          path: dist/MPlayer-v${{ steps.ver.outputs.version }}-arm64-v8a.apk
           archive: false
           if-no-files-found: error
 
-      - name: Upload armeabi-v7a APK
+      - name: Upload signed APK (armeabi-v7a)
+        if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/${{ steps.apk.outputs.prefix }}-armeabi-v7a.apk
+          path: dist/MPlayer-v${{ steps.ver.outputs.version }}-armeabi-v7a.apk
           archive: false
           if-no-files-found: error
 
-      - name: Upload x86_64 APK
+      - name: Upload signed APK (x86_64)
+        if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/${{ steps.apk.outputs.prefix }}-x86_64.apk
+          path: dist/MPlayer-v${{ steps.ver.outputs.version }}-x86_64.apk
           archive: false
           if-no-files-found: error
 
-      - name: Upload R8 mapping separately
-        if: steps.apk.outputs.mapping != ''
+      - name: Upload R8 mapping
+        if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ steps.apk.outputs.mapping }}
+          path: dist/mapping-v${{ steps.ver.outputs.version }}.txt
           archive: false
-          if-no-files-found: error
+          if-no-files-found: warn
 
   ios:
     name: iOS unsigned IPA
@@ -276,13 +327,11 @@ jobs:
           fi
           bash scripts/extract-changelog.sh "$VER" CHANGELOG.md > release-notes.md
           test -s release-notes.md
-      - name: Download original files without unpacking APKs or IPA
+      - name: Download all installers
         uses: actions/download-artifact@v8
         with:
-          pattern: '{MPlayer-*.apk,MPlayer-unsigned.ipa,mapping-v*.txt}'
           path: dist
           merge-multiple: true
-          skip-decompress: true
       - name: Verify both platforms before publishing
         run: |
           for abi in universal arm64-v8a armeabi-v7a x86_64; do

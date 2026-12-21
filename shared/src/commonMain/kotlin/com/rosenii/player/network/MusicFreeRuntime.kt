@@ -12,8 +12,10 @@ object MusicFreeInvocation {
         require(method in setOf("search", "getMediaSource", "getLyric", "getMusicInfo", "getTopLists",
             "getTopListDetail", "getRecommendSheetTags", "getRecommendSheetsByTag", "getMusicSheetInfo",
             "getArtistWorks", "getAlbumInfo", "getMusicComments", "importMusicSheet"))
+        // QuickJS-KT's evaluate() returns the script's completion value as is, so a bare async IIFE would come back
+        // as the Promise object ("[object Promise]"). Top-level `await` makes the value the JSON text itself.
         return """
-            (async function() {
+            await (async function() {
                 var p = __plugin.default || __plugin;
                 var fn = p[${JsonPrimitive(method)}];
                 if (typeof fn !== 'function') throw Error('Unsupported MusicFree method');

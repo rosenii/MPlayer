@@ -12,6 +12,7 @@ import kotlinx.cinterop.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.*
 import platform.Foundation.*
 import platform.posix.arc4random_buf
@@ -65,7 +66,11 @@ internal object IosMusicFree : MusicFreeRuntime {
                         evaluate<Unit>(MusicFreeBridge.wrap(script) + "\nvoid 0;", "plugin.js")
                         val result = evaluate<String>(call, "call.js")
                         require(result.length <= 8_388_608)
-                        Json.parseToJsonElement(result)
+                        try {
+                            Json.parseToJsonElement(result)
+                        } catch (e: SerializationException) {
+                            error("Plugin returned invalid JSON: " + result.take(200))
+                        }
                     }
                 } finally {
                     session.invalidateAndCancel()
