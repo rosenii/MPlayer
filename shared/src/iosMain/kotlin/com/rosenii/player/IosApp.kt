@@ -205,9 +205,6 @@ fun IosApp() {
         )
     }
 
-    // First library scan: after the first frame, off the main thread.
-    LaunchedEffect(state) { state.loadLibrary() }
-
     // Read AVPlayer a few times a second so progress, ended state and failed state reach every screen.
     LaunchedEffect(playback) {
         while (true) {
@@ -1023,76 +1020,80 @@ private fun IosMainShell(
             )
         }
 
-        GlassBottomSheet(
-            material = AppGlass.sheetMaterial(),
-            stroke = AppGlass.sheetStroke(),
-            show = showHomeSwitcher,
-            onDismissRequest = { showHomeSwitcher = false },
-            backdrop = backdrop,
-            title = stringResource(Res.string.home_switch_title),
-        ) {
-            val choose: (LibraryKind?) -> Unit = { kind ->
-                showHomeSwitcher = false
-                state.selectHomePage(kind)
-                selected = Destination.Home.ordinal
-            }
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-                Card {
-                    IosHomeChoiceRow(
-                        title = stringResource(Res.string.home_default),
-                        selected = homeKind == null,
-                        onClick = { choose(null) },
-                    )
-                    homePages.pages.forEach { kind ->
+        if (showHomeSwitcher) {
+            GlassBottomSheet(
+                material = AppGlass.sheetMaterial(),
+                stroke = AppGlass.sheetStroke(),
+                show = true,
+                onDismissRequest = { showHomeSwitcher = false },
+                backdrop = backdrop,
+                title = stringResource(Res.string.home_switch_title),
+            ) {
+                val choose: (LibraryKind?) -> Unit = { kind ->
+                    showHomeSwitcher = false
+                    state.selectHomePage(kind)
+                    selected = Destination.Home.ordinal
+                }
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                    Card {
                         IosHomeChoiceRow(
-                            title = iosHomeKindLabel(kind),
-                            selected = homeKind == kind,
-                            onClick = { choose(kind) },
+                            title = stringResource(Res.string.home_default),
+                            selected = homeKind == null,
+                            onClick = { choose(null) },
                         )
+                        homePages.pages.forEach { kind ->
+                            IosHomeChoiceRow(
+                                title = iosHomeKindLabel(kind),
+                                selected = homeKind == kind,
+                                onClick = { choose(kind) },
+                            )
+                        }
                     }
                 }
             }
         }
 
-        GlassSearchOverlay(
-            expanded = searchExpanded,
-            onDismissRequest = { searchExpanded = false },
-            label = stringResource(
-                when {
-                    searchTarget != Destination.Home.ordinal -> Res.string.search_label
-                    searchKindName == LibraryKind.Videos.name -> Res.string.search_label_videos
-                    searchKindName == LibraryKind.Music.name -> Res.string.search_label_music
-                    searchKindName != null -> Res.string.search_label
-                    else -> Res.string.search_label_home
-                },
-            ),
-            scrollMaterialThreshold = SearchResultsTopGap,
-            scrollOffset = {
-                if (searchList.firstVisibleItemIndex > 0) Float.MAX_VALUE else searchList.firstVisibleItemScrollOffset.toFloat()
-            },
-            blurEnabled = blurEnabled,
-            style = style,
-            searchIcon = searchIcon,
-            closeIcon = closeIcon,
-        ) { query ->
-            val searchKind = LibraryKind.entries.firstOrNull { it.name == searchKindName }
-            val searchLibrary = if (searchKind != null) state.toSharedLibrary().scopedTo(searchKind) else state.toSharedLibrary()
-            val searchLayout = if (searchKind != null) {
-                state.layout.layoutFor(
-                    when (searchKind) {
-                        LibraryKind.Music -> ViewPage.Music
-                        LibraryKind.Folders -> ViewPage.Folders
-                        else -> ViewPage.Videos
+        if (searchExpanded) {
+            GlassSearchOverlay(
+                expanded = true,
+                onDismissRequest = { searchExpanded = false },
+                label = stringResource(
+                    when {
+                        searchTarget != Destination.Home.ordinal -> Res.string.search_label
+                        searchKindName == LibraryKind.Videos.name -> Res.string.search_label_videos
+                        searchKindName == LibraryKind.Music.name -> Res.string.search_label_music
+                        searchKindName != null -> Res.string.search_label
+                        else -> Res.string.search_label_home
                     },
-                )
-            } else {
-                state.layout.fileLayout
-            }
-            LocalSearchResults(query, searchList, searchLayout, searchLibrary, true) { entry ->
-                state.library.firstOrNull { it.path == entry.uri }?.let { media ->
-                    searchExpanded = false
-                    state.play(media, searchLibrary.search(query).mapNotNull { found -> state.library.firstOrNull { it.path == found.uri } })
-                    onOpenPlayer()
+                ),
+                scrollMaterialThreshold = SearchResultsTopGap,
+                scrollOffset = {
+                    if (searchList.firstVisibleItemIndex > 0) Float.MAX_VALUE else searchList.firstVisibleItemScrollOffset.toFloat()
+                },
+                blurEnabled = blurEnabled,
+                style = style,
+                searchIcon = searchIcon,
+                closeIcon = closeIcon,
+            ) { query ->
+                val searchKind = LibraryKind.entries.firstOrNull { it.name == searchKindName }
+                val searchLibrary = if (searchKind != null) state.toSharedLibrary().scopedTo(searchKind) else state.toSharedLibrary()
+                val searchLayout = if (searchKind != null) {
+                    state.layout.layoutFor(
+                        when (searchKind) {
+                            LibraryKind.Music -> ViewPage.Music
+                            LibraryKind.Folders -> ViewPage.Folders
+                            else -> ViewPage.Videos
+                        },
+                    )
+                } else {
+                    state.layout.fileLayout
+                }
+                LocalSearchResults(query, searchList, searchLayout, searchLibrary, true) { entry ->
+                    state.library.firstOrNull { it.path == entry.uri }?.let { media ->
+                        searchExpanded = false
+                        state.play(media, searchLibrary.search(query).mapNotNull { found -> state.library.firstOrNull { it.path == found.uri } })
+                        onOpenPlayer()
+                    }
                 }
             }
         }

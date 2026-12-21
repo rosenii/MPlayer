@@ -4,8 +4,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import kotlin.time.TimeSource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.library.LibraryKind
@@ -66,10 +64,7 @@ class IosAppState(
     var playbackSettings by mutableStateOf(IosPlaybackSettings.read(store))
         private set
 
-    // Scanning probes every file with AVAsset, synchronously. Doing that while the first frame is composed can run into
-    // the launch watchdog (or throw on an odd file) and kill the app at startup, so the library starts empty and is
-    // filled by loadLibrary() right after the first frame.
-    var library by mutableStateOf<List<LocalMedia>>(emptyList())
+    var library by mutableStateOf(MediaStorage.scan(store, playbackSettings.filterShortAudio))
         private set
 
     var recents by mutableStateOf(LocalRecents.read(store))
@@ -89,13 +84,25 @@ class IosAppState(
     var remainingMinutes by mutableIntStateOf(0)
 
     init {
-        // Older iOS builds stored only the current home page (ios_home_page); migrate it into the shared list.
+        // Older iOS builds stored only the current home page (ios_home_page) while custom Home did not work; keep
+        // the page in the long-press list but do not open the app on an untested embedded page automatically.
         if (homePages.pages.isEmpty() && misc.homePage.isNotBlank()) {
-            val legacy = LibraryKind.entries.firstOrNull { it.name == misc.homePage && it in IosSettingsCapabilities.homeKinds }
+            val supported = setOf(LibraryKind.Music, LibraryKind.Videos, LibraryKind.Folders)
+            val legacy = LibraryKind.entries.firstOrNull { it.name == misc.homePage && it in supported }
             if (legacy != null) {
-                homePages = HomePages(pages = listOf(legacy), current = legacy)
+                homePages = HomePages(pages = listOf(legacy), current = null)
                 homePages.write(store)
             }
+        }
+        // A build between the first custom-home attempt and this fix could persist an active embedded Home that
+        // crashes at launch on a fresh process. Reset the active tab once; the regular Home is always safe, and the
+        // user can pick a custom Home again from Settings / the navigation-bar long press.
+        if (!store.getBoolean(KEY_HOME_CURRENT_RESET, false)) {
+            if (homePages.current != null) {
+                homePages = homePages.select(null)
+                homePages.write(store)
+            }
+            store.edit().putBoolean(KEY_HOME_CURRENT_RESET, true).apply()
         }
         playback.settings = playbackSettings
         playback.onPosition = { track, positionMs, durationMs ->
@@ -187,16 +194,7 @@ class IosAppState(
     }
 
     fun reloadLibrary() {
-        library = runCatching { MediaStorage.scan(store, playbackSettings.filterShortAudio) }.getOrDefault(library)
-    }
-
-    /** First scan of Documents/Media, off the main thread and after the first frame. */
-    suspend fun loadLibrary() {
-        val filterShort = playbackSettings.filterShortAudio
-        val scanned = withContext(Dispatchers.Default) {
-            runCatching { MediaStorage.scan(store, filterShort) }.getOrNull()
-        }
-        if (scanned != null) library = scanned
+        library = MediaStorage.scan(store, playbackSettings.filterShortAudio)
     }
 
     fun updateRecents() {
@@ -291,6 +289,7 @@ class IosAppState(
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_LANGUAGE = "language"
         const val KEY_MUSIC_BOUND = "ios_music_bound_sites_v1"
+        const val KEY_HOME_CURRENT_RESET = "ios_home_current_reset_v1"
     }
 }
 
