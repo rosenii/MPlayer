@@ -15,6 +15,9 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
+    providers.environmentVariable("MIUIX_VERSION").orNull?.let { resolved ->
+        versionCatalogs { create("libs") { version("miuix", resolved) } }
+    }
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         // Miuix is built from upstream main and published to mavenLocal by scripts/publish-miuix-main.sh.

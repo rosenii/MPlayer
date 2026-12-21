@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Reject partial mavenLocal caches before compiling either iOS target."""
 from pathlib import Path
-import re
+import os
 import sys
 import zipfile
 
-catalog = (Path(__file__).resolve().parents[1] / 'gradle/libs.versions.toml').read_text()
-version = re.search(r'^miuix\s*=\s*"([^"]+)"', catalog, re.M)[1]
+version = os.environ.get('MIUIX_VERSION')
+if not version:
+    raise SystemExit('Set MIUIX_VERSION to the version published by upstream main')
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / '.m2/repository/top/yukonga/miuix/kmp'
 missing = []
 for part in 'core squircle icons-symbol material blur ui nav preference glass'.split():

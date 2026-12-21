@@ -42,6 +42,8 @@ kotlin {
             }
         }
         minSdk = 24
+        // Compose Multiplatform reads .cvr files from the shared Android assets.
+        androidResources.enable = true
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_21)
         }

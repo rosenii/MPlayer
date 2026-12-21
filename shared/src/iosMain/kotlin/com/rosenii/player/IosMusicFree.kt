@@ -12,7 +12,6 @@ import kotlinx.cinterop.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.*
 import platform.Foundation.*
 import platform.posix.arc4random_buf
@@ -55,7 +54,18 @@ internal object IosMusicFree : MusicFreeRuntime {
                 try {
                     quickJs {
                         memoryLimit = 64L * 1024 * 1024
-                        function<String>("__hostCall") { values -> host(values[0].toString(), values.getOrNull(1)?.toString().orEmpty()) }
+                        // JS promises are not JSON strings. Deliver the settled value through
+                        // a typed host callback rather than coercing the evaluation result.
+                        val completion = CompletableDeferred<String>()
+                        function<String>("__hostCall") { values ->
+                            val op = values.firstOrNull()?.toString().orEmpty()
+                            val input = values.getOrNull(1)?.toString().orEmpty()
+                            when (op) {
+                                "done" -> { completion.complete(input); "" }
+                                "fail" -> { completion.completeExceptionally(IllegalStateException("MusicFree $method failed: ${input.take(160)}")); "" }
+                                else -> host(op, input)
+                            }
+                        }
                         asyncFunction<String>("__nativeHttp") { values ->
                             requests.withPermit { request(session, values.single().toString()) }
                         }
@@ -64,12 +74,13 @@ internal object IosMusicFree : MusicFreeRuntime {
                         }
                         evaluate<Unit>(MusicFreeBridge.PRELUDE + MusicFreeInvocation.ASYNC_HOST + "\nvoid 0;", "host.js")
                         evaluate<Unit>(MusicFreeBridge.wrap(script) + "\nvoid 0;", "plugin.js")
-                        val result = evaluate<String>(call, "call.js")
-                        require(result.length <= 8_388_608)
+                        evaluate<Unit>(call, "call.js")
+                        val result = completion.await()
+                        require(result.length in 1..8_388_608) { "Invalid MusicFree $method result size: ${result.length}" }
                         try {
                             Json.parseToJsonElement(result)
-                        } catch (e: SerializationException) {
-                            error("Plugin returned invalid JSON: " + result.take(200))
+                        } catch (_: IllegalArgumentException) {
+                            error("MusicFree $method returned invalid JSON (${result.length} characters)")
                         }
                     }
                 } finally {

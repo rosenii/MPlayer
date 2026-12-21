@@ -22,11 +22,37 @@ permissions:
 
 env:
   TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
-  # Both jobs must consume the same source revision and version catalog.
-  MIUIX_REF: 797f6c2eda876f8985b26fd76e98ccec3adb2e1b
 
 jobs:
+  miuix:
+    name: Resolve latest Miuix main
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.main.outputs.sha }}
+      version: ${{ steps.main.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: compose-miuix-ui/miuix
+          ref: main
+          persist-credentials: false
+          sparse-checkout: build-logic/src/main/kotlin
+      - name: Resolve upstream revision and publication version
+        id: main
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          base=$(sed -nE 's/^[[:space:]]*const val LIBRARY_VERSION = "([^"]+)".*/\1/p' build-logic/src/main/kotlin/BuildConfig.kt)
+          [[ "$base" =~ ^[0-9]+(\.[0-9]+)+[a-zA-Z0-9.-]*$ ]] || { echo '::error::Cannot resolve Miuix main version'; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=${base}-alpha-main" >> "$GITHUB_OUTPUT"
+          echo "Miuix main: $sha (${base}-alpha-main)"
+
   android:
+    needs: miuix
+    env:
+      MIUIX_REF: ${{ needs.miuix.outputs.sha }}
+      MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
     name: Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 100
@@ -92,55 +118,6 @@ jobs:
         if: steps.signing.outputs.ready == 'false'
         run: bash gradlew :app:assembleDebug --no-daemon
 
-      - name: Rename debug APKs
-        if: steps.signing.outputs.ready == 'false'
-        run: |
-          mkdir -p dist-debug
-          for f in app/build/outputs/apk/debug/*.apk; do
-            name=$(basename "$f" .apk)
-            case "$name" in
-              *universal*)    abi=universal ;;
-              *arm64-v8a*)    abi=arm64-v8a ;;
-              *armeabi-v7a*)  abi=armeabi-v7a ;;
-              *x86_64*)       abi=x86_64 ;;
-              *) abi="$name" ;;
-            esac
-            cp "$f" "dist-debug/MPlayer-debug-${abi}.apk"
-          done
-          ls -lh dist-debug
-
-      - name: Upload debug APK (universal)
-        if: steps.signing.outputs.ready == 'false'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist-debug/MPlayer-debug-universal.apk
-          archive: false
-          if-no-files-found: error
-
-      - name: Upload debug APK (arm64-v8a)
-        if: steps.signing.outputs.ready == 'false'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist-debug/MPlayer-debug-arm64-v8a.apk
-          archive: false
-          if-no-files-found: error
-
-      - name: Upload debug APK (armeabi-v7a)
-        if: steps.signing.outputs.ready == 'false'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist-debug/MPlayer-debug-armeabi-v7a.apk
-          archive: false
-          if-no-files-found: error
-
-      - name: Upload debug APK (x86_64)
-        if: steps.signing.outputs.ready == 'false'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist-debug/MPlayer-debug-x86_64.apk
-          archive: false
-          if-no-files-found: error
-
       - name: Build signed release APKs (R8 enabled)
         if: steps.signing.outputs.ready == 'true'
         env:
@@ -152,70 +129,75 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon
 
       - name: Collect APKs
-        id: ver
-        if: steps.signing.outputs.ready == 'true'
+        id: apk
+        env:
+          SIGNED: ${{ steps.signing.outputs.ready }}
         run: |
+          set -euo pipefail
           mkdir -p dist
-          VER=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
-          for f in app/build/outputs/apk/release/*.apk; do
-            name=$(basename "$f" .apk)
-            case "$name" in
-              *universal*)    abi=universal ;;
-              *arm64-v8a*)    abi=arm64-v8a ;;
-              *armeabi-v7a*)  abi=armeabi-v7a ;;
-              *x86_64*)       abi=x86_64 ;;
-              *) abi="$name" ;;
-            esac
-            cp "$f" "dist/MPlayer-v${VER}-${abi}.apk"
-          done
-          cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-v${VER}.txt" || true
+          VER=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          test -n "$VER"
+          variant=release
+          prefix="MPlayer-v${VER}"
+          if [[ "$SIGNED" != true ]]; then
+            variant=debug
+            prefix="${prefix}-debug"
+          fi
           for abi in universal arm64-v8a armeabi-v7a x86_64; do
-            test -s "dist/MPlayer-v${VER}-${abi}.apk"
+            files=(app/build/outputs/apk/"$variant"/*-"$abi"-*.apk)
+            [[ ${#files[@]} == 1 && -s "${files[0]}" ]] || { echo "::error::Expected one $abi APK"; exit 1; }
+            cp "${files[0]}" "dist/${prefix}-${abi}.apk"
           done
-          ls -lh dist
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          if [[ "$SIGNED" == true && -s app/build/outputs/mapping/release/mapping.txt ]]; then
+            cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-v${VER}.txt"
+            echo "mapping=dist/mapping-v${VER}.txt" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Upload signed APK (universal)
-        if: steps.signing.outputs.ready == 'true'
+      - name: Check Compose startup assets in every APK
+        run: python3 scripts/check-android-assets.py dist/*.apk
+
+      - name: Upload universal APK
         uses: actions/upload-artifact@v7
         with:
-          path: dist/MPlayer-v${{ steps.ver.outputs.version }}-universal.apk
+          path: dist/${{ steps.apk.outputs.prefix }}-universal.apk
           archive: false
           if-no-files-found: error
 
-      - name: Upload signed APK (arm64-v8a)
-        if: steps.signing.outputs.ready == 'true'
+      - name: Upload arm64-v8a APK
         uses: actions/upload-artifact@v7
         with:
-          path: dist/MPlayer-v${{ steps.ver.outputs.version }}-arm64-v8a.apk
+          path: dist/${{ steps.apk.outputs.prefix }}-arm64-v8a.apk
           archive: false
           if-no-files-found: error
 
-      - name: Upload signed APK (armeabi-v7a)
-        if: steps.signing.outputs.ready == 'true'
+      - name: Upload armeabi-v7a APK
         uses: actions/upload-artifact@v7
         with:
-          path: dist/MPlayer-v${{ steps.ver.outputs.version }}-armeabi-v7a.apk
+          path: dist/${{ steps.apk.outputs.prefix }}-armeabi-v7a.apk
           archive: false
           if-no-files-found: error
 
-      - name: Upload signed APK (x86_64)
-        if: steps.signing.outputs.ready == 'true'
+      - name: Upload x86_64 APK
         uses: actions/upload-artifact@v7
         with:
-          path: dist/MPlayer-v${{ steps.ver.outputs.version }}-x86_64.apk
+          path: dist/${{ steps.apk.outputs.prefix }}-x86_64.apk
           archive: false
           if-no-files-found: error
 
-      - name: Upload R8 mapping
-        if: steps.signing.outputs.ready == 'true'
+      - name: Upload R8 mapping separately
+        if: steps.apk.outputs.mapping != ''
         uses: actions/upload-artifact@v7
         with:
-          path: dist/mapping-v${{ steps.ver.outputs.version }}.txt
+          path: ${{ steps.apk.outputs.mapping }}
           archive: false
-          if-no-files-found: warn
+          if-no-files-found: error
 
   ios:
+    needs: miuix
+    env:
+      MIUIX_REF: ${{ needs.miuix.outputs.sha }}
+      MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
     name: iOS unsigned IPA
     runs-on: macos-15
     timeout-minutes: 120
@@ -260,6 +242,16 @@ jobs:
                    if 'MusicFreeSmokeTest' in case.get('classname', '') and not list(case.iter('skipped'))]
           if len(cases) < 2:
               raise SystemExit('Expected two MusicFree smoke tests to run')
+          PYTHON
+
+      - name: Print native test failures
+        if: failure()
+        run: |
+          python3 - <<'PYTHON'
+          import pathlib, xml.etree.ElementTree as ET
+          for xml in pathlib.Path('shared/build/test-results/iosSimulatorArm64Test').glob('*.xml'):
+              for failure in ET.parse(xml).iter('failure'):
+                  print(failure.get('message', '')[:500], (failure.text or '')[:3500])
           PYTHON
 
       - name: Install XcodeGen
@@ -327,11 +319,13 @@ jobs:
           fi
           bash scripts/extract-changelog.sh "$VER" CHANGELOG.md > release-notes.md
           test -s release-notes.md
-      - name: Download all installers
+      - name: Download original files without unpacking APKs or IPA
         uses: actions/download-artifact@v8
         with:
+          pattern: '{MPlayer-*.apk,MPlayer-unsigned.ipa,mapping-v*.txt}'
           path: dist
           merge-multiple: true
+          skip-decompress: true
       - name: Verify both platforms before publishing
         run: |
           for abi in universal arm64-v8a armeabi-v7a x86_64; do

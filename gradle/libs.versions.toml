@@ -3,8 +3,8 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 # Compose Multiplatform (the :shared module); the Android app gets the same androidx.compose version through it and Miuix.
 compose-multiplatform = "1.13.0"
-# Built from upstream main by scripts/publish-miuix-main.sh (0.9.5 stable is not on Maven Central yet).
-miuix = "0.9.5-alpha-main"
+# CI resolves main once per run; local builds use the newest mavenLocal publication.
+miuix = "+"
 androidx-activity = "1.13.0"
 androidx-navigationevent = "1.2.0"
 # media3-decoder-ffmpeg is not published to Maven: scripts/publish-media3-ffmpeg.sh builds it from the same tag into mavenLocal.

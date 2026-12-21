@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Miuix from the upstream `main` branch and publishes it to ~/.m2 (mavenLocal)
-# under the fixed version used by gradle/libs.versions.toml (0.9.5-alpha-main).
+# using the current upstream version with the -alpha-main suffix.
 #
 # Usage: scripts/publish-miuix-main.sh [path-to-miuix-checkout]
 #   - If the path is omitted, ./miuix-src is used and cloned from GitHub when missing.
