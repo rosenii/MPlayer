@@ -282,13 +282,58 @@ jobs:
             cmp "$src" "build/Build/Products/Release-iphoneos/MPlayer.app/musicfree/$(basename "$src")"
           done
 
-      - name: Package .ipa
+      - name: Stage app and embed the device AMSMB2 framework
         working-directory: iosApp
+        shell: bash
         run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/MPlayer.app Payload/
-          zip -qry MPlayer-unsigned.ipa Payload
-          unzip -tq MPlayer-unsigned.ipa
+          set -euo pipefail
+          products="$PWD/build/Build/Products/Release-iphoneos"
+          stage=$(mktemp -d "$RUNNER_TEMP/mplayer-ipa.XXXXXX")
+          app="$stage/Payload/MPlayer.app"
+          mkdir -p "$stage/Payload"
+          ditto "$products/MPlayer.app" "$app"
+          framework="$app/Frameworks/AMSMB2.framework"
+          if [[ ! -d "$framework" ]]; then
+            for src in "$products/PackageFrameworks/AMSMB2.framework" "$products/AMSMB2.framework"; do
+              if [[ -s "$src/AMSMB2" && -s "$src/Info.plist" ]]; then
+                mkdir -p "$app/Frameworks"
+                ditto "$src" "$framework"
+                echo "Embedded $src"
+                break
+              fi
+            done
+          fi
+          fail() { echo "::error::$*"; exit 1; }
+          [[ -s "$framework/AMSMB2" && -s "$framework/Info.plist" ]] || fail "Missing AMSMB2 binary or Info.plist in $framework; checked $products/{PackageFrameworks/,}AMSMB2.framework"
+          plutil -lint "$framework/Info.plist"
+          xcrun lipo "$framework/AMSMB2" -verify_arch arm64 || fail 'AMSMB2 lacks arm64'
+          xcrun vtool -arch arm64 -show-build "$framework/AMSMB2" | awk '$1 == "platform" && $2 == "IOS" { ok=1 } END { exit !ok }' || fail 'AMSMB2 is not an iOS device binary'
+          expected='@rpath/AMSMB2.framework/AMSMB2'
+          xcrun otool -arch arm64 -L "$app/MPlayer" | awk -v dep="$expected" '$1 == dep { ok=1 } END { exit !ok }' || fail "Unexpected MPlayer dependency: expected $expected"
+          xcrun otool -arch arm64 -D "$framework/AMSMB2" | grep -Fx "$expected" || fail 'AMSMB2 install name mismatch'
+          xcrun otool -arch arm64 -l "$app/MPlayer" | awk '$1 == "path" && $2 == "@executable_path/Frameworks" { ok=1 } END { exit !ok }' || fail 'MPlayer is missing its Frameworks runpath'
+          echo "IPA_STAGE=$stage" >> "$GITHUB_ENV"
+
+      - name: Package and verify unsigned IPA
+        working-directory: iosApp
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$PWD/MPlayer-unsigned.ipa"
+          (cd "$IPA_STAGE" && zip -qry "$output" Payload)
+          unzip -tq "$output"
+          python3 - "$output" <<'PYTHON'
+          import plistlib, sys, zipfile
+          root = 'Payload/MPlayer.app/Frameworks/AMSMB2.framework/'
+          with zipfile.ZipFile(sys.argv[1]) as ipa:
+              for name in ('AMSMB2', 'Info.plist'):
+                  path = root + name
+                  if path not in ipa.namelist() or not ipa.getinfo(path).file_size:
+                      raise SystemExit(f'::error::Missing or empty {path}')
+              if plistlib.loads(ipa.read(root + 'Info.plist')).get('CFBundleExecutable') != 'AMSMB2':
+                  raise SystemExit('::error::Invalid AMSMB2 framework executable in Info.plist')
+          print('Verified embedded AMSMB2 in the final IPA')
+          PYTHON
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v7
