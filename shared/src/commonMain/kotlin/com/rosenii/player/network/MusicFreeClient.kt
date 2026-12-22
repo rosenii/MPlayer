@@ -1,6 +1,8 @@
 package com.rosenii.player.network
 
 import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.ui.LYRIC_TRANSLATION_MARK
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.*
 
 class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: suspend (String) -> String) {
@@ -36,6 +38,30 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
             Song(id, entry, raw)
         }.distinctBy { it.id }
         return Page(songs, songs.isEmpty() || (payload as? JsonObject)?.text("isEnd") == "true")
+    }
+
+    /** Lyrics of [song] (with the plugin's translation behind the marker line), or null when there are none. */
+    suspend fun lyric(source: Source, song: Song): String? {
+        val answer = try {
+            runtime.invoke(source.script, "getLyric", buildJsonArray { add(song.raw) }) as? JsonObject
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        var text = answer?.text("rawLrc") ?: answer?.text("lrc") ?: song.raw.text("lrc") ?: return null
+        // Some plugins give the address of an .lrc file instead of its text.
+        if (text.startsWith("http", ignoreCase = true) && '\n' !in text) {
+            text = try {
+                fetch(text.trim())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return null
+            }
+        }
+        val translation = answer?.text("translation")?.takeIf { '[' in it }
+        return if (translation != null) "$text\n$LYRIC_TRANSLATION_MARK\n$translation" else text
     }
 
     suspend fun resolve(source: Source, song: Song, quality: String = "standard"): String {

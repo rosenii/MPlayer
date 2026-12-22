@@ -53,6 +53,10 @@ data class IosTrack(
     val skipIntroStartMs: Long? = null,
     val skipIntroEndMs: Long? = null,
     val creditsStartMs: Long? = null,
+    /** Cover address of an online (plugin) song. */
+    val artworkUrl: String? = null,
+    /** Fetches the lyrics text of an online (plugin) song. */
+    val pluginLyric: (suspend () -> String?)? = null,
 )
 
 fun LocalMedia.toIosTrack(): IosTrack = IosTrack(

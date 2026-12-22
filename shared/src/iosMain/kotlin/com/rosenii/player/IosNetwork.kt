@@ -46,6 +46,12 @@ class IosNetworkStore(private val store: KeyValueStore) {
         require(response.status in 200..299 && response.text.length <= 8 * 1024 * 1024)
         return response.text
     }
+    /** Raw bytes of a small remote file (online song covers); null on any non-2xx answer. */
+    suspend fun fetchData(url: String): NSData? {
+        val response = iosHttp(url)
+        return response.data?.takeIf { response.status in 200..299 && it.length <= 8_388_608UL }
+    }
+
     internal val musicClient = com.rosenii.player.network.MusicFreeClient(IosMusicFree, ::fetchText)
     val subscriptions = com.rosenii.player.ui.pages.SubscriptionController(store,
         fetch = ::fetchText,

@@ -43,8 +43,6 @@ import com.rosenii.player.ui.pages.SharedNetworkPage
 import com.rosenii.player.ui.ViewPage
 import com.rosenii.player.ui.pages.hasHttpHost
 import com.rosenii.player.ui.pages.subscriptionList
-import com.rosenii.player.ui.pages.PluginSearch
-import com.rosenii.player.ui.pages.pluginSearch
 import com.rosenii.player.ui.pages.NetworkTextField
 import com.rosenii.player.ui.pages.SubscriptionOverlays
 import com.rosenii.player.library.pickSubscriptionFile
@@ -108,8 +106,6 @@ fun BoxScope.IosNetworkPage(
     LaunchedEffect(model.tab, model.subTab, model.cms.site, model.cms.detail) {
         listState.scrollToItem(0)
     }
-    val search = remember(model.entries, model.tab, model.subTab) { PluginSearch(state.network.musicClient) }
-    androidx.compose.runtime.DisposableEffect(search) { onDispose { search.clear() } }
     com.rosenii.player.ui.pages.SubscriptionChannels(model) { session ->
         val tracks = session.channels.mapIndexed { index, channel ->
             val live = session.copy(index = index, sourceIndex = if (index == session.index) session.sourceIndex else 0)
@@ -131,10 +127,6 @@ fun BoxScope.IosNetworkPage(
         selectedIds = model.selection.keys.mapTo(mutableSetOf()) { it.id },
         toggleSelection = { model.selection.toggle(NetworkKey(it)) },
     ) {
-            if (model.subTab == 2 && !model.selection.active) pluginSearch(model.entries, search, subscriptionScope) { url, entry ->
-                state.playQueue(listOf(remoteIosTrack(url, entry.title, false, entry.artist)), 0)
-                onOpenPlayer()
-            }
             subscriptionList(model, subscriptionScope, state.layout.view(ViewPage.Network),
                 state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid, columns,
                 onOpenSite = onOpenVodSite,

@@ -213,7 +213,14 @@ fun IosMusicSearchResults(
                     runCatching { state.network.musicClient.resolve(payload.source, payload.song) }
                         .onSuccess { url ->
                             state.playQueue(
-                                listOf(remoteIosTrack(url, payload.song.entry.title, false, payload.song.entry.artist)),
+                                listOf(
+                                    remoteIosTrack(url, payload.song.entry.title, false, payload.song.entry.artist).copy(
+                                        album = payload.song.entry.album,
+                                        durationMs = payload.song.entry.durationMs,
+                                        artworkUrl = payload.song.entry.artwork,
+                                        pluginLyric = { state.network.musicClient.lyric(payload.source, payload.song) },
+                                    ),
+                                ),
                                 0,
                             )
                             onOpenPlayer()

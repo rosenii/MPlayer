@@ -47,15 +47,12 @@ import com.rosenii.player.library.LocalMedia
 import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.resources.*
-import com.rosenii.player.ui.DefaultBase
 import com.rosenii.player.ui.LyricLine
 import com.rosenii.player.ui.LyricsState
 import com.rosenii.player.ui.MusicPlayerScreen
 import com.rosenii.player.ui.PlayMode
 import com.rosenii.player.ui.QueueEntry
-import com.rosenii.player.ui.TrackInfo
 import com.rosenii.player.ui.decodeArtwork
-import com.rosenii.player.ui.variantsOf
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -95,7 +92,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 
 private enum class IosVideoAspect(val ratio: Float? = null, val label: String? = null) {
     Original,
@@ -125,6 +124,7 @@ private enum class IosVideoAspect(val ratio: Float? = null, val label: String? =
 
 private val PlayerSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 private val PlayerSpeedLabels = listOf("0.5×", "0.75×", "1.0×", "1.25×", "1.5×", "2.0×")
+private val LyricsOffsets = listOf(-3000L, -2000L, -1000L, -500L, 0L, 500L, 1000L, 2000L, 3000L)
 private val SleepChoices = listOf(0, 15, 30, 45, 60, 90, 120)
 
 @Composable
@@ -153,6 +153,8 @@ fun IosPlayerScreen(
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var scrubbing by remember(track?.id) { mutableStateOf<Float?>(null) }
+    var showSpeed by remember { mutableStateOf(false) }
+    var lyricsOffsetMs by remember(track?.id) { mutableStateOf(0L) }
     val backdrop = rememberLayerBackdrop()
 
     if (track == null) {
@@ -186,6 +188,14 @@ fun IosPlayerScreen(
             ?.let { path -> MediaStorage.readText(path)?.let(::parseLyrics) }
     }
 
+    var onlineLyrics by remember(track.id) { mutableStateOf<LyricsState?>(null) }
+    LaunchedEffect(track.id) {
+        val load = track.pluginLyric ?: return@LaunchedEffect
+        onlineLyrics = LyricsState.Loading
+        val text = load()
+        onlineLyrics = text?.let { parseLyrics(it) } ?: LyricsState.None
+    }
+
     DisposableEffect(track.id, state.playbackSettings.keepScreenOn, state.audioOnly) {
         val keepOn = track.isVideo && !state.audioOnly && state.playbackSettings.keepScreenOn
         UIApplication.sharedApplication.idleTimerDisabled = keepOn
@@ -210,18 +220,24 @@ fun IosPlayerScreen(
             onSleep = { showSleep = true },
             onInfo = { showInfo = true },
             remainingSleep = state.remainingMinutes,
+            onlineLyrics = onlineLyrics,
+            lyricsOffsetMs = lyricsOffsetMs,
+            onSpeed = { showSpeed = true },
         )
     } else {
-        IosVideoPlayerContent(
-            state = state,
-            track = track,
-            timedLines = timedLines,
-            aspect = videoAspect,
-            scrubbing = scrubbing,
-            onScrubbing = { scrubbing = it },
-            onBack = onBack,
-            onMore = { showMore = true },
-        )
+        // Controls over video are always dark, like Android's player, whatever the app theme is.
+        MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.Dark) }) {
+            IosVideoPlayerContent(
+                state = state,
+                track = track,
+                timedLines = timedLines,
+                aspect = videoAspect,
+                scrubbing = scrubbing,
+                onScrubbing = { scrubbing = it },
+                onBack = onBack,
+                onMore = { showMore = true },
+            )
+        }
     }
     }
 
@@ -235,6 +251,8 @@ fun IosPlayerScreen(
         aspect = videoAspect,
         onAspectChange = { videoAspect = it },
         hasPlaylistAction = currentFile != null,
+        lyricsOffsetMs = if (musicLayout) lyricsOffsetMs else null,
+        onLyricsOffsetChange = { lyricsOffsetMs = it },
         onDismiss = { showMore = false },
         onQueue = {
             showMore = false
@@ -281,6 +299,16 @@ fun IosPlayerScreen(
         onSelect = { minutes ->
             state.sleepTimer = if (minutes <= 0) null else IosAppState.SleepTimer(minutes)
             showSleep = false
+        },
+    )
+    IosSpeedSheet(
+        show = showSpeed,
+        selected = playback.speed,
+        backdrop = backdrop,
+        onDismiss = { showSpeed = false },
+        onSelect = {
+            playback.setSpeed(it)
+            showSpeed = false
         },
     )
     IosInfoSheet(
@@ -592,30 +620,33 @@ private fun IosMusicPlayerContent(
     onSleep: () -> Unit,
     onInfo: () -> Unit,
     remainingSleep: Int,
+    onlineLyrics: LyricsState?,
+    lyricsOffsetMs: Long,
+    onSpeed: () -> Unit,
 ) {
     // Its own layer: the glass controls must not sample a backdrop that also records them.
     val backdrop = rememberLayerBackdrop()
     val playback = state.playback
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val duration = if (playback.durationMs > 0L) playback.durationMs else track.durationMs
-    val bitmap: ImageBitmap? = remember(track.id, artwork) {
+    val localCover: ImageBitmap? = remember(track.id, artwork) {
         artwork?.let { runCatching { decodeArtwork(it.toByteArray()) }.getOrNull() }
     }
-    val palette = remember(bitmap) { variantsOf(DefaultBase) }
-    val info = remember(track.id, bitmap, track.artist, track.album) {
-        TrackInfo(
-            artist = track.artist,
-            album = track.album,
-            artwork = bitmap,
-            base = DefaultBase,
-            palette = palette,
-            bottomEdge = palette.take(3),
-            rightEdge = palette.take(3),
-        )
+    var remoteCover by remember(track.id) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(track.id) {
+        val url = track.artworkUrl ?: return@LaunchedEffect
+        remoteCover = runCatching {
+            state.network.fetchData(url)?.let { decodeArtwork(it.toByteArray()) }
+        }.getOrNull()
     }
-    val lyrics = remember(songLyrics, timedLines, playback.status) {
+    val bitmap = localCover ?: remoteCover
+    val info = remember(track.id, bitmap, track.artist, track.album) {
+        iosTrackInfo(track.artist, track.album, bitmap)
+    }
+    val lyrics = remember(songLyrics, onlineLyrics, timedLines, playback.status) {
         when {
             songLyrics != null -> songLyrics
+            onlineLyrics != null -> onlineLyrics
             timedLines.isNotEmpty() -> LyricsState.Ready(
                 lines = timedLines.map { LyricLine(it.startMs, it.text, it.endMs) },
                 synced = timedLines.any { it.startMs > 0L },
@@ -640,6 +671,7 @@ private fun IosMusicPlayerContent(
         title = track.title,
         info = info,
         lyrics = lyrics,
+        lyricsOffsetMs = lyricsOffsetMs,
         effects = state.layout.musicEffects,
         isPlaying = playback.status == PlayStatus.Playing,
         loading = playback.status == PlayStatus.Loading,
@@ -674,7 +706,7 @@ private fun IosMusicPlayerContent(
         playMode = playMode,
         onPlayModeChange = { playback.playMode = it.toIosPlayMode() },
         speedText = speedLabel,
-        onSpeedClick = {},
+        onSpeedClick = onSpeed,
         speedButtonModifier = Modifier,
         speedContentModifier = Modifier,
         sleepTimerVisible = remainingSleep > 0,
@@ -700,6 +732,9 @@ private fun IosPlayerMoreSheet(
     aspect: IosVideoAspect,
     onAspectChange: (IosVideoAspect) -> Unit,
     hasPlaylistAction: Boolean,
+    /** Null on the video screen, which has no lyrics. */
+    lyricsOffsetMs: Long?,
+    onLyricsOffsetChange: (Long) -> Unit,
     onDismiss: () -> Unit,
     onQueue: () -> Unit,
     onSleep: () -> Unit,
@@ -733,6 +768,15 @@ private fun IosPlayerMoreSheet(
                     onSelectedIndexChange = { playback.setSpeed(PlayerSpeeds.getOrElse(it) { 1f }) },
                     backdrop = backdrop,
                 )
+                if (lyricsOffsetMs != null) {
+                    GlassDropdownPreference(
+                        title = stringResource(Res.string.music_lyrics_offset),
+                        items = LyricsOffsets.map { (if (it > 0L) "+" else "") + "${it / 1000f} s" },
+                        selectedIndex = LyricsOffsets.indexOf(lyricsOffsetMs).coerceAtLeast(0),
+                        onSelectedIndexChange = { onLyricsOffsetChange(LyricsOffsets.getOrElse(it) { 0L }) },
+                        backdrop = backdrop,
+                    )
+                }
                 if (isVideo) {
                     GlassDropdownPreference(
                         title = stringResource(Res.string.player_aspect_ratio),
@@ -872,6 +916,35 @@ private fun IosSleepSheet(
                         title = (if (selected == minutes) "✓  " else "") +
                             (if (minutes == 0) stringResource(Res.string.music_sleep_off) else stringResource(Res.string.music_sleep_minutes, minutes)), 
                         onClick = { onSelect(minutes) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IosSpeedSheet(
+    show: Boolean,
+    selected: Float,
+    backdrop: Backdrop,
+    onDismiss: () -> Unit,
+    onSelect: (Float) -> Unit,
+) {
+    GlassBottomSheet(
+        material = com.rosenii.player.ui.AppGlass.sheetMaterial(),
+        stroke = com.rosenii.player.ui.AppGlass.sheetStroke(),
+        show = show,
+        onDismissRequest = onDismiss,
+        backdrop = backdrop,
+        title = stringResource(Res.string.player_speed),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Card {
+                PlayerSpeeds.forEachIndexed { index, value ->
+                    BasicComponent(
+                        title = (if (kotlin.math.abs(selected - value) < 0.01f) "✓  " else "") + PlayerSpeedLabels[index],
+                        onClick = { onSelect(value) },
                     )
                 }
             }
