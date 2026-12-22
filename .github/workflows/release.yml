@@ -245,12 +245,13 @@ jobs:
             /opt/homebrew/Cellar/xcodegen
             /opt/homebrew/opt/xcodegen
             /opt/homebrew/bin/xcodegen
-          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-v1
+            /opt/homebrew/share/xcodegen
+          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-v2
 
       - name: Check restored XcodeGen
         id: xcodegen-check
         run: |
-          if command -v xcodegen >/dev/null 2>&1; then
+          if command -v xcodegen >/dev/null 2>&1 && [[ -d /opt/homebrew/share/xcodegen/SettingPresets ]]; then
             xcodegen --version
             echo "usable=true" >> "$GITHUB_OUTPUT"
           else
