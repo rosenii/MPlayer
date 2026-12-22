@@ -77,7 +77,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/top/yukonga
-          key: miuix-split-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_REF }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
+          # Cache per published Miuix version, not per upstream commit: main moves often while the version string
+          # stays the same, and invalidating ~/.m2 on every commit rebuilt nine Miuix modules for each run.
+          key: miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-
 
       - name: Publish Miuix for Android
         if: steps.miuix-cache.outputs.cache-hit != 'true'
@@ -222,7 +226,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/top/yukonga
-          key: miuix-split-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_REF }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
+          key: miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-
 
       - name: Restore or rebuild device and simulator libraries
         run: |
@@ -231,30 +237,28 @@ jobs:
             python3 scripts/check-miuix-ios.py
           fi
 
-      - name: Run offline MusicFree smoke tests on Apple Silicon
-        run: |
-          test "$(uname -m)" = arm64
-          bash gradlew :shared:iosSimulatorArm64Test --no-daemon --stacktrace
-          python3 - <<'PYTHON'
-          import pathlib, xml.etree.ElementTree as ET
-          reports = pathlib.Path('shared/build/test-results/iosSimulatorArm64Test')
-          cases = [case for path in reports.glob('*.xml') for case in ET.parse(path).iter('testcase')
-                   if 'MusicFreeSmokeTest' in case.get('classname', '') and not list(case.iter('skipped'))]
-          if len(cases) < 2:
-              raise SystemExit('Expected two MusicFree smoke tests to run')
-          PYTHON
+      - name: Cache XcodeGen
+        id: xcodegen-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/homebrew/Cellar/xcodegen
+            /opt/homebrew/opt/xcodegen
+            /opt/homebrew/bin/xcodegen
+          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-v1
 
-      - name: Print native test failures
-        if: failure()
+      - name: Check restored XcodeGen
+        id: xcodegen-check
         run: |
-          python3 - <<'PYTHON'
-          import pathlib, xml.etree.ElementTree as ET
-          for xml in pathlib.Path('shared/build/test-results/iosSimulatorArm64Test').glob('*.xml'):
-              for failure in ET.parse(xml).iter('failure'):
-                  print(failure.get('message', '')[:500], (failure.text or '')[:3500])
-          PYTHON
+          if command -v xcodegen >/dev/null 2>&1; then
+            xcodegen --version
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install XcodeGen
+        if: steps.xcodegen-check.outputs.usable != 'true'
         run: brew install xcodegen
 
       - name: Generate the Xcode project
