@@ -23,10 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.R
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.*
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.hasQualityBadge
@@ -94,10 +95,18 @@ fun FavoritesScreen(
     /** Music tab: plays [start] with the given favorites (local and online songs, in list order) as the queue. */
     onPlayMusicQueue: (List<FavoriteItem>, FavoriteItem) -> Unit = { _, start -> onOpenFavorite(start) },
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
-    onSetPrivate: (FavoriteItem, Boolean) -> Unit,
+    /** Null on platforms without a private space: the Manage dialog then has no such switch. */
+    onSetPrivate: ((FavoriteItem, Boolean) -> Unit)? = null,
     initialTab: Int = 0,
+    /** False where folders cannot be favorited: the Folders tab is left out. */
+    showFolders: Boolean = true,
+    /** False where Discover playlists and artists cannot be favorited: the Music tab has no second row. */
+    showMusicSubTabs: Boolean = true,
+    /** Long press: return true when the platform shows its own actions instead of the Manage dialog. */
+    onManage: (FavoriteItem) -> Boolean = { false },
 ) {
-    var tabIndex by rememberSaveable { mutableIntStateOf(initialTab) }
+    val tabCount = if (showFolders) FavoriteTab.entries.size else FavoriteTab.Folders.ordinal
+    var tabIndex by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, tabCount - 1)) }
     var musicSubIndex by rememberSaveable { mutableIntStateOf(0) }
     val musicSub = MusicSubTab.entries[musicSubIndex.coerceIn(0, MusicSubTab.entries.lastIndex)]
     val tab = FavoriteTab.entries[tabIndex.coerceIn(0, FavoriteTab.entries.lastIndex)]
@@ -106,7 +115,7 @@ fun FavoritesScreen(
 
     val tabItems = remember(favorites, tab, musicSub) {
         favorites.filter { it.belongsTo(tab) }.let { list ->
-            if (tab == FavoriteTab.Music) list.filter { it.belongsTo(musicSub) } else list
+            if (tab == FavoriteTab.Music && showMusicSubTabs) list.filter { it.belongsTo(musicSub) } else list
         }
     }
     val listKey = "$tabIndex-$musicSubIndex"
@@ -120,7 +129,7 @@ fun FavoritesScreen(
     val contentUnderTopBar = remember(listState, scrollBehavior) {
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
     }
-    val unknownFolder = stringResource(R.string.media_unknown_folder)
+    val unknownFolder = stringResource(Res.string.media_unknown_folder)
     // A local / site / music-source song tapped in the Music tab replaces the play queue with the favorited songs.
     val queueable = { k: FavoriteKind -> k == FavoriteKind.LocalMedia || k == FavoriteKind.NetworkSong }
     val openItem: (FavoriteItem) -> Unit = { item ->
@@ -131,12 +140,14 @@ fun FavoritesScreen(
         }
     }
 
+    val manage: (FavoriteItem) -> Unit = { item -> if (!onManage(item)) managing = item }
+
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 GlassTopAppBar(
-                    title = stringResource(R.string.favorites_title),
+                    title = stringResource(Res.string.favorites_title),
                     isContentScrolled = contentUnderTopBar.value,
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
@@ -146,7 +157,7 @@ fun FavoritesScreen(
                         GlassIconButton(onClick = onBack) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                contentDescription = stringResource(R.string.player_back),
+                                contentDescription = stringResource(Res.string.player_back),
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
                             )
@@ -160,10 +171,10 @@ fun FavoritesScreen(
                         ) {
                             GlassTabRow(
                                 tabs = listOf(
-                                    stringResource(R.string.browse_music),
-                                    stringResource(R.string.browse_videos),
-                                    stringResource(R.string.browse_folders),
-                                ),
+                                    stringResource(Res.string.browse_music),
+                                    stringResource(Res.string.browse_videos),
+                                    stringResource(Res.string.browse_folders),
+                                ).take(tabCount),
                                 selectedIndex = tabIndex,
                                 onSelect = { tabIndex = it },
                                 backdrop = backdrop,
@@ -172,12 +183,12 @@ fun FavoritesScreen(
                                 colors = GlassTabRowDefaults.neutralColors(),
                             )
                             // Under the Music tab: Miuix's own tab row sorts the music favorites.
-                            if (tab == FavoriteTab.Music) {
+                            if (tab == FavoriteTab.Music && showMusicSubTabs) {
                                 TabRowWithContour(
                                     tabs = listOf(
-                                        stringResource(R.string.favorites_sub_songs),
-                                        stringResource(R.string.favorites_sub_playlists),
-                                        stringResource(R.string.favorites_sub_artists),
+                                        stringResource(Res.string.favorites_sub_songs),
+                                        stringResource(Res.string.favorites_sub_playlists),
+                                        stringResource(Res.string.favorites_sub_artists),
                                     ),
                                     selectedTabIndex = musicSubIndex,
                                     onTabSelected = { musicSubIndex = it },
@@ -199,7 +210,7 @@ fun FavoritesScreen(
                         item(key = "favorites-count-$listKey") {
                             SmallTitle(
                                 text = pluralStringResource(
-                                    R.plurals.media_count_items,
+                                    Res.plurals.media_count_items,
                                     tabItems.size,
                                     tabItems.size,
                                 ),
@@ -213,8 +224,8 @@ fun FavoritesScreen(
                                         .padding(bottom = 12.dp),
                                 ) {
                                     BasicComponent(
-                                        title = stringResource(R.string.favorites_tab_empty),
-                                        summary = stringResource(R.string.home_favorites_empty_summary),
+                                        title = stringResource(Res.string.favorites_tab_empty),
+                                        summary = stringResource(Res.string.home_favorites_empty_summary),
                                     )
                                 }
                             }
@@ -238,7 +249,7 @@ fun FavoritesScreen(
                                                 name = item.name.ifBlank { unknownFolder },
                                                 summary = favorite.folderSummary,
                                                 onClick = { openItem(item) },
-                                                onLongClick = { managing = item },
+                                                onLongClick = { manage(item) },
                                                 sourceRoute = folderSourceRoute(item),
                                                 sourceKey = "favorite-folder-${item.key}",
                                                 modifier = Modifier.weight(1f),
@@ -247,7 +258,7 @@ fun FavoritesScreen(
                                             MediaGridCard(
                                                 entry = media,
                                                 onClick = { openItem(item) },
-                                                onLongClick = { managing = item },
+                                                onLongClick = { manage(item) },
                                                 description = favorite.description,
                                                 artwork = favoriteArtwork(item),
                                                 sourceRoute = favoriteMediaRoute(item),
@@ -271,7 +282,7 @@ fun FavoritesScreen(
                                         name = item.name.ifBlank { unknownFolder },
                                         summary = favorite.folderSummary,
                                         onClick = { openItem(item) },
-                                        onLongClick = { managing = item },
+                                        onLongClick = { manage(item) },
                                         sourceRoute = folderSourceRoute(item),
                                         sourceKey = "favorite-folder-${item.key}",
                                     )
@@ -279,7 +290,7 @@ fun FavoritesScreen(
                                     MediaRowCard(
                                         entry = media,
                                         onClick = { openItem(item) },
-                                        onLongClick = { managing = item },
+                                        onLongClick = { manage(item) },
                                         description = favorite.description,
                                         artwork = favoriteArtwork(item),
                                         sourceRoute = favoriteMediaRoute(item),
@@ -305,8 +316,8 @@ fun FavoritesScreen(
                 if (manageItem != null) onSetFavorite(manageItem, checked)
             },
             privateSpace = manageItem != null && manageItem.key in privateKeys,
-            onPrivateChange = { checked ->
-                if (manageItem != null) onSetPrivate(manageItem, checked)
+            onPrivateChange = onSetPrivate?.let { setPrivate ->
+                { checked: Boolean -> if (manageItem != null) setPrivate(manageItem, checked) }
             },
         )
     }

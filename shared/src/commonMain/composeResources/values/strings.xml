@@ -302,7 +302,7 @@
     <string name="play_history_clear_video">Clear video history</string>
     <string name="play_history_clear_video_summary">All videos will be removed from the play history. This cannot be undone.</string>
     <string name="play_history_remove_title">Remove from history</string>
-    <string name="play_history_remove_summary">Remove \"%1$s\" from the play history?</string>
+    <string name="play_history_remove_summary">Remove “%1$s” from the play history?</string>
     <string name="play_history_remove">Remove</string>
     <plurals name="listen_count">
         <item quantity="one">%1$d play</item>

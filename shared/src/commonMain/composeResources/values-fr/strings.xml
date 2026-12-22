@@ -300,7 +300,7 @@
     <string name="play_history_clear_video">Effacer l’historique vidéo</string>
     <string name="play_history_clear_video_summary">Toutes les vidéos seront retirées de l’historique de lecture. Cette action est irréversible.</string>
     <string name="play_history_remove_title">Retirer de l’historique</string>
-    <string name="play_history_remove_summary">Retirer \"%1$s\" de l’historique de lecture ?</string>
+    <string name="play_history_remove_summary">Retirer « %1$s » de l’historique de lecture ?</string>
     <string name="play_history_remove">Retirer</string>
     <plurals name="listen_count">
         <item quantity="one">%1$d écoute</item>

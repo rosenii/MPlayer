@@ -19,6 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.ui.pages.FavoritesScreen
+import com.rosenii.player.ui.ViewPage
+import com.rosenii.player.library.ListenRecord
+import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.ui.pages.ListenHistoryScreen
 import com.rosenii.player.library.LocalMedia
 import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.library.LocalRecents
@@ -46,7 +53,7 @@ private fun EmptyCard(text: String, summary: String? = null) {
     }
 }
 
-/** All favorites in two tabs: Songs and Videos. */
+/** The shared favorites page, fed with the local files and the Emby titles. */
 @Composable
 fun IosFavoritesScreen(
     state: IosAppState,
@@ -55,51 +62,53 @@ fun IosFavoritesScreen(
     onMore: (LocalMedia) -> Unit,
     onOpenEmby: (sourceId: Long, itemId: String) -> Unit,
 ) {
-    var tab by rememberSaveable { mutableStateOf(0) }
-    val favorites = state.favoriteTracks()
-    val shown = favorites.filter { if (tab == 0) !it.isVideo else it.isVideo }
-    IosSubPage(title = stringResource(Res.string.favorites_title), onBack = onBack) { padding, backdrop, listState, scrollBehavior ->
-        PageList(listState, scrollBehavior, padding) {
-            item(key = "fav-tabs") {
-                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
-                    GlassSegmentedTabRow(
-                        tabs = listOf(stringResource(Res.string.favorites_sub_songs), stringResource(Res.string.browse_videos)),
-                        selectedIndex = tab,
-                        onSelect = { tab = it },
-                        backdrop = backdrop,
-                        surfaceAlpha = 1f,
-                    )
-                }
-            }
-            item(key = "fav-spacer") { Spacer(Modifier.height(12.dp)) }
-            val emby = if (tab == 1) IosEmbyFavorites.items else emptyList()
-            items(emby, key = { "fav-emby-${it.sourceId}-${it.itemId}" }) { favorite ->
-                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                    BasicComponent(title = favorite.name, onClick = { onOpenEmby(favorite.sourceId, favorite.itemId) })
-                }
-            }
-            if (shown.isEmpty() && emby.isEmpty()) {
-                item(key = "fav-empty") { EmptyCard(stringResource(Res.string.favorites_tab_empty)) }
-            } else {
-                items(shown, key = { "fav-${it.fileName}" }) { media ->
-                    IosMediaRow(
-                        media = media,
-                        summary = mediaSummary(media),
-                        favorite = true,
-                        onPlay = {
-                            state.play(media, shown)
-                            onOpenPlayer()
-                        },
-                        onToggleFavorite = { state.toggleFavorite(media) },
-                        onMore = { onMore(media) },
-                    )
-                }
-            }
-        }
+    val byPath = state.library.associateBy { it.path }
+    val favorites = IosEmbyFavorites.items.map {
+        FavoriteItem(kind = FavoriteKind.EmbyTitle, name = it.name, target = it.itemId, sourceId = it.sourceId, isVideo = true)
+    } + state.sharedFavorites().filter { it.target in byPath }
+
+    fun play(start: FavoriteItem, queue: List<FavoriteItem>) {
+        val media = byPath[start.target] ?: return
+        state.play(media, queue.mapNotNull { byPath[it.target] })
+        onOpenPlayer()
     }
+
+    FavoritesScreen(
+        favorites = favorites,
+        library = state.toSharedLibrary(),
+        fileLayout = state.layout.layoutFor(ViewPage.Home),
+        privateKeys = emptySet(),
+        onBack = onBack,
+        onOpenFavorite = { item ->
+            if (item.kind == FavoriteKind.EmbyTitle) {
+                onOpenEmby(item.sourceId, item.target)
+            } else {
+                play(item, favorites.filter { it.kind == FavoriteKind.LocalMedia && it.isVideo == item.isVideo })
+            }
+        },
+        onPlayMusicQueue = { queue, start -> play(start, queue) },
+        onSetFavorite = { item, favorite ->
+            if (item.kind == FavoriteKind.EmbyTitle) {
+                if (IosEmbyFavorites.contains(item.sourceId, item.target) != favorite) {
+                    IosEmbyFavorites.toggle(item.sourceId, item.target, item.name)
+                }
+            } else {
+                byPath[item.target]?.let {
+                    if (state.collections.isFavorite(it.fileName) != favorite) state.toggleFavorite(it)
+                }
+            }
+        },
+        showFolders = false,
+        showMusicSubTabs = false,
+        onManage = { item ->
+            val media = if (item.kind == FavoriteKind.LocalMedia) byPath[item.target] else null
+            media?.let(onMore)
+            media != null
+        },
+    )
 }
 
-/** Play history with listen counts and per-side clearing. */
+/** The shared play history page. iOS records imported files only, so streams are not listed. */
 @Composable
 fun IosHistoryScreen(
     state: IosAppState,
@@ -107,95 +116,60 @@ fun IosHistoryScreen(
     onOpenPlayer: () -> Unit,
     onMore: (LocalMedia) -> Unit,
 ) {
-    var tab by rememberSaveable { mutableStateOf(0) }
-    var confirmClear by remember { mutableStateOf(false) }
-    val byName = remember(state.library) { state.library.associateBy { it.fileName } }
-    val rows = state.recents.mapNotNull { recent -> byName[recent.fileName]?.let { it to recent } }
-        .filter { (media, _) -> if (tab == 0) !media.isVideo else media.isVideo }
-    val shown = rows.map { it.first }
-    IosSubPage(title = stringResource(Res.string.listen_history_title), onBack = onBack) { padding, backdrop, listState, scrollBehavior ->
-        PageList(listState, scrollBehavior, padding) {
-            item(key = "history-tabs") {
-                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
-                    GlassSegmentedTabRow(
-                        tabs = listOf(stringResource(Res.string.browse_music), stringResource(Res.string.browse_videos)),
-                        selectedIndex = tab,
-                        onSelect = { tab = it },
-                        backdrop = backdrop,
-                        surfaceAlpha = 1f,
-                    )
-                }
-            }
-            if (rows.isNotEmpty()) {
-                item(key = "history-clear") {
-                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding).padding(top = 8.dp)) {
-                        TextButton(
-                            text = stringResource(if (tab == 0) Res.string.play_history_clear_music else Res.string.play_history_clear_video),
-                            onClick = { confirmClear = true },
-                        )
-                    }
-                }
-            }
-            item(key = "history-spacer") { Spacer(Modifier.height(4.dp)) }
-            if (rows.isEmpty()) {
-                item(key = "history-empty") {
-                    EmptyCard(
-                        stringResource(if (tab == 0) Res.string.listen_history_empty else Res.string.play_history_empty_videos),
-                    )
-                }
-            } else {
-                items(rows, key = { "history-${it.first.fileName}" }) { (media, recent) ->
-                    val summary = if (media.isVideo) {
-                        mediaSummary(media, includePosition = recent.positionMs)
-                    } else {
-                        mediaSummary(media, includePosition = recent.positionMs) + " · " +
-                            stringResource(Res.string.ios_listen_count, recent.listenCount)
-                    }
-                    IosMediaRow(
-                        media = media,
-                        summary = summary,
-                        favorite = state.collections.isFavorite(media.fileName),
-                        onPlay = {
-                            state.play(media, shown, explicitStartMs = recent.positionMs)
-                            onOpenPlayer()
-                        },
-                        onToggleFavorite = { state.toggleFavorite(media) },
-                        onMore = { onMore(media) },
-                    )
-                }
-            }
-        }
-        GlassDialog(
-            material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
-            stroke = com.rosenii.player.ui.AppGlass.dialogStroke(),
-            show = confirmClear,
-            onDismissRequest = { confirmClear = false },
-            backdrop = backdrop,
-            title = stringResource(if (tab == 0) Res.string.play_history_clear_music else Res.string.play_history_clear_video),
-            summary = stringResource(if (tab == 0) Res.string.play_history_clear_music_summary else Res.string.play_history_clear_video_summary),
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassDialogButton(onClick = { confirmClear = false }, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
-                }
-                GlassDialogButton(
-                    onClick = {
-                        val wantVideo = tab == 1
-                        state.localRecents.clearWhere { recent ->
-                            val isVideo = byName[recent.fileName]?.isVideo ?: (LocalMediaTypes.isVideo(recent.fileName) == true)
-                            isVideo == wantVideo
-                        }
-                        state.updateRecents()
-                        confirmClear = false
-                    },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Destructive,
-                ) {
-                    Text(text = stringResource(Res.string.settings_net_music_cache_clear_action), style = MiuixTheme.textStyles.button)
-                }
-            }
-        }
+    val byPath = state.library.associateBy { it.path }
+    val byName = state.library.associateBy { it.fileName }
+    val records = state.recents.mapNotNull { recent ->
+        val media = byName[recent.fileName] ?: return@mapNotNull null
+        ListenRecord(
+            uri = media.path,
+            title = media.title,
+            artist = media.artist,
+            count = recent.listenCount,
+            lastOpenedAt = recent.playedAtMs,
+            isVideo = media.isVideo,
+        )
     }
+
+    fun play(start: MediaEntry, queue: List<MediaEntry>) {
+        val media = byPath[start.uri] ?: return
+        val position = state.recents.firstOrNull { it.fileName == media.fileName }?.positionMs ?: 0L
+        state.play(media, queue.mapNotNull { byPath[it.uri] }, explicitStartMs = position)
+        onOpenPlayer()
+    }
+
+    val library = state.toSharedLibrary()
+    ListenHistoryScreen(
+        records = records,
+        library = library,
+        fileLayout = state.layout.layoutFor(ViewPage.ListenHistory),
+        view = state.layout.listenHistoryView,
+        onViewChange = { state.updateLayout(state.layout.withView(ViewPage.ListenHistory, it)) },
+        onBack = onBack,
+        onPlay = { entry ->
+            val videos = records.filter { it.isVideo }.sortedByDescending { it.lastOpenedAt }
+                .mapNotNull { record -> library.videos.firstOrNull { it.uri == record.uri } }
+            play(entry, videos)
+        },
+        onPlayMusicQueue = { queue, start -> play(start, queue) },
+        onRemove = { uri ->
+            byPath[uri]?.let {
+                state.localRecents.remove(it.fileName)
+                state.updateRecents()
+            }
+        },
+        onClear = { video ->
+            state.localRecents.clearWhere { recent ->
+                val isVideo = byName[recent.fileName]?.isVideo ?: (LocalMediaTypes.isVideo(recent.fileName) == true)
+                isVideo == video
+            }
+            state.updateRecents()
+        },
+        onManage = { entry ->
+            val media = byPath[entry.uri]
+            media?.let(onMore)
+            media != null
+        },
+    )
 }
 
 /** All playlists, newest first, with a create action. */

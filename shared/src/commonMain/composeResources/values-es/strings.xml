@@ -300,7 +300,7 @@
     <string name="play_history_clear_video">Borrar historial de vídeos</string>
     <string name="play_history_clear_video_summary">Se eliminarán todos los vídeos del historial de reproducción. Esta acción no se puede deshacer.</string>
     <string name="play_history_remove_title">Quitar del historial</string>
-    <string name="play_history_remove_summary">¿Quitar \"%1$s\" del historial de reproducción?</string>
+    <string name="play_history_remove_summary">¿Quitar “%1$s” del historial de reproducción?</string>
     <string name="play_history_remove">Quitar</string>
     <plurals name="listen_count">
         <item quantity="one">%1$d reproducción</item>

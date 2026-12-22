@@ -296,7 +296,7 @@
     <string name="play_history_clear_video">Videoverlauf löschen</string>
     <string name="play_history_clear_video_summary">Alle Videos werden aus dem Wiedergabeverlauf entfernt. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="play_history_remove_title">Aus dem Verlauf entfernen</string>
-    <string name="play_history_remove_summary">\"%1$s\" aus dem Wiedergabeverlauf entfernen?</string>
+    <string name="play_history_remove_summary">“%1$s” aus dem Wiedergabeverlauf entfernen?</string>
     <string name="play_history_remove">Entfernen</string>
     <plurals name="listen_count">
         <item quantity="one">%1$d Wiedergabe</item>

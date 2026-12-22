@@ -32,12 +32,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.R
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.*
 import com.rosenii.player.library.ListenRecord
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
@@ -113,6 +114,8 @@ fun ListenHistoryScreen(
     /** Clears the history of the tab that is showing (true = videos). */
     onClear: (Boolean) -> Unit,
     initialTab: Int = 0,
+    /** Long press: return true when the platform shows its own actions instead of the remove dialog. */
+    onManage: (MediaEntry) -> Boolean = { false },
 ) {
     var tabIndex by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
     val videoTab = tabIndex == 1
@@ -135,7 +138,7 @@ fun ListenHistoryScreen(
     val counts = remember(records) { records.associate { it.uri to it.count } }
     // A listen count sort chosen on the Music tab falls back to Default on the Videos tab.
     val tabView = if (videoTab && view.sort == SortKey.PlayCount) view.copy(sort = SortKey.Default, ascending = false) else view
-    val videoLabel = stringResource(R.string.media_type_video)
+    val videoLabel = stringResource(Res.string.media_type_video)
     val entries = remember(records, localMusic, localVideos, tabView, videoTab) {
         records
             .filter { it.isVideo == videoTab }
@@ -186,7 +189,7 @@ fun ListenHistoryScreen(
                 .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
             topBar = {
                 GlassTopAppBar(
-                    title = stringResource(R.string.play_history_title),
+                    title = stringResource(Res.string.play_history_title),
                     isContentScrolled = contentUnderTopBar.value,
                     contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
                     backdrop = backdrop,
@@ -197,7 +200,7 @@ fun ListenHistoryScreen(
                         GlassIconButton(onClick = onBack) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                contentDescription = stringResource(R.string.player_back),
+                                contentDescription = stringResource(Res.string.player_back),
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
                             )
@@ -211,8 +214,8 @@ fun ListenHistoryScreen(
                         ) {
                             GlassTabRow(
                                 tabs = listOf(
-                                    stringResource(R.string.browse_music),
-                                    stringResource(R.string.browse_videos),
+                                    stringResource(Res.string.browse_music),
+                                    stringResource(Res.string.browse_videos),
                                 ),
                                 selectedIndex = tabIndex,
                                 onSelect = { tabIndex = it },
@@ -228,7 +231,7 @@ fun ListenHistoryScreen(
                         GlassIconButton(onClick = { searchExpanded = true }) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Search.toImageVector(),
-                                contentDescription = stringResource(R.string.action_search),
+                                contentDescription = stringResource(Res.string.action_search),
                                 modifier = Modifier.size(28.dp),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
@@ -244,7 +247,7 @@ fun ListenHistoryScreen(
                         ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
-                                contentDescription = stringResource(R.string.sort_title),
+                                contentDescription = stringResource(Res.string.sort_title),
                                 modifier = Modifier.size(28.dp).glassPopupAnchorContent(sortAnchor),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
@@ -260,7 +263,7 @@ fun ListenHistoryScreen(
                         ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                                contentDescription = stringResource(R.string.network_more),
+                                contentDescription = stringResource(Res.string.network_more),
                                 modifier = Modifier.size(28.dp).glassPopupAnchorContent(moreAnchor),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
@@ -283,7 +286,7 @@ fun ListenHistoryScreen(
                         item(key = "history-title-$tabIndex") {
                             SmallTitle(
                                 text = pluralStringResource(
-                                    if (videoTab) R.plurals.media_count_videos else R.plurals.media_count_music,
+                                    if (videoTab) Res.plurals.media_count_videos else Res.plurals.media_count_music,
                                     entries.size,
                                     entries.size,
                                 ),
@@ -294,7 +297,7 @@ fun ListenHistoryScreen(
                                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                                     BasicComponent(
                                         title = stringResource(
-                                            if (videoTab) R.string.play_history_empty_videos else R.string.listen_history_empty,
+                                            if (videoTab) Res.string.play_history_empty_videos else Res.string.listen_history_empty,
                                         ),
                                     )
                                 }
@@ -304,7 +307,7 @@ fun ListenHistoryScreen(
                                 entries = entries,
                                 layout = fileLayout,
                                 onClick = if (videoTab) onPlay else { entry -> onPlayMusicQueue(entries, entry) },
-                                onLongClick = { removing = it },
+                                onLongClick = { if (!onManage(it)) removing = it },
                                 descriptionOf = descriptionOf,
                                 trailingOf = if (videoTab) null else countTrailing,
                             )
@@ -325,7 +328,7 @@ fun ListenHistoryScreen(
             onViewChange = onViewChange,
         )
 
-        val clearLabel = stringResource(if (videoTab) R.string.play_history_clear_video else R.string.play_history_clear_music)
+        val clearLabel = stringResource(if (videoTab) Res.string.play_history_clear_video else Res.string.play_history_clear_music)
         GlassIconDropdownMenu(
             visuals = AppGlass.popupVisuals(),
             show = showMoreMenu,
@@ -359,7 +362,7 @@ fun ListenHistoryScreen(
         GlassSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
-            label = stringResource(R.string.play_history_search),
+            label = stringResource(Res.string.play_history_search),
             scrollMaterialThreshold = SearchResultsTopGap,
             scrollOffset = {
                 if (searchList.firstVisibleItemIndex > 0) Float.MAX_VALUE else searchList.firstVisibleItemScrollOffset.toFloat()
@@ -378,7 +381,7 @@ fun ListenHistoryScreen(
             val contentTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SearchResultsTopGap
             if (results.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.search_empty),
+                    text = stringResource(Res.string.search_empty),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.fillMaxWidth().padding(top = contentTop, start = PageHorizontalPadding, end = PageHorizontalPadding),
                 )
@@ -409,12 +412,12 @@ fun ListenHistoryScreen(
             show = removeEntry != null,
             onDismissRequest = { removing = null },
             backdrop = backdrop,
-            title = stringResource(R.string.play_history_remove_title),
-            summary = stringResource(R.string.play_history_remove_summary, removeEntry?.title.orEmpty()),
+            title = stringResource(Res.string.play_history_remove_title),
+            summary = stringResource(Res.string.play_history_remove_summary, removeEntry?.title.orEmpty()),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = { removing = null }, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
                 }
                 GlassDialogButton(
                     onClick = {
@@ -424,7 +427,7 @@ fun ListenHistoryScreen(
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Destructive,
                 ) {
-                    Text(text = stringResource(R.string.play_history_remove), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.play_history_remove), style = MiuixTheme.textStyles.button)
                 }
             }
         }
@@ -436,12 +439,12 @@ fun ListenHistoryScreen(
             backdrop = backdrop,
             title = clearLabel,
             summary = stringResource(
-                if (videoTab) R.string.play_history_clear_video_summary else R.string.play_history_clear_music_summary,
+                if (videoTab) Res.string.play_history_clear_video_summary else Res.string.play_history_clear_music_summary,
             ),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = { confirmClear = false }, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
                 }
                 GlassDialogButton(
                     onClick = {
@@ -462,7 +465,7 @@ fun ListenHistoryScreen(
 @Composable
 private fun ListenCountLabel(count: Int, modifier: Modifier = Modifier) {
     Text(
-        text = pluralStringResource(R.plurals.listen_count, count, count),
+        text = pluralStringResource(Res.plurals.listen_count, count, count),
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         fontSize = MiuixTheme.textStyles.body2.fontSize,
         maxLines = 1,
