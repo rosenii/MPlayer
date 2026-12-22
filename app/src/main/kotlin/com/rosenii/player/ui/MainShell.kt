@@ -499,6 +499,10 @@ fun MainShell(
                             onLongPress = { showHomeSwitcher = true },
                         ),
                         style = style,
+                        material = AppGlass.navMaterial(),
+                        shadow = AppGlass.shadow(GlassShadows.Float),
+                        shape = AppGlass.shapePercent(50),
+                        stroke = AppGlass.navStroke(),
                         // The spinning cover is always available while audio plays, including Network / Settings.
                         trailingAction = if (!coverInNavBar) null else if (nowPlaying != null) ({
                             GlassIconButton(

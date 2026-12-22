@@ -50,6 +50,7 @@ import com.rosenii.player.ui.pages.HomePage
 import com.rosenii.player.ui.pages.LibraryScreenCore
 import com.rosenii.player.ui.sortedFor
 import com.rosenii.player.ui.pages.LocalSearchResults
+import com.rosenii.player.ui.pages.LibraryMusicHost
 import com.rosenii.player.ui.pages.GlassAppearanceScreen
 import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.parseDependencyVersions
@@ -243,6 +244,11 @@ fun IosApp() {
                         }
                         val files = remember(state.library) { state.library.associateBy { it.path } }
                         val mediaOf: (com.rosenii.player.library.MediaEntry) -> LocalMedia? = { files[it.uri] }
+                        val musicHost = if (route.kind == LibraryKind.Music) object : LibraryMusicHost {
+                            override val boundKeyCount: Int = state.network.subscriptions.entries.sumOf { it.plugins.size }
+                            override fun openBindSheet() { state.network.subscriptions.open() }
+                            override fun openSubscriptionAdd() { state.network.subscriptions.open() }
+                        } else null
                         LibraryScreenCore(
                             kind = route.kind,
                             initialFolderPath = route.folderPath,
@@ -306,6 +312,7 @@ fun IosApp() {
                             listenHistoryCount = state.recents.size,
                             onOpenListenHistory = { openRoute(Route.ListenHistory(0)) },
                             onOpenPlaylists = { openRoute(Route.Playlists) },
+                            musicHost = musicHost,
                         )
                     }
                     entry<Route.GlassAppearance> { GlassAppearanceScreen(onBack = popRoute) }
