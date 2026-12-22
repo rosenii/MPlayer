@@ -870,6 +870,21 @@ private fun EmbyStatusPage(
     contentPadding: PaddingValues,
     content: @Composable () -> Unit,
 ) {
+    val sharedState = detail.toSharedMediaDetail(favorited)
+    com.rosenii.player.ui.pages.SharedMediaDetail(
+        state = sharedState,
+        backdrop = rememberLayerBackdrop(),
+        onBack = onBack,
+        onSeason = { index -> detail.seasons.getOrNull(index)?.let(onSelectSeason) },
+        onEpisode = { episode ->
+            (detail.episodes + detail.children).firstOrNull { it.id == episode.id }?.let(onPlayOrResolve)
+        },
+        onFavorite = { onToggleFavorite?.invoke() },
+        onMore = onRefresh,
+    )
+    return
+
+    /* Android legacy detail renderer retained temporarily for comparison. */
     EmbyStatusBarIcons(darkBackground = false)
     Box(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
         content()
@@ -1908,6 +1923,8 @@ private fun EmbyDetailView(
         )
     }
 }
+
+*/
 
 @Composable
 private fun EmbyDetailHero(

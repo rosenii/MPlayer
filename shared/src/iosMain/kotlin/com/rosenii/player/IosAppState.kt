@@ -20,7 +20,6 @@ import com.rosenii.player.library.LocalRecents
 import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.ui.LayoutSettings
-import com.rosenii.player.ui.HomePages
 import com.rosenii.player.ui.ThemeMode
 import platform.Foundation.NSDate
 import platform.Foundation.NSUserDefaults
@@ -46,21 +45,6 @@ class IosAppState(
     var layout by mutableStateOf(LayoutSettings.read(store))
         private set
 
-    /** The rest of the Settings rows (M Pro, search/music choices, home page …), persisted like Android's. */
-    var misc by mutableStateOf(IosMiscSettings.read(store))
-        private set
-
-    /** Pages the user made the app's Home, and which one is active; shared model with Android. */
-    var homePages by mutableStateOf(HomePages.read(store))
-        private set
-
-    /** Music page's bound VOD sites, keyed `<subscription id>|<site toggleId>`, persisted like Android's binding. */
-    var boundSiteKeys by mutableStateOf(readBoundSites())
-        private set
-
-    val proUnlocked: Boolean get() = misc.proUnlocked
-    val activeHome: LibraryKind? get() = homePages.active
-
     var playbackSettings by mutableStateOf(IosPlaybackSettings.read(store))
         private set
 
@@ -84,26 +68,6 @@ class IosAppState(
     var remainingMinutes by mutableIntStateOf(0)
 
     init {
-        // Older iOS builds stored only the current home page (ios_home_page) while custom Home did not work; keep
-        // the page in the long-press list but do not open the app on an untested embedded page automatically.
-        if (homePages.pages.isEmpty() && misc.homePage.isNotBlank()) {
-            val supported = setOf(LibraryKind.Music, LibraryKind.Videos, LibraryKind.Folders)
-            val legacy = LibraryKind.entries.firstOrNull { it.name == misc.homePage && it in supported }
-            if (legacy != null) {
-                homePages = HomePages(pages = listOf(legacy), current = null)
-                homePages.write(store)
-            }
-        }
-        // A build between the first custom-home attempt and this fix could persist an active embedded Home that
-        // crashes at launch on a fresh process. Reset the active tab once; the regular Home is always safe, and the
-        // user can pick a custom Home again from Settings / the navigation-bar long press.
-        if (!store.getBoolean(KEY_HOME_CURRENT_RESET, false)) {
-            if (homePages.current != null) {
-                homePages = homePages.select(null)
-                homePages.write(store)
-            }
-            store.edit().putBoolean(KEY_HOME_CURRENT_RESET, true).apply()
-        }
         playback.settings = playbackSettings
         playback.onPosition = { track, positionMs, durationMs ->
             val name = track.localFileName
@@ -147,43 +111,6 @@ class IosAppState(
         layout = next
         LayoutSettings.write(store, next)
     }
-
-    fun updateMisc(next: IosMiscSettings) {
-        misc = next
-        IosMiscSettings.write(store, next)
-    }
-
-    /** Settings → 布局 → 自定义首页: make [kind] the Home tab (or regular Home for null). */
-    fun pickHomePage(kind: LibraryKind?) {
-        val next = if (kind == null) homePages.select(null) else homePages.set(kind)
-        homePages = next
-        next.write(store)
-        updateMisc(misc.copy(homePage = kind?.name.orEmpty()))
-    }
-
-    /** Library More menu: add/remove [kind] from the Home choices. */
-    fun toggleHomePage(kind: LibraryKind) {
-        val next = if (kind in homePages.pages) homePages.unset(kind) else homePages.set(kind)
-        homePages = next
-        next.write(store)
-        updateMisc(misc.copy(homePage = next.current?.name.orEmpty()))
-    }
-
-    /** Bottom navigation long-press: switch the active Home page without changing the list. */
-    fun selectHomePage(kind: LibraryKind?) {
-        val next = homePages.select(kind)
-        homePages = next
-        next.write(store)
-        updateMisc(misc.copy(homePage = next.current?.name.orEmpty()))
-    }
-
-    fun updateBoundSites(keys: Set<String>) {
-        boundSiteKeys = keys
-        store.edit().putString(KEY_MUSIC_BOUND, keys.joinToString("\n")).apply()
-    }
-
-    private fun readBoundSites(): Set<String> =
-        store.getString(KEY_MUSIC_BOUND, "").orEmpty().split('\n').mapNotNull { it.takeIf(String::isNotBlank) }.toSet()
 
     fun updatePlaybackSettings(next: IosPlaybackSettings) {
         val filterChanged = next.filterShortAudio != playbackSettings.filterShortAudio
@@ -288,8 +215,6 @@ class IosAppState(
     private companion object {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_LANGUAGE = "language"
-        const val KEY_MUSIC_BOUND = "ios_music_bound_sites_v1"
-        const val KEY_HOME_CURRENT_RESET = "ios_home_current_reset_v1"
     }
 }
 

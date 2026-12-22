@@ -105,17 +105,13 @@ class CmsBrowser(private val fetch: suspend (String) -> String) {
 }
 
 internal fun LazyListScope.cmsList(browser: CmsBrowser, scope: CoroutineScope,
-                                   onClose: (() -> Unit)? = null,
                                    play: (List<Pair<String, String>>, Int) -> Unit) {
     val site = browser.site ?: return
     val detail = browser.detail
     item("cms:header") {
         Column(Modifier.padding(horizontal = PageHorizontalPadding)) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                TextButton(
-                    text = stringResource(Res.string.player_back),
-                    onClick = { if (browser.detail != null || onClose == null) browser.back() else onClose() },
-                )
+                TextButton(text = stringResource(Res.string.player_back), onClick = browser::back)
                 Text(text = detail?.title ?: site.name, modifier = Modifier.padding(start = 12.dp))
             }
             if (detail == null) {
@@ -135,6 +131,32 @@ internal fun LazyListScope.cmsList(browser: CmsBrowser, scope: CoroutineScope,
         }
     }
     if (detail != null) {
+        item("cms:shared-detail") {
+            val backdrop = top.yukonga.miuix.kmp.blur.rememberLayerBackdrop()
+            val detailState = SharedMediaDetailState(
+                title = detail.title,
+                seasons = detail.sources.map { line ->
+                    SharedDetailSeason(line.name, line.name, line.episodes.mapIndexed { index, episode ->
+                        SharedDetailEpisode(
+                            id = "${line.name}:$index:${episode.second}",
+                            title = listOf(detail.title, episode.first).filter { it.isNotBlank() }.joinToString(" · "),
+                            playable = SubscriptionContent.remote(episode.second),
+                        )
+                    })
+                },
+            )
+            SharedMediaDetail(
+                state = detailState, backdrop = backdrop, onBack = browser::back,
+                onSeason = {},
+                onEpisode = { episode ->
+                    detail.sources.flatMap { it.episodes }.firstOrNull { pair ->
+                        "${detail.title} · ${pair.first}" == episode.title
+                    }?.let { play(listOf(it), 0) }
+                }, onFavorite = {}, onMore = {},
+            )
+        }
+        return
+        /*
         val playable = detail.sources.map { line ->
             line.name to line.episodes.filter { SubscriptionContent.remote(it.second) }.map { (title, url) ->
                 listOf(detail.title, title).filter { it.isNotBlank() }.joinToString(" · ") to url
@@ -149,6 +171,7 @@ internal fun LazyListScope.cmsList(browser: CmsBrowser, scope: CoroutineScope,
                 }
             }
         }
+        */
     } else {
         items(browser.videos, key = { "cms:${it.id}" }) { video ->
             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {

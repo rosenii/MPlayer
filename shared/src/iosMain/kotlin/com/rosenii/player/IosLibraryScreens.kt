@@ -413,18 +413,16 @@ fun IosMediaActionsSheet(
     onRename: (LocalMedia) -> Unit,
     onDelete: (LocalMedia) -> Unit,
 ) {
-    GlassBottomSheet(
-        material = com.rosenii.player.ui.AppGlass.sheetMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.sheetStroke(),
-        show = target != null,
+    val media = target
+    com.rosenii.player.ui.ManageDialog(
+        show = media != null,
         onDismissRequest = onDismiss,
         backdrop = backdrop,
-        title = target?.title ?: "",
-    ) {
-        val media = target
-        if (media != null) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-                Card {
+        name = media?.title,
+        favorite = favorite,
+        onFavoriteChange = { media?.let(onToggleFavorite) },
+        content = if (media == null) null else {
+            {
                     BasicComponent(
                         title = stringResource(Res.string.library_play_next),
                         onClick = {
@@ -437,13 +435,6 @@ fun IosMediaActionsSheet(
                         onClick = {
                             onDismiss()
                             onAddToPlaylist(media)
-                        },
-                    )
-                    BasicComponent(
-                        title = stringResource(if (favorite) Res.string.ios_favorite_remove else Res.string.manage_favorite),
-                        onClick = {
-                            onDismiss()
-                            onToggleFavorite(media)
                         },
                     )
                     BasicComponent(
@@ -460,10 +451,9 @@ fun IosMediaActionsSheet(
                             onDelete(media)
                         },
                     )
-                }
             }
-        }
-    }
+        },
+    )
 }
 
 /** Picks an existing playlist or creates a new one for the selected song. */
@@ -571,4 +561,3 @@ fun IosRenameDialog(
         }
     }
 }
-

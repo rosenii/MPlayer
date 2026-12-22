@@ -37,7 +37,6 @@ import com.rosenii.player.resources.settings_render
 import com.rosenii.player.resources.subtitle_style
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.pages.SettingsUiActions
-import com.rosenii.player.ui.pages.SettingsCapabilities
 import com.rosenii.player.ui.pages.SettingsUiState
 import com.rosenii.player.ui.pages.SharedSettingsPage
 import org.jetbrains.compose.resources.stringResource
@@ -65,15 +64,16 @@ fun IosSettingsPage(
     contentPadding: PaddingValues,
     backdrop: Backdrop,
     versionName: String,
-    onOpenPro: () -> Unit,
     onOpenGlassAppearance: () -> Unit,
     onOpenAbout: () -> Unit,
     onClearLibrary: () -> Unit,
 ) {
-    val misc = state.misc
+    var misc by remember { mutableStateOf(IosMiscSettings.read(state.store)) }
     val updateMisc: (IosMiscSettings) -> Unit = {
-        state.updateMisc(it)
+        misc = it
+        IosMiscSettings.write(state.store, it)
     }
+    var showPro by remember { mutableStateOf(false) }
     var showSkip by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<IosSettingsNotice?>(null) }
@@ -92,7 +92,12 @@ fun IosSettingsPage(
     val proTitle = stringResource(Res.string.pro_title)
     val proLocked = stringResource(Res.string.pro_locked_toast)
 
-    val activeHome = state.activeHome
+    if (showPro) {
+        IosProScreen(settings = misc, onChange = updateMisc, onBack = { showPro = false })
+        return
+    }
+
+    val activeHome = LibraryKind.entries.firstOrNull { it.name == misc.homePage }
     val uiState = SettingsUiState(
         proUnlocked = misc.proUnlocked,
         activeHome = activeHome,
@@ -114,11 +119,21 @@ fun IosSettingsPage(
         privateHideMode = misc.privateHideMode,
         media3Enabled = misc.media3Enabled,
         debugEnabled = misc.debugEnabled,
+        supportsRenderMode = false,
+        supportsAutoPip = false,
+        supportsGestures = false,
+        supportsCacheDownloads = false,
+        supportsSpiderPopup = false,
+        supportsCustomDns = false,
+        supportsPrivateHide = false,
+        supportsAudioOutput = false,
+        supportsMedia3 = false,
+        supportsDebug = false,
     )
     val actions = object : SettingsUiActions {
-        override fun onOpenPro() = onOpenPro()
+        override fun onOpenPro() { showPro = true }
         override fun onPickAppHome(kind: LibraryKind?) {
-            if (misc.proUnlocked) state.pickHomePage(kind) else notice = IosSettingsNotice(proTitle, proLocked)
+            if (misc.proUnlocked) updateMisc(misc.copy(homePage = kind?.name.orEmpty())) else notice = IosSettingsNotice(proTitle, proLocked)
         }
         override fun onHomePullPrivateChange(enabled: Boolean) {
             if (misc.proUnlocked) state.updateLayout(state.layout.copy(homePullPrivate = enabled)) else notice = IosSettingsNotice(proTitle, proLocked)
@@ -255,7 +270,6 @@ fun IosSettingsPage(
         versionName = versionName,
         onOpenGlassAppearance = onOpenGlassAppearance,
         onOpenAbout = onOpenAbout,
-        capabilities = IosSettingsCapabilities,
         extraContent = {
             item(key = "ios-storage-title") { SmallTitle(text = stringResource(Res.string.ios_settings_storage)) }
             item(key = "ios-storage") {
@@ -312,31 +326,3 @@ fun IosSettingsPage(
         },
     )
 }
-
-/**
- * iOS supports the local library, the AVPlayer player, subscriptions and the shared appearance/layout choices.
- * Android-only engine rows (Media3, Surface/Texture rendering, PiP, gestures, audio output, debug log, APK cache,
- * spider pop-up guard, custom DNS, private space and its home-pull switch) are not rendered at all, instead of
- * opening an explanatory dialog.
- */
-val IosSettingsCapabilities = SettingsCapabilities(
-    homeKinds = listOf(LibraryKind.Music, LibraryKind.Videos, LibraryKind.Folders),
-    renderMode = false,
-    autoPip = false,
-    gestureSettings = false,
-    subtitleStyle = false,
-    defaultChannel = false,
-    filterShortAudio = true,
-    musicEffects = false,
-    autoFetchSongMeta = false,
-    musicSearchQueueMode = false,
-    netMusicQuality = false,
-    netMusicCache = false,
-    cacheDownloads = false,
-    spiderPopup = false,
-    customDns = false,
-    privateSpace = false,
-    audioOutput = false,
-    media3 = false,
-    debug = false,
-)

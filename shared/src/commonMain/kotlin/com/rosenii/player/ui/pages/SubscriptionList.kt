@@ -22,11 +22,9 @@ private data class ChannelItem(val key: NetworkKey, val name: String, val parent
 
 fun LazyListScope.subscriptionList(state: SubscriptionController, scope: CoroutineScope,
                                    view: PageView, grid: Boolean, columns: Int,
-                                   onOpenSite: ((VodSite) -> Unit)? = null,
-                                   onOpenLive: ((VodLive) -> Unit)? = null,
                                    play: (List<Pair<String, String>>, Int) -> Unit) {
     if (state.subTab == 0 && state.cms.site != null) {
-        cmsList(state.cms, scope, play = play)
+        cmsList(state.cms, scope, play)
         return
     }
     if (state.subTab != 2) {
@@ -57,8 +55,8 @@ fun LazyListScope.subscriptionList(state: SubscriptionController, scope: Corouti
                 selectionMode = state.selection.active, isSelected = { it.key in state.selection.keys },
                 onToggle = { state.selection.toggle(it.key) }, onLongPress = { state.open(it.parent) },
                 onClick = { item ->
-                    item.live?.let { live -> if (onOpenLive != null) onOpenLive(live) else state.openLive(scope, live) }
-                    item.site?.let { site -> if (onOpenSite != null) onOpenSite(site) else state.cms.open(scope, site) }
+                    item.live?.let { state.openLive(scope, it) }
+                    item.site?.let { state.cms.open(scope, it) }
                 })
         }
         return

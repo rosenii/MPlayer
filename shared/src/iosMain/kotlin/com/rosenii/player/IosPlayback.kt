@@ -46,13 +46,6 @@ data class IosTrack(
     val remote: Boolean = false,
     val live: com.rosenii.player.network.LiveSession? = null,
     val lanItem: (() -> AVPlayerItem?)? = null,
-    /** Emby identity of this queue item, used to report playback progress back to the server. */
-    val embySourceId: Long = 0L,
-    val embyItemId: String? = null,
-    /** Intro / credits markers read from the Emby server for this episode. */
-    val skipIntroStartMs: Long? = null,
-    val skipIntroEndMs: Long? = null,
-    val creditsStartMs: Long? = null,
 )
 
 fun LocalMedia.toIosTrack(): IosTrack = IosTrack(
