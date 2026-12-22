@@ -23,7 +23,7 @@ private fun ImageVector.Builder.line(width: Float = 2f, block: PathBuilder.() ->
 }
 
 /** Shuffle: two crossing arrows. */
-internal val ShuffleIcon: ImageVector by lazy {
+val ShuffleIcon: ImageVector by lazy {
     ImageVector.Builder("Shuffle", 24.dp, 24.dp, 24f, 24f).apply {
         line {
             moveTo(3f, 7f); lineTo(6f, 7f)
@@ -39,7 +39,7 @@ internal val ShuffleIcon: ImageVector by lazy {
 }
 
 /** Repeat: a loop made of two arrows. */
-internal val RepeatIcon: ImageVector by lazy {
+val RepeatIcon: ImageVector by lazy {
     ImageVector.Builder("Repeat", 24.dp, 24.dp, 24f, 24f).apply {
         line {
             moveTo(5f, 12f); curveTo(5f, 9.8f, 6.8f, 8f, 9f, 8f); lineTo(19f, 8f)
@@ -53,7 +53,7 @@ internal val RepeatIcon: ImageVector by lazy {
 }
 
 /** Infinity sign. */
-internal val InfinityIcon: ImageVector by lazy {
+val InfinityIcon: ImageVector by lazy {
     ImageVector.Builder("Infinity", 24.dp, 24.dp, 24f, 24f).apply {
         line(width = 2.4f) {
             moveTo(12f, 12f)

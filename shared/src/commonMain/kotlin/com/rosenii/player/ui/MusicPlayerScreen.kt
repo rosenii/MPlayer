@@ -1,37 +1,23 @@
 package com.rosenii.player.ui
 
-import android.content.ContentResolver
-import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
-import android.net.Uri
-import android.os.Build
-import android.util.LruCache
-import android.util.Size
-import androidx.activity.compose.BackHandler
-import androidx.navigationevent.DirectNavigationEventInput
-import androidx.navigationevent.NavigationEvent
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -51,54 +37,40 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rosenii.player.R
-import com.rosenii.player.network.NetSongMeta
-import com.rosenii.player.network.SearchSongInfo
-import com.rosenii.player.network.FetchedSongMeta
-import com.rosenii.player.network.SearchSongs
-import com.rosenii.player.network.SongDownloader
-import kotlinx.coroutines.Dispatchers
+import com.rosenii.player.resources.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
@@ -108,285 +80,31 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Community
 import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
-import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.QuotationMarks
+import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.Translate
 import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
+import top.yukonga.miuix.kmp.material.GlassColorBlendMode
+import top.yukonga.miuix.kmp.material.GlassColorLayer
 import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassStyle
-import top.yukonga.miuix.kmp.material.GlassMaterial
-import top.yukonga.miuix.kmp.material.GlassColorLayer
-import top.yukonga.miuix.kmp.material.GlassColorBlendMode
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private const val ARTWORK_PX = 1024
-private val DefaultBase = Color(0xFF5E8F5A)
+/**
+ * Main screen for audio playback, moved from the Android app to :shared so both platforms draw the exact same
+ * layout and only supply player state / callbacks.
+ */
 private val SliderHeight = 8.dp
-
-/** Tags, artwork and the colour sampled from it for one audio file. */
-@Immutable
-internal class TrackInfo(
-    val artist: String?,
-    val album: String?,
-    val artwork: ImageBitmap?,
-    /** Saturation-weighted average colour of the artwork; [tuneAccent] fits it to the light / dark theme. */
-    val base: Color,
-    /** Four distinct colours taken from the artwork (always four), used for the mesh-like background. */
-    val palette: List<Color>,
-    /** Plain average colours of the artwork's bottom strip, left / middle / right (the wash continues them). */
-    val bottomEdge: List<Color>,
-    /** Same for the right-hand strip, top / middle / bottom (landscape, where the artwork sits on the left). */
-    val rightEdge: List<Color>,
-    val albumArtist: String? = null,
-    val composer: String? = null,
-    val lyricist: String? = null,
-    /** Raw tag value (year or full date); format with [formatReleaseDate]. */
-    val date: String? = null,
-    val genre: String? = null,
-)
-
-/** Turns "2024", "2024-05-01" or "20240501T000000.000Z" into "2024" / "2024-05" / "2024-05-01"; null when unreadable. */
-internal fun formatReleaseDate(raw: String?): String? {
-    val m = Regex("""^\s*(\d{4})(?:[-/.]?(\d{2}))?(?:[-/.]?(\d{2}))?""").find(raw.orEmpty()) ?: return null
-    val (y, mo, d) = m.destructured
-    if (y == "0000") return null
-    return buildString {
-        append(y)
-        if (mo.isNotEmpty() && mo != "00") {
-            append('-').append(mo)
-            if (d.isNotEmpty() && d != "00") append('-').append(d)
-        }
-    }
-}
-
-private val TrackInfoCache = LruCache<String, TrackInfo>(24)
-
-/**
- * Loads [TrackInfo] for a local audio file off the main thread; null while loading or for streams. A song streamed
- * from the network ([remote], see [SearchSongs]) gets its artist and its cover from what the search found, the
- * cover being downloaded (or asked of the song's plugin) here. Keyed by the song, not the stream address.
- */
-@Composable
-internal fun rememberTrackInfo(uri: Uri?, remote: SearchSongInfo? = null): TrackInfo? {
-    val context = LocalContext.current
-    val songKey = remote?.let { "net:${it.siteKey}:${it.itemId}" } ?: uri?.toString()
-    // Changes when "Get cover & lyrics" stored something: the cover (and the colours taken from it) are loaded again.
-    val fetched = FetchedSongMeta.version
-    val key = songKey?.let { "$it#$fetched" }
-    var info by remember(key) { mutableStateOf(key?.let { TrackInfoCache.get(it) }) }
-    LaunchedEffect(key) {
-        if (uri != null && key != null && info == null) {
-            val cover = if (remote != null) NetSongMeta.coverBytes(context, remote) else null
-            val loaded = withContext(Dispatchers.IO) { loadTrackInfo(context, uri, remote, cover) }
-            // A song whose cover could not be fetched (offline, a slow host) is not remembered: opening it again retries.
-            if (remote == null || loaded.artwork != null) TrackInfoCache.put(key, loaded)
-            info = loaded
-        }
-    }
-    return info
-}
-
-private fun loadTrackInfo(context: Context, uri: Uri, remote: SearchSongInfo? = null, remoteCover: ByteArray? = null): TrackInfo {
-    var artist: String? = null
-    var album: String? = null
-    var albumArtist: String? = null
-    var composer: String? = null
-    var lyricist: String? = null
-    var date: String? = null
-    var genre: String? = null
-    var bitmap: Bitmap? = null
-    // Network streams have no cheap local tags; do not hit the network just to read them. A song of a music
-    // source brings what its search result knew: the artist, and the cover (downloaded by the caller).
-    if (remote != null) {
-        artist = remote.artist?.takeIf { it.isNotBlank() }
-        bitmap = remoteCover?.let { runCatching { decodeSampled(it) }.getOrNull() }
-    }
-    if (uri.scheme == ContentResolver.SCHEME_CONTENT || uri.scheme == ContentResolver.SCHEME_FILE) {
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, uri)
-            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
-                ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)?.takeIf { it.isNotBlank() }
-            album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() }
-            fun tag(key: Int) = retriever.extractMetadata(key)?.trim()?.takeIf { it.isNotEmpty() }
-            albumArtist = tag(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
-            composer = tag(MediaMetadataRetriever.METADATA_KEY_COMPOSER)
-            lyricist = tag(MediaMetadataRetriever.METADATA_KEY_WRITER)
-            date = tag(MediaMetadataRetriever.METADATA_KEY_DATE) ?: tag(MediaMetadataRetriever.METADATA_KEY_YEAR)
-            genre = tag(MediaMetadataRetriever.METADATA_KEY_GENRE)
-            bitmap = retriever.embeddedPicture?.let { decodeSampled(it) }
-        } catch (_: RuntimeException) {
-            // Unreadable tags: show the plain player.
-        } finally {
-            runCatching { retriever.release() }
-        }
-        // A cover found on the network ("Get cover & lyrics") stands in for a missing embedded one.
-        if (bitmap == null && remote == null) {
-            bitmap = FetchedSongMeta.readCover(context, FetchedSongMeta.keyOfLocal(uri))?.let { runCatching { decodeSampled(it) }.getOrNull() }
-        }
-        if (bitmap == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            bitmap = runCatching {
-                context.contentResolver.loadThumbnail(uri, Size(ARTWORK_PX, ARTWORK_PX), null)
-            }.getOrNull()
-        }
-    }
-    val base = bitmap?.let { averageOf(it) } ?: DefaultBase
-    val palette = bitmap?.let { paletteOf(it, base) } ?: variantsOf(base)
-    val bottomEdge = bitmap?.let { edgeColors(it, bottom = true) } ?: palette.take(3)
-    val rightEdge = bitmap?.let { edgeColors(it, bottom = false) } ?: palette.take(3)
-    return TrackInfo(artist, album, bitmap?.asImageBitmap(), base, palette, bottomEdge, rightEdge, albumArtist, composer, lyricist, date, genre)
-}
-
-/** Plain average of the outer quarter of one edge in three parts: bottom → left / middle / right, right → top / middle / bottom. */
-private fun edgeColors(source: Bitmap, bottom: Boolean): List<Color> = runCatching {
-    val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
-    val n = 24
-    val small = Bitmap.createScaledBitmap(soft, n, n, true)
-    val strip = n / 4
-    List(3) { part ->
-        val from = part * n / 3
-        val to = (part + 1) * n / 3
-        var r = 0L
-        var g = 0L
-        var b = 0L
-        var count = 0
-        for (along in from until to) {
-            for (depth in 0 until strip) {
-                val x = if (bottom) along else n - 1 - depth
-                val y = if (bottom) n - 1 - depth else along
-                val pixel = small.getPixel(x, y)
-                r += android.graphics.Color.red(pixel)
-                g += android.graphics.Color.green(pixel)
-                b += android.graphics.Color.blue(pixel)
-                count++
-            }
-        }
-        Color(android.graphics.Color.rgb((r / count).toInt(), (g / count).toInt(), (b / count).toInt()))
-    }
-}.getOrElse { listOf(DefaultBase, DefaultBase, DefaultBase) }
-
-private fun decodeSampled(bytes: ByteArray): Bitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    var sample = 1
-    while (bounds.outWidth / (sample * 2) >= ARTWORK_PX && bounds.outHeight / (sample * 2) >= ARTWORK_PX) sample *= 2
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-}
-
-/** The saturation-weighted average colour of the artwork (grey pixels count for little). */
-private fun averageOf(source: Bitmap): Color = runCatching {
-    val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
-    val small = Bitmap.createScaledBitmap(soft, 24, 24, true)
-    val hsv = FloatArray(3)
-    var r = 0.0
-    var g = 0.0
-    var b = 0.0
-    var total = 0.0
-    for (y in 0 until small.height) {
-        for (x in 0 until small.width) {
-            val pixel = small.getPixel(x, y)
-            android.graphics.Color.colorToHSV(pixel, hsv)
-            val weight = 0.15 + hsv[1] * hsv[2]
-            r += android.graphics.Color.red(pixel) * weight
-            g += android.graphics.Color.green(pixel) * weight
-            b += android.graphics.Color.blue(pixel) * weight
-            total += weight
-        }
-    }
-    Color(android.graphics.Color.rgb((r / total).toInt(), (g / total).toInt(), (b / total).toInt()))
-}.getOrDefault(DefaultBase)
-
-/**
- * Fits the artwork colour to the theme: bright and vivid in light mode, deep and muted in dark mode.
- * Near-grey artwork stays grey instead of picking up a random hue.
- */
-private fun tuneAccent(base: Color, dark: Boolean): Color {
-    val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(base.toArgb(), hsv)
-    val neutral = hsv[1] < 0.1f
-    if (dark) {
-        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 1.2f).coerceIn(0.42f, 0.85f)
-        hsv[2] = 0.22f + 0.26f * hsv[2]
-    } else {
-        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 0.8f).coerceIn(0.28f, 0.60f)
-        hsv[2] = 0.84f + 0.10f * hsv[2]
-    }
-    return Color(android.graphics.Color.HSVToColor(hsv))
-}
-
-/** Hue-shifted relatives of [base], so a grey or single-colour cover still gets a lively wash. */
-private fun variantsOf(base: Color): List<Color> {
-    val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(base.toArgb(), hsv)
-    val neutral = hsv[1] < 0.1f
-    fun shifted(dh: Float, ds: Float, dv: Float): Color {
-        val out = floatArrayOf((hsv[0] + dh + 360f) % 360f, if (neutral) hsv[1] else (hsv[1] + ds).coerceIn(0f, 1f), (hsv[2] + dv).coerceIn(0f, 1f))
-        return Color(android.graphics.Color.HSVToColor(out))
-    }
-    return listOf(base, shifted(28f, 0.05f, 0.08f), shifted(-32f, -0.05f, -0.06f), shifted(62f, 0f, 0.04f))
-}
-
-/** Up to four dominant, distinct hues of the artwork (12 hue buckets weighted by saturation and brightness). */
-private fun paletteOf(source: Bitmap, base: Color): List<Color> = runCatching {
-    val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
-    val small = Bitmap.createScaledBitmap(soft, 32, 32, true)
-    val hsv = FloatArray(3)
-    val weight = DoubleArray(12)
-    val sums = Array(12) { DoubleArray(3) }
-    for (y in 0 until small.height) {
-        for (x in 0 until small.width) {
-            val pixel = small.getPixel(x, y)
-            android.graphics.Color.colorToHSV(pixel, hsv)
-            if (hsv[1] < 0.18f || hsv[2] < 0.18f) continue
-            val bucket = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
-            val w = (hsv[1] * hsv[2]).toDouble()
-            weight[bucket] += w
-            sums[bucket][0] += android.graphics.Color.red(pixel) * w
-            sums[bucket][1] += android.graphics.Color.green(pixel) * w
-            sums[bucket][2] += android.graphics.Color.blue(pixel) * w
-        }
-    }
-    val top = weight.indices.sortedByDescending { weight[it] }.filter { weight[it] > 0.0 }
-    val best = top.firstOrNull()?.let { weight[it] } ?: 0.0
-    val picked = top.filter { weight[it] >= best * 0.12 }.take(4).map { i ->
-        Color(
-            android.graphics.Color.rgb(
-                (sums[i][0] / weight[i]).toInt(),
-                (sums[i][1] / weight[i]).toInt(),
-                (sums[i][2] / weight[i]).toInt(),
-            ),
-        )
-    }
-    if (picked.size >= 4) {
-        picked
-    } else {
-        // Fill up with relatives of the first colour so there are always four blobs.
-        picked + variantsOf(picked.firstOrNull() ?: base).drop(picked.size.coerceAtLeast(1)).take(4 - picked.size)
-    }
-}.getOrElse { variantsOf(base) }
-
-/** Fits one palette colour to the theme: pastel and airy in light mode, deep and glowing in dark mode. */
-private fun tuneBlob(color: Color, dark: Boolean): Color {
-    val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-    val neutral = hsv[1] < 0.1f
-    if (dark) {
-        hsv[1] = if (neutral) hsv[1] else hsv[1].coerceIn(0.45f, 0.80f)
-        hsv[2] = (0.30f + 0.32f * hsv[2]).coerceIn(0.30f, 0.62f)
-    } else {
-        hsv[1] = if (neutral) hsv[1] else (hsv[1] * 0.75f).coerceIn(0.24f, 0.62f)
-        hsv[2] = (0.84f + 0.12f * hsv[2]).coerceIn(0.84f, 0.98f)
-    }
-    return Color(android.graphics.Color.HSVToColor(hsv))
-}
 
 /**
  * Mesh-like wash behind the player: a calm base plus four large, soft radial glows in the artwork's own
@@ -415,7 +133,7 @@ private fun MusicBackground(
     val drift by if (flow) {
         rememberInfiniteTransition(label = "musicBackground").animateFloat(
             initialValue = 0f,
-            targetValue = (2 * Math.PI).toFloat(),
+            targetValue = (2 * kotlin.math.PI).toFloat(),
             animationSpec = infiniteRepeatable(tween(7_000, easing = LinearEasing)),
             label = "musicBackgroundDrift",
         )
@@ -517,7 +235,7 @@ private val FlowSpeedY = intArrayOf(2, 1, 3, 1, 1, 2).map { it.toFloat() }
  * two strong white colour layers. On the pastel colour wash of the player that reads as milky white, so in
  * the light theme the tint is pulled darker and weaker and the white layers are thinned out.
  */
-internal fun musicGlassStyle(dark: Boolean): GlassStyle {
+fun musicGlassStyle(dark: Boolean): GlassStyle {
     val base = AppGlass.style(dark)
     if (dark) return base
     return base.copy(
@@ -528,14 +246,14 @@ internal fun musicGlassStyle(dark: Boolean): GlassStyle {
 }
 
 /** Null (the default thin glass) in the dark theme; a much less white thin glass in the light theme. */
-internal fun musicGlassMaterial(dark: Boolean, blurRadius: Dp = 20.dp): GlassMaterial? = if (dark) null else GlassMaterial(
+fun musicGlassMaterial(dark: Boolean, blurRadius: Dp = 20.dp): GlassMaterial? = if (dark) null else GlassMaterial(
     blurRadius = blurRadius,
     first = GlassColorLayer(Color(0x14000000), GlassColorBlendMode.PlusDarker),
     second = GlassColorLayer(Color(0x33FFFFFF), GlassColorBlendMode.SoftLight),
     third = GlassColorLayer(Color(0x1AFFFFFF), GlassColorBlendMode.HardLight),
 )
 
-internal fun musicOnColor(dark: Boolean): Color = if (dark) Color.White else Color(0xFF1C1C1E)
+fun musicOnColor(dark: Boolean): Color = if (dark) Color.White else Color(0xFF1C1C1E)
 
 /**
  * Main screen for audio playback: artwork that fades into a colour taken from it, title / artist with
@@ -547,7 +265,7 @@ internal fun musicOnColor(dark: Boolean): Color = if (dark) Color.White else Col
  * too, which is why the "more" and speed buttons take the anchor modifiers of their menus.
  */
 @Composable
-internal fun MusicPlayerScreen(
+fun MusicPlayerScreen(
     title: String,
     info: TrackInfo?,
     lyrics: LyricsState,
@@ -586,7 +304,7 @@ internal fun MusicPlayerScreen(
     onToggleFavorite: (() -> Unit)?,
     /** Download of a site song: null hides the button, the status says whether it is idle / running / saved. */
     onDownload: (() -> Unit)? = null,
-    downloadStatus: SongDownloader.Status? = null,
+    downloadStatus: DownloadState? = null,
     /** Loop / shuffle mode of the queue; shown as a three-segment pill in place of the speed button while the queue is open. */
     playMode: PlayMode,
     onPlayModeChange: (PlayMode) -> Unit,
@@ -652,82 +370,26 @@ internal fun MusicPlayerScreen(
     val panY = remember { Animatable(0f) }
     val density = LocalDensity.current
     val panThreshold = with(density) { 96.dp.toPx() }
-    // Pulling the handle down in the artwork view drives the page's own back transition (the same "one shot"
-    // shrink back into the card the system back gesture plays), instead of just sliding the screen.
-    val navDispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
-    val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
-    val navRange = screenHeightPx * 0.4f
-    val navDrag = remember { floatArrayOf(0f) } // [0] = pulled distance in px
-    var navDragging by remember { mutableStateOf(false) }
-    val navEvent: (Float) -> NavigationEvent = { progress ->
-        NavigationEvent(touchX = 0f, touchY = 0f, progress = progress, swipeEdge = NavigationEvent.EDGE_NONE)
-    }
-    // navigationevent 1.2 removed the dispatcher's dispatchOnXxx(); events now go through an input attached to it.
-    // The dispatcher can be disposed (page closed / activity recreated) while a drag is still in flight; any call on a
-    // disposed dispatcher throws IllegalStateException, so every dispatch below is guarded and stops once disposed.
-    val navInput = remember(navDispatcher) { DirectNavigationEventInput() }
-    var navAlive by remember(navDispatcher) { mutableStateOf(true) }
-    val navSafe: (() -> Unit) -> Unit = { block ->
-        if (navAlive) runCatching { block() }.onFailure { navAlive = false }
-    }
-    DisposableEffect(navDispatcher) {
-        navAlive = true
-        navSafe { navDispatcher?.addInput(navInput) }
-        onDispose {
-            if (navDragging) {
-                navDragging = false
-                navSafe { navInput.backCancelled() }
-            }
-            navSafe { navDispatcher?.removeInput(navInput) }
-            navAlive = false
-        }
-    }
-    val handleDrag = Modifier.pointerInput(onClose, queueMode, lyricsMode, navDispatcher, navAlive) {
+    // Dragging the artwork handle: down past the threshold closes the player, up opens the queue.
+    val handleDrag = Modifier.pointerInput(onClose, queueMode, lyricsMode) {
         detectVerticalDragGestures(
             onDragEnd = {
-                if (navDragging) {
-                    val progress = (navDrag[0] / navRange).coerceIn(0f, 1f)
-                    navDragging = false
-                    navDrag[0] = 0f
-                    navSafe { if (progress > 0.3f) navInput.backCompleted() else navInput.backCancelled() }
-                } else {
-                    val offset = panY.value
-                    when {
-                        offset > panThreshold -> onClose()
-                        offset < -panThreshold && !queueMode && !lyricsMode -> {
-                            scope.launch { panY.animateTo(0f) }
-                            onQueueClick()
-                        }
-                        else -> scope.launch { panY.animateTo(0f) }
+                val offset = panY.value
+                when {
+                    offset > panThreshold -> onClose()
+                    offset < -panThreshold && !queueMode && !lyricsMode -> {
+                        scope.launch { panY.animateTo(0f) }
+                        onQueueClick()
                     }
+                    else -> scope.launch { panY.animateTo(0f) }
                 }
             },
-            onDragCancel = {
-                if (navDragging) {
-                    navDragging = false
-                    navDrag[0] = 0f
-                    navSafe { navInput.backCancelled() }
-                } else {
-                    scope.launch { panY.animateTo(0f) }
-                }
-            },
-        ) { change: PointerInputChange, delta: Float ->
+            onDragCancel = { scope.launch { panY.animateTo(0f) } },
+        ) { change, delta ->
             change.consume()
-            val useNav = navDispatcher != null && navAlive && !queueMode && !lyricsMode
-            if (useNav && (navDragging || (panY.value == 0f && delta > 0f))) {
-                navDrag[0] = (navDrag[0] + delta).coerceAtLeast(0f)
-                val event = navEvent((navDrag[0] / navRange).coerceIn(0f, 1f))
-                if (navDragging) {
-                    navSafe { navInput.backProgressed(event) }
-                } else {
-                    navDragging = true
-                    navSafe { navInput.backStarted(event) }
-                }
-            } else {
-                // Pulling up is damped: the player is already full screen.
-                val next = panY.value + if (delta < 0f) delta * 0.35f else delta
-                scope.launch { panY.snapTo(next.coerceIn(-panThreshold * 1.5f, Float.MAX_VALUE)) }
-            }
+            // Pulling up is damped: the player is already full screen.
+            val next = panY.value + if (delta < 0f) delta * 0.35f else delta
+            scope.launch { panY.snapTo(next.coerceIn(-panThreshold * 1.5f, Float.MAX_VALUE)) }
         }
     }
     var selecting by remember { mutableStateOf(false) }
@@ -737,8 +399,6 @@ internal fun MusicPlayerScreen(
         selectedKeys = emptySet()
         if (queueMode) lyricsMode = false
     }
-    // Back leaves the lyrics before it closes the player.
-    BackHandler(enabled = lyricsMode) { lyricsMode = false }
     val trackColor = onColor.copy(alpha = if (darkTheme) 0.22f else 0.14f)
 
     // In the normal layout the gaps between the blocks stretch; in queue mode the list takes the free space.
@@ -800,8 +460,8 @@ internal fun MusicPlayerScreen(
             }
             Spacer(Modifier.width(12.dp))
             if (onDownload != null) {
-                val downloading = downloadStatus == SongDownloader.Status.Downloading
-                val saved = downloadStatus == SongDownloader.Status.Done
+                val downloading = downloadStatus == DownloadState.Downloading
+                val saved = downloadStatus == DownloadState.Done
                 GlassIconButton(
                     onClick = { if (!downloading && !saved) onDownload() },
                     backdrop = backdrop,
@@ -814,7 +474,7 @@ internal fun MusicPlayerScreen(
         ) {
                     Icon(
                         imageVector = DownloadIcon,
-                        contentDescription = stringResource(R.string.music_download),
+                        contentDescription = stringResource(Res.string.music_download),
                         tint = when {
                             saved -> onColor
                             downloading -> onColor.copy(alpha = 0.35f)
@@ -838,7 +498,7 @@ internal fun MusicPlayerScreen(
         ) {
                     Icon(
                         imageVector = if (isFavorite) StarFillIcon else StarOutlineIcon,
-                        contentDescription = stringResource(R.string.manage_favorite),
+                        contentDescription = stringResource(Res.string.manage_favorite),
                         tint = if (isFavorite) onColor else onColor.copy(alpha = 0.7f),
                         modifier = Modifier.size(ButtonIconSize),
                     )
@@ -847,7 +507,7 @@ internal fun MusicPlayerScreen(
             }
             ControlButton(
                 icon = MiuixIcons.Symbol.More,
-                description = stringResource(R.string.player_more),
+                description = stringResource(Res.string.player_more),
                 backdrop = backdrop,
                 tint = onColor,
                 style = style,
@@ -894,7 +554,7 @@ internal fun MusicPlayerScreen(
             // "Play queue" with a select / done / remove action on the right.
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(R.string.music_queue),
+                    text = stringResource(Res.string.music_queue),
                     color = onColor,
                     fontSize = if (compact) 18.sp else 22.sp,
                     fontWeight = FontWeight.Bold,
@@ -904,7 +564,7 @@ internal fun MusicPlayerScreen(
                 )
                 if (selecting && selectedKeys.isNotEmpty()) {
                     Text(
-                        text = stringResource(R.string.music_queue_remove, selectedKeys.size),
+                        text = stringResource(Res.string.music_queue_remove, selectedKeys.size),
                         color = accentLight,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
@@ -918,7 +578,7 @@ internal fun MusicPlayerScreen(
                     )
                 }
                 Text(
-                    text = stringResource(if (selecting) R.string.music_queue_done else R.string.network_select),
+                    text = stringResource(if (selecting) Res.string.music_queue_done else Res.string.network_select),
                     color = accentLight,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
@@ -931,7 +591,7 @@ internal fun MusicPlayerScreen(
                 )
             }
             Text(
-                text = if (album != null) stringResource(R.string.music_queue_next_from, album) else stringResource(R.string.music_queue_up_next),
+                text = if (album != null) stringResource(Res.string.music_queue_next_from, album) else stringResource(Res.string.music_queue_up_next),
                 color = accentLight.copy(alpha = 0.85f),
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -1000,7 +660,7 @@ internal fun MusicPlayerScreen(
                 Spacer(Modifier.width(8.dp))
                 Icon(
                     imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
-                    contentDescription = stringResource(R.string.music_lyrics),
+                    contentDescription = stringResource(Res.string.music_lyrics),
                     tint = onColor.copy(alpha = 0.5f),
                     modifier = Modifier.size(18.dp),
                 )
@@ -1075,7 +735,7 @@ internal fun MusicPlayerScreen(
                 Icon(
                     // The "next" glyph mirrored.
                     imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = symbolWeight),
-                    contentDescription = stringResource(R.string.music_previous),
+                    contentDescription = stringResource(Res.string.music_previous),
                     tint = onColor,
                     modifier = Modifier.size(sideIconSize).graphicsLayer(scaleX = -1f),
                 )
@@ -1101,7 +761,7 @@ internal fun MusicPlayerScreen(
                     Icon(
                         imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play)
                             .toImageVector(weight = symbolWeight),
-                        contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+                        contentDescription = stringResource(if (isPlaying) Res.string.player_pause else Res.string.player_play),
                         tint = onColor,
                         modifier = Modifier.size(playIconSize),
                     )
@@ -1119,7 +779,7 @@ internal fun MusicPlayerScreen(
         ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = symbolWeight),
-                    contentDescription = stringResource(R.string.music_next),
+                    contentDescription = stringResource(Res.string.music_next),
                     tint = onColor.copy(alpha = if (hasNext) 1f else 0.35f),
                     modifier = Modifier.size(sideIconSize),
                 )
@@ -1150,7 +810,7 @@ internal fun MusicPlayerScreen(
             )
             Icon(
                 imageVector = MiuixIcons.Symbol.VolumeUp.toImageVector(),
-                contentDescription = stringResource(R.string.player_volume),
+                contentDescription = stringResource(Res.string.player_volume),
                 tint = accentLight,
                 modifier = Modifier.size(20.dp),
             )
@@ -1180,7 +840,7 @@ internal fun MusicPlayerScreen(
         ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
-                    contentDescription = stringResource(R.string.music_lyrics),
+                    contentDescription = stringResource(Res.string.music_lyrics),
                     tint = onColor.copy(alpha = 0.85f),
                     modifier = Modifier.size(22.dp),
                 )
@@ -1203,7 +863,7 @@ internal fun MusicPlayerScreen(
         ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Timer.toImageVector(),
-                                contentDescription = stringResource(R.string.music_sleep_timer),
+                                contentDescription = stringResource(Res.string.music_sleep_timer),
                                 tint = onColor,
                                 modifier = sleepContentModifier.size(SleepTimerIconSize),
                             )
@@ -1223,7 +883,7 @@ internal fun MusicPlayerScreen(
         ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Community.toImageVector(),
-                                contentDescription = stringResource(R.string.music_comments),
+                                contentDescription = stringResource(Res.string.music_comments),
                                 tint = onColor,
                                 modifier = Modifier.size(SleepTimerIconSize),
                             )
@@ -1265,7 +925,7 @@ internal fun MusicPlayerScreen(
         ) {
                         Icon(
                             imageVector = playMode.icon,
-                            contentDescription = stringResource(playMode.labelRes),
+                            contentDescription = playMode.label(),
                             tint = onColor,
                             modifier = modeContentModifier.size(SleepTimerIconSize),
                         )
@@ -1293,7 +953,7 @@ internal fun MusicPlayerScreen(
                     style = style,
                     material = glassMaterial,
                     icon = MiuixIcons.Symbol.Playlist.toImageVector(),
-                    contentDescription = stringResource(R.string.music_queue),
+                    contentDescription = stringResource(Res.string.music_queue),
                     idleTint = onColor,
                 )
             } else {
@@ -1309,7 +969,7 @@ internal fun MusicPlayerScreen(
         ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Playlist.toImageVector(),
-                        contentDescription = stringResource(R.string.music_queue),
+                        contentDescription = stringResource(Res.string.music_queue),
                         tint = onColor.copy(alpha = if (queueSize > 1) 1f else 0.4f),
                         modifier = Modifier.size(22.dp),
                     )
@@ -1417,22 +1077,16 @@ internal fun MusicPlayerScreen(
         ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.QuotationMarks.toImageVector(),
-                    contentDescription = stringResource(R.string.music_lyrics),
+                    contentDescription = stringResource(Res.string.music_lyrics),
                     tint = accentLight,
                     modifier = Modifier.size(24.dp),
                 )
             }
             // Opposite the lyrics button: the translation toggle (dimmed while off or when the song has none).
             val hasTranslation = lyrics is LyricsState.Ready && lyrics.lines.any { it.translation != null || it.transliteration != null }
-            val noTranslation = stringResource(R.string.music_lyrics_no_translation)
-            val translateContext = LocalContext.current
             GlassIconButton(
                 onClick = {
-                    if (hasTranslation) {
-                        showTranslation = !showTranslation
-                    } else {
-                        Toast.makeText(translateContext, noTranslation, Toast.LENGTH_SHORT).show()
-                    }
+                    if (hasTranslation) showTranslation = !showTranslation
                 },
                 backdrop = backdrop,
                 size = 44.dp,
@@ -1448,7 +1102,7 @@ internal fun MusicPlayerScreen(
         ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.Translate.toImageVector(),
-                    contentDescription = stringResource(R.string.music_lyrics_translation),
+                    contentDescription = stringResource(Res.string.music_lyrics_translation),
                     tint = accentLight.copy(alpha = if (hasTranslation && showTranslation) 1f else 0.45f),
                     modifier = Modifier.size(24.dp),
                 )
@@ -1546,9 +1200,9 @@ private fun MusicCover(
             )
             Text(
                 text = if (castDeviceName != null) {
-                    stringResource(R.string.music_cast_playing_on, castDeviceName)
+                    stringResource(Res.string.music_cast_playing_on, castDeviceName)
                 } else {
-                    stringResource(R.string.music_now_playing)
+                    stringResource(Res.string.music_now_playing)
                 },
                 color = Color.White,
                 fontSize = 14.sp,
@@ -1586,23 +1240,6 @@ private fun QueueMiniArtwork(artwork: ImageBitmap?, accent: Color, modifier: Mod
     }
 }
 
-/** How the queue continues after a track: in order (wrapping round), shuffled (looping too) or looping one track. */
-internal enum class PlayMode { Shuffle, Sequential, RepeatOne }
-
-internal val PlayMode.icon: androidx.compose.ui.graphics.vector.ImageVector
-    get() = when (this) {
-        PlayMode.Shuffle -> ShuffleIcon
-        PlayMode.Sequential -> RepeatIcon
-        PlayMode.RepeatOne -> InfinityIcon
-    }
-
-internal val PlayMode.labelRes: Int
-    get() = when (this) {
-        PlayMode.Shuffle -> R.string.music_mode_shuffle
-        PlayMode.Sequential -> R.string.music_mode_sequential
-        PlayMode.RepeatOne -> R.string.music_mode_repeat_one
-    }
-
 /** Shuffle / in order / repeat one as three separate glass buttons; the current mode is filled with [activeColor]. */
 @Composable
 private fun PlayModeButtons(
@@ -1624,7 +1261,7 @@ private fun PlayModeButtons(
                 style = style,
                 material = material,
                 icon = segmentMode.icon,
-                contentDescription = stringResource(segmentMode.labelRes),
+                contentDescription = segmentMode.label(),
                 idleTint = onColor.copy(alpha = 0.7f),
             )
         }
@@ -1686,12 +1323,12 @@ private fun AccentToggleButton(
 }
 
 /** Height of the bottom-centre quality capsule: just a little taller than its 12 sp label. */
-internal val QualityCapsuleHeight = 22.dp
-internal val SleepTimerIconSize = 14.dp
+val QualityCapsuleHeight = 22.dp
+val SleepTimerIconSize = 14.dp
 private val SleepTimerGap = 8.dp
 
 /** Label of a sound-quality tier: "Hi-Res" for HR, the tier code for HQ / SQ, [standard] when there is no tier. */
-internal fun qualityText(quality: AudioQuality?, standard: String): String = when (quality) {
+fun qualityText(quality: AudioQuality?, standard: String): String = when (quality) {
     null -> standard
     AudioQuality.HR -> "Hi-Res"
     else -> quality.label
@@ -1699,9 +1336,9 @@ internal fun qualityText(quality: AudioQuality?, standard: String): String = whe
 
 /** The text inside the bottom-centre quality button; also the anchor content the quality menu cross-fades from. */
 @Composable
-internal fun QualityButtonLabel(quality: AudioQuality?, onColor: Color, modifier: Modifier = Modifier) {
+fun QualityButtonLabel(quality: AudioQuality?, onColor: Color, modifier: Modifier = Modifier) {
     Text(
-        text = qualityText(quality, stringResource(R.string.music_quality_standard)),
+        text = qualityText(quality, stringResource(Res.string.music_quality_standard)),
         color = quality?.color ?: onColor.copy(alpha = 0.85f),
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,

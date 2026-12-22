@@ -28,24 +28,6 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Sound quality tiers shown on a music card, lowest to highest (below [HQ] is standard quality: no mark):
- * - [HQ] (blue): lossy at 256 kbps or more (e.g. ogg / mp3 at 320 kbps)
- * - [SQ] (green): lossless (flac and the like) that is not Hi-Res
- * - [HR] (gold): lossless with 24 bit or more and a sample rate of 96 kHz or more (Hi-Res)
- * The codes are stored on disk; they changed meaning with the 2nd cache file, so keep them stable from here.
- */
-enum class AudioQuality(val code: Int, val label: String, val color: Color) {
-    HQ(1, "HQ", Color(0xFF4DA3FF)),
-    SQ(2, "SQ", Color(0xFF34C759)),
-    HR(3, "HR", Color(0xFFFFC53D)),
-    ;
-
-    companion object {
-        fun fromCode(code: Int): AudioQuality? = entries.firstOrNull { it.code == code }
-    }
-}
-
 /** What is known about an audio stream before it is judged; 0 / empty mean "not known". [bitrate] is bit/s. */
 data class AudioFacts(
     val mime: String = "",

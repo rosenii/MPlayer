@@ -34,40 +34,6 @@ private const val MAX_LYRICS_FILE_BYTES = 2L * 1024L * 1024L
 private const val MAX_ID3_TAG_BYTES = 8 * 1024 * 1024
 private const val MAX_FLAC_BLOCK_BYTES = 16 * 1024 * 1024
 
-/** One sung word (or syllable) of a line; times are absolute, in ms. */
-@Immutable
-internal data class LyricWord(val startMs: Long, val endMs: Long, val text: String)
-
-/**
- * One line of lyrics. [timeMs] is 0 when the lyrics carry no timestamps. [words] is empty for line-synced lyrics;
- * with word timing it holds the pieces of [text] in order (their texts add up to it, spaces included).
- * [translation] / [transliteration] are shown under the line, [background] is the backing vocal sung alongside it,
- * [voice] is 0 for the main singer and 1 for the second one of a duet (drawn on the other side).
- */
-@Immutable
-internal data class LyricLine(
-    val timeMs: Long,
-    val text: String,
-    val endMs: Long = 0L,
-    val words: List<LyricWord> = emptyList(),
-    val translation: String? = null,
-    val transliteration: String? = null,
-    val background: LyricLine? = null,
-    val voice: Int = 0,
-)
-
-/** What the lyrics panel has to show for the current track. */
-internal sealed interface LyricsState {
-    data object Loading : LyricsState
-    data object None : LyricsState
-
-    @Immutable
-    data class Ready(val lines: List<LyricLine>, val synced: Boolean) : LyricsState {
-        /** Whether any line carries word timing (the panel then fills the words progressively). */
-        val hasWords: Boolean = lines.any { it.words.isNotEmpty() }
-    }
-}
-
 private val LyricsCache = LruCache<String, LyricsState.Ready>(12)
 
 /**

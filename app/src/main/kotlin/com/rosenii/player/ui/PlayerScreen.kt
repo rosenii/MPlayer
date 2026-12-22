@@ -228,9 +228,7 @@ private const val LEVEL_ZONE_TOP = 0.25f
 private const val LEVEL_ZONE_BOTTOM = 0.75f
 private const val MAX_ZOOM = 4f
 
-// Control sizing (all circular glass buttons).
-internal val ButtonSize = 40.dp
-internal val ButtonIconSize = 22.dp
+// Control sizing (all circular glass buttons). ButtonSize / ButtonIconSize live in shared PlayerChrome.kt.
 private val SeekButtonSize = 54.dp
 private val PlayButtonSize = 70.dp
 private val PlayIconSize = 36.dp
@@ -1554,7 +1552,7 @@ private fun PlayerContent(
     }
     var showModeMenu by remember { mutableStateOf(false) }
     val modeAnchor = rememberGlassPopupAnchor()
-    val playModeLabels = PlayMode.entries.map { stringResource(it.labelRes) }
+    val playModeLabels = PlayMode.entries.map { it.label() }
 
     // The timer button beside the quality capsule, with the same choices as the "More" submenu.
     var showSleepMenu by remember { mutableStateOf(false) }
@@ -2033,7 +2031,11 @@ private fun PlayerContent(
                     },
                     isFavorite = isFavoriteNow,
                     downloadStatus = if (searchSong != null && mediaUri != null) {
-                        SongDownloader.statusOf(LazySong.streamOf(mediaUri).toString())
+                        when (SongDownloader.statusOf(LazySong.streamOf(mediaUri).toString())) {
+                            SongDownloader.Status.Downloading -> DownloadState.Downloading
+                            SongDownloader.Status.Done -> DownloadState.Done
+                            else -> DownloadState.Idle
+                        }
                     } else {
                         null
                     },
@@ -3349,69 +3351,6 @@ private fun BrightnessIcon() {
 /** The flat grey the video controls use instead of glass while a SurfaceView is the video renderer. */
 private val SolidButtonColor = Color(0xFF3A3A3C)
 
-/** A glass icon button, or (with [solid]) the same button in Miuix's blur-free fallback style. */
-@Composable
-internal fun PlayerIconButton(
-    solid: Boolean,
-    onClick: () -> Unit,
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
-    size: androidx.compose.ui.unit.Dp,
-    style: top.yukonga.miuix.kmp.material.GlassStyle,
-    modifier: Modifier = Modifier,
-    material: top.yukonga.miuix.kmp.material.GlassMaterial? = null,
-    shadow: top.yukonga.miuix.kmp.material.GlassShadow? = AppGlass.shadow(GlassShadows.Float),
-    content: @Composable () -> Unit,
-) {
-    // With [solid] (SurfaceView renderer) there is nothing to sample, so the button uses Miuix's own blur-free
-    // fallback (no backdrop): the same look as the popup menus, dialogs and sliders in that mode.
-    GlassIconButton(
-        onClick = onClick,
-        backdrop = if (solid) null else backdrop,
-        size = size,
-        style = style,
-        material = material,
-        shadow = shadow,
-        modifier = modifier,
-        content = content,
-            stroke = AppGlass.buttonStroke(),
-            shape = AppGlass.shape((size) / 2),
-        )
-}
-
-/** A round glass button holding one Miuix symbol. */
-@Composable
-internal fun ControlButton(
-    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
-    description: String,
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    iconModifier: Modifier = Modifier,
-    tint: Color = Color.White,
-    style: top.yukonga.miuix.kmp.material.GlassStyle = AppGlass.style(true),
-    material: top.yukonga.miuix.kmp.material.GlassMaterial? = null,
-    solid: Boolean = false,
-) {
-    PlayerIconButton(
-        solid = solid,
-        onClick = onClick,
-        backdrop = backdrop,
-        size = ButtonSize,
-        style = style,
-        material = material,
-        shadow = AppGlass.shadow(GlassShadows.Float),
-        modifier = modifier,
-    ) {
-        // Size first, anchor-content marker last (the order Miuix documents).
-        Icon(
-            imageVector = icon.toImageVector(),
-            contentDescription = description,
-            tint = tint,
-            modifier = Modifier.size(ButtonIconSize).then(iconModifier),
-        )
-    }
-}
-
 /** "Exit full screen": four corner brackets pointing inwards (Miuix has no such symbol). */
 @Composable
 private fun ExitFullScreenIcon(description: String) {
@@ -3598,14 +3537,6 @@ private fun AudioScene() {
 
 private fun speedLabel(speed: Float): String =
     if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
-
-internal fun formatTime(ms: Long): String {
-    val totalSeconds = (ms / 1000).coerceAtLeast(0)
-    val h = totalSeconds / 3600
-    val m = (totalSeconds % 3600) / 60
-    val s = totalSeconds % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
-}
 
 @RequiresApi(Build.VERSION_CODES.O)
 private fun pipParams(ratio: Float, autoEnter: Boolean): PictureInPictureParams {

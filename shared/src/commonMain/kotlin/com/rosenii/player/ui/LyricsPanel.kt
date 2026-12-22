@@ -45,7 +45,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -55,7 +54,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rosenii.player.R
+import com.rosenii.player.resources.*
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -75,7 +75,7 @@ import kotlin.math.abs
  * of the panel and dim the neighbours; unsynced lyrics stay static. Tapping a synced line seeks there.
  */
 @Composable
-internal fun LyricsPanel(
+fun LyricsPanel(
     state: LyricsState,
     positionMs: Long,
     onSeek: (Long) -> Unit,
@@ -96,14 +96,14 @@ internal fun LyricsPanel(
 ) {
     when (state) {
         LyricsState.Loading -> LyricsMessage(
-            text = stringResource(R.string.music_lyrics_loading),
+            text = stringResource(Res.string.music_lyrics_loading),
             onColor = onColor,
             secondaryColor = secondaryColor,
             modifier = modifier,
         )
 
         LyricsState.None -> LyricsMessage(
-            text = stringResource(R.string.music_lyrics_empty),
+            text = stringResource(Res.string.music_lyrics_empty),
             onColor = onColor,
             secondaryColor = secondaryColor,
             modifier = modifier,
@@ -330,16 +330,17 @@ private fun LyricsList(
  * fills smoothly. Only read in a draw phase, so the frames do not recompose anything.
  */
 @Composable
-internal fun rememberSmoothPosition(positionMs: Long, playing: Boolean, enabled: Boolean): State<Long> {
+fun rememberSmoothPosition(positionMs: Long, playing: Boolean, enabled: Boolean): State<Long> {
     val smooth = remember { mutableLongStateOf(positionMs) }
     LaunchedEffect(positionMs, playing, enabled) {
         smooth.longValue = positionMs
         if (!playing || !enabled) return@LaunchedEffect
-        val anchorNanos = System.nanoTime()
+        var anchorNanos: Long? = null
         while (true) {
             withFrameNanos { now ->
+                if (anchorNanos == null) anchorNanos = now
                 // Never run far ahead of what the player last said.
-                val elapsedMs = ((now - anchorNanos) / 1_000_000L).coerceIn(0L, 700L)
+                val elapsedMs = ((now - anchorNanos!!) / 1_000_000L).coerceIn(0L, 700L)
                 smooth.longValue = positionMs + elapsedMs
             }
         }
@@ -421,7 +422,7 @@ private fun LyricLineItem(
  * lyric above the seek bar and in the floating bar (then with [maxLines] = 1).
  */
 @Composable
-internal fun LyricText(
+fun LyricText(
     line: LyricLine,
     active: Boolean,
     alpha: Float,

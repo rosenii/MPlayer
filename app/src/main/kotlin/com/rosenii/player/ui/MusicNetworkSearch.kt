@@ -50,9 +50,6 @@ data class NetworkSong(
     val coverUrl: String?,
 )
 
-/** What comes after the results shown: Idle = the next page can be asked for. */
-enum class MoreResults { Idle, Loading, Failed, End }
-
 /** The state of one bound site while the music page is searched. */
 sealed interface SiteSearch {
     data object Loading : SiteSearch
@@ -233,17 +230,6 @@ private fun LazyListScope.networkSongItems(
                 }
                 if (chunk.size < 2) Spacer(modifier = Modifier.weight(1f))
             }
-        }
-    }
-}
-
-@Composable
-internal fun NetworkInfoCard(text: String, loading: Boolean = false) {
-    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
-        if (loading) {
-            BasicComponent(title = text, endActions = { InfiniteProgressIndicator() })
-        } else {
-            BasicComponent(title = text)
         }
     }
 }

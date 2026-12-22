@@ -107,7 +107,7 @@ object MusicPluginEngine {
     private const val LYRIC_TIMEOUT_MS = 20_000L
 
     /** Line that separates a song's LRC from the plugin's translation LRC in the lyrics text kept for it. */
-    const val TRANSLATION_MARK = "[x-translation]"
+    const val TRANSLATION_MARK = com.rosenii.player.ui.LYRIC_TRANSLATION_MARK
     /** Longest lyric text kept (the lyrics file reader allows 2 MB). */
     private const val MAX_LYRIC_CHARS = 1_000_000
     /** Largest HTTP answer a plugin gets (as text). */

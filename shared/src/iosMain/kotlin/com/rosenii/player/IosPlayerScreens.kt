@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,13 +47,27 @@ import com.rosenii.player.library.LocalMedia
 import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.resources.*
+import com.rosenii.player.ui.DefaultBase
+import com.rosenii.player.ui.LyricLine
+import com.rosenii.player.ui.LyricsState
+import com.rosenii.player.ui.MusicPlayerScreen
+import com.rosenii.player.ui.PlayMode
+import com.rosenii.player.ui.QueueEntry
+import com.rosenii.player.ui.TrackInfo
+import com.rosenii.player.ui.decodeArtwork
+import com.rosenii.player.ui.variantsOf
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.readBytes
+import kotlinx.cinterop.reinterpret
 import com.rosenii.player.ui.ShellHost
-import com.rosenii.player.ui.SharedMusicPlayerContent
-import com.rosenii.player.ui.SharedMusicTransport
 import com.rosenii.player.ui.SharedVideoControls
 import com.rosenii.player.ui.TimedText
+import com.rosenii.player.ui.parseLyrics
 import com.rosenii.player.ui.TimedTextLine
 import com.rosenii.player.ui.effect.BgEffectBackground
+import com.rosenii.player.ui.GlassSlider
 import com.rosenii.player.ui.formatDuration
 import org.jetbrains.compose.resources.stringResource
 import platform.UIKit.UIApplication
@@ -82,6 +97,32 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private enum class IosVideoAspect(val ratio: Float? = null, val label: String? = null) {
+    Original,
+    Fill,
+    Crop,
+    Ratio16x9(16f / 9f, "16:9"),
+    Ratio4x3(4f / 3f, "4:3"),
+    Ratio21x9(21f / 9f, "21:9"),
+    Ratio1x1(1f, "1:1"),
+    ;
+
+    val gravity: Int
+        get() = when (this) {
+            Fill -> 1
+            Crop -> 2
+            else -> 0
+        }
+
+    companion object {
+        fun fromDefault(value: Int): IosVideoAspect = when (value) {
+            1 -> Fill
+            2 -> Crop
+            else -> Original
+        }
+    }
+}
+
 private val PlayerSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 private val PlayerSpeedLabels = listOf("0.5×", "0.75×", "1.0×", "1.25×", "1.5×", "2.0×")
 private val SleepChoices = listOf(0, 15, 30, 45, 60, 90, 120)
@@ -106,6 +147,7 @@ fun IosPlayerScreen(
     val track = playback.currentTrack
     var showMore by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
+    var videoAspect by remember(track?.id) { mutableStateOf(IosVideoAspect.fromDefault(state.playbackSettings.defaultAspect)) }
     var showSleep by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
@@ -137,6 +179,12 @@ fun IosPlayerScreen(
             MediaStorage.readText(path)?.let { raw -> TimedText.parse(raw) }
         } ?: emptyList()
     }
+    // The same parser as Android (word timing, translation, background vocals). Only for .lrc files:
+    // .srt / .vtt sidecars are subtitles and stay with TimedText.
+    val songLyrics = remember(local?.lyricsPath, local?.sizeBytes) {
+        local?.lyricsPath?.takeIf { it.endsWith(".lrc", ignoreCase = true) }
+            ?.let { path -> MediaStorage.readText(path)?.let(::parseLyrics) }
+    }
 
     DisposableEffect(track.id, state.playbackSettings.keepScreenOn, state.audioOnly) {
         val keepOn = track.isVideo && !state.audioOnly && state.playbackSettings.keepScreenOn
@@ -152,20 +200,24 @@ fun IosPlayerScreen(
             track = track,
             artwork = artwork,
             timedLines = timedLines,
+            songLyrics = songLyrics,
             scrubbing = scrubbing,
             onScrubbing = { scrubbing = it },
             onBack = onBack,
             onMore = { showMore = true },
-            onQueue = { showQueue = true },
+            queueMode = showQueue,
+            onQueueClick = { showQueue = !showQueue },
             onSleep = { showSleep = true },
             onInfo = { showInfo = true },
             remainingSleep = state.remainingMinutes,
+            backdrop = backdrop,
         )
     } else {
         IosVideoPlayerContent(
             state = state,
             track = track,
             timedLines = timedLines,
+            aspect = videoAspect,
             scrubbing = scrubbing,
             onScrubbing = { scrubbing = it },
             onBack = onBack,
@@ -181,6 +233,8 @@ fun IosPlayerScreen(
         state = state,
         track = track,
         isVideo = track.isVideo,
+        aspect = videoAspect,
+        onAspectChange = { videoAspect = it },
         hasPlaylistAction = currentFile != null,
         onDismiss = { showMore = false },
         onQueue = {
@@ -215,7 +269,7 @@ fun IosPlayerScreen(
         }
     }
     IosQueueSheet(
-        show = showQueue && live == null,
+        show = showQueue && live == null && !musicLayout,
         backdrop = backdrop,
         playback = playback,
         onDismiss = { showQueue = false },
@@ -358,6 +412,7 @@ private fun IosVideoPlayerContent(
     state: IosAppState,
     track: IosTrack,
     timedLines: List<TimedTextLine>,
+    aspect: IosVideoAspect,
     scrubbing: Float?,
     onScrubbing: (Float?) -> Unit,
     onBack: () -> Unit,
@@ -418,11 +473,24 @@ private fun IosVideoPlayerContent(
         }
     }
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        IosVideoSurface(
-            player = playback.player,
-            aspect = state.playbackSettings.defaultAspect,
-            modifier = Modifier.fillMaxSize(),
-        )
+        BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val ratio = aspect.ratio
+            if (ratio == null) {
+                IosVideoSurface(
+                    player = playback.player,
+                    aspect = aspect.gravity,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(modifier = Modifier.aspectRatio(ratio), contentAlignment = Alignment.Center) {
+                    IosVideoSurface(
+                        player = playback.player,
+                        aspect = 0,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -486,73 +554,139 @@ private fun IosVideoPlayerContent(
     }
 }
 
+@OptIn(ExperimentalForeignApi::class)
+private fun platform.Foundation.NSData.toByteArray(): ByteArray {
+    val size = length.toInt()
+    val result = ByteArray(size)
+    if (size > 0) {
+        val source = bytes ?: return result
+        source.reinterpret<ByteVar>().readBytes(size).copyInto(result)
+    }
+    return result
+}
+
+private fun IosPlayMode.toSharedPlayMode(): PlayMode = when (this) {
+    IosPlayMode.Shuffle -> PlayMode.Shuffle
+    IosPlayMode.RepeatOne -> PlayMode.RepeatOne
+    else -> PlayMode.Sequential
+}
+
+private fun PlayMode.toIosPlayMode(): IosPlayMode = when (this) {
+    PlayMode.Shuffle -> IosPlayMode.Shuffle
+    PlayMode.RepeatOne -> IosPlayMode.RepeatOne
+    PlayMode.Sequential -> IosPlayMode.RepeatAll
+}
+
 @Composable
 private fun IosMusicPlayerContent(
     state: IosAppState,
     track: IosTrack,
     artwork: platform.Foundation.NSData?,
     timedLines: List<TimedTextLine>,
+    songLyrics: LyricsState.Ready?,
     scrubbing: Float?,
     onScrubbing: (Float?) -> Unit,
     onBack: () -> Unit,
     onMore: () -> Unit,
-    onQueue: () -> Unit,
+    queueMode: Boolean,
+    onQueueClick: () -> Unit,
     onSleep: () -> Unit,
     onInfo: () -> Unit,
     remainingSleep: Int,
+    backdrop: Backdrop,
 ) {
     val playback = state.playback
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val duration = if (playback.durationMs > 0L) playback.durationMs else track.durationMs
-    SharedMusicPlayerContent(
+    val bitmap: ImageBitmap? = remember(track.id, artwork) {
+        artwork?.let { runCatching { decodeArtwork(it.toByteArray()) }.getOrNull() }
+    }
+    val palette = remember(bitmap) { variantsOf(DefaultBase) }
+    val info = remember(track.id, bitmap, track.artist, track.album) {
+        TrackInfo(
+            artist = track.artist,
+            album = track.album,
+            artwork = bitmap,
+            base = DefaultBase,
+            palette = palette,
+            bottomEdge = palette.take(3),
+            rightEdge = palette.take(3),
+        )
+    }
+    val lyrics = remember(songLyrics, timedLines, playback.status) {
+        when {
+            songLyrics != null -> songLyrics
+            timedLines.isNotEmpty() -> LyricsState.Ready(
+                lines = timedLines.map { LyricLine(it.startMs, it.text, it.endMs) },
+                synced = timedLines.any { it.startMs > 0L },
+            )
+            playback.status == PlayStatus.Loading -> LyricsState.Loading
+            else -> LyricsState.None
+        }
+    }
+    val queueEntries = remember(playback.queue) {
+        playback.queue.map { QueueEntry(key = it.id, uri = it.url, title = it.title, artist = it.artist) }
+    }
+    val localFile = track.localFileName
+    val isFavorite = localFile?.let { state.collections.isFavorite(it) } == true
+    val toggleFavorite: (() -> Unit)? = localFile?.let { name ->
+        { state.collections.toggleFavorite(name, nowMs()) }
+    }
+    val speedLabel = remember(playback.speed) {
+        if (playback.speed % 1f == 0f) "${playback.speed.toInt()}x" else "${playback.speed}x"
+    }
+    val playMode = playback.playMode.toSharedPlayMode()
+    MusicPlayerScreen(
         title = track.title,
-        artist = track.artist ?: track.album,
-        isDark = isDark,
+        info = info,
+        lyrics = lyrics,
+        effects = state.layout.musicEffects,
         isPlaying = playback.status == PlayStatus.Playing,
-        isLoading = playback.status == PlayStatus.Loading,
-        error = if (playback.status == PlayStatus.Failed) playback.error else null,
+        loading = playback.status == PlayStatus.Loading,
         positionMs = playback.positionMs,
         durationMs = duration,
         knownDuration = duration > 0L,
         dragFraction = scrubbing,
-        lyrics = timedLines,
-        onLyricClick = { playback.seekToMs(it) },
-        onScrub = onScrubbing,
-        onScrubFinished = {
+        onSeekDrag = onScrubbing,
+        onSeekFinished = {
             val fraction = scrubbing
             if (fraction != null && duration > 0L) playback.seekToMs((fraction * duration).toLong())
             onScrubbing(null)
         },
+        onSeekTo = { playback.seekToMs(it) },
         onTogglePlay = playback::toggle,
+        hasNext = playback.currentIndex < playback.queue.lastIndex,
         onPrevious = playback::previous,
         onNext = playback::next,
-        onBack = onBack,
-        onMore = onMore,
-        onQueue = onQueue,
-        onSleep = onSleep,
-        onInfo = onInfo,
-        onCyclePlayMode = playback::cyclePlayMode,
-        remainingSleepMinutes = remainingSleep,
-        flowBackground = state.layout.musicFlowBackground,
-        miniLyrics = state.layout.musicMiniLyrics,
-        artwork = { modifier ->
-            val coverModifier = modifier.clip(RoundedCornerShape(24.dp))
-            if (artwork != null) {
-                IosArtworkView(data = artwork, modifier = coverModifier)
-            } else {
-                Box(
-                    modifier = coverModifier.background(MiuixTheme.colorScheme.surface),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier.size(84.dp),
-                    )
-                }
-            }
-        },
+        volume = playback.volume,
+        onVolumeChange = playback::setVolume,
+        onVolumeFinished = {},
+        queueSize = queueEntries.size,
+        queueMode = queueMode,
+        onQueueClick = onQueueClick,
+        queue = queueEntries,
+        queueIndex = playback.currentIndex.coerceAtLeast(0),
+        onQueueItemClick = playback::playIndex,
+        onQueueMove = playback::moveTrack,
+        onQueueRemove = { indices -> playback.removeTracks(indices.toSet()) },
+        isFavorite = isFavorite,
+        onToggleFavorite = toggleFavorite,
+        playMode = playMode,
+        onPlayModeChange = { playback.playMode = it.toIosPlayMode() },
+        speedText = speedLabel,
+        onSpeedClick = {},
+        speedButtonModifier = Modifier,
+        speedContentModifier = Modifier,
+        sleepTimerVisible = remainingSleep > 0,
+        onSleepTimerClick = onSleep,
+        onModeClick = { playback.cyclePlayMode() },
+        onMoreClick = onMore,
+        moreButtonModifier = Modifier,
+        moreContentModifier = Modifier,
+        backdrop = backdrop,
+        backdropModifier = Modifier.layerBackdrop(backdrop),
+        darkTheme = isDark,
+        onClose = onBack,
     )
 }
 
@@ -563,6 +697,8 @@ private fun IosPlayerMoreSheet(
     state: IosAppState,
     track: IosTrack,
     isVideo: Boolean,
+    aspect: IosVideoAspect,
+    onAspectChange: (IosVideoAspect) -> Unit,
     hasPlaylistAction: Boolean,
     onDismiss: () -> Unit,
     onQueue: () -> Unit,
@@ -572,11 +708,14 @@ private fun IosPlayerMoreSheet(
 ) {
     val playback = state.playback
     val speedIndex = PlayerSpeeds.indexOfFirst { kotlin.math.abs(it - playback.speed) < 0.01f }.coerceAtLeast(0)
-    val aspectItems = listOf(
-        stringResource(Res.string.player_aspect_original),
-        stringResource(Res.string.player_aspect_fill),
-        stringResource(Res.string.player_aspect_crop),
-    )
+    val aspectItems = IosVideoAspect.entries.map { mode ->
+        when (mode) {
+            IosVideoAspect.Original -> stringResource(Res.string.player_aspect_original)
+            IosVideoAspect.Fill -> stringResource(Res.string.player_aspect_fill)
+            IosVideoAspect.Crop -> stringResource(Res.string.player_aspect_crop)
+            else -> mode.label ?: ""
+        }
+    }
     GlassBottomSheet(
         material = com.rosenii.player.ui.AppGlass.sheetMaterial(),
         stroke = com.rosenii.player.ui.AppGlass.sheetStroke(),
@@ -598,11 +737,21 @@ private fun IosPlayerMoreSheet(
                     GlassDropdownPreference(
                         title = stringResource(Res.string.player_aspect_ratio),
                         items = aspectItems,
-                        selectedIndex = state.playbackSettings.defaultAspect,
-                        onSelectedIndexChange = {
-                            state.updatePlaybackSettings(state.playbackSettings.copy(defaultAspect = it.coerceIn(0, 2)))
-                        },
+                        selectedIndex = aspect.ordinal,
+                        onSelectedIndexChange = { onAspectChange(IosVideoAspect.entries.getOrElse(it) { IosVideoAspect.Original }) },
                         backdrop = backdrop,
+                    )
+                    BasicComponent(
+                        title = stringResource(Res.string.player_volume),
+                        summary = "${(playback.volume * 100).toInt()}%",
+                    )
+                    GlassSlider(
+                        fraction = playback.volume,
+                        onFractionChange = playback::setVolume,
+                        onFractionChangeFinished = {},
+                        backdrop = backdrop,
+                        style = com.rosenii.player.ui.AppGlass.style(MiuixTheme.colorScheme.background.luminance() < 0.5f),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
                     )
                     SwitchPreference(
                         title = stringResource(Res.string.player_audio_only),
@@ -614,6 +763,11 @@ private fun IosPlayerMoreSheet(
                         title = stringResource(Res.string.ios_loop_video),
                         checked = state.playbackSettings.loopVideo,
                         onCheckedChange = { state.updatePlaybackSettings(state.playbackSettings.copy(loopVideo = it)) },
+                    )
+                    SwitchPreference(
+                        title = stringResource(Res.string.player_keep_screen_on),
+                        checked = state.playbackSettings.keepScreenOn,
+                        onCheckedChange = { state.updatePlaybackSettings(state.playbackSettings.copy(keepScreenOn = it)) },
                     )
                 }
                 BasicComponent(

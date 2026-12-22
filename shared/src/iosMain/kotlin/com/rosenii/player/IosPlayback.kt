@@ -99,6 +99,10 @@ class IosPlaybackManager {
     var speed by mutableFloatStateOf(1f)
         private set
 
+    /** Player volume (0..1); the shared player sliders write this. */
+    var volume by mutableFloatStateOf(1f)
+        private set
+
     var status by mutableStateOf(PlayStatus.Idle)
         private set
 
@@ -203,6 +207,17 @@ class IosPlaybackManager {
         playQueue(listOf(track), 0, startMs, autoplay)
     }
 
+    /** Tapping a row of the shared play queue: starts it when another item is current, otherwise resumes. */
+    fun playIndex(index: Int) {
+        if (index !in queue.indices) return
+        if (index == currentIndex) {
+            if (status != PlayStatus.Playing) play()
+        } else {
+            currentIndex = index
+            loadCurrent(autoplay = true)
+        }
+    }
+
     /** Inserts [tracks] right after the current item (or starts them when nothing is loaded). */
     fun playNext(tracks: List<IosTrack>) {
         val clean = tracks.filter { it.url.isNotBlank() }
@@ -303,6 +318,11 @@ class IosPlaybackManager {
         speed = value.coerceIn(0.25f, 3f)
         if (status == PlayStatus.Playing) player.rate = speed
         updateNowPlaying(force = true)
+    }
+
+    fun setVolume(value: Float) {
+        volume = value.coerceIn(0f, 1f)
+        player.volume = volume
     }
 
     fun cyclePlayMode() {

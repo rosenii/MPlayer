@@ -40,10 +40,14 @@ import com.rosenii.player.resources.music_search_searching
 import com.rosenii.player.resources.music_search_sites
 import com.rosenii.player.resources.search_empty
 import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.ui.MoreResults
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.pages.BindSiteGroup
 import com.rosenii.player.ui.pages.BindSiteItem
-import com.rosenii.player.ui.pages.SearchResultsTopGap
+import com.rosenii.player.ui.pages.SearchPageResult
+import com.rosenii.player.ui.pages.SearchResultSong
+import com.rosenii.player.ui.pages.SearchSourceItem
+import com.rosenii.player.ui.pages.SharedMusicSearchResults
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -97,23 +101,9 @@ fun IosAppState.audioPlugins(): List<Pair<Subscription, MusicPlugin>> = buildLis
     }
 }
 
-private sealed interface IosSiteResult {
-    data object Loading : IosSiteResult
-    data class Done(val videos: List<CmsVideo>) : IosSiteResult
-    data object Failed : IosSiteResult
-}
+private data class IosAudioPayload(val source: MusicFreeClient.Source, val song: MusicFreeClient.Song)
 
-private sealed interface IosAudioResult {
-    data object Loading : IosAudioResult
-    data class Done(val source: MusicFreeClient.Source, val songs: List<MusicFreeClient.Song>) : IosAudioResult
-    data class Failed(val message: String) : IosAudioResult
-}
-
-/**
- * Music search results: local library first, then every bound VOD site's search and every enabled MusicFree
- * plugin's search. Bound sites use the same shared [CmsCatalog] as VOD pages; plugins use [MusicFreeClient].
- * Tapping a result resolves its stream and starts the queue, then opens the shared player.
- */
+/** The music page search bound to the shared Android search UI and logic (本地 / 音源 / 站点 tabs). */
 @Composable
 fun IosMusicSearchResults(
     state: IosAppState,
@@ -124,170 +114,112 @@ fun IosMusicSearchResults(
     onPlayLocal: (MediaEntry) -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
-    if (query.isBlank()) return
-    val results = remember(query, library) { library.search(query) }
     val sites = remember(state.boundSiteKeys, state.network.subscriptions.entries) { state.boundSites() }
     val plugins = remember(state.network.subscriptions.entries) { state.audioPlugins() }
-    val siteStates = remember(query, sites) { mutableStateMapOf<String, IosSiteResult>() }
-    val audioStates = remember(query, plugins) { mutableStateMapOf<String, IosAudioResult>() }
-    LaunchedEffect(query, sites, plugins) {
-        coroutineScope {
-            sites.forEach { bound ->
-                launch {
-                    val result = runCatching {
-                        val url = CmsCatalog.url(bound.site.api, 1, query = query)
-                        val raw = state.network.fetchText(url)
-                        val page = withContext(Dispatchers.Default) { CmsCatalog.parse(raw, 1) }
-                        page.videos
-                    }
-                    siteStates[bound.key] = result.fold(
-                        onSuccess = { IosSiteResult.Done(it) },
-                        onFailure = { IosSiteResult.Failed },
-                    )
-                }
-            }
-            plugins.forEach { (subscription, plugin) ->
-                launch {
-                    val key = "${subscription.id}:${plugin.pluginKey}"
-                    val result = runCatching<IosAudioResult> {
-                        val source = state.network.musicClient.load(subscription, plugin)
-                        val page = state.network.musicClient.search(source, query, 1)
-                        IosAudioResult.Done(source, page.songs)
-                    }
-                    audioStates[key] = result.getOrElse { IosAudioResult.Failed(it.message ?: "") }
-                }
-            }
-        }
+    val siteSources = remember(sites) { sites.map { SearchSourceItem(it.key, it.name) } }
+    val audioSources = remember(plugins) {
+        plugins.map { (subscription, plugin) -> SearchSourceItem("${subscription.id}:${plugin.pluginKey}", plugin.name) }
     }
-
     val scope = rememberCoroutineScope()
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val contentTop = topInset + SearchResultsTopGap + 12.dp
-    val columns = com.rosenii.player.ui.windowGridColumns()
-    val anyNetworkLoading = sites.any { siteStates[it.key] == null || siteStates[it.key] is IosSiteResult.Loading } ||
-        plugins.any { (subscription, plugin) ->
-            val key = "${subscription.id}:${plugin.pluginKey}"
-            audioStates[key] == null || audioStates[key] is IosAudioResult.Loading
-        }
-    val noResults = results.isEmpty() && sites.all {
-        val state = siteStates[it.key]
-        state is IosSiteResult.Done && state.videos.isEmpty()
-    } && plugins.all { (subscription, plugin) ->
-        val state = audioStates["${subscription.id}:${plugin.pluginKey}"]
-        state is IosAudioResult.Done && state.songs.isEmpty()
-    } && !anyNetworkLoading
-    LazyColumn(
+    SharedMusicSearchResults(
+        query = query,
         state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = contentTop, bottom = 24.dp),
-    ) {
-        if (results.isNotEmpty()) {
-            item(key = "music-search-local-title") { SmallTitle(text = stringResource(Res.string.music_search_local)) }
-            mediaItems(columns = columns, entries = results, layout = layout, onClick = onPlayLocal)
-        }
-        if (sites.isNotEmpty()) {
-            item(key = "music-search-sites-title") { SmallTitle(text = stringResource(Res.string.music_search_sites)) }
-            sites.forEach { bound ->
-                when (val current = siteStates[bound.key] ?: IosSiteResult.Loading) {
-                    IosSiteResult.Loading -> item(key = "site-loading:${bound.key}") {
-                        Card(modifier = Modifier.padding(horizontal = com.rosenii.player.ui.PageHorizontalPadding).padding(bottom = 8.dp)) {
-                            BasicComponent(title = "${bound.name} · ${stringResource(Res.string.music_search_searching)}", endActions = { InfiniteProgressIndicator() })
-                        }
+        layout = layout,
+        library = library,
+        hasMediaPermission = true,
+        siteSources = siteSources,
+        audioSources = audioSources,
+        searchSite = { source, keyword, page ->
+            val bound = sites.firstOrNull { it.key == source.key }
+            if (bound == null) {
+                SearchPageResult.Failed()
+            } else {
+                runCatching<SearchPageResult> {
+                    val url = CmsCatalog.url(bound.site.api, page, query = keyword)
+                    val raw = state.network.fetchText(url)
+                    val parsed = CmsCatalog.parse(raw, page)
+                    val songs = parsed.videos.map { video ->
+                        SearchResultSong(
+                            entry = MediaEntry(
+                                id = video.id.hashCode().toLong(),
+                                uri = "netsearch:${source.key}:${video.id}",
+                                fileName = video.title,
+                                title = video.title,
+                                artist = null,
+                                album = null,
+                                durationMs = 0L,
+                                dateAddedMs = 0L,
+                                sizeBytes = 0L,
+                                mimeType = null,
+                                folderPath = source.name,
+                                folderName = source.name,
+                                isVideo = false,
+                            ),
+                            payload = video,
+                        )
                     }
-
-                    IosSiteResult.Failed -> item(key = "site-failed:${bound.key}") {
-                        Card(modifier = Modifier.padding(horizontal = com.rosenii.player.ui.PageHorizontalPadding).padding(bottom = 8.dp)) {
-                            BasicComponent(title = bound.name, summary = stringResource(Res.string.music_search_failed))
-                        }
+                    SearchPageResult.Done(
+                        songs,
+                        if (parsed.more && songs.isNotEmpty()) MoreResults.Idle else MoreResults.End,
+                    )
+                }.getOrElse { SearchPageResult.Failed(it.message.orEmpty()) }
+            }
+        },
+        searchAudio = { source, keyword, page ->
+            val pair = plugins.firstOrNull { (subscription, plugin) ->
+                "${subscription.id}:${plugin.pluginKey}" == source.key
+            }
+            if (pair == null) {
+                SearchPageResult.Failed()
+            } else {
+                runCatching<SearchPageResult> {
+                    val loaded = state.network.musicClient.load(pair.first, pair.second)
+                    val result = state.network.musicClient.search(loaded, keyword, page)
+                    val songs = result.songs.map { song ->
+                        SearchResultSong(song.entry, payload = IosAudioPayload(loaded, song))
                     }
-
-                    is IosSiteResult.Done -> {
-                        items(current.videos, key = { "site-song:${bound.key}:${it.id}" }) { video ->
-                            Card(modifier = Modifier.padding(horizontal = com.rosenii.player.ui.PageHorizontalPadding).padding(bottom = 8.dp)) {
-                                BasicComponent(
-                                    title = video.title,
-                                    summary = listOfNotNull(bound.name, video.remarks.takeIf { it.isNotBlank() }).joinToString(" · "),
-                                    onClick = {
-                                        val line = video.sources.firstOrNull { source ->
-                                            source.episodes.any { (_, url) -> SubscriptionContent.remote(url) }
-                                        }
-                                        val episodes = line?.episodes?.filter { (_, url) -> SubscriptionContent.remote(url) }.orEmpty()
-                                        if (episodes.isNotEmpty()) {
-                                            val tracks = episodes.map { (episode, url) ->
-                                                remoteIosTrack(
-                                                    url,
-                                                    listOf(video.title, episode).filter { it.isNotBlank() }.joinToString(" · "),
-                                                    false,
-                                                )
-                                            }
-                                            state.playQueue(tracks, 0)
-                                            onOpenPlayer()
-                                        }
-                                    },
-                                )
-                            }
-                        }
+                    SearchPageResult.Done(
+                        songs,
+                        if (result.end || songs.isEmpty()) MoreResults.End else MoreResults.Idle,
+                    )
+                }.getOrElse { SearchPageResult.Failed(it.message.orEmpty()) }
+            }
+        },
+        onPlayLocal = onPlayLocal,
+        onPlaySite = { _, song, _ ->
+            val video = song.payload as? CmsVideo
+            if (video != null) {
+                val line = video.sources.firstOrNull { source ->
+                    source.episodes.any { (_, url) -> SubscriptionContent.remote(url) }
+                }
+                val episodes = line?.episodes?.filter { (_, url) -> SubscriptionContent.remote(url) }.orEmpty()
+                if (episodes.isNotEmpty()) {
+                    val tracks = episodes.map { (episode, url) ->
+                        remoteIosTrack(
+                            url,
+                            listOf(video.title, episode).filter { it.isNotBlank() }.joinToString(" · "),
+                            false,
+                        )
                     }
+                    state.playQueue(tracks, 0)
+                    onOpenPlayer()
                 }
             }
-        }
-        if (plugins.isNotEmpty()) {
-            item(key = "music-search-audio-title") { SmallTitle(text = stringResource(Res.string.music_search_audio)) }
-            plugins.forEach { (subscription, plugin) ->
-                val key = "${subscription.id}:${plugin.pluginKey}"
-                when (val current = audioStates[key] ?: IosAudioResult.Loading) {
-                    IosAudioResult.Loading -> item(key = "audio-loading:$key") {
-                        Card(modifier = Modifier.padding(horizontal = com.rosenii.player.ui.PageHorizontalPadding).padding(bottom = 8.dp)) {
-                            BasicComponent(title = "${plugin.name} · ${stringResource(Res.string.music_search_searching)}", endActions = { InfiniteProgressIndicator() })
+        },
+        onPlayAudio = { _, song, _ ->
+            val payload = song.payload as? IosAudioPayload
+            if (payload != null) {
+                scope.launch {
+                    runCatching { state.network.musicClient.resolve(payload.source, payload.song) }
+                        .onSuccess { url ->
+                            state.playQueue(
+                                listOf(remoteIosTrack(url, payload.song.entry.title, false, payload.song.entry.artist)),
+                                0,
+                            )
+                            onOpenPlayer()
                         }
-                    }
-
-                    is IosAudioResult.Failed -> item(key = "audio-failed:$key") {
-                        Card(modifier = Modifier.padding(horizontal = com.rosenii.player.ui.PageHorizontalPadding).padding(bottom = 8.dp)) {
-                            BasicComponent(title = plugin.name, summary = current.message.ifBlank { stringResource(Res.string.music_search_failed) })
-                        }
-                    }
-
-                    is IosAudioResult.Done -> {
-                        items(current.songs, key = { "audio-song:$key:${it.id}" }) { song ->
-                            Card(modifier = Modifier.padding(horizontal = com.rosenii.player.ui.PageHorizontalPadding).padding(bottom = 8.dp)) {
-                                BasicComponent(
-                                    title = song.entry.title,
-                                    summary = listOfNotNull(plugin.name, song.entry.artist).joinToString(" · "),
-                                    onClick = {
-                                        scope.launch {
-                                            runCatching { state.network.musicClient.resolve(current.source, song) }
-                                                .onSuccess { url ->
-                                                    state.playQueue(
-                                                        listOf(remoteIosTrack(url, song.entry.title, false, song.entry.artist)),
-                                                        0,
-                                                    )
-                                                    onOpenPlayer()
-                                                }
-                                                .onFailure {
-                                                    // A failed resolve leaves the result list on screen; the next tap retries.
-                                                }
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
                 }
             }
-        }
-        if (noResults) {
-            item(key = "music-search-empty") {
-                Card(modifier = Modifier.padding(horizontal = com.rosenii.player.ui.PageHorizontalPadding).padding(top = 12.dp)) {
-                    BasicComponent(title = stringResource(Res.string.search_empty))
-                }
-            }
-        } else if (results.isEmpty() && anyNetworkLoading) {
-            item(key = "music-search-loading") {
-                Card(modifier = Modifier.padding(horizontal = com.rosenii.player.ui.PageHorizontalPadding).padding(top = 12.dp)) {
-                    BasicComponent(title = stringResource(Res.string.music_search_searching), endActions = { InfiniteProgressIndicator() })
-                }
-            }
-        }
-    }
+        },
+    )
 }

@@ -396,3 +396,67 @@ fun SharedMusicTransport(
         }
     }
 }
+
+/** Shared player button sizes (formerly defined in Android's PlayerScreen.kt). */
+val ButtonSize: Dp = 40.dp
+val ButtonIconSize: Dp = 22.dp
+
+/** A glass icon button, or (with [solid]) the same button in Miuix's blur-free fallback style. */
+@Composable
+fun PlayerIconButton(
+    solid: Boolean,
+    onClick: () -> Unit,
+    backdrop: Backdrop?,
+    size: Dp,
+    style: GlassStyle,
+    modifier: Modifier = Modifier,
+    material: GlassMaterial? = null,
+    shadow: GlassShadow? = AppGlass.shadow(GlassShadows.Float),
+    content: @Composable () -> Unit,
+) {
+    GlassIconButton(
+        onClick = onClick,
+        backdrop = if (solid) null else backdrop,
+        size = size,
+        style = style,
+        material = material,
+        shadow = shadow,
+        modifier = modifier,
+        content = content,
+        stroke = AppGlass.buttonStroke(),
+        shape = AppGlass.shape(size / 2),
+    )
+}
+
+/** A round glass button holding one Miuix symbol. */
+@Composable
+fun ControlButton(
+    icon: top.yukonga.miuix.kmp.symbol.VariableSymbol,
+    description: String,
+    backdrop: Backdrop?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
+    tint: Color = Color.White,
+    style: GlassStyle = AppGlass.style(true),
+    material: GlassMaterial? = null,
+    solid: Boolean = false,
+) {
+    PlayerIconButton(
+        solid = solid,
+        onClick = onClick,
+        backdrop = backdrop,
+        size = ButtonSize,
+        style = style,
+        material = material,
+        shadow = AppGlass.shadow(GlassShadows.Float),
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = icon.toImageVector(),
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(ButtonIconSize).then(iconModifier),
+        )
+    }
+}
