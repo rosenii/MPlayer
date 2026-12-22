@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -62,7 +63,7 @@ fun EmbyHeroChrome(
     /** Replaces the refresh button (Android: the「更多」button). */
     moreButton: (@Composable () -> Unit)? = null,
     /** Popup menus of the two slots, drawn outside the page content layer. */
-    menus: @Composable () -> Unit = {},
+    menus: @Composable BoxScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()

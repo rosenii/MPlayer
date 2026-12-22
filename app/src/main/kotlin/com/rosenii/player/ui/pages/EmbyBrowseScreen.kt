@@ -271,8 +271,6 @@ fun EmbyBrowseScreen(
     }
 }
 
-/** A site of the same subscription that has the title the detail page shows: [itemId] is the title's id on that site. */
-@Immutable
 /** A title for comparing across sites: lower case, letters and digits only. */
 fun normalizeVodTitle(title: String): String = title.lowercase().filter { it.isLetterOrDigit() }
 
