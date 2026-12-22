@@ -46,6 +46,7 @@ import com.rosenii.player.network.VodLive
 import com.rosenii.player.network.VodSite
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.*
+import com.rosenii.player.ui.HomeSwitcherSheet
 import com.rosenii.player.ui.AppGlass
 import com.rosenii.player.ui.AppFloatingBar
 import com.rosenii.player.ui.FloatingBarState
@@ -103,7 +104,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
@@ -1036,36 +1036,18 @@ private fun IosMainShell(
         }
 
         if (showHomeSwitcher) {
-            GlassBottomSheet(
-                material = AppGlass.sheetMaterial(),
-                stroke = AppGlass.sheetStroke(),
+            HomeSwitcherSheet(
                 show = true,
                 onDismissRequest = { showHomeSwitcher = false },
                 backdrop = backdrop,
-                title = stringResource(Res.string.home_switch_title),
-            ) {
-                val choose: (LibraryKind?) -> Unit = { kind ->
+                pages = homePages.pages,
+                current = homeKind,
+                onSelect = { kind ->
                     showHomeSwitcher = false
                     state.selectHomePage(kind)
                     selected = Destination.Home.ordinal
-                }
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-                    Card {
-                        IosHomeChoiceRow(
-                            title = stringResource(Res.string.home_default),
-                            selected = homeKind == null,
-                            onClick = { choose(null) },
-                        )
-                        homePages.pages.forEach { kind ->
-                            IosHomeChoiceRow(
-                                title = iosHomeKindLabel(kind),
-                                selected = homeKind == kind,
-                                onClick = { choose(kind) },
-                            )
-                        }
-                    }
-                }
-            }
+                },
+            )
         }
 
         if (searchExpanded) {
@@ -1319,33 +1301,6 @@ private fun IosPlayerFloatingBar(
         onPlayPause = { state.playback.toggle() },
         onSearch = onSearch,
         stacked = stacked,
-    )
-}
-
-@Composable
-private fun iosHomeKindLabel(kind: LibraryKind): String = when (kind) {
-    LibraryKind.Videos -> stringResource(Res.string.browse_videos)
-    LibraryKind.Music -> stringResource(Res.string.browse_music)
-    LibraryKind.Folders -> stringResource(Res.string.browse_folders)
-    LibraryKind.Images -> stringResource(Res.string.browse_images)
-    LibraryKind.Aggregate -> stringResource(Res.string.aggregate_title)
-    LibraryKind.Emby -> "Emby"
-}
-
-@Composable
-private fun IosHomeChoiceRow(title: String, selected: Boolean, onClick: () -> Unit) {
-    BasicComponent(
-        title = title,
-        onClick = onClick,
-        endActions = {
-            if (selected) {
-                Text(
-                    text = "\u2713",
-                    color = MiuixTheme.colorScheme.primary,
-                    fontSize = MiuixTheme.textStyles.body1.fontSize,
-                )
-            }
-        },
     )
 }
 

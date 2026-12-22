@@ -65,6 +65,7 @@ import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.VodLiveEntry
 import com.rosenii.player.network.VodSiteEntry
+import com.rosenii.player.ui.HomeSwitcherSheet
 import com.rosenii.player.ui.pages.BrowsePage
 import com.rosenii.player.ui.pages.HomePage
 import com.rosenii.player.ui.pages.NetworkPage
@@ -77,15 +78,12 @@ import com.rosenii.player.ui.pages.SearchResultsTopGap
 import com.rosenii.player.ui.pages.SubscriptionSearchResults
 import com.rosenii.player.ui.pages.subscriptionSearchGroups
 import com.rosenii.player.ui.pages.SettingsPage
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
@@ -687,43 +685,18 @@ fun MainShell(
             backdrop = backdrop,
         )
 
-        GlassBottomSheet(
-            material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),
+        HomeSwitcherSheet(
             show = showHomeSwitcher,
             onDismissRequest = { showHomeSwitcher = false },
             backdrop = backdrop,
-            title = stringResource(R.string.home_switch_title),
-        ) {
-            val choose: (LibraryKind?) -> Unit = { kind ->
+            pages = homePages.pages,
+            current = homeKind,
+            onSelect = { kind ->
                 showHomeSwitcher = false
                 onSelectHomePage(kind)
                 selectTab(Destination.Home.ordinal)
-            }
-            Column(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-                Card {
-                    HomeChoiceRow(
-                        title = stringResource(R.string.home_default),
-                        selected = homeKind == null,
-                        onClick = { choose(null) },
-                    )
-                    homePages.pages.forEach { kind ->
-                        HomeChoiceRow(
-                            title = if (kind == LibraryKind.Emby) "Emby" else stringResource(
-                                when (kind) {
-                                    LibraryKind.Videos -> R.string.browse_videos
-                                    LibraryKind.Music -> R.string.browse_music
-                                    LibraryKind.Folders, LibraryKind.Emby -> R.string.browse_folders
-                                    LibraryKind.Images -> R.string.browse_images
-                                    LibraryKind.Aggregate -> R.string.aggregate_title
-                                },
-                            ),
-                            selected = homeKind == kind,
-                            onClick = { choose(kind) },
-                        )
-                    }
-                }
-            }
-        }
+            },
+        )
 
         val manageFavorite = managingFavorite
         ManageDialog(
@@ -878,17 +851,3 @@ private fun Modifier.collapseIntoCover(progress: () -> Float): Modifier = this
         // Keeps the glass buttons' shadows from being clipped by an offscreen layer while fading.
         compositingStrategy = CompositingStrategy.ModulateAlpha
     }
-
-/** One choice of the bottom bar's switch-Home sheet; a check mark shows the one the Home tab shows now. */
-@Composable
-private fun HomeChoiceRow(title: String, selected: Boolean, onClick: () -> Unit) {
-    BasicComponent(
-        title = title,
-        onClick = onClick,
-        endActions = {
-            if (selected) {
-                Text(text = "\u2713", color = MiuixTheme.colorScheme.primary, fontSize = MiuixTheme.textStyles.body1.fontSize)
-            }
-        },
-    )
-}

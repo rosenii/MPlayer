@@ -45,15 +45,7 @@ class WebDavEndpoint private constructor(
             trustedCertSha256: String = "",
             rootPath: String = "/",
         ): WebDavEndpoint {
-            val text = address.trim()
-            val normalized = when {
-                text.startsWith("webdavs://", ignoreCase = true) -> "https://" + text.substring(10)
-                text.startsWith("webdav://", ignoreCase = true) -> "http://" + text.substring(9)
-                text.startsWith("davs://", ignoreCase = true) -> "https://" + text.substring(7)
-                text.startsWith("dav://", ignoreCase = true) -> "http://" + text.substring(6)
-                "://" !in text -> "http://$text"
-                else -> text
-            }
+            val normalized = WebDavListing.normalizeAddress(address, "http")
             val parsed = normalized.toHttpUrlOrNull()
                 ?: throw RemoteException(RemoteException.Reason.InvalidAddress, address)
             val user = username.ifBlank { parsed.username }
@@ -153,13 +145,7 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
     }
 
     private fun requireSuccess(code: Int) {
-        when (code) {
-            200, 207 -> Unit
-            401 -> throw RemoteException(RemoteException.Reason.Unauthorized)
-            403 -> throw RemoteException(RemoteException.Reason.Forbidden)
-            404 -> throw RemoteException(RemoteException.Reason.NotFound)
-            else -> throw RemoteException(RemoteException.Reason.Server, "HTTP $code")
-        }
+        WebDavListing.propfindError(code)?.let { throw it }
     }
 
     override suspend fun list(path: String): List<RemoteEntry> {
@@ -174,27 +160,18 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
 
     private fun parseMultiStatus(body: String, requestUrl: HttpUrl, parentPath: String): List<RemoteEntry> {
         val selfPath = Uri.decode(requestUrl.encodedPath).trim('/')
-        val result = ArrayList<RemoteEntry>()
-        WebDavListing.parse(body).forEachIndexed { index, item ->
-            val entryPath = item.path
-            val name = entryPath.substringAfterLast('/').ifBlank { item.displayName }
-            val isSelf = entryPath == selfPath ||
-                (index == 0 && item.isCollection && entryPath.substringAfterLast('/') == selfPath.substringAfterLast('/'))
-            // Hidden entries (".recycle", ".DS_Store") are never media.
-            if (!isSelf && name.isNotBlank() && !name.startsWith(".")) {
-                val childPath = if (parentPath.isEmpty()) name else "$parentPath/$name"
-                result += RemoteEntry(
-                    name = name,
-                    path = childPath,
-                    isDirectory = item.isCollection,
-                    sizeBytes = item.sizeBytes,
-                    modifiedMs = item.modifiedMs,
-                    mimeType = item.contentType?.substringBefore(';')?.trim(),
-                    url = if (item.isCollection) null else endpoint.urlFor(childPath, directory = false).toString(),
-                )
-            }
+        return WebDavListing.children(body, selfPath).map { (name, item) ->
+            val childPath = if (parentPath.isEmpty()) name else "$parentPath/$name"
+            RemoteEntry(
+                name = name,
+                path = childPath,
+                isDirectory = item.isCollection,
+                sizeBytes = item.sizeBytes,
+                modifiedMs = item.modifiedMs,
+                mimeType = item.contentType?.substringBefore(';')?.trim(),
+                url = if (item.isCollection) null else endpoint.urlFor(childPath, directory = false).toString(),
+            )
         }
-        return result
     }
 
     private companion object {

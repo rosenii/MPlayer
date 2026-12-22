@@ -3,6 +3,7 @@
 package com.rosenii.player
 
 import com.rosenii.player.network.WebDavListing
+import com.rosenii.player.network.WebDavResource
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -86,8 +87,9 @@ class IosNetworkStore(private val store: KeyValueStore) {
         var address = raw.trim().trimEnd('/')
         if (type == IosNetworkType.Ftp) return if ("://" in address) address else "ftp://$address"
         if (type == IosNetworkType.Smb) return if (address.startsWith("smb://", true)) address else "smb://$address"
+        if (type == IosNetworkType.WebDav) return WebDavListing.normalizeAddress(address, "https")
         if (!address.startsWith("http://", ignoreCase = true) && !address.startsWith("https://", ignoreCase = true)) {
-            address = if (type == IosNetworkType.Emby || type == IosNetworkType.OpenList) "http://$address" else "https://$address"
+            address = "http://$address"
         }
         return address
     }
@@ -222,25 +224,6 @@ internal fun percentEncode(text: String): String = buildString(text.length) {
     }
 }
 
-private fun percentDecode(text: String): String {
-    val bytes = ArrayList<Byte>()
-    var i = 0
-    while (i < text.length) {
-        if (text[i] == '%' && i + 2 < text.length) {
-            val value = text.substring(i + 1, i + 3).toIntOrNull(16)
-            if (value != null) {
-                bytes.add(value.toByte())
-                i += 3
-                continue
-            }
-        }
-        val piece = text[i].toString().encodeToByteArray()
-        for (b in piece) bytes.add(b)
-        i++
-    }
-    return bytes.toByteArray().decodeToString()
-}
-
 private fun encodePath(path: String): String = path.split('/').joinToString("/") { percentEncode(it) }
 
 private fun originOf(address: String): String = Regex("^(https?://[^/]+)", RegexOption.IGNORE_CASE).find(address)?.groupValues?.get(1) ?: address.trimEnd('/')
@@ -253,10 +236,11 @@ private suspend fun listWebDav(source: IosNetworkSource, url: String): List<IosR
         headers = auth + mapOf("Depth" to "1", "Content-Type" to "application/xml; charset=utf-8"),
         body = WebDavListing.PROPFIND_BODY,
     )
-    if (response.status !in 200..299) throw RuntimeException("WebDAV ${response.status}")
+    WebDavListing.propfindError(response.status)?.let { throw it }
     val origin = originOf(source.address)
     val requestUrl = url.trimEnd('/')
-    return WebDavListing.parse(response.text).mapNotNull { item ->
+    val selfPath = WebDavResource(requestUrl, "", 0L, 0L, null, true).path
+    return WebDavListing.children(response.text, selfPath).mapNotNull { (segment, item) ->
         val href = item.href.ifEmpty { return@mapNotNull null }
         val fullUrl = if (href.startsWith("http://", ignoreCase = true) || href.startsWith("https://", ignoreCase = true)) {
             href
@@ -266,8 +250,7 @@ private suspend fun listWebDav(source: IosNetworkSource, url: String): List<IosR
             "$requestUrl/$href"
         }
         if (!originOf(fullUrl).equals(origin, ignoreCase = true)) return@mapNotNull null
-        if (fullUrl.trimEnd('/') == requestUrl.trimEnd('/')) return@mapNotNull null
-        val rawName = item.displayName.ifEmpty { percentDecode(href.trimEnd('/').substringAfterLast('/')) }
+        val rawName = item.displayName.ifEmpty { segment }
         val isDir = item.isCollection || href.endsWith("/")
         val size = item.sizeBytes
         IosRemoteEntry(

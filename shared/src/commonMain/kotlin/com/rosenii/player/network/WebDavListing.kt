@@ -36,6 +36,9 @@ data class WebDavResource(
     private fun text(bytes: ByteArray, from: Int): String = bytes.decodeToString(from, from + 2)
 }
 
+/** A child of the listed directory; [name] is its last path segment, decoded. */
+data class WebDavChild(val name: String, val resource: WebDavResource)
+
 /** WebDAV request body and response parsing shared by all platforms; the HTTP calls stay with each platform. */
 object WebDavListing {
     const val PROPFIND_BODY = """<?xml version="1.0" encoding="utf-8"?>
@@ -46,6 +49,42 @@ object WebDavListing {
     )
     private val ENTITY = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);")
     private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+    /** Accepts dav(s):// and webdav(s):// spellings; an address without a scheme gets [defaultScheme]. */
+    fun normalizeAddress(address: String, defaultScheme: String): String {
+        val text = address.trim()
+        val scheme = text.substringBefore("://", "").lowercase()
+        val rest = text.substringAfter("://")
+        return when (scheme) {
+            "webdavs", "davs" -> "https://$rest"
+            "webdav", "dav" -> "http://$rest"
+            "" -> "$defaultScheme://$text"
+            else -> text
+        }
+    }
+
+    /** Null when [status] is a successful PROPFIND answer. */
+    fun propfindError(status: Int): RemoteException? {
+        val reason = when (status) {
+            200, 207 -> return null
+            401 -> RemoteException.Reason.Unauthorized
+            403 -> RemoteException.Reason.Forbidden
+            404 -> RemoteException.Reason.NotFound
+            else -> RemoteException.Reason.Server
+        }
+        return RemoteException(reason, "WebDAV HTTP $status")
+    }
+
+    /**
+     * Entries of a Depth: 1 answer without the directory itself and hidden entries.
+     * [selfPath] is the listed directory's decoded path without outer slashes.
+     */
+    fun children(xml: String, selfPath: String): List<WebDavChild> = parse(xml).mapIndexedNotNull { index, item ->
+        val name = item.path.substringAfterLast('/').ifBlank { item.displayName }
+        val isSelf = item.path == selfPath ||
+            (index == 0 && item.isCollection && item.path.substringAfterLast('/') == selfPath.substringAfterLast('/'))
+        if (isSelf || name.isBlank() || name.startsWith(".")) null else WebDavChild(name, item)
+    }
 
     /** Throws [RemoteException] when [xml] is not a multistatus document. */
     fun parse(xml: String): List<WebDavResource> {

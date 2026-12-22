@@ -2,6 +2,9 @@ package com.rosenii.player.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -9,9 +12,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.unit.dp
 import com.rosenii.player.KeyValueStore
 import com.rosenii.player.library.LibraryKind
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.aggregate_title
+import com.rosenii.player.resources.browse_folders
+import com.rosenii.player.resources.browse_images
+import com.rosenii.player.resources.browse_music
+import com.rosenii.player.resources.browse_videos
+import com.rosenii.player.resources.home_default
+import com.rosenii.player.resources.home_switch_title
+import org.jetbrains.compose.resources.stringResource
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * Pages the user made "the app's Home" from their More menu (Videos, Music, Folders), and which of them the Home tab
@@ -52,6 +71,58 @@ data class HomePages(
             return HomePages(pages, current?.takeIf { it in pages })
         }
     }
+}
+
+/** The bottom bar's switch-Home sheet: the regular Home plus every page in [pages]; a check mark shows [current]. */
+@Composable
+fun HomeSwitcherSheet(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    backdrop: Backdrop,
+    pages: List<LibraryKind>,
+    current: LibraryKind?,
+    onSelect: (LibraryKind?) -> Unit,
+) {
+    GlassBottomSheet(
+        material = AppGlass.sheetMaterial(),
+        stroke = AppGlass.sheetStroke(),
+        show = show,
+        onDismissRequest = onDismissRequest,
+        backdrop = backdrop,
+        title = stringResource(Res.string.home_switch_title),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                HomeChoiceRow(stringResource(Res.string.home_default), current == null) { onSelect(null) }
+                pages.forEach { kind ->
+                    HomeChoiceRow(homeKindLabel(kind), current == kind) { onSelect(kind) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun homeKindLabel(kind: LibraryKind): String = when (kind) {
+    LibraryKind.Videos -> stringResource(Res.string.browse_videos)
+    LibraryKind.Music -> stringResource(Res.string.browse_music)
+    LibraryKind.Folders -> stringResource(Res.string.browse_folders)
+    LibraryKind.Images -> stringResource(Res.string.browse_images)
+    LibraryKind.Aggregate -> stringResource(Res.string.aggregate_title)
+    LibraryKind.Emby -> "Emby"
+}
+
+@Composable
+private fun HomeChoiceRow(title: String, selected: Boolean, onClick: () -> Unit) {
+    BasicComponent(
+        title = title,
+        onClick = onClick,
+        endActions = {
+            if (selected) {
+                Text(text = "\u2713", color = MiuixTheme.colorScheme.primary, fontSize = MiuixTheme.textStyles.body1.fontSize)
+            }
+        },
+    )
 }
 
 /**
