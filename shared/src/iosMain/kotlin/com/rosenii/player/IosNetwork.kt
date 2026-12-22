@@ -2,6 +2,11 @@
 
 package com.rosenii.player
 
+import com.rosenii.player.network.OpenListClient
+import com.rosenii.player.network.OpenListHttp
+import com.rosenii.player.network.OpenListHttpResponse
+import com.rosenii.player.network.RemoteException
+import com.rosenii.player.network.normalizeOpenListAddress
 import com.rosenii.player.network.WebDavListing
 import com.rosenii.player.network.WebDavResource
 import androidx.compose.runtime.Immutable
@@ -11,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import com.rosenii.player.library.LocalMediaTypes
 import platform.Foundation.*
@@ -461,49 +467,44 @@ private suspend fun listEmby(source: IosNetworkSource, path: String, search: Str
     return parse(items)
 }
 
-private suspend fun openListToken(source: IosNetworkSource): String? {
-    if (source.username.isEmpty() && source.password.isEmpty()) return null
-    val response = iosHttp(
-        url = source.address.trimEnd('/') + "/api/auth/login",
-        method = "POST",
-        headers = mapOf("Content-Type" to "application/json"),
-        body = """{"username":${jsonString(source.username)},"password":${jsonString(source.password)}}""",
-    )
-    if (response.status !in 200..299) throw RuntimeException("OpenList ${response.status}")
-    val root = parseJson(response.data) as? Map<*, *> ?: error("Invalid OpenList response")
-    return ((root["data"] as? Map<*, *>)?.get("token") as? String)?.takeIf { it.isNotBlank() } ?: error("OpenList login failed")
-}
-
 private suspend fun listOpenList(source: IosNetworkSource, path: String): List<IosRemoteEntry> {
-    val token = openListToken(source)
-    val base = source.address.trimEnd('/')
-    val cleanPath = if (path.isEmpty()) source.rootPath else path
-    val headers = if (token != null) mapOf("Authorization" to token, "Content-Type" to "application/json") else mapOf("Content-Type" to "application/json")
-    val response = iosHttp(
-        url = "$base/api/fs/list",
-        method = "POST",
-        headers = headers,
-        body = """{"path":${jsonString(cleanPath)},"password":"","page":1,"per_page":200,"refresh":false}""",
+    val base = normalizeOpenListAddress(source.address).trimEnd('/')
+    val client = OpenListClient(
+        base = base,
+        username = source.username,
+        password = source.password,
+        sessionKey = "$base|${source.username}|${source.password.hashCode()}",
+        rootPath = source.rootPath,
+        http = OpenListHttp { url, json, token ->
+            val headers = mapOf("Content-Type" to "application/json") +
+                if (token != null) mapOf("Authorization" to token) else emptyMap()
+            val response = try {
+                iosHttp(url, "POST", headers, json)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw RemoteException(RemoteException.Reason.Network, e.message, e)
+            }
+            OpenListHttpResponse(response.status, response.text)
+        },
     )
-    if (response.status !in 200..299) throw RuntimeException("OpenList ${response.status}")
-    val root = parseJson(response.data) as? Map<*, *> ?: error("Invalid OpenList response")
-    val data = root["data"] as? Map<*, *> ?: error("OpenList list failed")
-    val content = (data["content"] as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
-    return content.mapNotNull { item ->
-        val name = item["name"] as? String ?: return@mapNotNull null
-        val isDir = (item["is_dir"] as? NSNumber)?.boolValue ?: false
-        val size = (item["size"] as? NSNumber)?.longLongValue ?: 0L
-        val sign = item["sign"] as? String ?: ""
-        val childPath = if (cleanPath.trimEnd('/').isEmpty()) "/$name" else cleanPath.trimEnd('/') + "/$name"
-        val encoded = encodePath(childPath)
-        val url = if (isDir) "" else "$base/d$encoded" + (if (sign.isNotEmpty()) "?sign=${percentEncode(sign)}" else "")
+    val folder = if (path.isEmpty()) client.absolutePath("") else path
+    val items = try {
+        client.list(folder)
+    } catch (e: RemoteException) {
+        // The list page shows the message only.
+        throw RemoteException(e.reason, e.message ?: "OpenList: ${e.reason}", e)
+    }
+    return items.map { item ->
+        val childPath = folder.trimEnd('/') + "/" + item.name
+        val sign = if (item.sign.isEmpty()) "" else "?sign=${percentEncode(item.sign)}"
         IosRemoteEntry(
-            name = name,
+            name = item.name,
             path = childPath,
-            isDir = isDir,
-            sizeBytes = size,
-            url = url,
-            isVideo = LocalMediaTypes.isVideo(name) != false,
+            isDir = item.isDirectory,
+            sizeBytes = item.sizeBytes,
+            url = if (item.isDirectory) "" else "$base/d${encodePath(childPath)}$sign",
+            isVideo = LocalMediaTypes.isVideo(item.name) != false,
         )
     }.sortedWith(compareBy<IosRemoteEntry> { if (it.isDir) 0 else 1 }.thenBy { it.name.lowercase() })
 }
