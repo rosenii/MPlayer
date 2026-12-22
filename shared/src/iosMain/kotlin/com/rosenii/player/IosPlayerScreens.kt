@@ -51,6 +51,43 @@ import com.rosenii.player.library.LocalMedia
 import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.resources.*
+import com.rosenii.player.ui.AppGlass
+import com.rosenii.player.ui.ButtonIconSize
+import com.rosenii.player.ui.ButtonSize
+import com.rosenii.player.ui.ChoiceDialog
+import com.rosenii.player.ui.MenuLink
+import com.rosenii.player.ui.MenuPicker
+import com.rosenii.player.ui.MenuToggle
+import com.rosenii.player.ui.MusicMoreMenu
+import com.rosenii.player.ui.OffsetAdjustDialog
+import com.rosenii.player.ui.PlayerChromeButtonSize
+import com.rosenii.player.ui.PlayerChromeIconSize
+import com.rosenii.player.ui.PlayerInfo
+import com.rosenii.player.ui.PlayerInfoSheet
+import com.rosenii.player.ui.PlayerSpeedChoices
+import com.rosenii.player.ui.PlaylistPickSheet
+import com.rosenii.player.ui.QualityCapsuleHeight
+import com.rosenii.player.ui.SleepCustomDialog
+import com.rosenii.player.ui.SleepMenu
+import com.rosenii.player.ui.SleepTimerIconSize
+import com.rosenii.player.ui.SleepTimerMinutes
+import com.rosenii.player.ui.VideoMoreMenu
+import com.rosenii.player.ui.choiceEntries
+import com.rosenii.player.ui.icon
+import com.rosenii.player.ui.label
+import com.rosenii.player.ui.musicMoreEntries
+import com.rosenii.player.ui.playerMenuLabels
+import com.rosenii.player.ui.playerSpeedLabel
+import com.rosenii.player.ui.sleepTimerEntries
+import com.rosenii.player.ui.sleepTimerItem
+import com.rosenii.player.ui.videoMoreEntries
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.icon.symbol.Timer
 import com.rosenii.player.ui.LyricLine
 import com.rosenii.player.ui.LyricsState
 import com.rosenii.player.ui.MusicPlayerScreen
@@ -68,7 +105,6 @@ import com.rosenii.player.ui.TimedText
 import com.rosenii.player.ui.parseLyrics
 import com.rosenii.player.ui.TimedTextLine
 import com.rosenii.player.ui.effect.BgEffectBackground
-import com.rosenii.player.ui.GlassSlider
 import com.rosenii.player.ui.formatDuration
 import org.jetbrains.compose.resources.stringResource
 import platform.UIKit.UIApplication
@@ -77,14 +113,12 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -94,7 +128,6 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -126,10 +159,9 @@ private enum class IosVideoAspect(val ratio: Float? = null, val label: String? =
     }
 }
 
-private val PlayerSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-private val PlayerSpeedLabels = listOf("0.5×", "0.75×", "1.0×", "1.25×", "1.5×", "2.0×")
-private val LyricsOffsets = listOf(-3000L, -2000L, -1000L, -500L, 0L, 500L, 1000L, 2000L, 3000L)
-private val SleepChoices = listOf(0, 15, 30, 45, 60, 90, 120)
+// PlayerController clamps the speed to 3x.
+private val IosSpeeds = PlayerSpeedChoices.filter { it <= 3f }
+private val IosVolumes = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
 
 @Composable
 private fun playModeLabel(mode: QueueMode): String = stringResource(
@@ -153,6 +185,12 @@ fun IosPlayerScreen(
     var showQueue by remember { mutableStateOf(false) }
     var videoAspect by remember(track?.id) { mutableStateOf(IosVideoAspect.fromDefault(state.playbackSettings.defaultAspect)) }
     var showSleep by remember { mutableStateOf(false) }
+    var showSleepCustom by remember { mutableStateOf(false) }
+    var showMode by remember { mutableStateOf(false) }
+    var showLyricsOffset by remember { mutableStateOf(false) }
+    var showAudioTrack by remember(track?.id) { mutableStateOf(false) }
+    var showSubtitleTrack by remember(track?.id) { mutableStateOf(false) }
+    var showSubtitleDelay by remember(track?.id) { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
@@ -160,6 +198,10 @@ fun IosPlayerScreen(
     var showSpeed by remember { mutableStateOf(false) }
     var lyricsOffsetMs by remember(track?.id) { mutableStateOf(0L) }
     val backdrop = rememberLayerBackdrop()
+    val speedAnchor = rememberGlassPopupAnchor()
+    val modeAnchor = rememberGlassPopupAnchor()
+    val sleepAnchor = rememberGlassPopupAnchor()
+    val moreAnchor = rememberGlassPopupAnchor()
 
     if (track == null) {
         IosSubPage(title = stringResource(Res.string.music_now_playing), onBack = onBack) { padding, _, listState, scrollBehavior ->
@@ -221,12 +263,16 @@ fun IosPlayerScreen(
             onMore = { showMore = true },
             queueMode = showQueue,
             onQueueClick = { showQueue = !showQueue },
-            onSleep = { showSleep = true },
-            onInfo = { showInfo = true },
+            onSleep = { showSleep = !showSleep },
+            onMode = { showMode = !showMode },
             remainingSleep = state.remainingMinutes,
             onlineLyrics = onlineLyrics,
             lyricsOffsetMs = lyricsOffsetMs,
-            onSpeed = { showSpeed = true },
+            onSpeed = { showSpeed = !showSpeed },
+            speedAnchor = speedAnchor,
+            modeAnchor = modeAnchor,
+            sleepAnchor = sleepAnchor,
+            moreAnchor = moreAnchor,
         )
     } else {
         // Controls over video are always dark, like Android's player, whatever the app theme is.
@@ -239,41 +285,13 @@ fun IosPlayerScreen(
                 onScrubbing = { scrubbing = it },
                 onBack = onBack,
                 onMore = { showMore = true },
+                moreAnchor = moreAnchor,
             )
         }
     }
     }
 
     val currentFile = track.localFileName
-    IosPlayerMoreSheet(
-        show = showMore,
-        backdrop = backdrop,
-        state = state,
-        track = track,
-        isVideo = track.isVideo,
-        aspect = videoAspect,
-        onAspectChange = { videoAspect = it },
-        hasPlaylistAction = currentFile != null,
-        lyricsOffsetMs = if (musicLayout) lyricsOffsetMs else null,
-        onLyricsOffsetChange = { lyricsOffsetMs = it },
-        onDismiss = { showMore = false },
-        onQueue = {
-            showMore = false
-            showQueue = true
-        },
-        onSleep = {
-            showMore = false
-            showSleep = true
-        },
-        onInfo = {
-            showMore = false
-            showInfo = true
-        },
-        onAddToPlaylist = {
-            showMore = false
-            showPlaylistPicker = true
-        },
-    )
     val live = track.live
     if (showQueue && live != null) {
         androidx.compose.ui.window.Popup(onDismissRequest = { showQueue = false }) {
@@ -294,48 +312,264 @@ fun IosPlayerScreen(
         playback = playback,
         onDismiss = { showQueue = false },
     )
-    IosSleepSheet(
-        show = showSleep,
-        selected = state.sleepTimer?.minutes ?: 0,
-        backdrop = backdrop,
-        onDismiss = { showSleep = false },
-        onSelect = { minutes ->
-            state.sleepTimer = if (minutes <= 0) null else IosAppState.SleepTimer(minutes)
-            showSleep = false
-        },
+    val labels = playerMenuLabels()
+    val audio = playback.tracks.filter { !it.isSubtitle }
+    val subtitles = playback.tracks.filter { it.isSubtitle }
+    val audioTrackLink = if (audio.size > 1) {
+        MenuLink(audio.firstOrNull { it.selected }?.label) { showMore = false; showAudioTrack = true }
+    } else {
+        null
+    }
+    val noSubtitle = stringResource(Res.string.subtitle_none)
+    val timerMinutes = state.sleepTimer?.minutes
+    val sleepMenu = SleepMenu(
+        minuteLabels = SleepTimerMinutes.map { stringResource(Res.string.music_sleep_minutes, it) },
+        selectedMinutes = timerMinutes,
+        onStart = { state.sleepTimer = IosAppState.SleepTimer(it) },
+        onCustom = { showMore = false; showSleepCustom = true },
+        onCancel = { state.sleepTimer = null },
     )
-    IosSpeedSheet(
-        show = showSpeed,
-        selected = playback.speed,
-        backdrop = backdrop,
-        onDismiss = { showSpeed = false },
-        onSelect = {
-            playback.setSpeed(it)
-            showSpeed = false
-        },
-    )
-    IosInfoSheet(
-        show = showInfo,
-        backdrop = backdrop,
-        track = track,
-        local = local,
-        durationMs = if (playback.durationMs > 0L) playback.durationMs else track.durationMs,
-        onDismiss = { showInfo = false },
-    )
-    IosPlaylistPickerSheet(
-        show = showPlaylistPicker,
-        playlists = state.collections.playlists,
-        backdrop = backdrop,
-        onDismiss = { showPlaylistPicker = false },
-        onPick = { playlist ->
-            currentFile?.let { state.collections.addToPlaylist(playlist.id, listOf(it), nowMs()) }
-            showPlaylistPicker = false
-        },
-        onCreate = {
-            showPlaylistPicker = false
-            showCreatePlaylist = true
-        },
-    )
+    val sleepSummary = if (timerMinutes != null && state.remainingMinutes > 0) {
+        stringResource(Res.string.music_sleep_running, state.remainingMinutes)
+    } else {
+        null
+    }
+    val listenOnly = MenuToggle(state.audioOnly) {
+        showMore = false
+        state.audioOnly = !state.audioOnly
+    }
+    val addToPlaylist = currentFile?.let { MenuLink { showMore = false; showPlaylistPicker = true } }
+    val speeds = IosSpeeds.indexOfFirst { kotlin.math.abs(it - playback.speed) < 0.01f }
+
+    // Controls, menus and dialogs over video are always dark, like Android's player.
+    PlayerTheme(dark = !musicLayout) {
+        val visuals = GlassPopupDefaults.visuals(
+            style = AppGlass.style(MiuixTheme.colorScheme.background.luminance() < 0.5f),
+        )
+        val tint = if (musicLayout) MiuixTheme.colorScheme.onSurface else Color.White
+        val moreEntries = if (musicLayout) {
+            musicMoreEntries(
+                labels,
+                MusicMoreMenu(
+                    info = MenuLink { showMore = false; showInfo = true },
+                    addToPlaylist = addToPlaylist,
+                    sleep = sleepTimerItem(labels, sleepMenu, sleepSummary),
+                    lyricsOffset = MenuLink { showMore = false; showLyricsOffset = true },
+                    listenOnly = if (track.isVideo) listenOnly else null,
+                    audioTrack = if (track.isVideo) audioTrackLink else null,
+                ),
+            )
+        } else {
+            val aspects = IosVideoAspect.entries.map { mode ->
+                when (mode) {
+                    IosVideoAspect.Original -> stringResource(Res.string.player_aspect_original)
+                    IosVideoAspect.Fill -> stringResource(Res.string.player_aspect_fill)
+                    IosVideoAspect.Crop -> stringResource(Res.string.player_aspect_crop)
+                    else -> mode.label.orEmpty()
+                }
+            }
+            val modes = QueueMode.entries.map { playModeLabel(it) }
+            videoMoreEntries(
+                labels,
+                VideoMoreMenu(
+                    aspect = MenuPicker(aspects, videoAspect.ordinal) { videoAspect = IosVideoAspect.entries[it] },
+                    audioTrack = audioTrackLink,
+                    primaryTrack = if (subtitles.isEmpty()) {
+                        null
+                    } else {
+                        MenuLink(subtitles.firstOrNull { it.selected }?.label ?: noSubtitle) {
+                            showMore = false
+                            showSubtitleTrack = true
+                        }
+                    },
+                    subtitleDelay = if (subtitles.isEmpty()) {
+                        null
+                    } else {
+                        MenuLink { showMore = false; showSubtitleDelay = true }
+                    },
+                    speed = MenuPicker(IosSpeeds.map(::playerSpeedLabel), speeds) { playback.setSpeed(IosSpeeds[it]) },
+                    volume = MenuPicker(
+                        IosVolumes.map { "${(it * 100).toInt()}%" },
+                        IosVolumes.indexOfFirst { kotlin.math.abs(it - playback.volume) < 0.01f },
+                    ) { playback.setVolume(IosVolumes[it]) },
+                    playMode = MenuPicker(modes, playback.playMode.ordinal) { playback.playMode = QueueMode.entries[it] },
+                    keepScreenOn = MenuToggle(state.playbackSettings.keepScreenOn) {
+                        state.updatePlaybackSettings(state.playbackSettings.copy(keepScreenOn = !state.playbackSettings.keepScreenOn))
+                    },
+                    listenOnly = listenOnly,
+                    loopVideo = MenuToggle(state.playbackSettings.loopVideo) {
+                        state.updatePlaybackSettings(state.playbackSettings.copy(loopVideo = !state.playbackSettings.loopVideo))
+                    },
+                    queue = MenuLink { showMore = false; showQueue = true },
+                    queueIsLive = track.live != null,
+                    sleep = sleepTimerItem(labels, sleepMenu, sleepSummary, withIcon = false),
+                    info = MenuLink { showMore = false; showInfo = true },
+                    addToPlaylist = addToPlaylist,
+                ),
+            )
+        }
+        GlassIconDropdownMenu(
+            show = showMore,
+            onDismissRequest = { showMore = false },
+            anchor = moreAnchor,
+            anchorContent = {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(if (musicLayout) ButtonIconSize else PlayerChromeIconSize),
+                )
+            },
+            entries = moreEntries,
+            backdrop = backdrop,
+            visuals = visuals,
+            collapseOnSelection = false,
+        )
+        if (musicLayout) {
+            GlassIconDropdownMenu(
+                show = showSpeed,
+                onDismissRequest = { showSpeed = false },
+                anchor = speedAnchor,
+                anchorContent = {
+                    Text(text = playerSpeedLabel(playback.speed), color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                },
+                entries = choiceEntries(IosSpeeds.map(::playerSpeedLabel), speeds) {
+                    playback.setSpeed(IosSpeeds[it])
+                    showSpeed = false
+                },
+                backdrop = backdrop,
+                visuals = visuals,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                collapseOnSelection = true,
+            )
+            val playMode = playback.playMode.toSharedPlayMode()
+            GlassIconDropdownMenu(
+                show = showMode,
+                onDismissRequest = { showMode = false },
+                anchor = modeAnchor,
+                anchorContent = {
+                    Icon(
+                        imageVector = playMode.icon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(SleepTimerIconSize),
+                    )
+                },
+                entries = choiceEntries(PlayMode.entries.map { it.label() }, playMode.ordinal) {
+                    playback.playMode = PlayMode.entries[it].toIosPlayMode()
+                    showMode = false
+                },
+                backdrop = backdrop,
+                visuals = visuals,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                collapseOnSelection = true,
+            )
+            GlassIconDropdownMenu(
+                show = showSleep,
+                onDismissRequest = { showSleep = false },
+                anchor = sleepAnchor,
+                anchorContent = {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Timer.toImageVector(),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(SleepTimerIconSize),
+                    )
+                },
+                entries = sleepTimerEntries(labels, sleepMenu),
+                backdrop = backdrop,
+                visuals = visuals,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                collapseOnSelection = true,
+            )
+        }
+
+        SleepCustomDialog(
+            show = showSleepCustom,
+            onDismiss = { showSleepCustom = false },
+            backdrop = backdrop,
+            onConfirm = { minutes ->
+                state.sleepTimer = IosAppState.SleepTimer(minutes)
+                showSleepCustom = false
+            },
+        )
+        OffsetAdjustDialog(
+            show = showLyricsOffset,
+            onDismiss = { showLyricsOffset = false },
+            backdrop = backdrop,
+            title = stringResource(Res.string.music_lyrics_offset),
+            offsetMs = lyricsOffsetMs,
+            onOffsetChange = { lyricsOffsetMs = it },
+        )
+        OffsetAdjustDialog(
+            show = showSubtitleDelay,
+            onDismiss = { showSubtitleDelay = false },
+            backdrop = backdrop,
+            title = labels.subtitleDelay,
+            offsetMs = playback.subtitleDelayMs,
+            onOffsetChange = playback::setSubtitleDelay,
+        )
+        ChoiceDialog(
+            show = showAudioTrack,
+            onDismiss = { showAudioTrack = false },
+            backdrop = backdrop,
+            title = labels.audioTrack,
+            options = audio.map { it.label },
+            selectedIndex = audio.indexOfFirst { it.selected },
+            onSelect = { index ->
+                audio.getOrNull(index)?.let { playback.selectTrack(it.trackId, false) }
+                showAudioTrack = false
+            },
+        )
+        ChoiceDialog(
+            show = showSubtitleTrack,
+            onDismiss = { showSubtitleTrack = false },
+            backdrop = backdrop,
+            title = labels.subtitles,
+            options = listOf(noSubtitle) + subtitles.map { it.label },
+            selectedIndex = subtitles.indexOfFirst { it.selected } + 1,
+            onSelect = { index ->
+                playback.selectTrack(subtitles.getOrNull(index - 1)?.trackId ?: 0, true)
+                showSubtitleTrack = false
+            },
+        )
+        PlayerInfoSheet(
+            show = showInfo,
+            onDismiss = { showInfo = false },
+            backdrop = backdrop,
+            info = PlayerInfo(
+                title = track.title,
+                artist = track.artist ?: stringResource(Res.string.ios_no_metadata),
+                album = track.album ?: stringResource(Res.string.ios_no_metadata),
+                duration = formatDuration(if (playback.durationMs > 0L) playback.durationMs else track.durationMs),
+                source = if (local != null) {
+                    local.folder.ifEmpty { local.folderName }
+                } else {
+                    stringResource(Res.string.ios_stream_title)
+                },
+                size = local?.let { formatFileSize(it.sizeBytes) },
+                fileName = local?.fileName,
+            ),
+        )
+        PlaylistPickSheet(
+            show = showPlaylistPicker,
+            onDismiss = { showPlaylistPicker = false },
+            backdrop = backdrop,
+            playlists = state.collections.playlists,
+            key = { it.id },
+            name = { it.name },
+            songCount = { it.fileNames.size },
+            holdsSong = { currentFile != null && currentFile in it.fileNames },
+            onPick = { playlist ->
+                currentFile?.let { state.collections.addToPlaylist(playlist.id, listOf(it), nowMs()) }
+                showPlaylistPicker = false
+            },
+            onCreate = {
+                showPlaylistPicker = false
+                showCreatePlaylist = true
+            },
+        )
+    }
     IosPlaylistNameDialog(
         show = showCreatePlaylist,
         title = stringResource(Res.string.playlists_create),
@@ -349,6 +583,15 @@ fun IosPlayerScreen(
             showCreatePlaylist = false
         },
     )
+}
+
+@Composable
+private fun PlayerTheme(dark: Boolean, content: @Composable () -> Unit) {
+    if (dark) {
+        MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.Dark) }, content = content)
+    } else {
+        content()
+    }
 }
 
 @Composable
@@ -446,6 +689,7 @@ private fun IosVideoPlayerContent(
     onScrubbing: (Float?) -> Unit,
     onBack: () -> Unit,
     onMore: () -> Unit,
+    moreAnchor: GlassPopupAnchor,
 ) {
     val playback = state.playback
     var controlsVisible by remember(track.id) { mutableStateOf(true) }
@@ -557,6 +801,8 @@ private fun IosVideoPlayerContent(
             onBack = onBack,
             onMore = onMore,
             backdrop = null,
+            moreModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = PlayerChromeButtonSize / 2, floating = true),
+            moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
             skipIntroLabel = if (canSkipIntro) skipIntroLabel else null,
             onSkipIntro = if (canSkipIntro) ({ playback.seekToMs(introEndMs) }) else null,
             skipOutroLabel = if (canSkipOutro) skipOutroLabel else null,
@@ -602,11 +848,15 @@ private fun IosMusicPlayerContent(
     queueMode: Boolean,
     onQueueClick: () -> Unit,
     onSleep: () -> Unit,
-    onInfo: () -> Unit,
+    onMode: () -> Unit,
     remainingSleep: Int,
     onlineLyrics: LyricsState?,
     lyricsOffsetMs: Long,
     onSpeed: () -> Unit,
+    speedAnchor: GlassPopupAnchor,
+    modeAnchor: GlassPopupAnchor,
+    sleepAnchor: GlassPopupAnchor,
+    moreAnchor: GlassPopupAnchor,
 ) {
     // Its own layer: the glass controls must not sample a backdrop that also records them.
     val backdrop = rememberLayerBackdrop()
@@ -691,162 +941,23 @@ private fun IosMusicPlayerContent(
         onPlayModeChange = { playback.playMode = it.toIosPlayMode() },
         speedText = speedLabel,
         onSpeedClick = onSpeed,
-        speedButtonModifier = Modifier,
-        speedContentModifier = Modifier,
+        speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
+        speedContentModifier = Modifier.glassPopupAnchorContent(speedAnchor),
         sleepTimerVisible = remainingSleep > 0,
         onSleepTimerClick = onSleep,
-        onModeClick = { playback.cyclePlayMode() },
+        sleepButtonModifier = Modifier.glassPopupAnchor(sleepAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
+        sleepContentModifier = Modifier.glassPopupAnchorContent(sleepAnchor),
+        onModeClick = onMode,
+        modeButtonModifier = Modifier.glassPopupAnchor(modeAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
+        modeContentModifier = Modifier.glassPopupAnchorContent(modeAnchor),
         onMoreClick = onMore,
-        moreButtonModifier = Modifier,
-        moreContentModifier = Modifier,
+        moreButtonModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
+        moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
         backdrop = backdrop,
         backdropModifier = Modifier.layerBackdrop(backdrop),
         darkTheme = isDark,
         onClose = onBack,
     )
-}
-
-@Composable
-private fun IosPlayerMoreSheet(
-    show: Boolean,
-    backdrop: Backdrop,
-    state: IosAppState,
-    track: PlayerItem,
-    isVideo: Boolean,
-    aspect: IosVideoAspect,
-    onAspectChange: (IosVideoAspect) -> Unit,
-    hasPlaylistAction: Boolean,
-    /** Null on the video screen, which has no lyrics. */
-    lyricsOffsetMs: Long?,
-    onLyricsOffsetChange: (Long) -> Unit,
-    onDismiss: () -> Unit,
-    onQueue: () -> Unit,
-    onSleep: () -> Unit,
-    onInfo: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-) {
-    val playback = state.playback
-    val speedIndex = PlayerSpeeds.indexOfFirst { kotlin.math.abs(it - playback.speed) < 0.01f }.coerceAtLeast(0)
-    val aspectItems = IosVideoAspect.entries.map { mode ->
-        when (mode) {
-            IosVideoAspect.Original -> stringResource(Res.string.player_aspect_original)
-            IosVideoAspect.Fill -> stringResource(Res.string.player_aspect_fill)
-            IosVideoAspect.Crop -> stringResource(Res.string.player_aspect_crop)
-            else -> mode.label ?: ""
-        }
-    }
-    GlassBottomSheet(
-        material = com.rosenii.player.ui.AppGlass.sheetMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.sheetStroke(),
-        show = show,
-        onDismissRequest = onDismiss,
-        backdrop = backdrop,
-        title = track.title,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Card {
-                GlassDropdownPreference(
-                    title = stringResource(Res.string.player_speed),
-                    items = PlayerSpeedLabels,
-                    selectedIndex = speedIndex,
-                    onSelectedIndexChange = { playback.setSpeed(PlayerSpeeds.getOrElse(it) { 1f }) },
-                    backdrop = backdrop,
-                )
-                if (lyricsOffsetMs != null) {
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.music_lyrics_offset),
-                        items = LyricsOffsets.map { (if (it > 0L) "+" else "") + "${it / 1000f} s" },
-                        selectedIndex = LyricsOffsets.indexOf(lyricsOffsetMs).coerceAtLeast(0),
-                        onSelectedIndexChange = { onLyricsOffsetChange(LyricsOffsets.getOrElse(it) { 0L }) },
-                        backdrop = backdrop,
-                    )
-                }
-                if (isVideo) {
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.player_aspect_ratio),
-                        items = aspectItems,
-                        selectedIndex = aspect.ordinal,
-                        onSelectedIndexChange = { onAspectChange(IosVideoAspect.entries.getOrElse(it) { IosVideoAspect.Original }) },
-                        backdrop = backdrop,
-                    )
-                    IosTrackPreferences(playback, backdrop)
-                    BasicComponent(
-                        title = stringResource(Res.string.player_volume),
-                        summary = "${(playback.volume * 100).toInt()}%",
-                    )
-                    GlassSlider(
-                        fraction = playback.volume,
-                        onFractionChange = playback::setVolume,
-                        onFractionChangeFinished = {},
-                        backdrop = backdrop,
-                        style = com.rosenii.player.ui.AppGlass.style(MiuixTheme.colorScheme.background.luminance() < 0.5f),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.player_audio_only),
-                        summary = stringResource(Res.string.player_listening),
-                        checked = state.audioOnly,
-                        onCheckedChange = { state.audioOnly = it },
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.ios_loop_video),
-                        checked = state.playbackSettings.loopVideo,
-                        onCheckedChange = { state.updatePlaybackSettings(state.playbackSettings.copy(loopVideo = it)) },
-                    )
-                    SwitchPreference(
-                        title = stringResource(Res.string.player_keep_screen_on),
-                        checked = state.playbackSettings.keepScreenOn,
-                        onCheckedChange = { state.updatePlaybackSettings(state.playbackSettings.copy(keepScreenOn = it)) },
-                    )
-                }
-                BasicComponent(
-                    title = stringResource(Res.string.player_play_mode),
-                    summary = playModeLabel(playback.playMode),
-                    onClick = playback::cyclePlayMode,
-                )
-                BasicComponent(title = stringResource(if (track.live != null) Res.string.live_channels else Res.string.music_queue), onClick = onQueue)
-                BasicComponent(title = stringResource(Res.string.music_sleep_timer), onClick = onSleep)
-                BasicComponent(title = stringResource(Res.string.music_info), onClick = onInfo)
-                if (hasPlaylistAction) {
-                    BasicComponent(title = stringResource(Res.string.ios_add_to_playlist), onClick = onAddToPlaylist)
-                }
-            }
-        }
-    }
-}
-
-private val SubtitleDelays = listOf(-5000L, -2000L, -1000L, -500L, 0L, 500L, 1000L, 2000L, 5000L)
-
-/** Audio track, subtitle track and subtitle delay of the open video. */
-@Composable
-private fun IosTrackPreferences(playback: PlayerController, backdrop: Backdrop) {
-    val audio = playback.tracks.filter { !it.isSubtitle }
-    val subtitles = playback.tracks.filter { it.isSubtitle }
-    if (audio.size > 1) {
-        GlassDropdownPreference(
-            title = stringResource(Res.string.player_audio),
-            items = audio.map { it.label },
-            selectedIndex = audio.indexOfFirst { it.selected }.coerceAtLeast(0),
-            onSelectedIndexChange = { index -> audio.getOrNull(index)?.let { playback.selectTrack(it.trackId, false) } },
-            backdrop = backdrop,
-        )
-    }
-    if (subtitles.isNotEmpty()) {
-        GlassDropdownPreference(
-            title = stringResource(Res.string.player_subtitles),
-            items = listOf(stringResource(Res.string.music_sleep_off)) + subtitles.map { it.label },
-            selectedIndex = subtitles.indexOfFirst { it.selected } + 1,
-            onSelectedIndexChange = { index -> playback.selectTrack(subtitles.getOrNull(index - 1)?.trackId ?: 0, true) },
-            backdrop = backdrop,
-        )
-        GlassDropdownPreference(
-            title = stringResource(Res.string.player_subtitles) + " ± s",
-            items = SubtitleDelays.map { (if (it > 0L) "+" else "") + "${it / 1000f} s" },
-            selectedIndex = SubtitleDelays.indexOf(playback.subtitleDelayMs).coerceAtLeast(0),
-            onSelectedIndexChange = { playback.setSubtitleDelay(SubtitleDelays.getOrElse(it) { 0L }) },
-            backdrop = backdrop,
-        )
-    }
 }
 
 @Composable
@@ -907,103 +1018,6 @@ private fun IosQueueSheet(
                     },
                     onCancel = { selecting = false; selected = emptySet() },
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun IosSleepSheet(
-    selected: Int,
-    show: Boolean,
-    backdrop: Backdrop,
-    onDismiss: () -> Unit,
-    onSelect: (Int) -> Unit,
-) {
-    GlassBottomSheet(
-        material = com.rosenii.player.ui.AppGlass.sheetMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.sheetStroke(),
-        show = show,
-        onDismissRequest = onDismiss,
-        backdrop = backdrop,
-        title = stringResource(Res.string.music_sleep_timer),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Card {
-                SleepChoices.forEach { minutes ->
-                    BasicComponent(
-                        title = (if (selected == minutes) "✓  " else "") +
-                            (if (minutes == 0) stringResource(Res.string.music_sleep_off) else stringResource(Res.string.music_sleep_minutes, minutes)), 
-                        onClick = { onSelect(minutes) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun IosSpeedSheet(
-    show: Boolean,
-    selected: Float,
-    backdrop: Backdrop,
-    onDismiss: () -> Unit,
-    onSelect: (Float) -> Unit,
-) {
-    GlassBottomSheet(
-        material = com.rosenii.player.ui.AppGlass.sheetMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.sheetStroke(),
-        show = show,
-        onDismissRequest = onDismiss,
-        backdrop = backdrop,
-        title = stringResource(Res.string.player_speed),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Card {
-                PlayerSpeeds.forEachIndexed { index, value ->
-                    BasicComponent(
-                        title = (if (kotlin.math.abs(selected - value) < 0.01f) "✓  " else "") + PlayerSpeedLabels[index],
-                        onClick = { onSelect(value) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun IosInfoSheet(
-    show: Boolean,
-    backdrop: Backdrop,
-    track: PlayerItem,
-    local: LocalMedia?,
-    durationMs: Long,
-    onDismiss: () -> Unit,
-) {
-    val noTags = stringResource(Res.string.ios_no_metadata)
-    val remoteTitle = stringResource(Res.string.ios_stream_title)
-    GlassBottomSheet(
-        material = com.rosenii.player.ui.AppGlass.sheetMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.sheetStroke(),
-        show = show,
-        onDismissRequest = onDismiss,
-        backdrop = backdrop,
-        title = stringResource(Res.string.music_info),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Card {
-                BasicComponent(title = stringResource(Res.string.music_info_title), summary = track.title)
-                BasicComponent(title = stringResource(Res.string.music_info_artist), summary = track.artist ?: noTags)
-                BasicComponent(title = stringResource(Res.string.music_info_album), summary = track.album ?: noTags)
-                BasicComponent(title = stringResource(Res.string.music_info_duration), summary = formatDuration(durationMs))
-                BasicComponent(
-                    title = stringResource(Res.string.music_info_source),
-                    summary = if (local != null) local.folder.ifEmpty { local.folderName } else remoteTitle,
-                )
-                if (local != null) {
-                    BasicComponent(title = stringResource(Res.string.music_info_size), summary = formatFileSize(local.sizeBytes))
-                    BasicComponent(title = stringResource(Res.string.media_rename_label), summary = local.fileName)
-                }
             }
         }
     }

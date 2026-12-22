@@ -170,7 +170,6 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -184,6 +183,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 import com.rosenii.player.player.SleepTimer
+import com.rosenii.player.ui.pages.PlaylistCover
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
@@ -218,7 +218,6 @@ private const val SEEK_STEP_MS = 10_000L
 private const val AUTO_HIDE_MS = 4_000L
 // Minimum gap between two live seeks while the progress bar is dragged.
 private const val LIVE_SEEK_INTERVAL_MS = 120L
-private val PlaybackSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f)
 
 // Gesture tuning.
 private const val MIN_BRIGHTNESS = 0.01f
@@ -1108,7 +1107,6 @@ private fun PlayerContent(
 
     // ---- Menus --------------------------------------------------------------------------
     val popupVisuals = GlassPopupDefaults.visuals(style = style)
-    val playModeLabel = stringResource(R.string.player_play_mode)
     val modeLabels = VideoPlayMode.entries.map { mode ->
         stringResource(
             when (mode) {
@@ -1119,23 +1117,12 @@ private fun PlayerContent(
             },
         )
     }
-    val keepOnLabel = stringResource(R.string.player_keep_screen_on)
     val speedEntries = remember(speed) {
-        listOf(
-            DropdownEntry(
-                PlaybackSpeeds.map { s ->
-                    DropdownItem(
-                        text = speedLabel(s),
-                        selected = s == speed,
-                        onClick = {
-                            player.setPlaybackSpeed(s)
-                            speedToggleRestore = null
-                            showSpeedMenu = false
-                        },
-                    )
-                },
-            ),
-        )
+        choiceEntries(PlayerSpeedChoices.map(::playerSpeedLabel), PlayerSpeedChoices.indexOf(speed)) { index ->
+            player.setPlaybackSpeed(PlayerSpeedChoices[index])
+            speedToggleRestore = null
+            showSpeedMenu = false
+        }
     }
     // The playlist is a glass dropdown anchored on the icon after the title; the playing video is the selected row.
     val selectPlaylistEntry by rememberUpdatedState(onPlaylistSelect)
@@ -1286,10 +1273,6 @@ private fun PlayerContent(
             AspectMode.Ratio1x1 -> "1:1"
         }
     }
-    val aspectTitle = stringResource(R.string.player_aspect_ratio)
-    val skipLabel = stringResource(R.string.player_skip_intro_outro)
-    val colorLabel = stringResource(R.string.player_color_equalizer)
-    val decoderLabel = stringResource(R.string.player_decoder)
     val decoderNames = listOf(
         stringResource(R.string.player_decoder_hardware),
         stringResource(R.string.player_decoder_software),
@@ -1297,20 +1280,12 @@ private fun PlayerContent(
     val castLabel = stringResource(R.string.player_cast)
     // Hardware first unless the user picked software; saved, and the playback service re-creates the video codec.
     var videoDecoder by remember { mutableIntStateOf(settingsPrefs.getInt(DecoderChoice.PREF, DecoderChoice.HARDWARE).coerceIn(0, 1)) }
-    val audioLabel = stringResource(R.string.player_audio)
-    val trackLabel = stringResource(R.string.audio_track)
-    val channelsLabel = stringResource(R.string.audio_channels)
-    val delayLabel = stringResource(R.string.audio_delay)
     val channelNames = listOf(
         stringResource(R.string.audio_channels_auto),
         stringResource(R.string.audio_channels_stereo),
         stringResource(R.string.audio_channels_mono),
     )
     val trackFallback = stringResource(R.string.audio_track_n)
-    val subtitlesLabel = stringResource(R.string.player_subtitles)
-    val primarySubLabel = stringResource(R.string.subtitle_primary)
-    val secondarySubLabel = stringResource(R.string.subtitle_secondary)
-    val subStyleLabel = stringResource(R.string.subtitle_style)
     // Share button (network videos): copy link / download / share the link text.
     val shareUrl = mediaUri?.toString()?.takeIf { url ->
         val uri = Uri.parse(url)
@@ -1374,143 +1349,58 @@ private fun PlayerContent(
         listOf(DropdownEntry(items))
     }
     val proUnlocked = LocalProUnlocked.current
-    val primaryTrackLabel = stringResource(R.string.subtitle_primary_track)
-    val secondaryTrackLabel = stringResource(R.string.subtitle_secondary_track)
     val subNoneLabel = stringResource(R.string.subtitle_none)
     val subFallback = stringResource(R.string.subtitle_track_n)
-    val danmakuLabel = stringResource(R.string.danmaku)
-    val danmakuShowLabel = stringResource(R.string.danmaku_show)
-    val danmakuSettingsLabel = stringResource(R.string.danmaku_settings)
+    val menuLabels = playerMenuLabels()
     val moreEntries = remember(
-        videoMode, modeLabels, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, playModeLabel, keepOnLabel, aspectTitle, skipLabel, colorLabel, decoderLabel, decoderNames, castLabel, videoDecoder, isLandscape,
-        audioTracks, channelMode, audioDelayMs, audioLabel, trackLabel, channelsLabel, delayLabel, channelNames, trackFallback,
-        subtitleStyle.primaryOn, subtitleStyle.secondaryOn, textTrackKey, primaryTrack, secondaryTrack,
-        subtitlesLabel, primarySubLabel, secondarySubLabel, subStyleLabel, primaryTrackLabel, secondaryTrackLabel, subNoneLabel, subFallback,
-        danmakuUrl != null, danmakuSettings, danmakuLabel, danmakuShowLabel, danmakuSettingsLabel,
+        menuLabels, videoMode, modeLabels, keepScreenOn, skipIntroOutro, aspectMode, aspectLabels, decoderNames, videoDecoder, isLandscape,
+        audioTracks, channelMode, audioDelayMs, channelNames, trackFallback,
+        subtitleStyle.primaryOn, subtitleStyle.secondaryOn, textTrackKey, primaryTrack, secondaryTrack, subNoneLabel, subFallback,
+        danmakuUrl != null, danmakuSettings,
     ) {
-        val aspectItem = DropdownItem(
-            text = aspectTitle,
-            summary = aspectLabels[aspectMode.ordinal],
-            children = AspectMode.entries.mapIndexed { index, mode ->
-                DropdownItem(
-                    text = aspectLabels[index],
-                    selected = mode == aspectMode,
-                    onClick = { manualAspect = mode },
-                )
-            },
-        )
-        val audioItem = DropdownItem(
-            text = audioLabel,
-            children = listOf(
-                DropdownItem(
-                    text = trackLabel,
-                    summary = audioTracks.firstOrNull { it.selected }?.label(trackFallback),
-                    onClick = { showAudioTrackDialog = true },
-                ),
-                DropdownItem(
-                    text = channelsLabel,
-                    summary = channelNames[channelMode.coerceIn(0, 2)],
-                    onClick = { showChannelDialog = true },
-                ),
-                DropdownItem(
-                    text = delayLabel,
-                    summary = "%+d ms".format(audioDelayMs),
-                    onClick = { showAudioDelayDialog = true },
-                ),
-            ),
-        )
-        val subtitleItem = DropdownItem(
-            text = subtitlesLabel,
-            children = listOf(
-                DropdownItem(
-                    text = primarySubLabel,
-                    selected = subtitleStyle.primaryOn,
-                    onClick = { updateSubtitleStyle(subtitleStyle.copy(primaryOn = !subtitleStyle.primaryOn)) },
-                ),
-                DropdownItem(
-                    text = secondarySubLabel,
-                    selected = subtitleStyle.secondaryOn,
-                    onClick = { updateSubtitleStyle(subtitleStyle.copy(secondaryOn = !subtitleStyle.secondaryOn)) },
-                ),
-                DropdownItem(
-                    text = subStyleLabel,
-                    onClick = { if (proUnlocked) showSubtitleStyleDialog = true else context.toastProLocked() },
-                ),
-                DropdownItem(
-                    text = primaryTrackLabel,
-                    summary = textTracks.getOrNull(primaryTrack)?.label(subFallback, primaryTrack + 1) ?: subNoneLabel,
-                    onClick = { showPrimaryTrackDialog = true },
-                ),
-                DropdownItem(
-                    text = secondaryTrackLabel,
-                    summary = textTracks.getOrNull(secondaryTrack)?.label(subFallback, secondaryTrack + 1) ?: subNoneLabel,
-                    onClick = { showSecondaryTrackDialog = true },
-                ),
-            ),
-        )
-        // Only for a stream whose site announced comments.
-        val danmakuItem = if (danmakuUrl == null) null else DropdownItem(
-            text = danmakuLabel,
-            children = listOf(
-                DropdownItem(
-                    text = danmakuShowLabel,
-                    selected = danmakuSettings.on,
-                    onClick = { updateDanmakuSettings(danmakuSettings.copy(on = !danmakuSettings.on)) },
-                ),
-                DropdownItem(text = danmakuSettingsLabel, onClick = { showDanmakuDialog = true }),
-            ),
-        )
-        val decoderItem = DropdownItem(
-            text = decoderLabel,
-            summary = decoderNames[videoDecoder],
-            children = decoderNames.mapIndexed { index, name ->
-                DropdownItem(
-                    text = name,
-                    selected = index == videoDecoder,
-                    onClick = {
-                        if (index != videoDecoder) {
-                            videoDecoder = index
-                            settingsPrefs.edit().putInt(DecoderChoice.PREF, index).apply()
-                            player.applyVideoDecoder(index)
-                        }
-                    },
-                )
-            },
-        )
-        val playModeItem = DropdownItem(
-            text = playModeLabel,
-            children = VideoPlayMode.entries.mapIndexed { index, mode ->
-                DropdownItem(
-                    text = modeLabels[index],
-                    selected = mode == videoMode,
-                    onClick = {
-                        videoMode = mode
-                        settingsPrefs.edit().putString(PREF_VIDEO_PLAY_MODE, mode.name).apply()
-                    },
-                )
-            },
-        )
-        // Order: aspect ratio, audio, subtitles, decoder, play mode | colour equalizer, skip intro/outro, keep screen on.
         // Cast lives in the control row (left of listen-only) in both orientations, not in this menu.
-        listOf(
-            DropdownEntry(listOfNotNull(aspectItem, audioItem, subtitleItem, danmakuItem, decoderItem, playModeItem)),
-            DropdownEntry(
-                listOf(
-                    DropdownItem(text = colorLabel, onClick = { showColorDialog = true }),
-                    DropdownItem(
-                        text = skipLabel,
-                        selected = skipIntroOutro,
-                        onClick = {
-                            skipIntroOutro = !skipIntroOutro
-                            settingsPrefs.edit().putBoolean(PREF_SKIP_INTRO_OUTRO, skipIntroOutro).apply()
-                        },
-                    ),
-                    DropdownItem(
-                        text = keepOnLabel,
-                        selected = keepScreenOn,
-                        onClick = { keepScreenOn = !keepScreenOn },
-                    ),
-                ),
+        videoMoreEntries(
+            menuLabels,
+            VideoMoreMenu(
+                aspect = MenuPicker(aspectLabels, aspectMode.ordinal) { manualAspect = AspectMode.entries[it] },
+                audioTrack = MenuLink(audioTracks.firstOrNull { it.selected }?.label(trackFallback)) { showAudioTrackDialog = true },
+                audioChannels = MenuLink(channelNames[channelMode.coerceIn(0, 2)]) { showChannelDialog = true },
+                audioDelay = MenuLink("%+d ms".format(audioDelayMs)) { showAudioDelayDialog = true },
+                primarySubtitle = MenuToggle(subtitleStyle.primaryOn) {
+                    updateSubtitleStyle(subtitleStyle.copy(primaryOn = !subtitleStyle.primaryOn))
+                },
+                secondarySubtitle = MenuToggle(subtitleStyle.secondaryOn) {
+                    updateSubtitleStyle(subtitleStyle.copy(secondaryOn = !subtitleStyle.secondaryOn))
+                },
+                subtitleStyle = MenuLink { if (proUnlocked) showSubtitleStyleDialog = true else context.toastProLocked() },
+                primaryTrack = MenuLink(textTracks.getOrNull(primaryTrack)?.label(subFallback, primaryTrack + 1) ?: subNoneLabel) {
+                    showPrimaryTrackDialog = true
+                },
+                secondaryTrack = MenuLink(textTracks.getOrNull(secondaryTrack)?.label(subFallback, secondaryTrack + 1) ?: subNoneLabel) {
+                    showSecondaryTrackDialog = true
+                },
+                // Only for a stream whose site announced comments.
+                danmakuShow = if (danmakuUrl == null) null else MenuToggle(danmakuSettings.on) {
+                    updateDanmakuSettings(danmakuSettings.copy(on = !danmakuSettings.on))
+                },
+                danmakuSettings = if (danmakuUrl == null) null else MenuLink { showDanmakuDialog = true },
+                decoder = MenuPicker(decoderNames, videoDecoder) { index ->
+                    if (index != videoDecoder) {
+                        videoDecoder = index
+                        settingsPrefs.edit().putInt(DecoderChoice.PREF, index).apply()
+                        player.applyVideoDecoder(index)
+                    }
+                },
+                playMode = MenuPicker(modeLabels, videoMode.ordinal) { index ->
+                    videoMode = VideoPlayMode.entries[index]
+                    settingsPrefs.edit().putString(PREF_VIDEO_PLAY_MODE, videoMode.name).apply()
+                },
+                colorEqualizer = MenuLink { showColorDialog = true },
+                skipIntroOutro = MenuToggle(skipIntroOutro) {
+                    skipIntroOutro = !skipIntroOutro
+                    settingsPrefs.edit().putBoolean(PREF_SKIP_INTRO_OUTRO, skipIntroOutro).apply()
+                },
+                keepScreenOn = MenuToggle(keepScreenOn) { keepScreenOn = !keepScreenOn },
             ),
         )
     }
@@ -1525,9 +1415,7 @@ private fun PlayerContent(
     LaunchedEffect(mediaUri) { lyricsOffsetMs = 0L }
     val sleepEndAt = SleepTimer.endAt
     val sleepMinutes = SleepTimer.minutes
-    val sleepTitle = stringResource(R.string.music_sleep_timer)
-    val sleepOffLabel = stringResource(R.string.music_sleep_off)
-    val sleepMinuteLabels = SleepMinutes.map { stringResource(R.string.music_sleep_minutes, it) }
+    val sleepMinuteLabels = SleepTimerMinutes.map { stringResource(R.string.music_sleep_minutes, it) }
     val sleepRunningLabel = if (sleepEndAt > 0L) {
         val left = ((sleepEndAt - SystemClock.elapsedRealtime()) / 60_000L + 1).toInt().coerceAtLeast(1)
         stringResource(R.string.music_sleep_running, left)
@@ -1557,7 +1445,6 @@ private fun PlayerContent(
     // The timer button beside the quality capsule, with the same choices as the "More" submenu.
     var showSleepMenu by remember { mutableStateOf(false) }
     var showSleepCustom by remember { mutableStateOf(false) }
-    val sleepCustomLabel = stringResource(R.string.music_sleep_custom)
     val sleepAnchor = rememberGlassPopupAnchor()
     var sleepButtonVisible by remember { mutableStateOf(sleepEndAt > 0L) }
     LaunchedEffect(sleepEndAt > 0L) {
@@ -1572,7 +1459,6 @@ private fun PlayerContent(
             sleepButtonVisible = false
         }
     }
-    val infoLabel = stringResource(R.string.music_info)
 
     // ---- 音乐流转: hand the song to a DLNA renderer on the LAN --------------------------------
     val castDevice = MusicCast.device
@@ -1703,13 +1589,10 @@ private fun PlayerContent(
         }
     }
 
-    val offsetLabel = stringResource(R.string.music_lyrics_offset)
 
     // "Get cover & lyrics": searches the music sources for what this song lacks and keeps it in the app (the file is not
     // touched). Started from the menu, and by itself (Settings → Music playback) for a song that has neither tags nor
     // a cover: [auto] tells the two apart, an automatic one is tried once per song and never shows a toast.
-    val fetchMetaLabel = stringResource(R.string.music_fetch_meta)
-    val addToPlaylistLabel = stringResource(R.string.playlists_pick_title)
     // The song that is playing as a playlist song: a streamed one by its site and id, a local file by its address.
     val playlistSong: com.rosenii.player.library.FavoriteItem? = if (!musicMode) {
         null
@@ -1797,39 +1680,18 @@ private fun PlayerContent(
         delay(1500)
         startFetchNow(true)
     }
+    val sleepMenu = SleepMenu(
+        minuteLabels = sleepMinuteLabels,
+        selectedMinutes = sleepMinutes.takeIf { sleepEndAt > 0L },
+        onStart = { SleepTimer.start(player, it) },
+        onCustom = { showSleepCustom = true },
+        onCancel = { SleepTimer.cancel() },
+    )
     val musicMoreEntries = remember(
-        keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, infoLabel, sleepTitle, sleepOffLabel, sleepMinuteLabels, sleepCustomLabel,
-        offsetLabel, keepOnLabel, fetchMetaLabel, addToPlaylistLabel, canAddToPlaylist,
+        menuLabels, keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, sleepMinuteLabels, canAddToPlaylist,
         castDevice, castDevices, castSearching, castLocalNet, castTitleLabel, castThisDeviceLabel, castSearchingLabel,
         castNoneLabel, castRefreshLabel, castPermissionLabel, proUnlocked, bluetoothOutputs, bluetoothActiveId, bluetoothLabel,
     ) {
-        fun menuIcon(symbol: top.yukonga.miuix.kmp.symbol.VariableSymbol): @Composable (Modifier) -> Unit = { modifier ->
-            Icon(
-                imageVector = symbol.toImageVector(),
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurface,
-                modifier = modifier.size(22.dp),
-            )
-        }
-        val sleepChildren = buildList {
-            SleepMinutes.forEachIndexed { i, minutes ->
-                add(
-                    DropdownItem(
-                        text = sleepMinuteLabels[i],
-                        selected = sleepEndAt > 0L && sleepMinutes == minutes,
-                        onClick = { SleepTimer.start(player, minutes) },
-                    ),
-                )
-            }
-            add(
-                DropdownItem(
-                    text = sleepCustomLabel,
-                    selected = sleepEndAt > 0L && sleepMinutes !in SleepMinutes,
-                    onClick = { showSleepCustom = true },
-                ),
-            )
-            if (sleepEndAt > 0L) add(DropdownItem(text = sleepOffLabel, onClick = { SleepTimer.cancel() }))
-        }
         val castChildren = buildList {
             add(
                 DropdownItem(
@@ -1876,48 +1738,31 @@ private fun PlayerContent(
                 if (!castSearching) add(DropdownItem(text = castRefreshLabel, onClick = { castRefresh++ }))
             }
         }
-        listOf(
-            DropdownEntry(
-                buildList {
-                    add(DropdownItem(text = infoLabel, icon = menuIcon(MiuixIcons.Symbol.Info), onClick = { showInfoDialog = true }))
-                    add(DropdownItem(text = fetchMetaLabel, icon = menuIcon(MiuixIcons.Symbol.Search), onClick = { startFetchNow(false) }))
-                    // Right under 获取封面和歌词.
-                    if (canAddToPlaylist) {
-                        add(DropdownItem(text = addToPlaylistLabel, icon = menuIcon(MiuixIcons.Symbol.Add), onClick = { showPlaylistPick = true }))
-                    }
-                },
-            ),
-            DropdownEntry(
-                listOf(
-                    // 音乐流转 is M Pro: locked, the item is a plain row that answers with the Pro toast.
-                    if (proUnlocked) {
-                        DropdownItem(
-                            text = castTitleLabel,
-                            summary = castDevice?.name ?: bluetoothOutputs.firstOrNull { it.id == bluetoothActiveId }?.name,
-                            icon = menuIcon(MiuixIcons.Symbol.ScreenCasting),
-                            children = castChildren,
-                        )
-                    } else {
-                        DropdownItem(
-                            text = castTitleLabel,
-                            icon = menuIcon(MiuixIcons.Symbol.ScreenCasting),
-                            onClick = { context.toastProLocked() },
-                        )
-                    },
-                    DropdownItem(
-                        text = sleepTitle,
-                        summary = sleepRunningLabel,
-                        icon = menuIcon(MiuixIcons.Symbol.Sleep),
-                        children = sleepChildren,
-                    ),
-                    DropdownItem(text = offsetLabel, icon = menuIcon(MiuixIcons.Symbol.Tune), onClick = { showOffsetDialog = true }),
-                    DropdownItem(
-                        text = keepOnLabel,
-                        selected = keepScreenOn,
-                        icon = menuIcon(MiuixIcons.Symbol.DisplayBrightness),
-                        onClick = { keepScreenOn = !keepScreenOn },
-                    ),
-                ),
+        // 音乐流转 is M Pro: locked, the item is a plain row that answers with the Pro toast.
+        val castItem = if (proUnlocked) {
+            DropdownItem(
+                text = castTitleLabel,
+                summary = castDevice?.name ?: bluetoothOutputs.firstOrNull { it.id == bluetoothActiveId }?.name,
+                icon = playerMenuIcon(MiuixIcons.Symbol.ScreenCasting),
+                children = castChildren,
+            )
+        } else {
+            DropdownItem(
+                text = castTitleLabel,
+                icon = playerMenuIcon(MiuixIcons.Symbol.ScreenCasting),
+                onClick = { context.toastProLocked() },
+            )
+        }
+        musicMoreEntries(
+            menuLabels,
+            MusicMoreMenu(
+                info = MenuLink { showInfoDialog = true },
+                fetchMeta = MenuLink { startFetchNow(false) },
+                addToPlaylist = if (canAddToPlaylist) MenuLink { showPlaylistPick = true } else null,
+                cast = castItem,
+                sleep = sleepTimerItem(menuLabels, sleepMenu, sleepRunningLabel),
+                lyricsOffset = MenuLink { showOffsetDialog = true },
+                keepScreenOn = MenuToggle(keepScreenOn) { keepScreenOn = !keepScreenOn },
             ),
         )
     }
@@ -2063,7 +1908,7 @@ private fun PlayerContent(
                     },
                     playMode = playMode,
                     onPlayModeChange = ::applyPlayMode,
-                    speedText = speedLabel(speed),
+                    speedText = playerSpeedLabel(speed),
                     onSpeedClick = { showSpeedMenu = !showSpeedMenu },
                     speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
                     speedContentModifier = Modifier.glassPopupAnchorContent(speedAnchor),
@@ -2097,6 +1942,10 @@ private fun PlayerContent(
                         onDismiss = { showPlaylistPick = false },
                         backdrop = backdrop,
                         playlists = userPlaylists,
+                        key = { it.id },
+                        name = { it.name },
+                        songCount = { it.songs.size },
+                        cover = { PlaylistCover(it, Modifier.padding(end = 12.dp).size(48.dp), cornerRadius = 8.dp) },
                         holdsSong = { list -> list.songs.any { it.key == playlistSong.key } },
                         onPick = { list ->
                             showPlaylistPick = false
@@ -2120,7 +1969,7 @@ private fun PlayerContent(
                     anchor = speedAnchor,
                     anchorContent = {
                         Text(
-                            text = speedLabel(speed),
+                            text = playerSpeedLabel(speed),
                             color = musicOn,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
@@ -2175,22 +2024,7 @@ private fun PlayerContent(
                             modifier = Modifier.size(SleepTimerIconSize),
                         )
                     },
-                    entries = listOf(
-                        DropdownEntry(
-                            SleepMinutes.mapIndexed { i, minutes ->
-                                DropdownItem(
-                                    text = sleepMinuteLabels[i],
-                                    selected = sleepEndAt > 0L && sleepMinutes == minutes,
-                                    onClick = { SleepTimer.start(player, minutes) },
-                                )
-                            } + DropdownItem(
-                                text = sleepCustomLabel,
-                                selected = sleepEndAt > 0L && sleepMinutes !in SleepMinutes,
-                                onClick = { showSleepCustom = true },
-                            ),
-                        ),
-                        DropdownEntry(listOf(DropdownItem(text = sleepOffLabel, onClick = { SleepTimer.cancel() }))),
-                    ),
+                    entries = sleepTimerEntries(menuLabels, sleepMenu),
                     backdrop = backdrop,
                     visuals = musicPopupVisuals,
                     // Centred on the button, like the quality menu.
@@ -2209,17 +2043,7 @@ private fun PlayerContent(
                             modifier = Modifier.size(SleepTimerIconSize),
                         )
                     },
-                    entries = listOf(
-                        DropdownEntry(
-                            PlayMode.entries.mapIndexed { i, mode ->
-                                DropdownItem(
-                                    text = playModeLabels[i],
-                                    selected = playMode == mode,
-                                    onClick = { applyPlayMode(mode) },
-                                )
-                            },
-                        ),
-                    ),
+                    entries = choiceEntries(playModeLabels, playMode.ordinal) { applyPlayMode(PlayMode.entries[it]) },
                     backdrop = backdrop,
                     visuals = musicPopupVisuals,
                     // Centred on the button, like the quality and timer menus.
@@ -2898,7 +2722,7 @@ private fun PlayerContent(
                                     modifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
                                 ) {
                                     Text(
-                                        text = speedLabel(speed),
+                                        text = playerSpeedLabel(speed),
                                         color = Color.White,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
@@ -3038,7 +2862,7 @@ private fun PlayerContent(
                     anchor = speedAnchor,
                     anchorContent = {
                         Text(
-                            text = speedLabel(speed),
+                            text = playerSpeedLabel(speed),
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
@@ -3300,7 +3124,7 @@ private fun GestureHudPill(
                 modifier = Modifier.widthIn(max = 240.dp),
             )
             is GestureHud.Speed -> Text(
-                text = "${speedLabel(hud.speed)}  \u25B6\u25B6",
+                text = "${playerSpeedLabel(hud.speed)}  \u25B6\u25B6",
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
@@ -3535,9 +3359,6 @@ private fun AudioScene() {
     }
 }
 
-private fun speedLabel(speed: Float): String =
-    if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
-
 @RequiresApi(Build.VERSION_CODES.O)
 private fun pipParams(ratio: Float, autoEnter: Boolean): PictureInPictureParams {
     // PiP only accepts aspect ratios between roughly 1:2.39 and 2.39:1.
@@ -3556,7 +3377,6 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private val SleepMinutes = listOf(15, 30, 45, 60, 90)
 
 private const val PREF_SKIP_INTRO_OUTRO = "skip_intro_outro"
 private const val PREF_VIDEO_PLAY_MODE = "video_play_mode"
@@ -3654,33 +3474,6 @@ private fun MusicMoreDialogs(
     offsetMs: Long,
     onOffsetChange: (Long) -> Unit,
 ) {
-    @Composable
-    fun Row2(label: String, value: String) {
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-            Text(text = label, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
-            Text(text = value, color = MiuixTheme.colorScheme.onSurface, fontSize = 15.sp)
-        }
-    }
-
-    // A row whose value opens a page: each artist name of the text is its own link ("A、B" has two).
-    @Composable
-    fun LinkRow2(label: String, names: List<String>, onOpen: (String) -> Unit) {
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-            Text(text = label, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                names.forEachIndexed { i, name ->
-                    if (i > 0) Text(text = "、", color = MiuixTheme.colorScheme.onSurface, fontSize = 15.sp)
-                    Text(
-                        text = name,
-                        color = MiuixTheme.colorScheme.primary,
-                        fontSize = 15.sp,
-                        modifier = Modifier.clickable { onOpen(name) },
-                    )
-                }
-            }
-        }
-    }
-
     // Everything beyond title / duration / source is shown only when the file's tags (or the player's own
     // parsed metadata, which also covers streams) actually carry it.
     if (showInfo) {
@@ -3732,64 +3525,32 @@ private fun MusicMoreDialogs(
         val audioDetails by produceState<AudioDetails?>(null, mediaUri, duration) {
             value = mediaUri?.let { AudioQualityStore.details(infoContext, it, duration, playerFacts) }
         }
-        GlassBottomSheet(
-            material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),
+        PlayerInfoSheet(
             show = showInfo,
-            onDismissRequest = onDismissInfo,
+            onDismiss = onDismissInfo,
             backdrop = backdrop,
-            title = stringResource(R.string.music_info),
-        ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 24.dp),
-            ) {
-                Row2(stringResource(R.string.music_info_title), title)
-                artist?.let { text ->
-                    val names = MusicPluginEngine.artistNamesOf(songArtist ?: text)
-                    if (onArtistOpen != null && names.isNotEmpty()) {
-                        LinkRow2(stringResource(R.string.music_info_artist), names, onArtistOpen)
-                    } else {
-                        Row2(stringResource(R.string.music_info_artist), text)
-                    }
-                }
-                album?.let { text ->
-                    if (onAlbumOpen != null) {
-                        LinkRow2(stringResource(R.string.music_info_album), listOf(text), onAlbumOpen)
-                    } else {
-                        Row2(stringResource(R.string.music_info_album), text)
-                    }
-                }
-                albumArtist?.let { Row2(stringResource(R.string.music_info_album_artist), it) }
-                released?.let { Row2(stringResource(R.string.music_info_release_date), it) }
-                lyricist?.let { Row2(stringResource(R.string.music_info_lyricist), it) }
-                composer?.let { Row2(stringResource(R.string.music_info_composer), it) }
-                genre?.let { Row2(stringResource(R.string.music_info_genre), it) }
-                if (duration > 0L) Row2(stringResource(R.string.music_info_duration), formatTime(duration))
-                audioDetails?.let { d ->
-                    if (d.sizeBytes > 0L) {
-                        Row2(
-                            stringResource(R.string.music_info_size),
-                            android.text.format.Formatter.formatFileSize(infoContext, d.sizeBytes),
-                        )
-                    }
-                    if (d.bitDepth > 0) Row2(stringResource(R.string.music_info_bit_depth), "${d.bitDepth} bit")
-                    d.quality?.let { q ->
-                        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                            Text(
-                                text = stringResource(R.string.music_info_quality),
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                fontSize = 13.sp,
-                            )
-                            Text(text = q.label, color = q.color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    if (d.bitrateKbps > 0) Row2(stringResource(R.string.music_info_bitrate), "${d.bitrateKbps} kbps")
-                }
-                mediaUri?.let { Row2(stringResource(R.string.music_info_source), Uri.decode(it.toString())) }
-            }
-        }
+            info = PlayerInfo(
+                title = title,
+                artist = artist,
+                artistLinks = artist?.let { MusicPluginEngine.artistNamesOf(songArtist ?: it) }.orEmpty(),
+                onArtistOpen = onArtistOpen,
+                album = album,
+                onAlbumOpen = onAlbumOpen,
+                albumArtist = albumArtist,
+                released = released,
+                lyricist = lyricist,
+                composer = composer,
+                genre = genre,
+                duration = if (duration > 0L) formatTime(duration) else null,
+                size = audioDetails?.sizeBytes?.takeIf { it > 0L }
+                    ?.let { android.text.format.Formatter.formatFileSize(infoContext, it) },
+                bitDepth = audioDetails?.bitDepth ?: 0,
+                quality = audioDetails?.quality?.label,
+                qualityColor = audioDetails?.quality?.color ?: Color.Unspecified,
+                bitrateKbps = audioDetails?.bitrateKbps ?: 0,
+                source = mediaUri?.let { Uri.decode(it.toString()) },
+            ),
+        )
     }
 
     OffsetAdjustDialog(
@@ -3855,105 +3616,6 @@ private fun textTrackOptions(tracks: Tracks): List<TextTrackOption> =
     tracks.groups
         .filter { it.type == C.TRACK_TYPE_TEXT && it.length > 0 && it.isTrackSupported(0) }
         .map { TextTrackOption(it) }
-
-/** Glass dialog that nudges a time offset with +/- buttons: the lyrics calibration, and the audio delay. */
-@Composable
-private fun OffsetAdjustDialog(
-    show: Boolean,
-    onDismiss: () -> Unit,
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
-    title: String,
-    offsetMs: Long,
-    onOffsetChange: (Long) -> Unit,
-    steps: List<Long> = listOf(-500L, -100L, 100L, 500L),
-    valueText: (Long) -> String = { "%+.1f s".format(it / 1000f) },
-    stepText: (Long) -> String = { "%+.1f".format(it / 1000f) },
-) {
-    GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = valueText(offsetMs),
-                color = MiuixTheme.colorScheme.onSurface,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp),
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                steps.forEach { step ->
-                    GlassDialogButton(
-                        onClick = { onOffsetChange((offsetMs + step).coerceIn(-10_000L, 10_000L)) },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        // Unbounded width: the button's inner padding is tight and the text got clipped.
-                        Text(
-                            text = stepText(step),
-                            maxLines = 1,
-                            softWrap = false,
-                            fontSize = 15.sp,
-                            modifier = Modifier.wrapContentWidth(unbounded = true),
-                        )
-                    }
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassDialogButton(onClick = { onOffsetChange(0L) }, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.music_reset))
-                }
-                GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.action_done))
-                }
-            }
-        }
-    }
-}
-
-/** Glass dialog with a short list of choices; tapping one selects it. */
-@Composable
-private fun ChoiceDialog(
-    show: Boolean,
-    onDismiss: () -> Unit,
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
-    title: String,
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-) {
-    GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = title) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                options.forEachIndexed { index, label ->
-                    val selected = index == selectedIndex
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(index) }
-                            .padding(horizontal = 4.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-                            fontSize = 16.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (selected) {
-                            Text(text = "\u2713", color = MiuixTheme.colorScheme.primary, fontSize = 16.sp)
-                        }
-                    }
-                }
-            }
-            GlassDialogButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(text = stringResource(R.string.action_done))
-            }
-        }
-    }
-}
 
 /** The share button's content: the Send icon, the download percentage while downloading, a retry icon after a failure. */
 @Composable

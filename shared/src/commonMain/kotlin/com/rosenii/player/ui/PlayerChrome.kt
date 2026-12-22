@@ -200,6 +200,9 @@ fun SharedVideoControls(
     onSkipIntro: (() -> Unit)? = null,
     onSkipOutro: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    /** Anchor modifiers for a glass menu that grows out of the More button. */
+    moreModifier: Modifier = Modifier,
+    moreContentModifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
         visible = controlsVisible,
@@ -241,12 +244,12 @@ fun SharedVideoControls(
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 )
                 actions()
-                PlayerGlassButton(onClick = onMore, backdrop = backdrop) {
+                PlayerGlassButton(onClick = onMore, backdrop = backdrop, modifier = moreModifier) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.More.toImageVector(),
                         contentDescription = stringResource(Res.string.player_more),
                         tint = Color.White,
-                        modifier = Modifier.size(PlayerChromeIconSize),
+                        modifier = moreContentModifier.size(PlayerChromeIconSize),
                     )
                 }
             }

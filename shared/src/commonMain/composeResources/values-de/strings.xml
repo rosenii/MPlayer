@@ -485,7 +485,7 @@
     <string name="subtitle_primary_track">Haupt-Spur</string>
     <string name="subtitle_secondary_track">Zweit-Spur</string>
     <string name="subtitle_none">Keine</string>
-    <string name="subtitle_track_n">Untertitel %d</string>
+    <string name="subtitle_track_n">Untertitel %1$d</string>
     <string name="subtitle_force_override">ASS-Untertitelstil erzwingen</string>
     <string name="subtitle_font_color">Schriftfarbe</string>
     <string name="subtitle_border_color">Randfarbe</string>

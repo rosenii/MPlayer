@@ -459,10 +459,10 @@
     <string name="music_info">歌曲資訊</string>
     <string name="music_sleep_timer">睡眠定時器</string>
     <string name="music_sleep_off">關閉定時</string>
-    <string name="music_sleep_minutes">%d 分鐘</string>
+    <string name="music_sleep_minutes">%1$d 分鐘</string>
     <string name="music_sleep_custom">自訂</string>
     <string name="music_sleep_custom_hint">分鐘數（1–720）</string>
-    <string name="music_sleep_running">%d 分鐘後暫停</string>
+    <string name="music_sleep_running">%1$d 分鐘後暫停</string>
     <string name="music_automix">Automix 概覽</string>
     <string name="music_lyrics_offset">歌詞校準</string>
     <string name="music_fetch_meta">取得封面和歌詞</string>
@@ -531,7 +531,7 @@
     <string name="audio_channels_stereo">立體聲</string>
     <string name="audio_channels_mono">單聲道</string>
     <string name="audio_delay">音訊延遲</string>
-    <string name="audio_track_n">音軌 %d</string>
+    <string name="audio_track_n">音軌 %1$d</string>
 
     <!-- Video subtitles -->
     <string name="player_subtitles">字幕</string>
@@ -548,7 +548,7 @@
     <string name="subtitle_primary_track">主字幕軌道</string>
     <string name="subtitle_secondary_track">次字幕軌道</string>
     <string name="subtitle_none">無</string>
-    <string name="subtitle_track_n">字幕 %d</string>
+    <string name="subtitle_track_n">字幕 %1$d</string>
     <string name="subtitle_force_override">強制覆蓋 ASS 字幕樣式</string>
     <string name="subtitle_font_color">字體顏色</string>
     <string name="subtitle_border_color">邊框顏色</string>

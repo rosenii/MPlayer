@@ -495,7 +495,7 @@
     <string name="subtitle_primary_track">Основная дорожка</string>
     <string name="subtitle_secondary_track">Дополнительная дорожка</string>
     <string name="subtitle_none">Нет</string>
-    <string name="subtitle_track_n">Субтитры %d</string>
+    <string name="subtitle_track_n">Субтитры %1$d</string>
     <string name="subtitle_force_override">Принудительно заменять стиль ASS</string>
     <string name="subtitle_font_color">Цвет текста</string>
     <string name="subtitle_border_color">Цвет контура</string>

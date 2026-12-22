@@ -490,7 +490,7 @@
     <string name="subtitle_primary_track">Piste principale</string>
     <string name="subtitle_secondary_track">Piste secondaire</string>
     <string name="subtitle_none">Aucun</string>
-    <string name="subtitle_track_n">Sous-titres %d</string>
+    <string name="subtitle_track_n">Sous-titres %1$d</string>
     <string name="subtitle_force_override">Forcer le style des sous-titres ASS</string>
     <string name="subtitle_font_color">Couleur du texte</string>
     <string name="subtitle_border_color">Couleur du contour</string>

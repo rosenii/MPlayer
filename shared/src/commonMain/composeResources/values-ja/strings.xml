@@ -480,7 +480,7 @@
     <string name="subtitle_primary_track">メイン字幕トラック</string>
     <string name="subtitle_secondary_track">サブ字幕トラック</string>
     <string name="subtitle_none">なし</string>
-    <string name="subtitle_track_n">字幕 %d</string>
+    <string name="subtitle_track_n">字幕 %1$d</string>
     <string name="subtitle_force_override">ASS 字幕スタイルを強制上書き</string>
     <string name="subtitle_font_color">文字色</string>
     <string name="subtitle_border_color">縁取りの色</string>

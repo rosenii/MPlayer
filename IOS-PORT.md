@@ -44,6 +44,15 @@
 - `SongNameMatch` 移入 `shared`。
 - 仅做了静态检查，两端均未完整编译或真机验证。
 
+## 播放器菜单与弹窗统一
+
+- `PlayerMenus.kt`（`commonMain`）：视频/音乐“更多”、定时、倍速、播放模式菜单。平台传状态和回调，不支持的项传 `null` 即不显示。
+- `PlayerDialogs.kt`（`commonMain`）：单选、时间偏移、自定义定时弹窗，歌曲信息和加入歌单面板。
+- iOS 删除自建的更多 / 定时 / 倍速 / 信息面板，改用上述实现；播放器内的加入歌单改用共享面板。视频播放队列面板仍是 iOS 自有。
+- 画质切换、字幕样式、弹幕设置、投屏、评论、画面调色、分享、蓝牙输出依赖 Android 实现，仍在 `app`。
+- 修正 `%d` 占位符（`music_sleep_minutes`、`music_sleep_running`、`audio_track_n`、`subtitle_track_n`、`media_count_music`）。
+- 仅做了静态检查，两端均未编译或真机验证。
+
 ## 在 GitHub 上复核
 
 1. 将压缩包解压到仓库根目录，保留 `.github`、`gradle/wrapper`、`app`、`shared`、`iosApp`、`scripts`。先不要打发布标签。
