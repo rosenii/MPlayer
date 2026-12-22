@@ -361,6 +361,7 @@ fun IosApp() {
                             onBack = popRoute,
                             onOpenPlayer = { openRoute(Route.Player) },
                             onMore = { actionTarget = it },
+                            onOpenEmby = { sourceId, itemId -> openRoute(Route.EmbyDetail(sourceId, itemId)) },
                         )
                     }
                     entry<Route.ListenHistory> {
@@ -400,15 +401,30 @@ fun IosApp() {
                                 }
                             }
                         } else {
-                            IosRemoteBrowserScreen(
-                                state = state,
-                                source = source,
-                                path = route.path,
-                                onBack = popRoute,
-                                onOpenFolder = { folder -> openRoute(Route.Remote(source.id, folder)) },
-                                onOpenDetail = { itemId -> openRoute(Route.EmbyDetail(source.id, itemId)) },
-                                onOpenPlayer = { openRoute(Route.Player) },
-                            )
+                            if (source.type != IosNetworkType.Emby) {
+                                IosRemoteBrowserScreen(
+                                    state = state,
+                                    source = source,
+                                    path = route.path,
+                                    onBack = popRoute,
+                                    onOpenFolder = { folder -> openRoute(Route.Remote(source.id, folder)) },
+                                    onOpenPlayer = { openRoute(Route.Player) },
+                                )
+                            } else if (route.path.isEmpty()) {
+                                IosEmbyHomeScreen(
+                                    source = source,
+                                    onBack = popRoute,
+                                    onOpenLibrary = { openRoute(Route.Remote(source.id, it)) },
+                                    onOpenDetail = { openRoute(Route.EmbyDetail(source.id, it)) },
+                                )
+                            } else {
+                                IosEmbyCategoryScreen(
+                                    source = source,
+                                    parentId = route.path,
+                                    onBack = popRoute,
+                                    onOpenDetail = { openRoute(Route.EmbyDetail(source.id, it)) },
+                                )
+                            }
                         }
                     }
                     entry<Route.EmbyDetail> { route ->
@@ -430,6 +446,7 @@ fun IosApp() {
                                 itemId = route.itemId,
                                 onBack = popRoute,
                                 onOpenFolder = { itemId -> openRoute(Route.Remote(source.id, itemId)) },
+                                onOpenDetail = { itemId -> openRoute(Route.EmbyDetail(source.id, itemId)) },
                                 onOpenPlayer = { openRoute(Route.Player) },
                             )
                         }

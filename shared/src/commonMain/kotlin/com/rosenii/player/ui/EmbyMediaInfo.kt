@@ -1,4 +1,4 @@
-package com.rosenii.player.ui.pages
+package com.rosenii.player.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -18,24 +20,56 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rosenii.player.R
+import com.rosenii.player.formatFixed
 import com.rosenii.player.network.EmbyMediaInfo
 import com.rosenii.player.network.EmbyStream
-import com.rosenii.player.ui.PageHorizontalPadding
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.emby_media_aspect
+import com.rosenii.player.resources.emby_media_audio
+import com.rosenii.player.resources.emby_media_bitdepth
+import com.rosenii.player.resources.emby_media_bitrate
+import com.rosenii.player.resources.emby_media_channels
+import com.rosenii.player.resources.emby_media_codec
+import com.rosenii.player.resources.emby_media_default
+import com.rosenii.player.resources.emby_media_external
+import com.rosenii.player.resources.emby_media_forced
+import com.rosenii.player.resources.emby_media_framerate
+import com.rosenii.player.resources.emby_media_hours_minutes
+import com.rosenii.player.resources.emby_media_info
+import com.rosenii.player.resources.emby_media_interlaced
+import com.rosenii.player.resources.emby_media_language
+import com.rosenii.player.resources.emby_media_layout
+import com.rosenii.player.resources.emby_media_level
+import com.rosenii.player.resources.emby_media_minutes
+import com.rosenii.player.resources.emby_media_no
+import com.rosenii.player.resources.emby_media_pixfmt
+import com.rosenii.player.resources.emby_media_primaries
+import com.rosenii.player.resources.emby_media_profile
+import com.rosenii.player.resources.emby_media_range
+import com.rosenii.player.resources.emby_media_refframes
+import com.rosenii.player.resources.emby_media_resolution
+import com.rosenii.player.resources.emby_media_samplerate
+import com.rosenii.player.resources.emby_media_space
+import com.rosenii.player.resources.emby_media_subtitle
+import com.rosenii.player.resources.emby_media_title
+import com.rosenii.player.resources.emby_media_transfer
+import com.rosenii.player.resources.emby_media_video
+import com.rosenii.player.resources.emby_media_yes
+import kotlinx.coroutines.flow.filter
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import java.util.Locale
 
 private fun icon(name: String, path: String): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
@@ -63,7 +97,7 @@ private val SubtitleIcon: ImageVector by lazy {
  * the video's quality.
  */
 @Composable
-internal fun EmbyMediaInfoSection(media: EmbyMediaInfo, runtimeMs: Long) {
+fun EmbyMediaInfoSection(media: EmbyMediaInfo, runtimeMs: Long) {
     val onSurface = MiuixTheme.colorScheme.onSurface
     val video = media.streams.filter { it.type == "Video" }.take(1)
     val audio = media.streams.filter { it.type == "Audio" }
@@ -71,7 +105,7 @@ internal fun EmbyMediaInfoSection(media: EmbyMediaInfo, runtimeMs: Long) {
     val cards = video + audio + subtitles
     Column(modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
         Text(
-            text = stringResource(R.string.emby_media_info),
+            text = stringResource(Res.string.emby_media_info),
             color = onSurface,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
@@ -121,9 +155,9 @@ private fun Modifier.infoCardStyle(): Modifier {
 private fun EmbyStreamCard(stream: EmbyStream) {
     val onSurface = MiuixTheme.colorScheme.onSurface
     val (imageVector, header) = when (stream.type) {
-        "Video" -> VideoIcon to stringResource(R.string.emby_media_video)
-        "Audio" -> AudioIcon to stringResource(R.string.emby_media_audio)
-        else -> SubtitleIcon to stringResource(R.string.emby_media_subtitle)
+        "Video" -> VideoIcon to stringResource(Res.string.emby_media_video)
+        "Audio" -> AudioIcon to stringResource(Res.string.emby_media_audio)
+        else -> SubtitleIcon to stringResource(Res.string.emby_media_subtitle)
     }
     val rows = streamRows(stream)
     Column(
@@ -163,14 +197,14 @@ private fun EmbyStreamCard(stream: EmbyStream) {
 /** The label / value pairs shown on one stream's card; fields the server did not report are left out. */
 @Composable
 private fun streamRows(s: EmbyStream): List<Pair<String, String>> {
-    val yes = stringResource(R.string.emby_media_yes)
-    val no = stringResource(R.string.emby_media_no)
+    val yes = stringResource(Res.string.emby_media_yes)
+    val no = stringResource(Res.string.emby_media_no)
     fun flag(value: Boolean) = if (value) yes else no
-    val lTitle = stringResource(R.string.emby_media_title)
-    val lLanguage = stringResource(R.string.emby_media_language)
-    val lCodec = stringResource(R.string.emby_media_codec)
-    val lBitrate = stringResource(R.string.emby_media_bitrate)
-    val lDefault = stringResource(R.string.emby_media_default)
+    val lTitle = stringResource(Res.string.emby_media_title)
+    val lLanguage = stringResource(Res.string.emby_media_language)
+    val lCodec = stringResource(Res.string.emby_media_codec)
+    val lBitrate = stringResource(Res.string.emby_media_bitrate)
+    val lDefault = stringResource(Res.string.emby_media_default)
     val rows = ArrayList<Pair<String, String>>()
     fun row(label: String, value: String?) {
         if (!value.isNullOrBlank()) rows.add(label to value)
@@ -179,35 +213,35 @@ private fun streamRows(s: EmbyStream): List<Pair<String, String>> {
         "Video" -> {
             row(lTitle, s.title)
             row(lCodec, s.codec)
-            row(stringResource(R.string.emby_media_profile), s.profile)
-            row(stringResource(R.string.emby_media_level), s.level)
+            row(stringResource(Res.string.emby_media_profile), s.profile)
+            row(stringResource(Res.string.emby_media_level), s.level)
             row(
-                stringResource(R.string.emby_media_resolution),
+                stringResource(Res.string.emby_media_resolution),
                 if (s.width > 0 && s.height > 0) "${s.width}x${s.height}" else null,
             )
-            row(stringResource(R.string.emby_media_aspect), s.aspectRatio)
-            row(stringResource(R.string.emby_media_interlaced), s.interlaced?.let(::flag))
+            row(stringResource(Res.string.emby_media_aspect), s.aspectRatio)
+            row(stringResource(Res.string.emby_media_interlaced), s.interlaced?.let(::flag))
             row(
-                stringResource(R.string.emby_media_framerate),
-                if (s.frameRate > 0f) String.format(Locale.US, "%.3f", s.frameRate).trimEnd('0').trimEnd('.') else null,
+                stringResource(Res.string.emby_media_framerate),
+                if (s.frameRate > 0f) formatFixed(s.frameRate, 3).trimEnd('0').trimEnd('.') else null,
             )
             row(lBitrate, kbps(s.bitRate))
-            row(stringResource(R.string.emby_media_range), s.videoRange)
-            row(stringResource(R.string.emby_media_primaries), s.colorPrimaries)
-            row(stringResource(R.string.emby_media_space), s.colorSpace)
-            row(stringResource(R.string.emby_media_transfer), s.colorTransfer)
-            row(stringResource(R.string.emby_media_bitdepth), if (s.bitDepth > 0) "${s.bitDepth} bit" else null)
-            row(stringResource(R.string.emby_media_pixfmt), s.pixelFormat)
-            row(stringResource(R.string.emby_media_refframes), if (s.refFrames > 0) s.refFrames.toString() else null)
+            row(stringResource(Res.string.emby_media_range), s.videoRange)
+            row(stringResource(Res.string.emby_media_primaries), s.colorPrimaries)
+            row(stringResource(Res.string.emby_media_space), s.colorSpace)
+            row(stringResource(Res.string.emby_media_transfer), s.colorTransfer)
+            row(stringResource(Res.string.emby_media_bitdepth), if (s.bitDepth > 0) "${s.bitDepth} bit" else null)
+            row(stringResource(Res.string.emby_media_pixfmt), s.pixelFormat)
+            row(stringResource(Res.string.emby_media_refframes), if (s.refFrames > 0) s.refFrames.toString() else null)
         }
 
         "Audio" -> {
             row(lTitle, s.title)
             row(lLanguage, s.language)
             row(lCodec, s.codec)
-            row(stringResource(R.string.emby_media_layout), s.channelLayout)
-            row(stringResource(R.string.emby_media_channels), if (s.channels > 0) "${s.channels} ch" else null)
-            row(stringResource(R.string.emby_media_samplerate), if (s.sampleRate > 0) "${s.sampleRate} Hz" else null)
+            row(stringResource(Res.string.emby_media_layout), s.channelLayout)
+            row(stringResource(Res.string.emby_media_channels), if (s.channels > 0) "${s.channels} ch" else null)
+            row(stringResource(Res.string.emby_media_samplerate), if (s.sampleRate > 0) "${s.sampleRate} Hz" else null)
             row(lBitrate, kbps(s.bitRate))
             row(lDefault, flag(s.isDefault))
         }
@@ -217,8 +251,8 @@ private fun streamRows(s: EmbyStream): List<Pair<String, String>> {
             row(lLanguage, s.language)
             row(lCodec, s.codec)
             row(lDefault, flag(s.isDefault))
-            row(stringResource(R.string.emby_media_forced), flag(s.isForced))
-            row(stringResource(R.string.emby_media_external), flag(s.isExternal))
+            row(stringResource(Res.string.emby_media_forced), flag(s.isForced))
+            row(stringResource(Res.string.emby_media_external), flag(s.isExternal))
         }
     }
     return rows
@@ -232,12 +266,12 @@ private fun summaryLine(media: EmbyMediaInfo, runtimeMs: Long, video: EmbyStream
     val minutes = (runtimeMs / 60_000L).toInt()
     val duration = when {
         runtimeMs <= 0L -> null
-        minutes >= 60 -> stringResource(R.string.emby_media_hours_minutes, minutes / 60, minutes % 60)
-        else -> stringResource(R.string.emby_media_minutes, minutes.coerceAtLeast(1))
+        minutes >= 60 -> stringResource(Res.string.emby_media_hours_minutes, minutes / 60, minutes % 60)
+        else -> stringResource(Res.string.emby_media_minutes, minutes.coerceAtLeast(1))
     }
     val size = media.sizeBytes.takeIf { it > 0L }?.let { bytes ->
         val gb = bytes / 1_073_741_824.0
-        if (gb >= 1.0) String.format(Locale.US, "%.2f GB", gb) else String.format(Locale.US, "%.0f MB", bytes / 1_048_576.0)
+        if (gb >= 1.0) "${formatFixed(gb, 2)} GB" else "${formatFixed(bytes / 1_048_576.0, 0)} MB"
     }
     return listOfNotNull(duration, size, video?.title).joinToString(" ")
 }

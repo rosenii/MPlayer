@@ -28,6 +28,19 @@ class PlayerApplication : SpiderAwareApplication() {
     override fun onCreate() {
         super.onCreate()
         AppGlass.load(this)
+        com.rosenii.player.ui.ArtworkStores.disk = object : com.rosenii.player.ui.ArtworkStore {
+            private val cache = com.rosenii.player.network.EmbyCache
+
+            override suspend fun read(url: String): ByteArray? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                cache.init(this@PlayerApplication)
+                cache.readImage(url)
+            }
+
+            override suspend fun write(url: String, bytes: ByteArray) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                cache.init(this@PlayerApplication)
+                cache.writeImage(url, bytes)
+            }
+        }
         // `super`: the app's own tracker must not be replayed to itself.
         super.registerActivityLifecycleCallbacks(tracker)
         CrashLog.install(this)

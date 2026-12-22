@@ -53,6 +53,7 @@ fun IosFavoritesScreen(
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
     onMore: (LocalMedia) -> Unit,
+    onOpenEmby: (sourceId: Long, itemId: String) -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val favorites = state.favoriteTracks()
@@ -71,7 +72,13 @@ fun IosFavoritesScreen(
                 }
             }
             item(key = "fav-spacer") { Spacer(Modifier.height(12.dp)) }
-            if (shown.isEmpty()) {
+            val emby = if (tab == 1) IosEmbyFavorites.items else emptyList()
+            items(emby, key = { "fav-emby-${it.sourceId}-${it.itemId}" }) { favorite ->
+                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                    BasicComponent(title = favorite.name, onClick = { onOpenEmby(favorite.sourceId, favorite.itemId) })
+                }
+            }
+            if (shown.isEmpty() && emby.isEmpty()) {
                 item(key = "fav-empty") { EmptyCard(stringResource(Res.string.favorites_tab_empty)) }
             } else {
                 items(shown, key = { "fav-${it.fileName}" }) { media ->

@@ -2,6 +2,7 @@ package com.rosenii.player.ui.pages
 
 import android.app.Activity
 import com.rosenii.player.ui.AppGlass
+import com.rosenii.player.ui.EmbyHeroChrome
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -104,6 +105,19 @@ import com.rosenii.player.network.EmbySection
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.ServerCertificate
 import com.rosenii.player.ui.EmbyImage
+import com.rosenii.player.ui.EmbyCategoryContent
+import com.rosenii.player.ui.EmbyDetailContent
+import com.rosenii.player.ui.EmbySearchOverlay
+import com.rosenii.player.ui.EmbyHomeContent
+import com.rosenii.player.ui.EmbyTitleLogo
+import com.rosenii.player.ui.EmbyHeroMetaLine
+import com.rosenii.player.ui.EmbyCategoryCell
+import com.rosenii.player.ui.EmbyPosterCell
+import com.rosenii.player.ui.EmbyLibraryCard
+import com.rosenii.player.ui.EmbyEpisodeCard
+import com.rosenii.player.ui.typeLabel
+import com.rosenii.player.ui.FailureView
+import com.rosenii.player.ui.LoadingView
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.VideoPlaylist
 import com.rosenii.player.ui.embyVideoPlaylist
@@ -188,7 +202,6 @@ private sealed interface EmbyLoad {
 }
 
 private val EMBY_LIBRARY_TYPES = setOf("CollectionFolder", "UserView")
-private val HeroHeight = 600.dp
 
 /** Gap between the buttons in the top bar's action slot (the same 4 dp the app's other top bars use). */
 private val ActionButtonGap = 4.dp
@@ -260,24 +273,6 @@ fun EmbyBrowseScreen(
 
 /** A site of the same subscription that has the title the detail page shows: [itemId] is the title's id on that site. */
 @Immutable
-class DetailSiteMatch(val site: String, val itemId: String)
-
-/**
- * The detail page's「站点」row: [find] searches the other sites of this site's subscription for the title and calls
- * `onFound` for each one that has it; [onSelect] opens the title on the chosen site in place of this page.
- */
-@Immutable
-class DetailSites(
-    val current: String,
-    val find: suspend (title: String, onFound: (DetailSiteMatch) -> Unit) -> Unit,
-    val onSelect: (DetailSiteMatch) -> Unit,
-    /**
-     * Opens the title on another site without leaving the page: the site's provider and the title's detail there.
-     * Null = not supported, [onSelect] replaces the page instead.
-     */
-    val open: (suspend (DetailSiteMatch) -> Pair<EmbyBackend, EmbyDetail>?)? = null,
-)
-
 /** A title for comparing across sites: lower case, letters and digits only. */
 fun normalizeVodTitle(title: String): String = title.lowercase().filter { it.isLetterOrDigit() }
 
@@ -535,7 +530,7 @@ private fun EmbyBrowseScreenContent(
         siteSwitching = true
         switchJob[0] = scope.launch {
             try {
-                val opened = sites.open.invoke(match)
+                val opened = sites.open!!.invoke(match)
                 if (opened == null) {
                     activeSite = previousActive
                     Toast.makeText(context, R.string.vod_switch_failed, Toast.LENGTH_SHORT).show()
@@ -699,7 +694,7 @@ private fun EmbyBrowseScreenContent(
                     title = title,
                     contentPadding = PaddingValues(0.dp),
                 ) {
-                    EmbyLoading()
+                    LoadingView()
                 }
 
                 is EmbyLoad.Failed -> EmbyStatusPage(
@@ -707,7 +702,7 @@ private fun EmbyBrowseScreenContent(
                     title = title,
                     contentPadding = PaddingValues(0.dp),
                 ) {
-                    EmbyFailure(
+                    FailureView(
                         reason = current.reason,
                         detail = current.detail,
                         onRetry = { reload++ },
@@ -738,7 +733,7 @@ private fun EmbyBrowseScreenContent(
                     appHome = appHome,
                 )
 
-                is EmbyLoad.Children -> EmbyCategoryView(
+                is EmbyLoad.Children -> EmbyCategoryScreen(
                     title = (page as? EmbyPage.Library)?.item?.name ?: title,
                     entries = current.items,
                     provider = provider,
@@ -781,36 +776,18 @@ private fun EmbyBrowseScreenContent(
         }
 
         // The same glass search as the app's home page: the top bar fades out while the capsule expands.
-        val searchDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-        GlassSearchOverlay(
+        EmbySearchOverlay(
             expanded = searchExpanded,
-            onDismissRequest = { searchExpanded = false },
-            label = stringResource(R.string.emby_search_hint),
-            scrollMaterialThreshold = SearchResultsTopGap,
-            scrollOffset = {
-                if (searchList.firstVisibleItemIndex > 0) {
-                    Float.MAX_VALUE
-                } else {
-                    searchList.firstVisibleItemScrollOffset.toFloat()
-                }
+            onDismiss = { searchExpanded = false },
+            provider = provider,
+            searchList = searchList,
+            detailSource = { embyDetailSource(it, sourceId) },
+            onOpenDetail = { item ->
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                openFolder(item)
             },
-            blurEnabled = isRuntimeShaderSupported(),
-            style = AppGlass.style(searchDark),
-            searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
-            closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
-        ) { query ->
-            EmbySearchResults(
-                provider = provider,
-                sourceId = sourceId,
-                query = query,
-                state = searchList,
-                onOpenDetail = { item ->
-                    focusManager.clearFocus()
-                    keyboardController?.hide()
-                    openFolder(item)
-                },
-            )
-        }
+        )
 
         val certificate = pendingCertificate
         GlassDialog(
@@ -909,467 +886,35 @@ private fun EmbyHomeView(
     appHome: AppHomeAction? = null,
 ) {
     EmbyStatusBarIcons(darkBackground = false)
-    val listState = rememberLazyListState()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val backdrop = rememberLayerBackdrop()
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val surface = MiuixTheme.colorScheme.surface
-    val pagerState = rememberPagerState(pageCount = { home.featured.size })
-    // Tint of every hero cover, so the page background below the hero can continue the current cover's colour.
-    val tints = remember { mutableStateMapOf<String, Color>() }
-    val currentId = home.featured.getOrNull(pagerState.currentPage)?.id
-    val tintTarget = currentId?.let { tints["$it:$isDark"] } ?: surface
-    val tint by animateColorAsState(tintTarget, tween(300), label = "emby-home-tint")
-    // The whole page, not just the area under the hero, takes the cover's colour, so nothing turns plain
-    // white/black once the hero has scrolled away.
-    EmbyHeroScaffold(
-        backdrop = backdrop,
-        listState = listState,
-        background = tint,
-        onBack = onBack,
-        onRefresh = onRefresh,
-        onSearch = onSearch,
-        searchExpanded = searchExpanded,
-        siteSwitcher = siteSwitcher,
-        embedded = embedded,
-        appHome = appHome,
-    ) {
-        LazyColumn(
-            state = listState,
-            overscrollEffect = null,
-            contentPadding = PaddingValues(bottom = (if (embedded) bottomPadding else navBottom) + 24.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (home.featured.isNotEmpty()) {
-                item(key = "emby-hero") {
-                    EmbyHeroPager(
-                        featured = home.featured,
-                        provider = provider,
-                        sourceId = sourceId,
-                        pagerState = pagerState,
-                        onTint = { id, color -> tints["$id:$isDark"] = color },
-                        onOpenDetail = onOpenDetail,
-                    )
-                }
-            } else {
-                item(key = "emby-home-top-space") {
-                    Spacer(Modifier.height(statusTop + 70.dp))
-                }
-            }
-            item(key = "emby-my-media") {
-                EmbyMyMediaRow(
-                    libraries = home.libraries,
-                    provider = provider,
-                    sourceId = sourceId,
-                    onOpenLibrary = onOpenLibrary,
-                )
-            }
-            items(home.sections, key = { "section-${it.library.id}" }) { section ->
-                EmbySectionRow(
-                    section = section,
-                    provider = provider,
-                    sourceId = sourceId,
-                    onViewAll = { onOpenLibrary(section.library) },
-                    onOpenDetail = onOpenDetail,
-                )
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(statusTop + 100.dp)
-                .background(
-                    Brush.verticalGradient(
-                        0f to (if (isDark) Color.Black else Color.White).copy(alpha = 0.5f),
-                        1f to Color.Transparent,
-                    ),
-                ),
-        )
-    }
-}
-
-/**
- * The title logo over the cover. Logos are usually white, which vanishes on a light page; when the logo's
- * brightness would clash with the text colour of this page it is drawn as a single-colour silhouette in
- * [textColor] instead, so it is readable on both themes and never replaced by plain text.
- */
-@Composable
-private fun EmbyTitleLogo(
-    provider: EmbyBackend,
-    url: String,
-    textColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    var logo by remember(url) { mutableStateOf<ImageBitmap?>(null) }
-    var brightness by remember(url) { mutableStateOf<Float?>(null) }
-    LaunchedEffect(logo) {
-        val bitmap = logo ?: return@LaunchedEffect
-        brightness = withContext(Dispatchers.Default) { logoBrightness(bitmap) }
-    }
-    val backgroundDark = textColor.luminance() > 0.5f
-    val b = brightness
-    val clash = b != null && ((backgroundDark && b < 0.4f) || (!backgroundDark && b > 0.6f))
-    EmbyImage(
+    EmbyHomeContent(
+        home = home,
         provider = provider,
-        url = url,
-        modifier = modifier,
-        cornerRadius = 0.dp,
-        contentScale = ContentScale.Fit,
-        iconSize = 0.dp,
-        transparentBackground = true,
-        colorFilter = if (clash) ColorFilter.tint(textColor) else null,
-        onBitmap = { logo = it },
-    )
-}
-
-/** Average brightness (0..1) of the visible pixels of a logo. */
-private fun logoBrightness(image: ImageBitmap): Float {
-    val side = 48
-    val small = android.graphics.Bitmap.createScaledBitmap(image.asAndroidBitmap(), side, side, true)
-    val pixels = IntArray(side * side)
-    small.getPixels(pixels, 0, side, 0, 0, side, side)
-    var sum = 0.0
-    var weight = 0.0
-    for (c in pixels) {
-        val a = (c ushr 24) / 255.0
-        if (a < 0.1) continue
-        val r = ((c shr 16) and 0xFF) / 255.0
-        val g = ((c shr 8) and 0xFF) / 255.0
-        val bl = (c and 0xFF) / 255.0
-        sum += a * (0.299 * r + 0.587 * g + 0.114 * bl)
-        weight += a
-    }
-    return if (weight == 0.0) 0.5f else (sum / weight).toFloat()
-}
-
-@Composable
-private fun EmbyHeroPager(
-    featured: List<EmbyItem>,
-    provider: EmbyBackend,
-    sourceId: Long,
-    pagerState: PagerState,
-    onTint: (String, Color) -> Unit,
-    onOpenDetail: (EmbyItem) -> Unit,
-) {
-    LaunchedEffect(featured.size) {
-        if (featured.isNotEmpty() && pagerState.currentPage > featured.lastIndex) {
-            pagerState.scrollToPage(0)
-        }
-    }
-    val dot = MiuixTheme.colorScheme.onSurface
-    Box(modifier = Modifier.fillMaxWidth().height(HeroHeight)) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-        ) { index ->
-            EmbyHeroPage(
-                item = featured[index],
-                provider = provider,
-                sourceId = sourceId,
-                onTint = { onTint(featured[index].id, it) },
-                onClick = { onOpenDetail(featured[index]) },
-            )
-        }
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            repeat(featured.size) { index ->
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (index == pagerState.currentPage) dot.copy(alpha = 0.9f)
-                            else dot.copy(alpha = 0.3f),
-                        ),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmbyHeroPage(
-    item: EmbyItem,
-    provider: EmbyBackend,
-    sourceId: Long,
-    onTint: (Color) -> Unit,
-    onClick: () -> Unit,
-) {
-    val surface = MiuixTheme.colorScheme.surface
-    val fg = MiuixTheme.colorScheme.onSurface
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    var coverTint by remember(item.id, isDark) { mutableStateOf(Color.Unspecified) }
-    val end = if (coverTint != Color.Unspecified) coverTint else surface
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(embyDetailSource(item, sourceId))
-            .clickable(onClick = onClick),
-    ) {
-        EmbyImage(
-            provider = provider,
-            url = provider.imageUrl(item, EmbyImageType.Backdrop, 960)
-                ?: provider.imageUrl(item, EmbyImageType.Primary, 960),
-            // A channel logo is shown whole in the clear upper part of the cover (above the title), not cropped.
-            modifier = if (provider.playsOnOpen) {
-                Modifier.fillMaxSize().padding(start = 56.dp, end = 56.dp, top = 96.dp, bottom = 190.dp)
-            } else {
-                Modifier.fillMaxSize()
-            },
-            cornerRadius = 0.dp,
-            contentScale = ContentScale.Crop,
-            iconSize = 64.dp,
-            transparentBackground = provider.playsOnOpen,
-            onBitmap = { bitmap ->
-                val t = bitmap.dominantTint(isDark)
-                if (t != Color.Unspecified) {
-                    coverTint = t
-                    onTint(t)
-                }
-            },
-        )
-        Box(
-            modifier = Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = if (isDark) 0.40f else 0.15f),
-                    0.22f to Color.Transparent,
-                    0.38f to Color.Transparent,
-                    0.62f to end.copy(alpha = 0.8f),
-                    0.8f to end.copy(alpha = 0.96f),
-                    1f to end,
-                ),
-            ),
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 40.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val logoUrl = provider.imageUrl(item, EmbyImageType.Logo, 640)
-            if (logoUrl != null) {
-                EmbyTitleLogo(
-                    provider = provider,
-                    url = logoUrl,
-                    textColor = fg,
-                    modifier = Modifier.fillMaxWidth(0.74f).height(88.dp),
-                )
-            } else {
-                Text(
-                    text = item.name,
-                    color = fg,
-                    fontSize = 30.sp,
-                    lineHeight = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            EmbyHeroMetaLine(item, color = fg.copy(alpha = 0.9f))
-            item.overview?.takeIf { it.isNotBlank() }?.let { overview ->
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = overview,
-                    color = fg.copy(alpha = 0.82f),
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (item.communityRating > 0f) {
-                Spacer(Modifier.height(12.dp))
-                EmbyHeroRating(item.communityRating, color = fg)
-            }
-        }
-    }
-}
-
-/** "★ 8.2 | 2026 | 动画,剧情 | TV-14": one centered line, the content rating drawn as an outlined tag. */
-@Composable
-private fun EmbyHeroMetaLine(
-    item: EmbyItem,
-    color: Color = Color.White.copy(alpha = 0.9f),
-    showRating: Boolean = false,
-) {
-    val parts = ArrayList<String>(2)
-    if (item.productionYear > 0) parts += item.productionYear.toString()
-    if (item.genres.isNotEmpty()) parts += item.genres.take(3).joinToString(",")
-    val text = parts.joinToString("  |  ")
-    val rating = item.officialRating?.takeIf { it.isNotBlank() }
-    val hasRating = showRating && item.communityRating > 0f
-    val sep: @Composable () -> Unit = {
-        Text(text = "  |  ", color = color, fontSize = 14.sp)
-    }
-    Row(
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (hasRating) {
-            Text(text = "\u2605", color = Color(0xFFF5C518), fontSize = 14.sp)
-            Text(text = " %.1f".format(item.communityRating), color = color, fontSize = 14.sp, maxLines = 1)
-        }
-        if (text.isNotEmpty()) {
-            if (hasRating) sep()
-            Text(
-                text = text,
-                color = color,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-        }
-        if (rating != null) {
-            if (hasRating || text.isNotEmpty()) sep()
-            Text(
-                text = rating,
-                color = color,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                modifier = Modifier
-                    .border(0.8.dp, color.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmbyHeroRating(rating: Float, color: Color = Color.White) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = "★",
-            color = Color(0xFFF5C518),
-            fontSize = 17.sp,
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = "%.1f".format(rating),
-            color = color,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Medium,
+        bottomPadding = if (embedded) bottomPadding else navBottom,
+        onOpenLibrary = onOpenLibrary,
+        onOpenDetail = onOpenDetail,
+        detailSource = { embyDetailSource(it, sourceId) },
+        librarySource = { embyCategorySource(it, sourceId) },
+    ) { listState, background, content ->
+        EmbyHeroScaffold(
+            backdrop = backdrop,
+            listState = listState,
+            background = background,
+            onBack = onBack,
+            onRefresh = onRefresh,
+            onSearch = onSearch,
+            searchExpanded = searchExpanded,
+            siteSwitcher = siteSwitcher,
+            embedded = embedded,
+            appHome = appHome,
+            content = content,
         )
     }
 }
 
 @Composable
-private fun EmbyMyMediaRow(
-    libraries: List<EmbyItem>,
-    provider: EmbyBackend,
-    sourceId: Long,
-    onOpenLibrary: (EmbyItem) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.emby_my_media),
-            color = MiuixTheme.colorScheme.onSurface,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 8.dp, bottom = 10.dp),
-        )
-        if (libraries.isEmpty()) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PageHorizontalPadding),
-            ) {
-                BasicComponent(title = stringResource(R.string.library_empty_items))
-            }
-        } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(libraries, key = { "library-${it.id}" }) { library ->
-                    EmbyLibraryCard(
-                        item = library,
-                        provider = provider,
-                        sourceId = sourceId,
-                        onClick = { onOpenLibrary(library) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmbySectionRow(
-    section: EmbySection,
-    provider: EmbyBackend,
-    sourceId: Long,
-    onViewAll: () -> Unit,
-    onOpenDetail: (EmbyItem) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = section.library.name,
-                color = MiuixTheme.colorScheme.onSurface,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .then(embyCategorySource(section.library, sourceId))
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onViewAll)
-                    .padding(vertical = 6.dp, horizontal = 2.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.emby_view_all),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                )
-                Icon(
-                    imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(start = 2.dp).size(16.dp),
-                )
-            }
-        }
-        // Same breathing room under the title as "My media" has above its cards.
-        Spacer(Modifier.height(10.dp))
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(section.items, key = { "section-item-${it.id}" }) { item ->
-                EmbyPosterCell(
-                    item = item,
-                    provider = provider,
-                    sourceId = sourceId,
-                    onClick = { onOpenDetail(item) },
-                    width = 104.dp,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmbyCategoryView(
+private fun EmbyCategoryScreen(
     title: String,
     entries: List<EmbyItem>,
     provider: EmbyBackend,
@@ -1384,186 +929,20 @@ private fun EmbyCategoryView(
     onLoadMore: () -> Unit = {},
 ) {
     EmbyStatusBarIcons(darkBackground = false)
-    val scrollBehavior = MiuixScrollBehavior()
-    val backdrop = rememberLayerBackdrop()
-    val listState = rememberLazyListState()
-    val loadingMoreState = rememberUpdatedState(loadingMore)
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = AppGlass.style(isDark)
-    val blurEnabled = isRuntimeShaderSupported()
-    val contentUnderTopBar = remember(listState, scrollBehavior) {
-        computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
-    }
-    // Ask for the next page whenever the end of the list is close. The row count and the loading flag are part
-    // of the snapshot, so a page that is too short to fill the screen (or a request that just finished) asks again.
-    val currentHasMore by rememberUpdatedState(hasMore)
-    val currentOnLoadMore by rememberUpdatedState(onLoadMore)
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val info = listState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            Triple(last >= info.totalItemsCount - 4, info.totalItemsCount, loadingMoreState.value)
-        }.filter { it.first && currentHasMore }.collect { currentOnLoadMore() }
-    }
-    val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = searchBarAlpha.value }
-            .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
-        topBar = {
-            GlassTopAppBar(
-                contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
-                title = title,
-                isContentScrolled = contentUnderTopBar.value,
-                backdrop = backdrop,
-                scrollBehavior = scrollBehavior,
-                progressiveBlur = blurEnabled,
-                style = style,
-                navigationIcon = {
-                    GlassIconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                            contentDescription = stringResource(R.string.player_back),
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                },
-                actions = {
-                    GlassIconButton(onClick = onSearch) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Search.toImageVector(),
-                            contentDescription = stringResource(R.string.emby_search_hint),
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(ActionButtonGap))
-                    GlassIconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                            contentDescription = stringResource(R.string.network_refresh),
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                },
-            material = AppGlass.buttonMaterial(),
-            stroke = AppGlass.buttonStroke(),
-            buttonShadow = AppGlass.buttonShadow(),
-            buttonShape = AppGlass.buttonShape(),
-        )
-        },
-    ) { innerPadding ->
-        // The backdrop layer sits on the content (not around the Scaffold), so the top bar blurs the
-        // scrolling posters instead of sampling itself.
-        Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
-                PageList(listState, scrollBehavior, innerPadding) {
-                    item(key = "emby-category-top") { Spacer(Modifier.height(6.dp)) }
-                    if (entries.isEmpty()) {
-                        item(key = "emby-category-empty") {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = PageHorizontalPadding),
-                            ) {
-                                BasicComponent(title = stringResource(R.string.library_empty_items))
-                            }
-                        }
-                    } else {
-                        items(entries.chunked(3), key = { row -> "category-${row.joinToString("|") { it.id }}" }) { row ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = PageHorizontalPadding)
-                                    .padding(bottom = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                row.forEach { item ->
-                                    EmbyCategoryCell(
-                                        item = item,
-                                        provider = provider,
-                                        sourceId = sourceId,
-                                        onClick = { onOpenDetail(item) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                repeat(3 - row.size) {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                        if (hasMore) {
-                            item(key = "emby-category-more") {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    InfiniteProgressIndicator()
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * A glass capsule for the detail page's 站点 / 线路 / 季 rows. The page's own backdrop layer holds the row itself, so the
- * glass samples a small layer of its own that carries just the page colour [base] behind the capsule. The selected
- * one is tinted with the theme colour.
- */
-@Composable
-private fun GlassCapsuleChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    base: Color,
-    modifier: Modifier = Modifier,
-) {
-    val height = 36.dp
-    val textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val width = with(density) { measurer.measure(text, textStyle, maxLines = 1).size.width.toDp() } + 32.dp
-    val layer = rememberLayerBackdrop()
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = remember(isDark) { AppGlass.style(isDark) }
-    val primary = MiuixTheme.colorScheme.primary
-    // The selected capsule's text is the inverse of what it sits on: the theme tint laid over the page colour.
-    val selectedFill = primary.copy(alpha = 0.85f)
-    val onSelected = if (selectedFill.compositeOver(base).luminance() > 0.5f) Color(0xFF1B1B1F) else Color.White
-    Box(modifier = modifier.width(width.coerceIn(64.dp, 220.dp)).height(height)) {
-        Box(modifier = Modifier.matchParentSize().layerBackdrop(layer).background(base))
-        GlassIconButton(
-            onClick = onClick,
-            backdrop = layer,
-            inheritTopBarMaterial = false,
-            style = style,
-            size = height,
-            fill = if (selected) selectedFill else GlassTopAppBarDefaults.buttonFill(),
-            modifier = Modifier.fillMaxSize(),
-            stroke = AppGlass.buttonStroke(),
-            // The rows clip to their own height, so the soft shadow of the capsules showed up as a grey strip.
-            shadow = null,
-            material = AppGlass.buttonMaterial(),
-            shape = AppGlass.shape((height) / 2),
-        ) {
-            Text(
-                text = text,
-                color = if (selected) onSelected else MiuixTheme.colorScheme.onSurface,
-                style = textStyle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-    }
+    EmbyCategoryContent(
+        title = title,
+        entries = entries,
+        provider = provider,
+        detailSource = { embyDetailSource(it, sourceId) },
+        onBack = onBack,
+        onRefresh = onRefresh,
+        onOpenDetail = onOpenDetail,
+        onSearch = onSearch,
+        searchExpanded = searchExpanded,
+        hasMore = hasMore,
+        loadingMore = loadingMore,
+        onLoadMore = onLoadMore,
+    )
 }
 
 @Composable
@@ -1587,689 +966,32 @@ private fun EmbyDetailView(
     onToggleFavorite: (() -> Unit)? = null,
 ) {
     EmbyStatusBarIcons(darkBackground = false)
-    val item = detail.item
-    // Other sites of the subscription that have this title; they appear one by one as their searches finish.
-    val siteMatches = remember(item.name, detailSites?.current) { mutableStateListOf<DetailSiteMatch>() }
-    if (detailSites != null) {
-        LaunchedEffect(item.name, detailSites.current) {
-            try {
-                detailSites.find(item.name) { match -> if (siteMatches.none { it.site == match.site }) siteMatches.add(match) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-        }
-    }
-    val listState = rememberLazyListState()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val cards = if (detail.episodes.isNotEmpty()) detail.episodes else detail.children
     val backdrop = rememberLayerBackdrop()
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val surface = MiuixTheme.colorScheme.surface
-    var coverTint by remember(item.id, isDark) { mutableStateOf<Color?>(null) }
-    val tint by animateColorAsState(coverTint ?: surface, tween(300), label = "emby-detail-tint")
-    EmbyHeroScaffold(
-        backdrop = backdrop,
-        listState = listState,
-        background = tint,
-        onBack = onBack,
-        onRefresh = onRefresh,
-        favorited = favorited,
-        onToggleFavorite = onToggleFavorite,
-    ) {
-        LazyColumn(
-            state = listState,
-            overscrollEffect = null,
-            contentPadding = PaddingValues(bottom = navBottom + 32.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item(key = "emby-detail-hero") {
-                EmbyDetailHero(
-                    item = item,
-                    provider = provider,
-                    tint = tint,
-                    isDark = isDark,
-                    onTint = { coverTint = it },
-                )
-            }
-            item(key = "emby-detail-info") {
-                var overviewExpanded by remember(item.id) { mutableStateOf(false) }
-                val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                val subParts = ArrayList<String>(2)
-                if (detail.seasons.isNotEmpty() && item.type == "Series") {
-                    subParts += stringResource(R.string.emby_season_count, detail.seasons.size)
-                }
-                if (item.runtimeMs > 0L) subParts += formatDuration(item.runtimeMs)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = PageHorizontalPadding)
-                        .padding(top = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    EmbyHeroMetaLine(
-                        item = item,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        showRating = true,
-                    )
-                    if (subParts.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = subParts.joinToString(" \u00B7 "),
-                            color = secondary,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                        )
-                    }
-                    if (item.isPlayable || item.isFolder) {
-                        Spacer(Modifier.height(16.dp))
-                        EmbyPlayButton(
-                            onClick = { onPlayOrResolve(item) },
-                            source = if (item.isPlayable) embyPlayerSource(item) else Modifier,
-                        )
-                    }
-                    item.overview?.takeIf { it.isNotBlank() }?.let { overview ->
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = overview,
-                            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                            fontSize = 14.sp,
-                            lineHeight = 21.sp,
-                            maxLines = if (overviewExpanded) 30 else 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { overviewExpanded = !overviewExpanded },
-                        )
-                    }
-                }
-            }
-            if (detailSites != null && siteMatches.isNotEmpty()) {
-                item(key = "emby-detail-sites") {
-                    Column(modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
-                        Text(
-                            text = stringResource(R.string.network_subtab_sites),
-                            color = MiuixTheme.colorScheme.onSurface,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp),
-                        )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            // This page's site first (selected), then the others that have the title.
-                            item(key = "site-current") {
-                                GlassCapsuleChip(
-                                    text = detailSites.current,
-                                    selected = activeSite == null,
-                                    onClick = { onSelectSite(null) },
-                                    base = tint,
-                                )
-                            }
-                            items(siteMatches.toList(), key = { "site-${it.site}" }) { match ->
-                                GlassCapsuleChip(
-                                    text = match.site,
-                                    selected = activeSite == match.site,
-                                    onClick = { onSelectSite(match) },
-                                    base = tint,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            if (cards.isNotEmpty() || switching) {
-                item(key = "emby-detail-cards-section") {
-                    var seasonMenu by remember(item.id) { mutableStateOf(false) }
-                    var range by remember(cards) { mutableIntStateOf(0) }
-                    val pageSize = 10
-                    val ranges = remember(cards) { cards.chunked(pageSize) }
-                    val shown = ranges.getOrElse(range.coerceIn(0, (ranges.size - 1).coerceAtLeast(0))) { cards }
-                    val canPickSeason = detail.seasons.size > 1
-                    val sectionTitle = detail.selectedSeason?.name
-                        ?: item.seriesName
-                        ?: stringResource(R.string.emby_episodes)
-                    val seasonTarget = detail.selectedSeason?.takeIf { it.id != item.id && provider.hasSeasonPages }
-                    Column(modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .then(if (canPickSeason) Modifier.clickable { seasonMenu = !seasonMenu } else Modifier)
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = sectionTitle,
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                if (canPickSeason) {
-                                    Icon(
-                                        imageVector = (
-                                            if (seasonMenu) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList
-                                            ).toImageVector(),
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(start = 6.dp).size(18.dp),
-                                    )
-                                }
-                            }
-                            if (seasonTarget != null) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .then(embyDetailSource(seasonTarget, sourceId))
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onOpenFolder(seasonTarget) }
-                                        .padding(vertical = 6.dp, horizontal = 2.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.emby_view_all),
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        fontSize = 15.sp,
-                                        maxLines = 1,
-                                    )
-                                    Icon(
-                                        imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        modifier = Modifier.padding(start = 2.dp).size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                        if (canPickSeason && seasonMenu) {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(top = 8.dp),
-                            ) {
-                                items(detail.seasons, key = { "season-${it.id}" }) { season ->
-                                    GlassCapsuleChip(
-                                        text = season.name,
-                                        selected = season.id == detail.selectedSeason?.id,
-                                        onClick = { onSelectSeason(season) },
-                                        base = tint,
-                                        modifier = embyDetailSource(season, sourceId),
-                                    )
-                                }
-                            }
-                        }
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(top = 10.dp).alpha(if (switching) 0.35f else 1f),
-                        ) {
-                            items(shown, key = { "detail-card-${it.id}" }) { child ->
-                                EmbyEpisodeCard(
-                                    item = child,
-                                    provider = provider,
-                                    onClick = { if (child.isPlayable) onPlay(child) else onOpenFolder(child) },
-                                )
-                            }
-                        }
-                        if (switching && cards.isEmpty()) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().height(120.dp),
-                                contentAlignment = Alignment.Center,
-                            ) { InfiniteProgressIndicator() }
-                        }
-                        if (ranges.size > 1) {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(top = 12.dp).alpha(if (switching) 0.35f else 1f),
-                            ) {
-                                items(ranges.size, key = { "range-$it" }) { index ->
-                                    val first = index * pageSize + 1
-                                    val last = first + ranges[index].size - 1
-                                    val selected = index == range
-                                    Text(
-                                        text = "$first-$last",
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                        fontSize = 14.sp,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(
-                                                MiuixTheme.colorScheme.onSurface.copy(alpha = if (selected) 0.14f else 0f),
-                                            )
-                                            .border(
-                                                1.dp,
-                                                MiuixTheme.colorScheme.onSurface.copy(alpha = if (selected) 0.7f else 0.3f),
-                                                CircleShape,
-                                            )
-                                            .clickable { range = index }
-                                            .padding(horizontal = 16.dp, vertical = 7.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (item.genres.isNotEmpty()) {
-                item(key = "emby-detail-genres") {
-                    Column(modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                        Text(
-                            text = stringResource(R.string.emby_genres),
-                            color = MiuixTheme.colorScheme.onSurface,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 10.dp),
-                        )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(item.genres.take(8), key = { "genre-$it" }) { genre ->
-                                Text(
-                                    text = genre,
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                    fontSize = 16.sp,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                                        .border(1.dp, MiuixTheme.colorScheme.onSurface.copy(alpha = 0.22f), CircleShape)
-                                        .padding(horizontal = 22.dp, vertical = 11.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            detail.media?.let { media ->
-                item(key = "emby-detail-media") {
-                    EmbyMediaInfoSection(media = media, runtimeMs = item.runtimeMs)
-                }
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(statusTop + 92.dp)
-                .background(
-                    Brush.verticalGradient(
-                        0f to (if (isDark) Color.Black else Color.White).copy(alpha = 0.5f),
-                        1f to Color.Transparent,
-                    ),
-                ),
+    EmbyDetailContent(
+        detail = detail,
+        provider = provider,
+        onOpenFolder = onOpenFolder,
+        onPlay = onPlay,
+        onPlayOrResolve = onPlayOrResolve,
+        detailSites = detailSites,
+        activeSite = activeSite,
+        switching = switching,
+        onSelectSeason = onSelectSeason,
+        onSelectSite = onSelectSite,
+        detailSource = { embyDetailSource(it, sourceId) },
+        playerSource = { embyPlayerSource(it) },
+        cardSource = { embyCardSource(it) },
+    ) { listState, background, content ->
+        EmbyHeroScaffold(
+            backdrop = backdrop,
+            listState = listState,
+            background = background,
+            onBack = onBack,
+            onRefresh = onRefresh,
+            favorited = favorited,
+            onToggleFavorite = onToggleFavorite,
+            content = content,
         )
-    }
-}
-
-@Composable
-private fun EmbyDetailHero(
-    item: EmbyItem,
-    provider: EmbyBackend,
-    tint: Color,
-    isDark: Boolean,
-    onTint: (Color) -> Unit,
-) {
-    Box(modifier = Modifier.fillMaxWidth().height(440.dp)) {
-        EmbyImage(
-            provider = provider,
-            url = provider.imageUrl(item, EmbyImageType.Backdrop, 960)
-                ?: provider.imageUrl(item, EmbyImageType.Primary, 960),
-            modifier = Modifier.fillMaxSize(),
-            cornerRadius = 0.dp,
-            contentScale = ContentScale.Crop,
-            iconSize = 64.dp,
-            onBitmap = { bitmap ->
-                val t = bitmap.dominantTint(isDark)
-                if (t != Color.Unspecified) onTint(t)
-            },
-        )
-        Box(
-            modifier = Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = if (isDark) 0.40f else 0.15f),
-                    0.2f to Color.Transparent,
-                    0.45f to Color.Transparent,
-                    0.7f to tint.copy(alpha = 0.8f),
-                    0.88f to tint.copy(alpha = 0.97f),
-                    1f to tint,
-                ),
-            ),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            val logoUrl = provider.imageUrl(item, EmbyImageType.Logo, 640)
-            if (logoUrl != null) {
-                EmbyTitleLogo(
-                    provider = provider,
-                    url = logoUrl,
-                    textColor = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth(0.72f).height(84.dp),
-                )
-            } else {
-                Text(
-                    text = item.name,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    fontSize = 30.sp,
-                    lineHeight = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmbyPlayButton(onClick: () -> Unit, source: Modifier) {
-    val onSurface = MiuixTheme.colorScheme.onSurface
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(50.dp)
-            .then(source)
-            .clip(RoundedCornerShape(25.dp))
-            .background(onSurface.copy(alpha = 0.14f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = MiuixIcons.Symbol.Play.toImageVector(),
-            contentDescription = null,
-            tint = onSurface,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.player_play),
-            color = onSurface,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-        )
-    }
-}
-
-@Composable
-private fun EmbyCategoryCell(
-    item: EmbyItem,
-    provider: EmbyBackend,
-    sourceId: Long,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .then(embyDetailSource(item, sourceId))
-            .clickable(onClick = onClick),
-    ) {
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
-            EmbyImage(
-                provider = provider,
-                url = provider.imageUrl(item, EmbyImageType.Primary, 360),
-                modifier = Modifier.fillMaxSize(),
-                cornerRadius = 10.dp,
-            )
-            EmbyRatingBadge(item.communityRating, Modifier.align(Alignment.BottomCenter))
-        }
-        Text(
-            text = item.name,
-            color = MiuixTheme.colorScheme.onSurface,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        Text(
-            text = embyYear(item),
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontSize = 12.sp,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun EmbyPosterCell(
-    item: EmbyItem,
-    provider: EmbyBackend,
-    sourceId: Long,
-    onClick: () -> Unit,
-    width: androidx.compose.ui.unit.Dp,
-) {
-    Column(
-        modifier = Modifier
-            .width(width)
-            .then(embyDetailSource(item, sourceId))
-            .clickable(onClick = onClick),
-    ) {
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
-            EmbyImage(
-                provider = provider,
-                url = provider.imageUrl(item, EmbyImageType.Primary, 320),
-                modifier = Modifier.fillMaxSize(),
-                cornerRadius = 10.dp,
-            )
-            EmbyRatingBadge(item.communityRating, Modifier.align(Alignment.BottomCenter))
-        }
-        Text(
-            text = item.name,
-            color = MiuixTheme.colorScheme.onSurface,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        Text(
-            text = embyYear(item),
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontSize = 12.sp,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun EmbyLibraryCard(
-    item: EmbyItem,
-    provider: EmbyBackend,
-    sourceId: Long,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .width(190.dp)
-            .then(embyCategorySource(item, sourceId))
-            .clickable(onClick = onClick),
-    ) {
-        EmbyImage(
-            provider = provider,
-            url = provider.imageUrl(item, EmbyImageType.Primary, 640),
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-            cornerRadius = 12.dp,
-        )
-        Text(
-            text = item.name,
-            color = MiuixTheme.colorScheme.onSurface,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 7.dp),
-        )
-    }
-}
-
-@Composable
-private fun EmbyEpisodeCard(
-    item: EmbyItem,
-    provider: EmbyBackend,
-    onClick: () -> Unit,
-) {
-    val progress = resumeFraction(item)
-    Column(
-        modifier = Modifier
-            .width(208.dp)
-            .then(embyCardSource(item))
-            .clickable(onClick = onClick),
-    ) {
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            EmbyImage(
-                provider = provider,
-                url = provider.imageUrl(item, EmbyImageType.Backdrop, 480)
-                    ?: provider.imageUrl(item, EmbyImageType.Primary, 480),
-                modifier = Modifier.fillMaxSize(),
-                cornerRadius = 10.dp,
-            )
-            if (progress != null) {
-                LinearProgressIndicator(
-                    progress = progress,
-                    height = 2.dp,
-                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
-                )
-            }
-        }
-        val cardTitle = if (item.type == "Episode" && item.episodeNumber > 0) {
-            "${item.episodeNumber}. ${item.name}"
-        } else {
-            item.displayTitle
-        }
-        Text(
-            text = cardTitle,
-            color = MiuixTheme.colorScheme.onSurface,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp),
-        )
-        if (item.runtimeMs > 0L) {
-            Text(
-                text = formatDuration(item.runtimeMs),
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = 12.sp,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 2.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmbyRatingBadge(rating: Float, modifier: Modifier = Modifier) {
-    if (rating <= 0f) return
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.6f),
-                ),
-            ),
-    ) {
-        Text(
-            text = "%.1f".format(rating),
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 5.dp),
-        )
-    }
-}
-
-/** Results inside the glass search overlay: the source's own search, shown as a poster grid. */
-@Composable
-private fun EmbySearchResults(
-    provider: EmbyBackend,
-    sourceId: Long,
-    query: String,
-    state: androidx.compose.foundation.lazy.LazyListState,
-    onOpenDetail: (EmbyItem) -> Unit,
-) {
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val contentTop = topInset + SearchResultsTopGap
-    var results by remember { mutableStateOf<List<EmbyItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    LaunchedEffect(provider, query) {
-        val term = query.trim()
-        if (term.isEmpty()) {
-            results = emptyList()
-            loading = false
-            return@LaunchedEffect
-        }
-        loading = true
-        delay(400)
-        try {
-            results = provider.search(term)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            results = emptyList()
-        }
-        loading = false
-    }
-    when {
-        results.isNotEmpty() -> LazyColumn(
-            state = state,
-            contentPadding = PaddingValues(top = contentTop, bottom = navBottom + 24.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(results.chunked(3), key = { row -> "search-${row.joinToString("|") { it.id }}" }) { row ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = PageHorizontalPadding)
-                        .padding(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    row.forEach { item ->
-                        EmbyCategoryCell(
-                            item = item,
-                            provider = provider,
-                            sourceId = sourceId,
-                            onClick = { onOpenDetail(item) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-
-        loading -> Box(Modifier.fillMaxSize().padding(top = contentTop), contentAlignment = Alignment.TopCenter) {
-            InfiniteProgressIndicator()
-        }
-
-        query.isNotBlank() -> Box(Modifier.fillMaxSize().padding(top = contentTop + 24.dp), contentAlignment = Alignment.TopCenter) {
-            Text(
-                text = stringResource(R.string.emby_search_no_result),
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = 14.sp,
-            )
-        }
     }
 }
 
@@ -2297,12 +1019,6 @@ private fun EmbyHeroScaffold(
     appHome: AppHomeAction? = null,
     content: @Composable () -> Unit,
 ) {
-    val scrollBehavior = MiuixScrollBehavior()
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = AppGlass.style(isDark)
-    val blurEnabled = isRuntimeShaderSupported()
-    val contentUnderTopBar = remember(listState) { computedStateOf { listState.canScrollBackward } }
-    val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
     val switchAnchor = rememberGlassPopupAnchor()
     var showSwitchMenu by remember { mutableStateOf(false) }
     val moreAnchor = rememberGlassPopupAnchor()
@@ -2311,34 +1027,11 @@ private fun EmbyHeroScaffold(
     val switcherLabel = siteSwitcher?.let { sw ->
         sw.groups.flatMap { it.choices }.firstOrNull { it.key == sw.selectedKey }?.name ?: sw.selectedKey?.substringBefore('|')
     }
-    // The menu has to share a box with its capsule's popup layer, outside the layer that holds the page content.
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = searchBarAlpha.value }
-                .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
-            topBar = {
-                GlassTopAppBar(
-                    contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
-                    title = "",
-                    isContentScrolled = contentUnderTopBar.value,
-                    backdrop = backdrop,
-                    scrollBehavior = scrollBehavior,
-                    progressiveBlur = blurEnabled,
-                    style = style,
-                    navigationIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!embedded) {
-                                GlassIconButton(onClick = onBack) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                        contentDescription = stringResource(R.string.player_back),
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(28.dp),
-                                    )
-                                }
-                            }
+    EmbyHeroChrome(
+        backdrop = backdrop, listState = listState, background = background, onBack = onBack,
+        onRefresh = onRefresh, onSearch = onSearch, searchExpanded = searchExpanded,
+        favorited = favorited, onToggleFavorite = onToggleFavorite, embedded = embedded,
+        navigationExtra = {
                             if (siteSwitcher != null) {
                                 if (!embedded) Spacer(Modifier.width(8.dp))
                                 SelectSiteTopBarButton(
@@ -2347,30 +1040,8 @@ private fun EmbyHeroScaffold(
                                     anchor = switchAnchor,
                                 )
                             }
-                        }
-                    },
-                    actions = {
-                        if (onSearch != null) GlassIconButton(onClick = onSearch) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.Search.toImageVector(),
-                                contentDescription = stringResource(R.string.emby_search_hint),
-                                tint = MiuixTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(ActionButtonGap))
-                        if (onToggleFavorite != null) {
-                            GlassIconButton(onClick = onToggleFavorite) {
-                                Icon(
-                                    imageVector = if (favorited) StarFillIcon else StarOutlineIcon,
-                                    contentDescription = stringResource(R.string.manage_favorite),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(ActionButtonGap))
-                        }
-                        if (appHome != null) {
+        },
+        moreButton = if (appHome == null) null else ({
                             GlassIconButton(
                                 onClick = { showMoreMenu = true },
                                 modifier = Modifier.glassPopupAnchor(
@@ -2386,30 +1057,8 @@ private fun EmbyHeroScaffold(
                                     modifier = Modifier.size(28.dp).glassPopupAnchorContent(moreAnchor),
                                 )
                             }
-                        } else {
-                            GlassIconButton(onClick = onRefresh) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                    contentDescription = stringResource(R.string.network_refresh),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            }
-                        }
-                    },
-            material = AppGlass.buttonMaterial(),
-            stroke = AppGlass.buttonStroke(),
-            buttonShadow = AppGlass.buttonShadow(),
-            buttonShape = AppGlass.buttonShape(),
-        )
-            },
-        ) { _ ->
-            // The layer holds the page colour as well as the content, as on the category page; a layer with only the
-            // list in it has holes where the bar and the buttons sample, which showed as dark blotches.
-            Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                Box(modifier = Modifier.fillMaxSize().background(background)) { content() }
-            }
-        }
+        }),
+        menus = {
         if (appHome != null) {
             val refreshLabel = stringResource(R.string.network_refresh)
             val homeLabel = stringResource(if (appHome.isAppHome) R.string.home_page_unset else R.string.home_page_set)
@@ -2454,7 +1103,9 @@ private fun EmbyHeroScaffold(
                 label = switcherLabel,
             )
         }
-    }
+        },
+        content = content,
+    )
 }
 
 /** Round miuix-glass icon button; samples [backdrop] (the page content) for the blur/refraction. */
@@ -2488,98 +1139,6 @@ private fun EmbyGlassButton(
             tint = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.size(24.dp),
         )
-    }
-}
-
-@Composable
-private fun EmbyOverlayButton(
-    onClick: () -> Unit,
-    imageVector: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .size(42.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.35f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = imageVector,
-            contentDescription = contentDescription,
-            tint = Color.White,
-            modifier = Modifier.size(24.dp),
-        )
-    }
-}
-
-@Composable
-private fun EmbyLoading() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        InfiniteProgressIndicator()
-    }
-}
-
-@Composable
-private fun EmbyFailure(
-    reason: RemoteException.Reason,
-    detail: String?,
-    onRetry: () -> Unit,
-    onTrustCertificate: (() -> Unit)?,
-    trustEnabled: Boolean,
-    onBack: () -> Unit,
-) {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    Box(modifier = Modifier.fillMaxSize()) {
-        EmbyOverlayButton(
-            onClick = onBack,
-            imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-            contentDescription = stringResource(R.string.player_back),
-            modifier = Modifier.padding(top = statusTop + 8.dp, start = 16.dp),
-        )
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.Center)
-                .padding(horizontal = PageHorizontalPadding),
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = stringResource(embyErrorText(reason)),
-                    color = MiuixTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                detail?.takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        text = it,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (onTrustCertificate != null) {
-                        TextButton(
-                            text = stringResource(R.string.remote_trust_certificate),
-                            onClick = onTrustCertificate,
-                            enabled = trustEnabled,
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                        )
-                    }
-                    TextButton(
-                        text = stringResource(R.string.remote_retry),
-                        onClick = onRetry,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -2624,13 +1183,7 @@ private fun embyPlayerSource(item: EmbyItem): Modifier =
         sourceKey = "emby-play-${item.id}",
     )
 
-private fun resumeFraction(item: EmbyItem): Float? {
-    if (item.played || item.runtimeMs <= 0L || item.resumeMs <= 0L) return null
-    return (item.resumeMs.toFloat() / item.runtimeMs).coerceIn(0f, 1f)
-}
 
-/** What an item shows as its subtitle when it has no year / meta: the generic "Movie" of VOD cards reads "Media". */
-private fun typeLabel(type: String): String = if (type == "Movie") "Media" else type
 
 private fun embyMeta(item: EmbyItem): String {
     val parts = ArrayList<String>(5)
@@ -2643,24 +1196,3 @@ private fun embyMeta(item: EmbyItem): String {
     return parts.joinToString(" · ").ifBlank { typeLabel(item.type) }
 }
 
-private fun embyYear(item: EmbyItem): String =
-    when {
-        item.productionYear > 0 -> item.productionYear.toString()
-        // An IPTV channel: its group instead of "Video".
-        item.type == "Video" && item.parentId == null && !item.seriesName.isNullOrBlank() -> item.seriesName
-        else -> typeLabel(item.type)
-    }
-
-private fun embyErrorText(reason: RemoteException.Reason): Int = when (reason) {
-    RemoteException.Reason.InvalidAddress -> R.string.remote_error_invalid_address
-    RemoteException.Reason.Unauthorized -> R.string.remote_error_unauthorized
-    RemoteException.Reason.Forbidden -> R.string.remote_error_forbidden
-    RemoteException.Reason.NotFound -> R.string.remote_error_not_found
-    RemoteException.Reason.Network -> R.string.remote_error_network
-    RemoteException.Reason.Server -> R.string.remote_error_server
-    RemoteException.Reason.InvalidResponse -> R.string.remote_error_response
-    RemoteException.Reason.Certificate -> R.string.remote_error_certificate
-    RemoteException.Reason.OtpRequired -> R.string.remote_error_otp_required
-    RemoteException.Reason.PasswordRequired -> R.string.remote_error_password_required
-    RemoteException.Reason.Unsupported -> R.string.remote_error_unsupported
-}

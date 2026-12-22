@@ -1,5 +1,7 @@
 package com.rosenii.player.ui.pages
 
+import com.rosenii.player.resources.remote_retry
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +75,14 @@ sealed interface SearchPageResult {
     data class Failed(val message: String = "") : SearchPageResult
 }
 
+/** What the music search needs from a platform: the sources to list and one page of each. */
+interface MusicSearchData {
+    val siteSources: List<SearchSourceItem>
+    val audioSources: List<SearchSourceItem>
+    suspend fun searchSite(source: SearchSourceItem, query: String, page: Int): SearchPageResult
+    suspend fun searchAudio(source: SearchSourceItem, query: String, page: Int): SearchPageResult
+}
+
 private sealed interface SearchState {
     data object Loading : SearchState
     data class Done(val songs: List<SearchResultSong>, val query: String, val more: MoreResults, val page: Int = 1) : SearchState
@@ -96,16 +106,15 @@ fun SharedMusicSearchResults(
     layout: FileLayout,
     library: MediaLibrary,
     hasMediaPermission: Boolean,
-    siteSources: List<SearchSourceItem>,
-    audioSources: List<SearchSourceItem>,
-    searchSite: suspend (SearchSourceItem, String, Int) -> SearchPageResult,
-    searchAudio: suspend (SearchSourceItem, String, Int) -> SearchPageResult,
+    data: MusicSearchData,
     bottomPadding: Dp = 24.dp,
     onPlayLocal: (MediaEntry) -> Unit,
     onPlaySite: (SearchSourceItem, SearchResultSong, List<SearchResultSong>) -> Unit,
     onPlayAudio: (SearchSourceItem, SearchResultSong, List<SearchResultSong>) -> Unit,
 ) {
     if (query.isBlank()) return
+    val siteSources = data.siteSources
+    val audioSources = data.audioSources
     val results = remember(query, library) { library.search(query) }
     val siteStates = remember { mutableStateMapOf<String, SearchState>() }
     val audioStates = remember { mutableStateMapOf<String, SearchState>() }
@@ -125,7 +134,7 @@ fun SharedMusicSearchResults(
         kotlinx.coroutines.coroutineScope {
             siteSources.forEach { site ->
                 launch {
-                    siteStates[site.key] = runSearch(query) { searchSite(site, query, 1) }
+                    siteStates[site.key] = runSearch(query) { data.searchSite(site, query, 1) }
                 }
             }
         }
@@ -135,7 +144,7 @@ fun SharedMusicSearchResults(
         if (pickedAudio == null) return@LaunchedEffect
         audioStates[audioKey!!] = SearchState.Loading
         delay(300L)
-        audioStates[audioKey] = runSearch(query) { searchAudio(pickedAudio, query, 1) }
+        audioStates[audioKey] = runSearch(query) { data.searchAudio(pickedAudio, query, 1) }
     }
 
     val moreScope = rememberCoroutineScope()
@@ -145,10 +154,10 @@ fun SharedMusicSearchResults(
     fun loadMoreSite() {
         val site = pickedSite ?: return
         val shown = siteStates[site.key] as? SearchState.Done ?: return
-        if (shown.query != query || shown.more != MoreResults.Idle) return
+        if (shown.query != query || shown.more == MoreResults.Loading || shown.more == MoreResults.End) return
         siteStates[site.key] = shown.copy(more = MoreResults.Loading)
         moreScope.launch {
-            val next = runSearch(query) { searchSite(site, query, shown.page + 1) }
+            val next = runSearch(query) { data.searchSite(site, query, shown.page + 1) }
             val current = siteStates[site.key] as? SearchState.Done ?: return@launch
             siteStates[site.key] = when (next) {
                 is SearchState.Done -> {
@@ -166,10 +175,10 @@ fun SharedMusicSearchResults(
         val source = pickedAudio ?: return
         val key = audioKey ?: return
         val shown = audioStates[key] as? SearchState.Done ?: return
-        if (shown.more != MoreResults.Idle) return
+        if (shown.more == MoreResults.Loading || shown.more == MoreResults.End) return
         audioStates[key] = shown.copy(more = MoreResults.Loading)
         moreScope.launch {
-            val next = runSearch(query) { searchAudio(source, query, shown.page + 1) }
+            val next = runSearch(query) { data.searchAudio(source, query, shown.page + 1) }
             val current = audioStates[key] as? SearchState.Done ?: return@launch
             audioStates[key] = when (next) {
                 is SearchState.Done -> {
@@ -181,6 +190,25 @@ fun SharedMusicSearchResults(
                 is SearchState.Failed -> current.copy(more = MoreResults.Failed)
                 else -> current.copy(more = MoreResults.Failed)
             }
+        }
+    }
+    // A retry that finishes after the query changed must not overwrite the new search.
+    val latestQuery by rememberUpdatedState(query)
+    fun retrySite(site: SearchSourceItem) {
+        val asked = query
+        siteStates[site.key] = SearchState.Loading
+        moreScope.launch {
+            val next = runSearch(asked) { data.searchSite(site, asked, 1) }
+            if (latestQuery == asked) siteStates[site.key] = next
+        }
+    }
+    fun retryAudio(source: SearchSourceItem) {
+        val asked = query
+        val key = "$asked\u0000${source.key}"
+        audioStates[key] = SearchState.Loading
+        moreScope.launch {
+            val next = runSearch(asked) { data.searchAudio(source, asked, 1) }
+            if (latestQuery == asked) audioStates[key] = next
         }
     }
     val wanted: Any? = when (tab) {
@@ -238,7 +266,7 @@ fun SharedMusicSearchResults(
                     else -> {
                         val site = siteSources[siteSelected]
                         val current = siteStates[site.key] ?: SearchState.Loading
-                        searchResultItems(site, current, layout, { loadMoreSite() }) { song, siblings ->
+                        searchResultItems(site, current, layout, { loadMoreSite() }, { retrySite(site) }) { song, siblings ->
                             onPlaySite(site, song, siblings)
                         }
                     }
@@ -252,7 +280,7 @@ fun SharedMusicSearchResults(
                     else -> {
                         val source = audioSources[audioSelected]
                         val current = audioKeys(audioStates, query, source.key)
-                        searchResultItems(source, current, layout, { loadMoreAudio() }) { song, siblings ->
+                        searchResultItems(source, current, layout, { loadMoreAudio() }, { retryAudio(source) }) { song, siblings ->
                             onPlayAudio(source, song, siblings)
                         }
                     }
@@ -339,6 +367,7 @@ private fun LazyListScope.searchResultItems(
     state: SearchState,
     layout: FileLayout,
     onMore: () -> Unit,
+    onRetry: () -> Unit,
     onPlay: (SearchResultSong, List<SearchResultSong>) -> Unit,
 ) {
     when (state) {
@@ -348,7 +377,11 @@ private fun LazyListScope.searchResultItems(
 
         is SearchState.Failed -> item(key = "failed-${source.key}") {
             val reason = state.message.takeIf { it.isNotBlank() }
-            NetworkInfoCard(stringResource(Res.string.music_search_failed) + (if (reason != null) "\n$reason" else ""))
+            NetworkInfoCard(
+                stringResource(Res.string.music_search_failed) + (if (reason != null) "\n$reason" else "") +
+                    "\n" + stringResource(Res.string.remote_retry),
+                onClick = onRetry,
+            )
         }
 
         is SearchState.Done -> if (state.songs.isEmpty()) {

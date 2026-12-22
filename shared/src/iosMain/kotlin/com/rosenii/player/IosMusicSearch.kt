@@ -2,6 +2,8 @@
 
 package com.rosenii.player
 
+import com.rosenii.player.ui.pages.MusicSearchData
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -120,6 +122,70 @@ fun IosMusicSearchResults(
     val audioSources = remember(plugins) {
         plugins.map { (subscription, plugin) -> SearchSourceItem("${subscription.id}:${plugin.pluginKey}", plugin.name) }
     }
+    val data = remember(sites, plugins) {
+        val siteList = siteSources
+        val audioList = audioSources
+        object : MusicSearchData {
+            override val siteSources = siteList
+            override val audioSources = audioList
+            override suspend fun searchSite(source: SearchSourceItem, keyword: String, page: Int): SearchPageResult = run {
+                    val bound = sites.firstOrNull { it.key == source.key }
+                    if (bound == null) {
+                        SearchPageResult.Failed()
+                    } else {
+                        runCatching<SearchPageResult> {
+                            val url = CmsCatalog.url(bound.site.api, page, query = keyword)
+                            val raw = state.network.fetchText(url)
+                            val parsed = CmsCatalog.parse(raw, page)
+                            val songs = parsed.videos.map { video ->
+                                SearchResultSong(
+                                    entry = MediaEntry(
+                                        id = video.id.hashCode().toLong(),
+                                        uri = "netsearch:${source.key}:${video.id}",
+                                        fileName = video.title,
+                                        title = video.title,
+                                        artist = null,
+                                        album = null,
+                                        durationMs = 0L,
+                                        dateAddedMs = 0L,
+                                        sizeBytes = 0L,
+                                        mimeType = null,
+                                        folderPath = source.name,
+                                        folderName = source.name,
+                                        isVideo = false,
+                                    ),
+                                    payload = video,
+                                )
+                            }
+                            SearchPageResult.Done(
+                                songs,
+                                if (parsed.more && songs.isNotEmpty()) MoreResults.Idle else MoreResults.End,
+                            )
+                        }.getOrElse { if (it is CancellationException) throw it; SearchPageResult.Failed(it.message.orEmpty()) }
+                    }
+            }
+            override suspend fun searchAudio(source: SearchSourceItem, keyword: String, page: Int): SearchPageResult = run {
+                    val pair = plugins.firstOrNull { (subscription, plugin) ->
+                        "${subscription.id}:${plugin.pluginKey}" == source.key
+                    }
+                    if (pair == null) {
+                        SearchPageResult.Failed()
+                    } else {
+                        runCatching<SearchPageResult> {
+                            val loaded = state.network.musicClient.load(pair.first, pair.second)
+                            val result = state.network.musicClient.search(loaded, keyword, page)
+                            val songs = result.songs.map { song ->
+                                SearchResultSong(song.entry, payload = IosAudioPayload(loaded, song))
+                            }
+                            SearchPageResult.Done(
+                                songs,
+                                if (result.end || songs.isEmpty()) MoreResults.End else MoreResults.Idle,
+                            )
+                        }.getOrElse { if (it is CancellationException) throw it; SearchPageResult.Failed(it.message.orEmpty()) }
+                    }
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     SharedMusicSearchResults(
         query = query,
@@ -127,64 +193,7 @@ fun IosMusicSearchResults(
         layout = layout,
         library = library,
         hasMediaPermission = true,
-        siteSources = siteSources,
-        audioSources = audioSources,
-        searchSite = { source, keyword, page ->
-            val bound = sites.firstOrNull { it.key == source.key }
-            if (bound == null) {
-                SearchPageResult.Failed()
-            } else {
-                runCatching<SearchPageResult> {
-                    val url = CmsCatalog.url(bound.site.api, page, query = keyword)
-                    val raw = state.network.fetchText(url)
-                    val parsed = CmsCatalog.parse(raw, page)
-                    val songs = parsed.videos.map { video ->
-                        SearchResultSong(
-                            entry = MediaEntry(
-                                id = video.id.hashCode().toLong(),
-                                uri = "netsearch:${source.key}:${video.id}",
-                                fileName = video.title,
-                                title = video.title,
-                                artist = null,
-                                album = null,
-                                durationMs = 0L,
-                                dateAddedMs = 0L,
-                                sizeBytes = 0L,
-                                mimeType = null,
-                                folderPath = source.name,
-                                folderName = source.name,
-                                isVideo = false,
-                            ),
-                            payload = video,
-                        )
-                    }
-                    SearchPageResult.Done(
-                        songs,
-                        if (parsed.more && songs.isNotEmpty()) MoreResults.Idle else MoreResults.End,
-                    )
-                }.getOrElse { SearchPageResult.Failed(it.message.orEmpty()) }
-            }
-        },
-        searchAudio = { source, keyword, page ->
-            val pair = plugins.firstOrNull { (subscription, plugin) ->
-                "${subscription.id}:${plugin.pluginKey}" == source.key
-            }
-            if (pair == null) {
-                SearchPageResult.Failed()
-            } else {
-                runCatching<SearchPageResult> {
-                    val loaded = state.network.musicClient.load(pair.first, pair.second)
-                    val result = state.network.musicClient.search(loaded, keyword, page)
-                    val songs = result.songs.map { song ->
-                        SearchResultSong(song.entry, payload = IosAudioPayload(loaded, song))
-                    }
-                    SearchPageResult.Done(
-                        songs,
-                        if (result.end || songs.isEmpty()) MoreResults.End else MoreResults.Idle,
-                    )
-                }.getOrElse { SearchPageResult.Failed(it.message.orEmpty()) }
-            }
-        },
+        data = data,
         onPlayLocal = onPlayLocal,
         onPlaySite = { _, song, _ ->
             val video = song.payload as? CmsVideo

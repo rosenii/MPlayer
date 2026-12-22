@@ -37,16 +37,6 @@ object CertFingerprint {
     fun pretty(hex: String): String = normalize(hex).chunked(2).joinToString(":")
 }
 
-/** What the server presented during the TLS handshake, shown to the user before they trust it. */
-data class ServerCertificate(
-    /** SHA-256 fingerprint, upper-case hex without separators. */
-    val sha256: String,
-    val subject: String,
-    val issuer: String,
-    val notAfterMs: Long,
-    val selfSigned: Boolean,
-)
-
 /**
  * OkHttp clients for network sources. A source the user chose to trust gets a client that, besides
  * the normal system trust store, accepts exactly one certificate: the one whose SHA-256 fingerprint

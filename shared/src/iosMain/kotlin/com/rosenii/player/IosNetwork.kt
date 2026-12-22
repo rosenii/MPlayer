@@ -156,9 +156,9 @@ private fun netUnescape(value: String): String {
     return out.toString()
 }
 
-private class IosHttpResponse(val status: Int, val data: NSData?, val text: String)
+internal class IosHttpResponse(val status: Int, val data: NSData?, val text: String)
 
-private suspend fun iosHttp(
+internal suspend fun iosHttp(
     url: String,
     method: String = "GET",
     headers: Map<String, String> = emptyMap(),
@@ -218,7 +218,7 @@ private fun base64Encode(text: String): String {
     return out.toString()
 }
 
-private fun percentEncode(text: String): String = buildString(text.length) {
+internal fun percentEncode(text: String): String = buildString(text.length) {
     val hex = "0123456789ABCDEF"
     for (byte in text.encodeToByteArray()) {
         val value = byte.toInt() and 0xFF
@@ -302,9 +302,9 @@ private suspend fun listWebDav(source: IosNetworkSource, url: String): List<IosR
     }.sortedWith(compareBy<IosRemoteEntry> { if (it.isDir) 0 else 1 }.thenBy { it.name.lowercase() })
 }
 
-private class EmbySession(val token: String, val userId: String)
+internal class EmbySession(val token: String, val userId: String)
 
-private suspend fun embyLogin(source: IosNetworkSource): EmbySession {
+internal suspend fun embyLogin(source: IosNetworkSource): EmbySession {
     val header = "MediaBrowser Client=\"MPlayer\", Device=\"iOS\", DeviceId=\"mplayer-ios\", Version=\"0.1.0\""
     val response = iosHttp(
         url = source.address.trimEnd('/') + "/Users/AuthenticateByName",
@@ -546,7 +546,7 @@ private suspend fun listOpenList(source: IosNetworkSource, path: String): List<I
     }.sortedWith(compareBy<IosRemoteEntry> { if (it.isDir) 0 else 1 }.thenBy { it.name.lowercase() })
 }
 
-private fun parseJson(data: NSData?): Any? {
+internal fun parseJson(data: NSData?): Any? {
     if (data == null) return null
     return NSJSONSerialization.JSONObjectWithData(data, options = NSJSONReadingMutableContainers, error = null)
 }
