@@ -2,6 +2,10 @@
 
 package com.rosenii.player
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +61,8 @@ data class IosTrack(
     val artworkUrl: String? = null,
     /** Fetches the lyrics text of an online (plugin) song. */
     val pluginLyric: (suspend () -> String?)? = null,
+    /** Set on a queued online song whose stream address is only asked for when it is played. */
+    val resolve: (suspend () -> String)? = null,
 )
 
 fun LocalMedia.toIosTrack(): IosTrack = IosTrack(
@@ -138,6 +144,12 @@ class IosPlaybackManager {
     private var loadedTrack: IosTrack? = null
     private var lastReportedPositionMs = -1L
     private var listenReported = false
+    private val scope = MainScope()
+    private var resolveJob: Job? = null
+    private var resolving = false
+
+    /** A queued song's stream address could not be fetched. */
+    var onResolveFailed: ((String?) -> Unit)? = null
 
     init {
         configureAudioSession()
@@ -193,6 +205,29 @@ class IosPlaybackManager {
         loadCurrent(autoplay, startMs)
     }
 
+    /**
+     * A song tapped in the search results joins the music queue that is playing (right after the current one, or at
+     * its own place when already queued) and is played; without such a queue it starts one.
+     */
+    fun playJoined(track: IosTrack) {
+        val current = currentTrack
+        val joinable = current != null && !current.isVideo && current.live == null &&
+            status != PlayStatus.Idle && status != PlayStatus.Ended && status != PlayStatus.Failed
+        if (!joinable) {
+            playQueue(listOf(track))
+            return
+        }
+        if (current?.id == track.id) {
+            if (status != PlayStatus.Playing) play()
+            return
+        }
+        val existing = queue.indexOfFirst { it.id == track.id }
+        val target = if (existing >= 0) existing else currentIndex + 1
+        queue = queue.toMutableList().apply { if (existing >= 0) this[target] = track else add(target, track) }
+        currentIndex = target
+        loadCurrent(autoplay = true)
+    }
+
     /** Keep the rest of the queue intact, including manually appended tracks. */
     fun selectLive(index: Int, sourceIndex: Int = 0) {
         val session = currentTrack?.live ?: return
@@ -244,13 +279,42 @@ class IosPlaybackManager {
         }
     }
 
-    private fun loadCurrent(autoplay: Boolean, startMs: Long = 0L) {
+    private fun loadCurrent(autoplay: Boolean, startMs: Long = 0L, resolvedUrl: String? = null) {
         val track = currentTrack ?: return
+        resolveJob?.cancel()
+        resolving = false
         reportPosition(force = true)
         loadedTrack = track
         listenReported = false
         lastReportedPositionMs = -1L
-        val nsUrl = track.localPath?.let { NSURL.fileURLWithPath(it) } ?: NSURL.URLWithString(track.url)
+        val resolve = track.resolve
+        if (resolve != null && resolvedUrl == null) {
+            player.pause()
+            player.replaceCurrentItemWithPlayerItem(null)
+            resolving = true
+            autoplayOnLoad = autoplay
+            error = null
+            status = PlayStatus.Loading
+            positionMs = 0L
+            durationMs = track.durationMs
+            resolveJob = scope.launch {
+                val url = try {
+                    resolve()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    resolving = false
+                    status = PlayStatus.Failed
+                    error = e.message ?: "Playback failed"
+                    onResolveFailed?.invoke(e.message)
+                    return@launch
+                }
+                // The queue may have moved on without a new load (e.g. it was emptied).
+                if (currentTrack?.id == track.id) loadCurrent(autoplayOnLoad, startMs, url)
+            }
+            return
+        }
+        val nsUrl = track.localPath?.let { NSURL.fileURLWithPath(it) } ?: NSURL.URLWithString(resolvedUrl ?: track.url)
         if (nsUrl == null) {
             status = PlayStatus.Failed
             error = "Invalid address"
@@ -283,6 +347,11 @@ class IosPlaybackManager {
     }
 
     fun play() {
+        if (resolving) {
+            autoplayOnLoad = true
+            status = PlayStatus.Loading
+            return
+        }
         if (player.currentItem == null) {
             if (queue.isNotEmpty()) {
                 if (currentIndex < 0) currentIndex = 0
@@ -298,6 +367,7 @@ class IosPlaybackManager {
     }
 
     fun pause() {
+        if (resolving) autoplayOnLoad = false
         player.pause()
         status = PlayStatus.Paused
         reportPosition(force = true)
@@ -460,6 +530,8 @@ class IosPlaybackManager {
     }
 
     fun stop() {
+        resolveJob?.cancel()
+        resolving = false
         reportPosition(force = true)
         loadedTrack = null
         player.pause()
@@ -475,6 +547,7 @@ class IosPlaybackManager {
     fun refresh() {
         val item = player.currentItem
         if (item == null) {
+            if (resolving) return
             if (status != PlayStatus.Idle && status != PlayStatus.Failed) status = PlayStatus.Idle
             return
         }

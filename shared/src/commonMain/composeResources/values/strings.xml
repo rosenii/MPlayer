@@ -202,7 +202,7 @@
     <string name="network_unsupported">Browsing this type isn\'t supported yet</string>
     <string name="remote_loading">Loading…</string>
     <string name="remote_retry">Retry</string>
-    <string name="remote_play_failed">Can\'t play this file</string>
+    <string name="remote_play_failed">Can’t play this file</string>
     <string name="remote_error_invalid_address">The server address is invalid</string>
     <string name="remote_error_unauthorized">Wrong username or password</string>
     <string name="remote_error_forbidden">Access denied</string>
@@ -718,12 +718,12 @@
 
     <!-- Music page: bind VOD music sites -->
     <string name="music_bind_menu">Bind music sites</string>
-    <string name="music_bind_menu_count">%d bound</string>
+    <string name="music_bind_menu_count">%1$d bound</string>
     <string name="music_bind_title">Bind music sites</string>
     <string name="music_bind_group">Subscription</string>
-    <string name="music_bind_button">Bind %d sites</string>
+    <string name="music_bind_button">Bind %1$d sites</string>
     <string name="music_bind_empty">No sites available yet. Add a subscription in Network → Subscriptions first.</string>
-    <string name="music_bind_done">Bound %d sites</string>
+    <string name="music_bind_done">Bound %1$d sites</string>
     <string name="music_bind_cleared">Binding removed</string>
     <string name="music_search_local">Local</string>
     <string name="music_search_sites">Sites</string>
@@ -1075,8 +1075,8 @@
     <string name="aggregate_none">No site</string>
     <string name="aggregate_add_subscription">Add subscription</string>
     <string name="radio_bind_tab_audio">Sources</string>
-    <string name="radio_bind_button">Bind %d</string>
-    <string name="radio_bind_done">Bound %d</string>
+    <string name="radio_bind_button">Bind %1$d</string>
+    <string name="radio_bind_done">Bound %1$d</string>
     <string name="radio_bind_empty_audio">No music sources yet. Add a music-source subscription in Network → Subscriptions first.</string>
     <string name="discover_radio_unbound">Bind sites or music sources to fill this row</string>
     <string name="local_quality_hq">High quality</string>

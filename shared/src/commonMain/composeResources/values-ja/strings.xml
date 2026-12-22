@@ -624,12 +624,12 @@
 
     <!-- Music page: bind VOD music sites -->
     <string name="music_bind_menu">音楽サイトを連携</string>
-    <string name="music_bind_menu_count">%d 件連携中</string>
+    <string name="music_bind_menu_count">%1$d 件連携中</string>
     <string name="music_bind_title">音楽サイトを連携</string>
     <string name="music_bind_group">購読ソース</string>
-    <string name="music_bind_button">%d 件のサイトを連携</string>
+    <string name="music_bind_button">%1$d 件のサイトを連携</string>
     <string name="music_bind_empty">利用できるサイトがありません。先に「ネットワーク → 購読ソース」で追加してください</string>
-    <string name="music_bind_done">%d 件のサイトを連携しました</string>
+    <string name="music_bind_done">%1$d 件のサイトを連携しました</string>
     <string name="music_bind_cleared">連携を解除しました</string>
     <string name="music_search_local">ローカル</string>
     <string name="music_search_sites">サイト</string>
@@ -759,8 +759,8 @@
     <string name="aggregate_none">サイトなし</string>
     <string name="aggregate_add_subscription">購読を追加</string>
     <string name="radio_bind_tab_audio">音源</string>
-    <string name="radio_bind_button">%d 件を連携</string>
-    <string name="radio_bind_done">%d 件を連携しました</string>
+    <string name="radio_bind_button">%1$d 件を連携</string>
+    <string name="radio_bind_done">%1$d 件を連携しました</string>
     <string name="radio_bind_empty_audio">利用できる音源がありません。先に「ネットワーク → 購読ソース」で音源を追加してください</string>
     <string name="discover_radio_unbound">サイトまたは音源を連携すると、ここに内容が表示されます</string>
     <string name="local_quality_hq">高音質</string>

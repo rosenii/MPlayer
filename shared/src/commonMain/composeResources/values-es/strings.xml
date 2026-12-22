@@ -634,12 +634,12 @@
 
     <!-- Music page: bind VOD music sites -->
     <string name="music_bind_menu">Vincular sitios de música</string>
-    <string name="music_bind_menu_count">%d vinculados</string>
+    <string name="music_bind_menu_count">%1$d vinculados</string>
     <string name="music_bind_title">Vincular sitios de música</string>
     <string name="music_bind_group">Suscripción</string>
-    <string name="music_bind_button">Vincular %d sitios</string>
+    <string name="music_bind_button">Vincular %1$d sitios</string>
     <string name="music_bind_empty">Aún no hay sitios disponibles. Añade primero una suscripción en Red → Suscripciones.</string>
-    <string name="music_bind_done">%d sitios vinculados</string>
+    <string name="music_bind_done">%1$d sitios vinculados</string>
     <string name="music_bind_cleared">Vinculación eliminada</string>
     <string name="music_search_local">Local</string>
     <string name="music_search_sites">Sitios</string>
@@ -770,8 +770,8 @@
     <string name="aggregate_none">Sin sitio</string>
     <string name="aggregate_add_subscription">Añadir suscripción</string>
     <string name="radio_bind_tab_audio">Fuentes</string>
-    <string name="radio_bind_button">Vincular %d</string>
-    <string name="radio_bind_done">%d vinculados</string>
+    <string name="radio_bind_button">Vincular %1$d</string>
+    <string name="radio_bind_done">%1$d vinculados</string>
     <string name="radio_bind_empty_audio">Aún no hay fuentes de música. Añade primero una suscripción de fuentes en Red → Suscripciones.</string>
     <string name="discover_radio_unbound">Vincula sitios o fuentes de música para llenar esta fila</string>
     <string name="local_quality_hq">Alta calidad</string>

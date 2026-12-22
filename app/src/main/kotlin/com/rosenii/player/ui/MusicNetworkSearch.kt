@@ -35,7 +35,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.SmallTitle
 
 /**
  * One search result of a bound music site, dressed as a local music entry so that it goes through the very same
@@ -49,20 +48,6 @@ data class NetworkSong(
     val entry: MediaEntry,
     val coverUrl: String?,
 )
-
-/** The state of one bound site while the music page is searched. */
-sealed interface SiteSearch {
-    data object Loading : SiteSearch
-    data class Done(
-        val songs: List<NetworkSong>,
-        /** The query these results answer: later pages must ask for the same one. */
-        val query: String,
-        val more: MoreResults,
-        /** The last page that arrived. */
-        val page: Int = 1,
-    ) : SiteSearch
-    data object Failed : SiteSearch
-}
 
 /** The state of the picked music source (MusicFree plugin) while the music page is searched. */
 sealed interface AudioSearch {
@@ -108,52 +93,12 @@ class MusicNetworkSearch(
 
 val LocalMusicNetworkSearch = compositionLocalOf<MusicNetworkSearch?> { null }
 
-private const val SITE_TIMEOUT_MS = 25_000L
-
-/** One page of a site's search; null when it is too slow. */
-private suspend fun sitePage(network: MusicNetworkSearch, site: VodSiteEntry, query: String, page: Int): List<NetworkSong>? {
+/** One page of a site's search. */
+internal suspend fun siteSongs(network: MusicNetworkSearch, site: VodSiteEntry, query: String, page: Int): List<NetworkSong> {
     val provider = network.providerFor(site)
-    val items = withTimeoutOrNull(SITE_TIMEOUT_MS) {
-        withContext(Dispatchers.IO) { provider.searchPage(query, page) }
-    } ?: return null
+    val items = withContext(Dispatchers.IO) { provider.searchPage(query, page) }
     return items.map { songOf(site, provider, it) }.distinctBy { it.entry.uri }
 }
-
-/** Searches one site; never throws (except cancellation): a site that fails or is too slow is [SiteSearch.Failed]. */
-internal suspend fun searchSite(network: MusicNetworkSearch, site: VodSiteEntry, query: String): SiteSearch =
-    try {
-        val songs = sitePage(network, site, query, 1)
-        if (songs == null) {
-            SiteSearch.Failed
-        } else {
-            SiteSearch.Done(songs, query, if (songs.isEmpty()) MoreResults.End else MoreResults.Idle)
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        SiteSearch.Failed
-    }
-
-/** The results with the next page appended. A page with nothing new ends the list (some sites ignore the page number). */
-internal suspend fun searchSiteMore(network: MusicNetworkSearch, site: VodSiteEntry, shown: SiteSearch.Done): SiteSearch.Done =
-    try {
-        val next = sitePage(network, site, shown.query, shown.page + 1)
-        if (next == null) {
-            shown.copy(more = MoreResults.Failed)
-        } else {
-            val known = shown.songs.mapTo(HashSet()) { it.entry.uri }
-            val fresh = next.filter { it.entry.uri !in known }
-            if (fresh.isEmpty()) {
-                shown.copy(more = MoreResults.End)
-            } else {
-                shown.copy(songs = shown.songs + fresh, page = shown.page + 1, more = MoreResults.Idle)
-            }
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        shown.copy(more = MoreResults.Failed)
-    }
 
 private fun songOf(site: VodSiteEntry, provider: EmbyBackend, item: EmbyItem): NetworkSong {
     val artist = item.officialRating?.takeIf { it.isNotBlank() } ?: item.genres.firstOrNull()?.takeIf { it.isNotBlank() }
@@ -180,7 +125,7 @@ private fun songOf(site: VodSiteEntry, provider: EmbyBackend, item: EmbyItem): N
 }
 
 /** The cover of a network song, drawn like a local one (same placeholder) but loaded through its site. */
-private fun networkArtwork(song: NetworkSong, provider: EmbyBackend): @Composable (Modifier, Dp, Dp) -> Unit =
+internal fun networkArtwork(song: NetworkSong, provider: EmbyBackend): @Composable (Modifier, Dp, Dp) -> Unit =
     { modifier, cornerRadius, iconSize ->
         if (song.coverUrl == null) {
             MediaArtwork(uri = null, isVideo = false, modifier = modifier, cornerRadius = cornerRadius, iconSize = iconSize)
@@ -188,95 +133,6 @@ private fun networkArtwork(song: NetworkSong, provider: EmbyBackend): @Composabl
             EmbyImage(provider = provider, url = song.coverUrl, modifier = modifier, cornerRadius = cornerRadius, iconSize = iconSize)
         }
     }
-
-/** Network songs in the layout chosen for the page: the same rows / two-column cards as local music. */
-private fun LazyListScope.networkSongItems(
-    songs: List<NetworkSong>,
-    layout: FileLayout,
-    network: MusicNetworkSearch,
-    onClick: (NetworkSong) -> Unit,
-) {
-    when (layout) {
-        FileLayout.List -> items(songs, key = { it.entry.uri }) { song ->
-            MediaRowCard(
-                entry = song.entry,
-                onClick = { onClick(song) },
-                artwork = networkArtwork(song, network.providerFor(song.site)),
-                onPlayNext = { network.playNext(song) },
-                showQualityBadge = false,
-            )
-        }
-
-        FileLayout.Grid -> items(
-            items = songs.chunked(2),
-            key = { chunk -> chunk.joinToString("|") { it.entry.uri } },
-        ) { chunk ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PageHorizontalPadding)
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                chunk.forEach { song ->
-                    MediaGridCard(
-                        entry = song.entry,
-                        onClick = { onClick(song) },
-                        artwork = networkArtwork(song, network.providerFor(song.site)),
-                        onPlayNext = { network.playNext(song) },
-                        showQualityBadge = false,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (chunk.size < 2) Spacer(modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-/** The result rows of one site, without a title: its songs, or a note while it is searching / found nothing / failed. */
-fun LazyListScope.networkSiteResults(
-    site: VodSiteEntry,
-    state: SiteSearch,
-    layout: FileLayout,
-    network: MusicNetworkSearch,
-    onRetryMore: () -> Unit = {},
-    onClick: (song: NetworkSong, siblings: List<NetworkSong>) -> Unit,
-) {
-    when (state) {
-        SiteSearch.Loading -> item(key = "net-loading-${site.bindKey}") {
-            NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
-        }
-
-        SiteSearch.Failed -> item(key = "net-failed-${site.bindKey}") {
-            NetworkInfoCard(stringResource(R.string.music_search_failed))
-        }
-
-        is SiteSearch.Done -> if (state.songs.isEmpty()) {
-            item(key = "net-empty-${site.bindKey}") { NetworkInfoCard(stringResource(R.string.search_empty)) }
-        } else {
-            networkSongItems(state.songs, layout, network) { song -> onClick(song, state.songs) }
-            moreResultsFooter(site.bindKey, state.more, onRetryMore)
-        }
-    }
-}
-
-/** One titled section per bound site: its songs, or a note while it is searching / when it found nothing / failed. */
-fun LazyListScope.networkSearchSections(
-    sites: List<VodSiteEntry>,
-    states: Map<String, SiteSearch>,
-    layout: FileLayout,
-    network: MusicNetworkSearch,
-    onClick: (song: NetworkSong, siblings: List<NetworkSong>) -> Unit,
-) {
-    sites.forEach { site ->
-        val state = states[site.bindKey] ?: SiteSearch.Loading
-        item(key = "net-title-${site.bindKey}") {
-            SmallTitle(text = if (state is SiteSearch.Done) "${site.name} · ${state.songs.size}" else site.name)
-        }
-        networkSiteResults(site, state, layout, network, onClick = onClick)
-    }
-}
 
 private const val AUDIO_TIMEOUT_MS = 40_000L
 
@@ -338,7 +194,7 @@ private fun LazyListScope.moreResultsFooter(key: String, more: MoreResults, onRe
 }
 
 /** The cover its plugin gave a music-source song; the placeholder of a local song without artwork when it gave none. */
-private fun audioArtwork(song: AudioSong): @Composable (Modifier, Dp, Dp) -> Unit {
+internal fun audioArtwork(song: AudioSong): @Composable (Modifier, Dp, Dp) -> Unit {
     val url = song.coverUrl?.trim()?.let { if (it.startsWith("//")) "https:$it" else it }
         ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
     return { modifier, cornerRadius, iconSize ->

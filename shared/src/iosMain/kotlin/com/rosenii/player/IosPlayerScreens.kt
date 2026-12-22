@@ -582,7 +582,7 @@ private fun IosVideoPlayerContent(
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun platform.Foundation.NSData.toByteArray(): ByteArray {
+internal fun platform.Foundation.NSData.toByteArray(): ByteArray {
     val size = length.toInt()
     val result = ByteArray(size)
     if (size > 0) {

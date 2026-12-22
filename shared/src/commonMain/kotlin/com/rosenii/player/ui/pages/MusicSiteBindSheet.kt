@@ -8,6 +8,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import com.rosenii.player.resources.discover_radio_bind
+import com.rosenii.player.resources.radio_bind_button
+import com.rosenii.player.resources.radio_bind_empty_audio
+import com.rosenii.player.resources.radio_bind_tab_audio
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.glass.GlassTabRow
+import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,36 +53,72 @@ data class BindSiteItem(val key: String, val name: String, val summary: String? 
 data class BindSiteGroup(val name: String, val items: List<BindSiteItem>)
 
 /**
- * 绑定音乐站点: grouped site checklist shared by both platforms. The caller supplies the groups built from its
- * subscriptions (Android: VOD sites + optionally IPTV/music sources; iOS: VOD sites) and persists the returned keys.
+ * 绑定音乐站点, shared by both platforms: a subscription menu, the tickable sites of the chosen one (ticks are kept
+ * while switching) and a bind button. The caller supplies the groups (null while they are being read) and persists
+ * the returned keys. With [radio] (广播电台) a tab row splits it into 订阅源 ([groups]) and 音源 ([audioGroups]).
  */
 @Composable
 fun MusicSiteBindSheet(
     show: Boolean,
     backdrop: Backdrop,
-    groups: List<BindSiteGroup>,
+    groups: List<BindSiteGroup>?,
     boundKeys: Set<String>,
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
+    radio: Boolean = false,
+    audioGroups: List<BindSiteGroup> = emptyList(),
 ) {
     var selected by remember(show) { mutableStateOf(boundKeys) }
-    var groupIndex by remember(show) { mutableIntStateOf(0) }
-    LaunchedEffect(show, boundKeys) {
-        if (show) selected = boundKeys
+    var tab by remember(show) { mutableIntStateOf(0) }
+    // The chosen subscription of each tab.
+    var siteIndex by remember(show) { mutableIntStateOf(0) }
+    var audioIndex by remember(show) { mutableIntStateOf(0) }
+    val loaded = groups != null
+    LaunchedEffect(show, loaded, boundKeys) {
+        if (!show || groups == null) return@LaunchedEffect
+        val siteKeys = groups.flatMapTo(HashSet()) { group -> group.items.map { it.key } }
+        val audioKeys = audioGroups.flatMapTo(HashSet()) { group -> group.items.map { it.key } }
+        selected = boundKeys.filterTo(LinkedHashSet()) { it in siteKeys || it in audioKeys }
+        // Start on the tab and the subscription that already have something bound.
+        fun boundGroup(list: List<BindSiteGroup>) =
+            list.indexOfFirst { group -> group.items.any { it.key in selected } }.coerceAtLeast(0)
+        siteIndex = boundGroup(groups)
+        audioIndex = boundGroup(audioGroups)
+        tab = if (selected.isNotEmpty() && selected.all { it in audioKeys }) 1 else 0
     }
-    val current = groups.getOrNull(groupIndex.coerceIn(0, (groups.size - 1).coerceAtLeast(0)))
+    val audioTab = radio && tab == 1
+    val shownGroups = if (audioTab) audioGroups else groups.orEmpty()
+    val groupIndex = if (audioTab) audioIndex else siteIndex
+    val current = shownGroups.getOrNull(groupIndex.coerceIn(0, (shownGroups.size - 1).coerceAtLeast(0)))
     GlassBottomSheet(
         material = AppGlass.sheetMaterial(),
         stroke = AppGlass.sheetStroke(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,
-        title = stringResource(Res.string.music_bind_title),
+        title = stringResource(if (radio) Res.string.discover_radio_bind else Res.string.music_bind_title),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
+            if (radio) {
+                GlassTabRow(
+                    tabs = listOf(stringResource(Res.string.music_bind_group), stringResource(Res.string.radio_bind_tab_audio)),
+                    selectedIndex = tab,
+                    onSelect = { tab = it },
+                    backdrop = backdrop,
+                    surfaceAlpha = 1f,
+                    height = GlassTabRowDefaults.NeutralHeight,
+                    colors = GlassTabRowDefaults.neutralColors(),
+                )
+                Spacer(Modifier.height(12.dp))
+            }
             when {
-                groups.isEmpty() -> Text(
-                    text = stringResource(Res.string.music_bind_empty),
+                !loaded -> Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) { InfiniteProgressIndicator() }
+
+                current == null -> Text(
+                    text = stringResource(if (audioTab) Res.string.radio_bind_empty_audio else Res.string.music_bind_empty),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.body2.fontSize,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 24.dp),
@@ -83,18 +128,16 @@ fun MusicSiteBindSheet(
                     Card {
                         GlassDropdownPreference(
                             title = stringResource(Res.string.music_bind_group),
-                            items = groups.map { it.name },
-                            selectedIndex = groups.indexOf(current),
-                            onSelectedIndexChange = { groupIndex = it },
+                            items = shownGroups.map { it.name },
+                            selectedIndex = shownGroups.indexOf(current),
+                            onSelectedIndexChange = { if (audioTab) audioIndex = it else siteIndex = it },
                             backdrop = backdrop,
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    Column(
-                        modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                    ) {
+                    Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                         Card {
-                            current?.items.orEmpty().forEach { item ->
+                            current.items.forEach { item ->
                                 val checked = item.key in selected
                                 val toggle = { selected = if (checked) selected - item.key else selected + item.key }
                                 BasicComponent(
@@ -113,7 +156,7 @@ fun MusicSiteBindSheet(
                     }
                     Spacer(Modifier.height(16.dp))
                     TextButton(
-                        text = stringResource(Res.string.music_bind_button, selected.size),
+                        text = stringResource(if (radio) Res.string.radio_bind_button else Res.string.music_bind_button, selected.size),
                         onClick = { onConfirm(selected) },
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.fillMaxWidth(),

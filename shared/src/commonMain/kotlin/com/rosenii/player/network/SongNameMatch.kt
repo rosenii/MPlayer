@@ -1,13 +1,10 @@
 package com.rosenii.player.network
 
-import java.text.Normalizer
-import java.util.Locale
-
 /**
  * Takes a song name as found in files ("周传雄《黄昏》 [MP3_LRC]", "01.周传雄-黄昏_320k.mp3") apart and says how well
- * a song of a music source matches it. Plain Kotlin, no Android.
+ * a song of a music source matches it. Shared by both platforms.
  */
-internal object SongNameMatch {
+object SongNameMatch {
     /** One reading of a name. A name can often be read more than one way ("artist - title" or "title - artist"). */
     data class Guess(val title: String, val artist: String)
 
@@ -39,8 +36,6 @@ internal object SongNameMatch {
     private val PUNCTUATION = Regex("""[\p{P}\p{S}\s]+""")
     private val ARTIST_SPLIT = Regex("""\s*[/、,，&;；＋+]\s*|\s+feat\.?\s+|\s+and\s+""", RegexOption.IGNORE_CASE)
     private const val EDGES = " -_–—|~+&.·"
-
-    private fun nfkc(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC)
 
     /** The name without extension, track number, web addresses and format / quality marks. */
     fun clean(name: String): String {
@@ -113,7 +108,7 @@ internal object SongNameMatch {
     }
 
     private fun norm(text: String?): String {
-        val folded = nfkc(text.orEmpty()).lowercase(Locale.ROOT)
+        val folded = nfkc(text.orEmpty()).lowercase()
         val stripped = folded.replace(BRACKETS, "").replace(PUNCTUATION, "")
         // A title that is nothing but a bracket keeps its letters.
         return stripped.ifEmpty { folded.replace(PUNCTUATION, "") }
@@ -163,3 +158,6 @@ internal object SongNameMatch {
         return 0.55 * titleScore + 0.25 * artistScore + 0.20 * durationScore
     }
 }
+
+/** Unicode NFKC form (full-width letters and digits become plain ones). */
+expect fun nfkc(text: String): String

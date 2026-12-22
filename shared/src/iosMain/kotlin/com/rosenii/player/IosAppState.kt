@@ -28,6 +28,11 @@ import platform.Foundation.timeIntervalSince1970
 
 internal fun nowMs(): Long = (NSDate().timeIntervalSince1970 * 1000.0).toLong()
 
+class IosToast(val text: String)
+
+private const val SEARCH_QUEUE_LOADED = 1
+private const val SEARCH_QUEUE_NEW_LIST = 2
+
 /** All mutable app state of the iOS build: persisted preferences, the imported library, and the playback queue. */
 @Stable
 class IosAppState(
@@ -220,6 +225,27 @@ class IosAppState(
         audioOnly = false
         playback.setSpeed(playbackSettings.defaultSpeed)
         playback.playQueue(queueClean.map { it.toIosTrack() }, index, startMs)
+    }
+
+    /** A short message shown over the whole app (the Android toast). A new instance restarts its timer. */
+    var toast by mutableStateOf<IosToast?>(null)
+
+    /** The tapped search result that is still being resolved; a newer tap cancels it. */
+    var searchPlayJob: kotlinx.coroutines.Job? = null
+
+    /** Plays a tapped search result as Settings → 搜索结果加入播放列表 says; [followers] are the other loaded results. */
+    fun playSearchResult(track: IosTrack, followers: List<IosTrack>) {
+        audioOnly = false
+        playback.setSpeed(playbackSettings.defaultSpeed)
+        when (misc.searchQueueMode) {
+            SEARCH_QUEUE_NEW_LIST -> playback.playQueue(listOf(track) + followers, 0)
+            SEARCH_QUEUE_LOADED -> {
+                playback.playJoined(track)
+                val known = playback.queue.mapTo(HashSet()) { it.id }
+                playback.append(followers.filter { known.add(it.id) })
+            }
+            else -> playback.playJoined(track)
+        }
     }
 
     fun playQueue(tracks: List<IosTrack>, index: Int, startMs: Long = 0L) {

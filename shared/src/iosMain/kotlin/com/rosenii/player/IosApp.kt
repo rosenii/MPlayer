@@ -1,5 +1,7 @@
 package com.rosenii.player
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -576,6 +578,7 @@ fun IosApp() {
                     state.deleteMedia(media)
                 },
             )
+            IosToastHost(state)
         }
     }
     }
@@ -1350,4 +1353,21 @@ private fun IosHomeChoiceRow(title: String, selected: Boolean, onClick: () -> Un
             }
         },
     )
+}
+
+@Composable
+private fun BoxScope.IosToastHost(state: IosAppState) {
+    val failed = stringResource(Res.string.remote_play_failed)
+    DisposableEffect(state, failed) {
+        state.playback.onResolveFailed = { message -> state.toast = IosToast(message?.takeIf { it.isNotBlank() } ?: failed) }
+        onDispose { state.playback.onResolveFailed = null }
+    }
+    val toast = state.toast ?: return
+    LaunchedEffect(toast) {
+        delay(2_500L)
+        if (state.toast === toast) state.toast = null
+    }
+    Card(modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 32.dp).padding(bottom = 96.dp)) {
+        Text(text = toast.text, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+    }
 }

@@ -634,12 +634,12 @@
 
     <!-- Music page: bind VOD music sites -->
     <string name="music_bind_menu">Lier des sites musicaux</string>
-    <string name="music_bind_menu_count">%d lié(s)</string>
+    <string name="music_bind_menu_count">%1$d lié(s)</string>
     <string name="music_bind_title">Lier des sites musicaux</string>
     <string name="music_bind_group">Abonnement</string>
-    <string name="music_bind_button">Lier %d site(s)</string>
+    <string name="music_bind_button">Lier %1$d site(s)</string>
     <string name="music_bind_empty">Aucun site disponible. Ajoutez d\'abord un abonnement dans Réseau → Abonnements.</string>
-    <string name="music_bind_done">%d site(s) lié(s)</string>
+    <string name="music_bind_done">%1$d site(s) lié(s)</string>
     <string name="music_bind_cleared">Liaison supprimée</string>
     <string name="music_search_local">Local</string>
     <string name="music_search_sites">Sites</string>
@@ -770,8 +770,8 @@
     <string name="aggregate_none">Aucun site</string>
     <string name="aggregate_add_subscription">Ajouter un abonnement</string>
     <string name="radio_bind_tab_audio">Sources</string>
-    <string name="radio_bind_button">Lier %d</string>
-    <string name="radio_bind_done">%d lié(s)</string>
+    <string name="radio_bind_button">Lier %1$d</string>
+    <string name="radio_bind_done">%1$d lié(s)</string>
     <string name="radio_bind_empty_audio">Aucune source musicale. Ajoutez d\'abord un abonnement de sources dans Réseau → Abonnements.</string>
     <string name="discover_radio_unbound">Liez des sites ou des sources musicales pour remplir cette rangée</string>
     <string name="local_quality_hq">Haute qualité</string>

@@ -2,27 +2,34 @@
 
 package com.rosenii.player
 
+import kotlinx.coroutines.coroutineScope
+import com.rosenii.player.resources.Res
+import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import com.rosenii.player.resources.remote_play_failed
+import com.rosenii.player.network.SongNameMatch
 import com.rosenii.player.ui.pages.MusicSearchData
 import kotlinx.coroutines.CancellationException
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import com.rosenii.player.ui.ArtworkMemoryCache
+import com.rosenii.player.ui.MediaArtwork
+import com.rosenii.player.ui.decodeCardArtwork
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.network.CmsCatalog
@@ -34,31 +41,15 @@ import com.rosenii.player.network.SubscriptionContent
 import com.rosenii.player.network.VodSite
 import com.rosenii.player.network.pluginKey
 import com.rosenii.player.network.toggleId
-import com.rosenii.player.resources.Res
-import com.rosenii.player.resources.music_search_audio
-import com.rosenii.player.resources.music_search_failed
-import com.rosenii.player.resources.music_search_local
-import com.rosenii.player.resources.music_search_searching
-import com.rosenii.player.resources.music_search_sites
-import com.rosenii.player.resources.search_empty
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.MoreResults
-import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.pages.BindSiteGroup
 import com.rosenii.player.ui.pages.BindSiteItem
 import com.rosenii.player.ui.pages.SearchPageResult
 import com.rosenii.player.ui.pages.SearchResultSong
 import com.rosenii.player.ui.pages.SearchSourceItem
 import com.rosenii.player.ui.pages.SharedMusicSearchResults
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.jetbrains.compose.resources.stringResource
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.SmallTitle
 
 /** One bound VOD site of the music page. */
 data class IosBoundSite(
@@ -122,7 +113,55 @@ fun IosMusicSearchResults(
     val audioSources = remember(plugins) {
         plugins.map { (subscription, plugin) -> SearchSourceItem("${subscription.id}:${plugin.pluginKey}", plugin.name) }
     }
-    val data = remember(sites, plugins) {
+    val scope = rememberCoroutineScope()
+    val failed = stringResource(Res.string.remote_play_failed)
+    // Lyrics of a site song come from the music sources (as Android's "get cover & lyrics automatically").
+    val lyricPlugins = if (state.misc.autoFetchSongMeta) plugins.take(LYRIC_MAX_SOURCES) else emptyList()
+    fun report(message: String? = null) {
+        state.toast = IosToast(message?.takeIf { it.isNotBlank() } ?: failed)
+    }
+    // As on Android, one result is one song: the first playable episode.
+    fun siteTrack(video: CmsVideo): IosTrack? {
+        val url = video.sources.firstNotNullOfOrNull { line ->
+            line.episodes.firstOrNull { (_, url) -> SubscriptionContent.remote(url) }?.second
+        } ?: return null
+        return remoteIosTrack(url, video.title, false, siteArtist(video)).copy(
+            artworkUrl = coverAddress(video.poster),
+            pluginLyric = if (lyricPlugins.isEmpty()) {
+                null
+            } else {
+                // The matcher wants a singer; the listed artist line is often only a remark.
+                { findSiteLyric(state, lyricPlugins, video.title, video.actor.ifBlank { null }) }
+            },
+        )
+    }
+    // A plugin song; its stream address is asked for when it is played.
+    fun audioTrack(payload: IosAudioPayload): IosTrack {
+        val entry = payload.song.entry
+        return remoteIosTrack(entry.uri, entry.title, false, entry.artist).copy(
+            album = entry.album,
+            durationMs = entry.durationMs,
+            artworkUrl = coverAddress(entry.artwork),
+            pluginLyric = { state.network.musicClient.lyric(payload.source, payload.song) },
+            resolve = { state.network.musicClient.resolve(payload.source, payload.song) },
+        )
+    }
+    // Resolves the tapped one first, so a failure leaves the queue as it was.
+    suspend fun resolved(track: IosTrack): IosTrack? = try {
+        val address = track.resolve?.invoke()
+        if (address == null) track else track.copy(url = address, resolve = null)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        report(e.message)
+        null
+    }
+    // The other loaded results: the ones after the tapped one first, then those before it.
+    fun others(song: SearchResultSong, siblings: List<SearchResultSong>): List<SearchResultSong> {
+        val at = siblings.indexOfFirst { it.entry.uri == song.entry.uri }.coerceAtLeast(0)
+        return siblings.drop(at + 1) + siblings.take(at)
+    }
+    val data = remember(sites, plugins, scope, failed, lyricPlugins.size) {
         val siteList = siteSources
         val audioList = audioSources
         object : MusicSearchData {
@@ -144,7 +183,7 @@ fun IosMusicSearchResults(
                                         uri = "netsearch:${source.key}:${video.id}",
                                         fileName = video.title,
                                         title = video.title,
-                                        artist = null,
+                                        artist = siteArtist(video),
                                         album = null,
                                         durationMs = 0L,
                                         dateAddedMs = 0L,
@@ -154,6 +193,7 @@ fun IosMusicSearchResults(
                                         folderName = source.name,
                                         isVideo = false,
                                     ),
+                                    coverUrl = coverAddress(video.poster),
                                     payload = video,
                                 )
                             }
@@ -175,7 +215,7 @@ fun IosMusicSearchResults(
                             val loaded = state.network.musicClient.load(pair.first, pair.second)
                             val result = state.network.musicClient.search(loaded, keyword, page)
                             val songs = result.songs.map { song ->
-                                SearchResultSong(song.entry, payload = IosAudioPayload(loaded, song))
+                                SearchResultSong(song.entry, coverAddress(song.entry.artwork), IosAudioPayload(loaded, song))
                             }
                             SearchPageResult.Done(
                                 songs,
@@ -184,9 +224,41 @@ fun IosMusicSearchResults(
                         }.getOrElse { if (it is CancellationException) throw it; SearchPageResult.Failed(it.message.orEmpty()) }
                     }
             }
+
+            override fun playSite(song: SearchResultSong, siblings: List<SearchResultSong>) {
+                state.searchPlayJob?.cancel()
+                val track = (song.payload as? CmsVideo)?.let(::siteTrack) ?: return report()
+                state.playSearchResult(track, others(song, siblings).mapNotNull { (it.payload as? CmsVideo)?.let(::siteTrack) })
+                onOpenPlayer()
+            }
+
+            override fun playAudio(song: SearchResultSong, siblings: List<SearchResultSong>) {
+                val payload = song.payload as? IosAudioPayload ?: return
+                val followers = others(song, siblings).mapNotNull { (it.payload as? IosAudioPayload)?.let(::audioTrack) }
+                state.searchPlayJob?.cancel()
+                state.searchPlayJob = scope.launch {
+                    val track = resolved(audioTrack(payload)) ?: return@launch
+                    state.playSearchResult(track, followers)
+                    onOpenPlayer()
+                }
+            }
+
+            override fun playNextSite(song: SearchResultSong) {
+                val track = (song.payload as? CmsVideo)?.let(::siteTrack) ?: return report()
+                state.playback.playNext(listOf(track))
+            }
+
+            override fun playNextAudio(song: SearchResultSong) {
+                val payload = song.payload as? IosAudioPayload ?: return
+                scope.launch { resolved(audioTrack(payload))?.let { state.playback.playNext(listOf(it)) } }
+            }
+
+            @Composable
+            override fun Artwork(source: SearchSourceItem, song: SearchResultSong, modifier: Modifier, cornerRadius: Dp, iconSize: Dp) {
+                IosCoverImage(state, song.coverUrl, modifier, cornerRadius, iconSize)
+            }
         }
     }
-    val scope = rememberCoroutineScope()
     SharedMusicSearchResults(
         query = query,
         state = listState,
@@ -195,47 +267,76 @@ fun IosMusicSearchResults(
         hasMediaPermission = true,
         data = data,
         onPlayLocal = onPlayLocal,
-        onPlaySite = { _, song, _ ->
-            val video = song.payload as? CmsVideo
-            if (video != null) {
-                val line = video.sources.firstOrNull { source ->
-                    source.episodes.any { (_, url) -> SubscriptionContent.remote(url) }
-                }
-                val episodes = line?.episodes?.filter { (_, url) -> SubscriptionContent.remote(url) }.orEmpty()
-                if (episodes.isNotEmpty()) {
-                    val tracks = episodes.map { (episode, url) ->
-                        remoteIosTrack(
-                            url,
-                            listOf(video.title, episode).filter { it.isNotBlank() }.joinToString(" · "),
-                            false,
-                        )
-                    }
-                    state.playQueue(tracks, 0)
-                    onOpenPlayer()
-                }
-            }
-        },
-        onPlayAudio = { _, song, _ ->
-            val payload = song.payload as? IosAudioPayload
-            if (payload != null) {
-                scope.launch {
-                    runCatching { state.network.musicClient.resolve(payload.source, payload.song) }
-                        .onSuccess { url ->
-                            state.playQueue(
-                                listOf(
-                                    remoteIosTrack(url, payload.song.entry.title, false, payload.song.entry.artist).copy(
-                                        album = payload.song.entry.album,
-                                        durationMs = payload.song.entry.durationMs,
-                                        artworkUrl = payload.song.entry.artwork,
-                                        pluginLyric = { state.network.musicClient.lyric(payload.source, payload.song) },
-                                    ),
-                                ),
-                                0,
-                            )
-                            onOpenPlayer()
-                        }
-                }
-            }
-        },
     )
+}
+
+private fun siteArtist(video: CmsVideo): String? = video.remarks.ifBlank { video.genre }.ifBlank { null }
+
+private const val LYRIC_MAX_SOURCES = 6
+private const val LYRIC_MAX_CANDIDATES = 6
+private const val LYRIC_SEARCH_TIMEOUT_MS = 20_000L
+private const val LYRIC_STEP_TIMEOUT_MS = 25_000L
+private const val LYRIC_MIN_SCORE = 0.7
+
+/** The lyrics of the best matching song of the music sources; null when none matches. */
+private suspend fun findSiteLyric(
+    state: IosAppState,
+    plugins: List<Pair<Subscription, MusicPlugin>>,
+    title: String,
+    artist: String?,
+): String? {
+    suspend fun <T> attempt(timeoutMs: Long, block: suspend () -> T): T? = try {
+        withTimeoutOrNull(timeoutMs) { block() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+    val client = state.network.musicClient
+    val guesses = SongNameMatch.parse(title, artist)
+    for (query in SongNameMatch.queries(guesses)) {
+        val candidates = coroutineScope {
+            plugins.map { (subscription, plugin) ->
+                async {
+                    attempt(LYRIC_SEARCH_TIMEOUT_MS) {
+                        val source = client.load(subscription, plugin)
+                        client.search(source, query, 1).songs.map { song ->
+                            val score = SongNameMatch.score(guesses, song.entry.title, song.entry.artist, song.entry.durationMs, 0L)
+                            Triple(score, source, song)
+                        }
+                    }.orEmpty()
+                }
+            }.awaitAll().flatten().filter { it.first >= LYRIC_MIN_SCORE }.sortedByDescending { it.first }
+        }
+        for ((_, source, song) in candidates.take(LYRIC_MAX_CANDIDATES)) {
+            val text = attempt(LYRIC_STEP_TIMEOUT_MS) { client.lyric(source, song) }
+            if (text != null && text.trim().length >= 10) return text
+        }
+        if (candidates.isNotEmpty()) break
+    }
+    return null
+}
+
+private fun coverAddress(raw: String?): String? = raw?.trim()
+    ?.let { if (it.startsWith("//")) "https:$it" else it }
+    ?.takeIf { SubscriptionContent.remote(it) }
+
+/** A cover from a plain address, sharing the in-memory cache of the other cards. */
+@Composable
+private fun IosCoverImage(state: IosAppState, url: String?, modifier: Modifier, cornerRadius: Dp, iconSize: Dp) {
+    var image by remember(url) { mutableStateOf(url?.let { ArtworkMemoryCache.get(it) }) }
+    LaunchedEffect(url) {
+        if (url == null || image != null) return@LaunchedEffect
+        val loaded = runCatching {
+            state.network.fetchData(url)?.let { decodeCardArtwork(it.toByteArray()) }
+        }.getOrElse { if (it is CancellationException) throw it; null } ?: return@LaunchedEffect
+        ArtworkMemoryCache.put(url, loaded)
+        image = loaded
+    }
+    val bitmap = image
+    if (bitmap == null) {
+        MediaArtwork(uri = null, isVideo = false, modifier = modifier, cornerRadius = cornerRadius, iconSize = iconSize)
+    } else {
+        Image(bitmap, null, modifier.clip(RoundedCornerShape(cornerRadius)), contentScale = ContentScale.Crop)
+    }
 }

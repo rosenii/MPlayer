@@ -4,7 +4,8 @@ import kotlinx.serialization.json.*
 
 data class VodLine(val name: String, val episodes: List<Pair<String, String>>)
 
-data class CmsVideo(val id: String, val title: String, val remarks: String, val sources: List<VodLine>)
+data class CmsVideo(val id: String, val title: String, val remarks: String, val sources: List<VodLine>, val poster: String = "",
+    val genre: String = "", val actor: String = "")
 data class CmsPage(val videos: List<CmsVideo>, val categories: List<Pair<String, String>>, val more: Boolean)
 
 object CmsCatalog {
@@ -53,7 +54,8 @@ object CmsCatalog {
         val videos = (root["list"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull {
             val id = it.str("vod_id").ifBlank { return@mapNotNull null }
             CmsVideo(id, it.str("vod_name").ifBlank { id }, it.str("vod_remarks"),
-                lines(it.str("vod_play_from"), it.str("vod_play_url")))
+                lines(it.str("vod_play_from"), it.str("vod_play_url")), it.str("vod_pic"),
+                it.str("type_name").ifBlank { it.str("vod_class").substringBefore(',') }, it.str("vod_actor"))
         }.distinctBy { it.id }
         require(root["list"] is JsonArray || categories.isNotEmpty())
         return CmsPage(videos, categories, videos.isNotEmpty() && (root.str("pagecount").toIntOrNull()?.let { it > page } ?: true))

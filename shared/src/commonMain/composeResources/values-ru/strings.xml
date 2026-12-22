@@ -639,12 +639,12 @@
 
     <!-- Music page: bind VOD music sites -->
     <string name="music_bind_menu">Привязать музыкальные сайты</string>
-    <string name="music_bind_menu_count">Привязано: %d</string>
+    <string name="music_bind_menu_count">Привязано: %1$d</string>
     <string name="music_bind_title">Привязать музыкальные сайты</string>
     <string name="music_bind_group">Подписка</string>
-    <string name="music_bind_button">Привязать сайтов: %d</string>
+    <string name="music_bind_button">Привязать сайтов: %1$d</string>
     <string name="music_bind_empty">Нет доступных сайтов. Сначала добавьте подписку в разделе «Сеть → Подписки».</string>
-    <string name="music_bind_done">Привязано сайтов: %d</string>
+    <string name="music_bind_done">Привязано сайтов: %1$d</string>
     <string name="music_bind_cleared">Привязка снята</string>
     <string name="music_search_local">Локально</string>
     <string name="music_search_sites">Сайты</string>
@@ -777,8 +777,8 @@
     <string name="aggregate_none">Нет сайта</string>
     <string name="aggregate_add_subscription">Добавить подписку</string>
     <string name="radio_bind_tab_audio">Источники</string>
-    <string name="radio_bind_button">Привязать: %d</string>
-    <string name="radio_bind_done">Привязано: %d</string>
+    <string name="radio_bind_button">Привязать: %1$d</string>
+    <string name="radio_bind_done">Привязано: %1$d</string>
     <string name="radio_bind_empty_audio">Нет музыкальных источников. Сначала добавьте подписку на источники в разделе «Сеть → Подписки».</string>
     <string name="discover_radio_unbound">Привяжите сайты или источники, чтобы заполнить этот ряд</string>
     <string name="local_quality_hq">Высокое качество</string>
