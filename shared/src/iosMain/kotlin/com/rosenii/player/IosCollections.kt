@@ -59,6 +59,10 @@ class IosCollections(private val store: KeyValueStore) {
     val playlists: List<LocalPlaylist>
         get() = playlistStore.playlists.map { it.toLocal() }
 
+    /** The playlists as the shared pages read them; song targets are file names. */
+    val sharedPlaylists: List<Playlist>
+        get() = playlistStore.playlists
+
     fun isFavorite(fileName: String): Boolean = favoriteStore.isFavorite(keyOf(fileName))
 
     fun toggleFavorite(fileName: String) = favoriteStore.setFavorite(itemOf(fileName), !isFavorite(fileName))

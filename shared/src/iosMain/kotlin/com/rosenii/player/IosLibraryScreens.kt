@@ -26,6 +26,7 @@ import com.rosenii.player.ui.ViewPage
 import com.rosenii.player.library.ListenRecord
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.ui.pages.ListenHistoryScreen
+import com.rosenii.player.ui.pages.PlaylistsScreen
 import com.rosenii.player.library.LocalMedia
 import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.library.LocalRecents
@@ -172,57 +173,37 @@ fun IosHistoryScreen(
     )
 }
 
-/** All playlists, newest first, with a create action. */
+/** The shared playlists page. iOS has local files only, and no import from a URL yet. */
 @Composable
 fun IosPlaylistsScreen(
     state: IosAppState,
     onBack: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
 ) {
-    var showCreate by remember { mutableStateOf(false) }
-    IosSubPage(title = stringResource(Res.string.playlists_title), onBack = onBack) { padding, backdrop, listState, scrollBehavior ->
-        PageList(listState, scrollBehavior, padding) {
-            item(key = "playlists-new") {
-                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp).padding(bottom = 12.dp)) {
-                    BasicComponent(
-                        title = stringResource(Res.string.playlists_create),
-                        onClick = { showCreate = true },
-                    )
+    val byName = state.library.associateBy { it.fileName }
+    // For display only: covers need the path, search needs the tags; deleted files are not shown.
+    val playlists = state.collections.sharedPlaylists.map { playlist ->
+        playlist.copy(
+            songs = playlist.songs.mapNotNull { song ->
+                byName[song.target]?.let {
+                    song.copy(target = it.path, name = it.title, artist = it.artist, isVideo = it.isVideo)
                 }
-            }
-            val playlists = state.collections.playlists
-            if (playlists.isEmpty()) {
-                item(key = "playlists-empty") {
-                    EmptyCard(stringResource(Res.string.playlists_empty), stringResource(Res.string.playlists_empty_summary))
-                }
-            } else {
-                items(playlists, key = { "playlist-${it.id}" }) { playlist ->
-                    val media = state.mediaFor(playlist.fileNames)
-                    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                        BasicComponent(
-                            title = playlist.name,
-                            summary = stringResource(Res.string.playlists_songs) + ": " + media.size + " · " +
-                                com.rosenii.player.ui.formatDuration(media.sumOf { it.durationMs }),
-                            onClick = { onOpenPlaylist(playlist.id) },
-                        )
-                    }
-                }
-            }
-        }
-        IosPlaylistNameDialog(
-            show = showCreate,
-            title = stringResource(Res.string.playlists_create),
-            initial = "",
-            confirmText = stringResource(Res.string.playlists_create_confirm),
-            backdrop = backdrop,
-            onDismiss = { showCreate = false },
-            onConfirm = { name ->
-                val playlist = state.collections.createPlaylist(name)
-                showCreate = false
-                onOpenPlaylist(playlist.id)
             },
         )
     }
+    PlaylistsScreen(
+        playlists = playlists,
+        fileLayout = state.layout.layoutFor(ViewPage.Playlists),
+        view = state.layout.playlistsView,
+        onViewChange = { state.updateLayout(state.layout.withView(ViewPage.Playlists, it)) },
+        onBack = onBack,
+        onOpen = { onOpenPlaylist(it.id) },
+        onCreate = { onOpenPlaylist(state.collections.createPlaylist(it).id) },
+        importer = null,
+        onImported = {},
+        onRename = state.collections::renamePlaylist,
+        onDelete = state.collections::deletePlaylist,
+    )
 }
 
 /** One playlist: play all, rename, delete and remove individual songs. */

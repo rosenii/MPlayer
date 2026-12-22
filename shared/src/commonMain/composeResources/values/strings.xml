@@ -1036,12 +1036,12 @@
     <string name="playlists_name">Name</string>
     <string name="playlists_rename">Rename</string>
     <string name="playlists_delete">Delete playlist</string>
-    <string name="playlists_delete_summary">Delete \"%1$s\"? The songs themselves are not deleted.</string>
+    <string name="playlists_delete_summary">Delete “%1$s”? The songs themselves are not deleted.</string>
     <string name="playlists_songs">Songs</string>
     <string name="playlists_songs_empty">No songs</string>
     <string name="playlists_songs_empty_summary">This playlist has no songs yet.</string>
     <string name="playlists_remove_song_title">Remove song</string>
-    <string name="playlists_remove_song_summary">Remove \"%1$s\" from this playlist?</string>
+    <string name="playlists_remove_song_summary">Remove “%1$s” from this playlist?</string>
     <string name="playlists_remove_song">Remove</string>
     <string name="discover_bar_playlists">Playlists</string>
     <plurals name="playlists_count">

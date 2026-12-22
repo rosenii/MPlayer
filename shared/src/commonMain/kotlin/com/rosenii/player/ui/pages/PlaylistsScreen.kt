@@ -41,24 +41,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.Playlist
-import com.rosenii.player.network.PlaylistImporter
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import com.rosenii.player.ui.CoverPlaceholder
-import com.rosenii.player.ui.CoverUrlImage
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.MediaArtwork
 import com.rosenii.player.ui.PageHorizontalPadding
@@ -109,6 +107,28 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/** Why a playlist could not be imported. */
+enum class PlaylistImportFailure { NoLink, NoSource, NoSongs }
+
+sealed interface PlaylistImportResult {
+    data class Success(
+        val name: String,
+        val coverUrl: String?,
+        val songs: List<FavoriteItem>,
+        val sourceUrl: String,
+    ) : PlaylistImportResult
+
+    data class Failed(val reason: PlaylistImportFailure) : PlaylistImportResult
+}
+
+/** 从URL导入, implemented by the platforms that have music sources. */
+interface PlaylistImportService {
+    /** The platform a playlist came from, named for its card; null for a hand-made one. */
+    fun sourceLabel(sourceUrl: String): String?
+
+    suspend fun import(input: String): PlaylistImportResult
+}
+
 /** The sort options of the playlists page: the order they were made in (newest first), the day they were made, the name. */
 private val PlaylistSortKeys = listOf(SortKey.Default, SortKey.AddedDate, SortKey.Name)
 
@@ -126,7 +146,9 @@ fun PlaylistsScreen(
     onBack: () -> Unit,
     onOpen: (Playlist) -> Unit,
     onCreate: (String) -> Unit,
-    onImported: (PlaylistImporter.Result.Success) -> Unit,
+    /** Null where importing is not available: Add then goes straight to the new-playlist dialog. */
+    importer: PlaylistImportService?,
+    onImported: (PlaylistImportResult.Success) -> Unit,
     onRename: (Long, String) -> Unit,
     onDelete: (Long) -> Unit,
     /** The Discover playlists / charts / albums the user favorited; shown under the user's own playlists. */
@@ -178,7 +200,7 @@ fun PlaylistsScreen(
                 .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
             topBar = {
                 GlassTopAppBar(
-                    title = stringResource(R.string.playlists_title),
+                    title = stringResource(Res.string.playlists_title),
                     isContentScrolled = contentUnderTopBar.value,
                     contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
                     backdrop = backdrop,
@@ -189,7 +211,7 @@ fun PlaylistsScreen(
                         GlassIconButton(onClick = onBack) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                contentDescription = stringResource(R.string.player_back),
+                                contentDescription = stringResource(Res.string.player_back),
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
                             )
@@ -200,7 +222,7 @@ fun PlaylistsScreen(
                         GlassIconButton(onClick = { searchExpanded = true }) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Search.toImageVector(),
-                                contentDescription = stringResource(R.string.action_search),
+                                contentDescription = stringResource(Res.string.action_search),
                                 modifier = Modifier.size(28.dp),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
@@ -216,14 +238,14 @@ fun PlaylistsScreen(
                         ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
-                                contentDescription = stringResource(R.string.sort_title),
+                                contentDescription = stringResource(Res.string.sort_title),
                                 modifier = Modifier.size(28.dp).glassPopupAnchorContent(sortAnchor),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
                         }
                         Spacer(Modifier.width(4.dp))
                         GlassIconButton(
-                            onClick = { showAddMenu = true },
+                            onClick = { if (importer != null) showAddMenu = true else creating = true },
                             modifier = Modifier.glassPopupAnchor(
                                 anchor = addAnchor,
                                 cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
@@ -232,7 +254,7 @@ fun PlaylistsScreen(
                         ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                                contentDescription = stringResource(R.string.network_add),
+                                contentDescription = stringResource(Res.string.network_add),
                                 modifier = Modifier.size(28.dp).glassPopupAnchorContent(addAnchor),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
@@ -254,15 +276,15 @@ fun PlaylistsScreen(
                     PageList(listState, scrollBehavior, innerPadding) {
                         item(key = "playlists-title") {
                             SmallTitle(
-                                text = pluralStringResource(R.plurals.playlists_count, sorted.size, sorted.size),
+                                text = pluralStringResource(Res.plurals.playlists_count, sorted.size, sorted.size),
                             )
                         }
                         if (sorted.isEmpty() && sortedFavorites.isEmpty()) {
                             item(key = "playlists-empty") {
                                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                                     BasicComponent(
-                                        title = stringResource(R.string.playlists_empty),
-                                        summary = stringResource(R.string.playlists_empty_summary),
+                                        title = stringResource(Res.string.playlists_empty),
+                                        summary = stringResource(Res.string.playlists_empty_summary),
                                     )
                                 }
                             }
@@ -270,6 +292,7 @@ fun PlaylistsScreen(
                             playlistItems(
                                 playlists = sorted,
                                 layout = fileLayout,
+                                importer = importer,
                                 onClick = onOpen,
                                 onLongClick = { managing = it },
                             )
@@ -278,7 +301,7 @@ fun PlaylistsScreen(
                         if (sortedFavorites.isNotEmpty()) {
                             item(key = "favorite-sheets-title") {
                                 SmallTitle(
-                                    text = stringResource(R.string.playlists_favorites_title, sortedFavorites.size),
+                                    text = stringResource(Res.string.playlists_favorites_title, sortedFavorites.size),
                                 )
                             }
                             favoriteSheetItems(
@@ -304,8 +327,8 @@ fun PlaylistsScreen(
             keysOverride = PlaylistSortKeys,
         )
 
-        val createLabel = stringResource(R.string.playlists_create)
-        val importLabel = stringResource(R.string.playlists_import_url)
+        val createLabel = stringResource(Res.string.playlists_create)
+        val importLabel = stringResource(Res.string.playlists_import_url)
         GlassIconDropdownMenu(
             visuals = AppGlass.popupVisuals(),
             show = showAddMenu,
@@ -346,7 +369,7 @@ fun PlaylistsScreen(
         GlassSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
-            label = stringResource(R.string.playlists_search),
+            label = stringResource(Res.string.playlists_search),
             scrollMaterialThreshold = SearchResultsTopGap,
             scrollOffset = {
                 if (searchList.firstVisibleItemIndex > 0) Float.MAX_VALUE else searchList.firstVisibleItemScrollOffset.toFloat()
@@ -368,7 +391,7 @@ fun PlaylistsScreen(
             val contentTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SearchResultsTopGap
             if (results.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.search_empty),
+                    text = stringResource(Res.string.search_empty),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.fillMaxWidth().padding(top = contentTop, start = PageHorizontalPadding, end = PageHorizontalPadding),
                 )
@@ -382,6 +405,7 @@ fun PlaylistsScreen(
                     items(results, key = { "result-${it.id}" }) { playlist ->
                         PlaylistRowCard(
                             playlist = playlist,
+                            importer = importer,
                             sourceKey = "playlist-search-${playlist.id}",
                             onClick = {
                                 dismissSearchInput()
@@ -395,9 +419,9 @@ fun PlaylistsScreen(
 
         PlaylistNameDialog(
             show = creating,
-            title = stringResource(R.string.playlists_create),
+            title = stringResource(Res.string.playlists_create),
             initialName = "",
-            confirmLabel = stringResource(R.string.playlists_create_confirm),
+            confirmLabel = stringResource(Res.string.playlists_create_confirm),
             backdrop = backdrop,
             onDismiss = { creating = false },
             onConfirm = { name ->
@@ -409,9 +433,9 @@ fun PlaylistsScreen(
         val renameTarget = renaming
         PlaylistNameDialog(
             show = renameTarget != null,
-            title = stringResource(R.string.playlists_rename),
+            title = stringResource(Res.string.playlists_rename),
             initialName = renameTarget?.name.orEmpty(),
-            confirmLabel = stringResource(R.string.action_save),
+            confirmLabel = stringResource(Res.string.action_save),
             backdrop = backdrop,
             onDismiss = { renaming = null },
             onConfirm = { name ->
@@ -420,7 +444,8 @@ fun PlaylistsScreen(
             },
         )
 
-        PlaylistImportDialog(
+        if (importer != null) PlaylistImportDialog(
+            importer = importer,
             show = importing,
             backdrop = backdrop,
             onDismiss = { importing = false },
@@ -446,7 +471,7 @@ fun PlaylistsScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(text = stringResource(R.string.playlists_rename), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.playlists_rename), style = MiuixTheme.textStyles.button)
                 }
                 GlassDialogButton(
                     onClick = {
@@ -456,10 +481,10 @@ fun PlaylistsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     role = GlassDialogButtonRole.Destructive,
                 ) {
-                    Text(text = stringResource(R.string.playlists_delete), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.playlists_delete), style = MiuixTheme.textStyles.button)
                 }
                 GlassDialogButton(onClick = { managing = null }, modifier = Modifier.fillMaxWidth()) {
-                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
                 }
             }
         }
@@ -470,12 +495,12 @@ fun PlaylistsScreen(
             show = deleteTarget != null,
             onDismissRequest = { deleting = null },
             backdrop = backdrop,
-            title = stringResource(R.string.playlists_delete),
-            summary = stringResource(R.string.playlists_delete_summary, deleteTarget?.name.orEmpty()),
+            title = stringResource(Res.string.playlists_delete),
+            summary = stringResource(Res.string.playlists_delete_summary, deleteTarget?.name.orEmpty()),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = { deleting = null }, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
                 }
                 GlassDialogButton(
                     onClick = {
@@ -485,7 +510,7 @@ fun PlaylistsScreen(
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Destructive,
                 ) {
-                    Text(text = stringResource(R.string.playlists_delete), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.playlists_delete), style = MiuixTheme.textStyles.button)
                 }
             }
         }
@@ -496,12 +521,13 @@ fun PlaylistsScreen(
 private fun androidx.compose.foundation.lazy.LazyListScope.playlistItems(
     playlists: List<Playlist>,
     layout: FileLayout,
+    importer: PlaylistImportService?,
     onClick: (Playlist) -> Unit,
     onLongClick: (Playlist) -> Unit,
 ) {
     when (layout) {
         FileLayout.List -> items(playlists, key = { "playlist-${it.id}" }) { playlist ->
-            PlaylistRowCard(playlist = playlist, onClick = { onClick(playlist) }, onLongClick = { onLongClick(playlist) })
+            PlaylistRowCard(playlist = playlist, importer = importer, onClick = { onClick(playlist) }, onLongClick = { onLongClick(playlist) })
         }
 
         FileLayout.Grid -> items(
@@ -518,6 +544,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.playlistItems(
                 chunk.forEach { playlist ->
                     PlaylistGridCard(
                         playlist = playlist,
+                        importer = importer,
                         onClick = { onClick(playlist) },
                         onLongClick = { onLongClick(playlist) },
                         modifier = Modifier.weight(1f),
@@ -564,9 +591,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.favoriteSheetItems(
 @Composable
 private fun favoriteSheetKind(sheet: FavoriteItem): String = stringResource(
     when {
-        sheet.target.startsWith("t:") -> R.string.discover_chart
-        sheet.target.startsWith("a:") -> R.string.discover_album
-        else -> R.string.discover_playlist
+        sheet.target.startsWith("t:") -> Res.string.discover_chart
+        sheet.target.startsWith("a:") -> Res.string.discover_album
+        else -> Res.string.discover_playlist
     },
 )
 
@@ -580,7 +607,7 @@ private fun FavoriteSheetRowCard(sheet: FavoriteItem, onClick: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverUrlImage(url = sheet.thumbnailUri, modifier = Modifier.size(56.dp), cornerRadius = 10.dp)
+            RemoteCover(sheet, Modifier.size(56.dp), cornerRadius = 10.dp)
             Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(
                     text = sheet.name,
@@ -607,7 +634,7 @@ private fun FavoriteSheetRowCard(sheet: FavoriteItem, onClick: () -> Unit) {
 private fun FavoriteSheetGridCard(sheet: FavoriteItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Card(modifier = modifier, onClick = onClick) {
         Column(modifier = Modifier.padding(8.dp)) {
-            CoverUrlImage(url = sheet.thumbnailUri, modifier = Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 10.dp)
+            RemoteCover(sheet, Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 10.dp)
             Text(
                 text = sheet.name,
                 color = MiuixTheme.colorScheme.onBackground,
@@ -631,6 +658,7 @@ private fun FavoriteSheetGridCard(sheet: FavoriteItem, onClick: () -> Unit, modi
 @Composable
 private fun PlaylistRowCard(
     playlist: Playlist,
+    importer: PlaylistImportService?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
@@ -666,7 +694,7 @@ private fun PlaylistRowCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = pluralStringResource(R.plurals.media_count_music, playlist.songs.size, playlist.songs.size),
+                    text = pluralStringResource(Res.plurals.media_count_music, playlist.songs.size, playlist.songs.size),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.body2.fontSize,
                     maxLines = 1,
@@ -674,7 +702,7 @@ private fun PlaylistRowCard(
                 )
             }
             // An imported playlist names the platform it came from, at the card's right edge.
-            val source = remember(playlist.sourceUrl) { PlaylistImporter.sourceLabel(playlist.sourceUrl) }
+            val source = remember(playlist.sourceUrl) { importer?.sourceLabel(playlist.sourceUrl) }
             if (source != null) {
                 Text(
                     text = source,
@@ -692,6 +720,7 @@ private fun PlaylistRowCard(
 @Composable
 private fun PlaylistGridCard(
     playlist: Playlist,
+    importer: PlaylistImportService?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -726,14 +755,14 @@ private fun PlaylistGridCard(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = pluralStringResource(R.plurals.media_count_music, playlist.songs.size, playlist.songs.size),
+                    text = pluralStringResource(Res.plurals.media_count_music, playlist.songs.size, playlist.songs.size),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     fontSize = MiuixTheme.textStyles.body2.fontSize,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                val source = remember(playlist.sourceUrl) { PlaylistImporter.sourceLabel(playlist.sourceUrl) }
+                val source = remember(playlist.sourceUrl) { importer?.sourceLabel(playlist.sourceUrl) }
                 if (source != null) {
                     Text(
                         text = source,
@@ -754,10 +783,13 @@ private fun PlaylistGridCard(
  * one song shows that song's cover whole, an empty one the default placeholder).
  */
 @Composable
-internal fun PlaylistCover(playlist: Playlist, modifier: Modifier = Modifier, cornerRadius: Dp = 12.dp) {
+fun PlaylistCover(playlist: Playlist, modifier: Modifier = Modifier, cornerRadius: Dp = 12.dp) {
     val cover = playlist.coverUrl
     if (cover != null) {
-        CoverUrlImage(url = cover, modifier = modifier, cornerRadius = cornerRadius)
+        val item = remember(playlist.id, playlist.name, cover) {
+            FavoriteItem(kind = FavoriteKind.DiscoverSheet, name = playlist.name, target = "playlist:${playlist.id}", thumbnailUri = cover)
+        }
+        RemoteCover(item, modifier, cornerRadius)
         return
     }
     val first = remember(playlist.songs) { playlist.songs.take(4) }
@@ -793,26 +825,30 @@ private fun SongCover(song: FavoriteItem, modifier: Modifier) {
     when (song.kind) {
         FavoriteKind.LocalMedia -> MediaArtwork(
             uri = song.target,
-            isVideo = false,
+            isVideo = song.isVideo,
             modifier = modifier,
             cornerRadius = 0.dp,
             iconSize = 16.dp,
         )
 
-        else -> CoverUrlImage(
-            url = song.thumbnailUri,
-            modifier = modifier,
-            cornerRadius = 0.dp,
-            iconSize = 16.dp,
-            // A cover found by "Get cover & lyrics" is kept on disk under the song's identity.
-            fetchedCoverKey = if (song.kind == FavoriteKind.NetworkSong) "net:${song.siteKey}:${song.target}" else null,
-        )
+        else -> RemoteCover(song, modifier, cornerRadius = 0.dp, iconSize = 16.dp)
+    }
+}
+
+/** A cover that is not a local file, drawn by the platform; the placeholder where the platform has no renderer. */
+@Composable
+private fun RemoteCover(item: FavoriteItem, modifier: Modifier, cornerRadius: Dp, iconSize: Dp = 28.dp) {
+    val renderer = LocalFavoriteArtwork.current
+    if (renderer != null) {
+        renderer.Render(item, modifier, cornerRadius, iconSize)
+    } else {
+        CoverPlaceholder(modifier.clip(RoundedCornerShape(cornerRadius)))
     }
 }
 
 /** 新建歌单 / 重命名: a glass dialog with the name field. 确定 stays off while the name is blank. */
 @Composable
-internal fun PlaylistNameDialog(
+fun PlaylistNameDialog(
     show: Boolean,
     title: String,
     initialName: String,
@@ -835,13 +871,13 @@ internal fun PlaylistNameDialog(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             NetworkTextField(
-                label = stringResource(R.string.playlists_name),
+                label = stringResource(Res.string.playlists_name),
                 value = name,
                 onValueChange = { name = it },
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
                 }
                 GlassDialogButton(
                     onClick = { onConfirm(name.trim()) },
@@ -857,21 +893,21 @@ internal fun PlaylistNameDialog(
 }
 
 /**
- * 从URL导入: paste a playlist's share link (the whole share text works too); [PlaylistImporter] finds the playlist,
+ * 从URL导入: paste a playlist's share link (the whole share text works too); [PlaylistImportService] finds the playlist,
  * its name, cover and songs. Closing the dialog while it works cancels the import.
  */
 @Composable
 private fun PlaylistImportDialog(
+    importer: PlaylistImportService,
     show: Boolean,
     backdrop: Backdrop,
     onDismiss: () -> Unit,
-    onImported: (PlaylistImporter.Result.Success) -> Unit,
+    onImported: (PlaylistImportResult.Success) -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<PlaylistImporter.Failure?>(null) }
+    var failure by remember { mutableStateOf<PlaylistImportFailure?>(null) }
     val job = remember { arrayOfNulls<Job>(1) }
     // Every opening starts with an empty field and no message.
     LaunchedEffect(show) {
@@ -891,11 +927,11 @@ private fun PlaylistImportDialog(
         show = show,
         onDismissRequest = close,
         backdrop = backdrop,
-        title = stringResource(R.string.playlists_import_url),
+        title = stringResource(Res.string.playlists_import_url),
     ) {
         Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             NetworkTextField(
-                label = stringResource(R.string.playlists_import_address),
+                label = stringResource(Res.string.playlists_import_address),
                 value = address,
                 onValueChange = {
                     address = it
@@ -905,15 +941,15 @@ private fun PlaylistImportDialog(
                 singleLine = false,
                 bottomPadding = 4.dp,
             )
-            NetworkFieldHint(stringResource(R.string.playlists_import_hint))
+            NetworkFieldHint(stringResource(Res.string.playlists_import_hint))
             val problem = failure
             if (problem != null) {
                 Text(
                     text = stringResource(
                         when (problem) {
-                            PlaylistImporter.Failure.NoLink -> R.string.playlists_import_no_link
-                            PlaylistImporter.Failure.NoSource -> R.string.playlists_import_no_source
-                            PlaylistImporter.Failure.NoSongs -> R.string.playlists_import_no_songs
+                            PlaylistImportFailure.NoLink -> Res.string.playlists_import_no_link
+                            PlaylistImportFailure.NoSource -> Res.string.playlists_import_no_source
+                            PlaylistImportFailure.NoSongs -> Res.string.playlists_import_no_songs
                         },
                     ),
                     color = MiuixTheme.colorScheme.error,
@@ -929,7 +965,7 @@ private fun PlaylistImportDialog(
                 ) {
                     InfiniteProgressIndicator()
                     Text(
-                        text = stringResource(R.string.playlists_import_working),
+                        text = stringResource(Res.string.playlists_import_working),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         fontSize = MiuixTheme.textStyles.body2.fontSize,
                     )
@@ -937,7 +973,7 @@ private fun PlaylistImportDialog(
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = close, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
                 }
                 GlassDialogButton(
                     onClick = {
@@ -946,13 +982,13 @@ private fun PlaylistImportDialog(
                         failure = null
                         job[0] = scope.launch {
                             try {
-                                when (val result = PlaylistImporter.import(context, text)) {
-                                    is PlaylistImporter.Result.Success -> {
+                                when (val result = importer.import(text)) {
+                                    is PlaylistImportResult.Success -> {
                                         busy = false
                                         onImported(result)
                                     }
 
-                                    is PlaylistImporter.Result.Failed -> {
+                                    is PlaylistImportResult.Failed -> {
                                         busy = false
                                         failure = result.reason
                                     }
@@ -961,7 +997,7 @@ private fun PlaylistImportDialog(
                                 throw e
                             } catch (_: Exception) {
                                 busy = false
-                                failure = PlaylistImporter.Failure.NoSongs
+                                failure = PlaylistImportFailure.NoSongs
                             }
                         }
                     },
@@ -969,7 +1005,7 @@ private fun PlaylistImportDialog(
                     role = GlassDialogButtonRole.Primary,
                     enabled = !busy && address.isNotBlank(),
                 ) {
-                    Text(text = stringResource(R.string.playlists_import_confirm), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.playlists_import_confirm), style = MiuixTheme.textStyles.button)
                 }
             }
         }

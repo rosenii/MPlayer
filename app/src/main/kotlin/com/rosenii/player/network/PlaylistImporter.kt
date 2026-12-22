@@ -4,6 +4,9 @@ import android.content.Context
 import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.ui.pages.PlaylistImportFailure
+import com.rosenii.player.ui.pages.PlaylistImportResult
+import com.rosenii.player.ui.pages.PlaylistImportService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,20 +27,6 @@ import org.json.JSONObject
  *   matches the link's platform are asked first.
  */
 object PlaylistImporter {
-    /** What went wrong, for the dialog to explain. */
-    enum class Failure { NoLink, NoSource, NoSongs }
-
-    sealed interface Result {
-        data class Success(
-            val name: String,
-            val coverUrl: String?,
-            val songs: List<FavoriteItem>,
-            val sourceUrl: String,
-        ) : Result
-
-        data class Failed(val reason: Failure) : Result
-    }
-
     private const val MAX_SONGS = 5000
     /** Web pages are only read for their meta tags, so the start of them is enough. */
     private const val MAX_PAGE_BYTES = 512L * 1024
@@ -88,15 +77,15 @@ object PlaylistImporter {
     /** True when [text] holds an address that can be imported from. */
     fun hasLink(text: String): Boolean = linkPattern.containsMatchIn(text)
 
-    suspend fun import(context: Context, input: String): Result = withContext(Dispatchers.IO) {
-        val link = linkPattern.find(input)?.value ?: return@withContext Result.Failed(Failure.NoLink)
+    suspend fun import(context: Context, input: String): PlaylistImportResult = withContext(Dispatchers.IO) {
+        val link = linkPattern.find(input)?.value ?: return@withContext PlaylistImportResult.Failed(PlaylistImportFailure.NoLink)
         val nameHint = (
             namePatterns.firstNotNullOfOrNull { it.find(input)?.groupValues?.get(1)?.trim() }
                 ?: shareTextName(input, link)
             )?.takeIf { it.isNotEmpty() }
 
         val sources = AudioSources.list(SubscriptionStore(context).load())
-        if (sources.isEmpty()) return@withContext Result.Failed(Failure.NoSource)
+        if (sources.isEmpty()) return@withContext PlaylistImportResult.Failed(PlaylistImportFailure.NoSource)
 
         val page = loadPage(link)
         val finalUrl = page?.finalUrl ?: link
@@ -107,9 +96,9 @@ object PlaylistImporter {
         // having to walk the playlist; the plugin of that platform only comes in when a song is played. Platforms
         // without such a reader (and any failure of it) fall back to the plugins' own playlist import.
         val songs = platformSongs(sources, addresses).ifEmpty { songsOf(sources, addresses) }
-        if (songs.isEmpty()) return@withContext Result.Failed(Failure.NoSongs)
+        if (songs.isEmpty()) return@withContext PlaylistImportResult.Failed(PlaylistImportFailure.NoSongs)
 
-        Result.Success(
+        PlaylistImportResult.Success(
             name = meta.name ?: nameHint ?: context.getString(R.string.playlist_import_default_name),
             coverUrl = meta.cover,
             songs = songs,
@@ -427,4 +416,11 @@ object PlaylistImporter {
             else -> null
         }
     }
+}
+
+/** [PlaylistImporter] as the shared playlists page sees it. */
+class AndroidPlaylistImport(private val context: Context) : PlaylistImportService {
+    override fun sourceLabel(sourceUrl: String): String? = PlaylistImporter.sourceLabel(sourceUrl)
+
+    override suspend fun import(input: String): PlaylistImportResult = PlaylistImporter.import(context, input)
 }

@@ -3077,6 +3077,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onBack = popRoute,
                         onOpen = { openRoute(Route.PlaylistDetail(it.id)) },
                         onCreate = { name -> playlistStore.create(name) },
+                        importer = remember(context) { com.rosenii.player.network.AndroidPlaylistImport(context.applicationContext) },
                         onImported = { result ->
                             val playlist = playlistStore.add(result.name, result.coverUrl, result.songs, result.sourceUrl)
                             Toast.makeText(
