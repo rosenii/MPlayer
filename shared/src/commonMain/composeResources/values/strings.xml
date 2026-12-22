@@ -1323,8 +1323,6 @@
     <string name="ios_server_none">No network sources yet. Add a WebDAV or Emby server or play a direct stream.</string>
     <string name="ios_direct_stream">Open stream URL</string>
     <string name="ios_stream_title">Network stream</string>
-    <string name="ios_add_to_playlist">Add to playlist</string>
-    <string name="ios_favorite_remove">Remove from favorites</string>
     <string name="ios_sort_title">Sort and view</string>
     <string name="ios_sort_default">Default</string>
     <string name="ios_sort_name">Name</string>

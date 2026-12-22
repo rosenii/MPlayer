@@ -1142,8 +1142,6 @@
     <string name="ios_server_none">還沒有網路來源。可以新增 WebDAV、Emby 伺服器，或直接開啟網路串流。</string>
     <string name="ios_direct_stream">開啟串流位址</string>
     <string name="ios_stream_title">網路串流</string>
-    <string name="ios_add_to_playlist">新增到歌單</string>
-    <string name="ios_favorite_remove">取消收藏</string>
     <string name="ios_sort_title">排序與檢視</string>
     <string name="ios_sort_default">預設</string>
     <string name="ios_sort_name">名稱</string>

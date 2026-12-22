@@ -68,7 +68,6 @@ import com.rosenii.player.ui.PlayerChromeIconSize
 import com.rosenii.player.ui.PlayerInfo
 import com.rosenii.player.ui.PlayerInfoSheet
 import com.rosenii.player.ui.PlayerSpeedChoices
-import com.rosenii.player.ui.PlaylistPickSheet
 import com.rosenii.player.ui.QualityCapsuleHeight
 import com.rosenii.player.ui.SleepCustomDialog
 import com.rosenii.player.ui.SleepMenu
@@ -197,7 +196,6 @@ fun IosPlayerScreen(
     var showSubtitleDelay by remember(track?.id) { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
-    var showCreatePlaylist by remember { mutableStateOf(false) }
     var scrubbing by remember(track?.id) { mutableStateOf<Float?>(null) }
     var showSpeed by remember { mutableStateOf(false) }
     var lyricsOffsetMs by remember(track?.id) { mutableStateOf(0L) }
@@ -569,37 +567,12 @@ fun IosPlayerScreen(
                 fileName = local?.fileName,
             ),
         )
-        PlaylistPickSheet(
-            show = showPlaylistPicker,
-            onDismiss = { showPlaylistPicker = false },
-            backdrop = backdrop,
-            playlists = state.collections.playlists,
-            key = { it.id },
-            name = { it.name },
-            songCount = { it.fileNames.size },
-            holdsSong = { currentFile != null && currentFile in it.fileNames },
-            onPick = { playlist ->
-                currentFile?.let { state.collections.addToPlaylist(playlist.id, listOf(it)) }
-                showPlaylistPicker = false
-            },
-            onCreate = {
-                showPlaylistPicker = false
-                showCreatePlaylist = true
-            },
-        )
     }
-    IosPlaylistNameDialog(
-        show = showCreatePlaylist,
-        title = stringResource(Res.string.playlists_create),
-        initial = "",
-        confirmText = stringResource(Res.string.playlists_create_confirm),
+    IosAddToPlaylist(
+        state = state,
+        fileName = currentFile.takeIf { showPlaylistPicker },
         backdrop = backdrop,
-        onDismiss = { showCreatePlaylist = false },
-        onConfirm = { name ->
-            val playlist = state.collections.createPlaylist(name)
-            currentFile?.let { state.collections.addToPlaylist(playlist.id, listOf(it)) }
-            showCreatePlaylist = false
-        },
+        onDismiss = { showPlaylistPicker = false },
     )
 }
 

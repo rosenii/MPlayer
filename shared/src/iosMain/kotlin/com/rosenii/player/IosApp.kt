@@ -272,8 +272,6 @@ fun IosApp() {
         // Overflow sheets of a media row are hosted above the whole navigation stack, so they also work on pushed pages.
         var actionTarget by remember { mutableStateOf<LocalMedia?>(null) }
         var playlistTarget by remember { mutableStateOf<LocalMedia?>(null) }
-        var createTarget by remember { mutableStateOf<LocalMedia?>(null) }
-        var renameTarget by remember { mutableStateOf<LocalMedia?>(null) }
         var deleteTarget by remember { mutableStateOf<LocalMedia?>(null) }
         val rootBackdrop = rememberLayerBackdrop()
 
@@ -500,69 +498,19 @@ fun IosApp() {
                 }
             }
 
-            IosMediaActionsSheet(
+            IosMediaManageDialog(
+                state = state,
                 target = actionTarget,
                 backdrop = rootBackdrop,
-                favorite = actionTarget?.let { state.collections.isFavorite(it.fileName) } == true,
                 onDismiss = { actionTarget = null },
-                onPlayNext = { media ->
-                    playback.playNext(listOf(media.toIosTrack()))
-                    actionTarget = null
-                },
-                onAddToPlaylist = { media ->
-                    actionTarget = null
-                    playlistTarget = media
-                },
-                onToggleFavorite = { media ->
-                    state.toggleFavorite(media)
-                    actionTarget = null
-                },
-                onRename = { media ->
-                    actionTarget = null
-                    renameTarget = media
-                },
-                onDelete = { media ->
-                    actionTarget = null
-                    deleteTarget = media
-                },
+                onAddToPlaylist = { playlistTarget = it },
+                onDelete = { deleteTarget = it },
             )
-            IosPlaylistPickerSheet(
-                show = playlistTarget != null,
-                playlists = state.collections.playlists,
+            IosAddToPlaylist(
+                state = state,
+                fileName = playlistTarget?.fileName,
                 backdrop = rootBackdrop,
                 onDismiss = { playlistTarget = null },
-                onPick = { playlist ->
-                    playlistTarget?.let { media ->
-                        state.collections.addToPlaylist(playlist.id, listOf(media.fileName))
-                    }
-                    playlistTarget = null
-                },
-                onCreate = {
-                    createTarget = playlistTarget
-                    playlistTarget = null
-                },
-            )
-            IosPlaylistNameDialog(
-                show = createTarget != null,
-                title = stringResource(Res.string.playlists_create),
-                initial = "",
-                confirmText = stringResource(Res.string.playlists_create_confirm),
-                backdrop = rootBackdrop,
-                onDismiss = { createTarget = null },
-                onConfirm = { name ->
-                    val media = createTarget
-                    if (media != null) {
-                        val playlist = state.collections.createPlaylist(name)
-                        state.collections.addToPlaylist(playlist.id, listOf(media.fileName))
-                    }
-                    createTarget = null
-                },
-            )
-            IosRenameDialog(
-                target = renameTarget,
-                backdrop = rootBackdrop,
-                onDismiss = { renameTarget = null },
-                onRename = { media, name -> state.renameMedia(media, name) != null },
             )
             MediaDeleteSheet(
                 target = deleteTarget,
@@ -1147,6 +1095,7 @@ private fun IosLibraryContent(
     } else {
         null
     }
+    val renameFailed = stringResource(Res.string.ios_rename_failed)
     LibraryScreenCore(
         kind = kind,
         initialFolderPath = folderPath,
@@ -1209,7 +1158,9 @@ private fun IosLibraryContent(
             }
         },
         onRenameMedia = { entry, newName ->
-            mediaOf(entry)?.let { media -> state.renameMedia(media, newName) }
+            mediaOf(entry)?.let { media ->
+                if (state.renameMedia(media, newName) == null) state.toast = IosToast(renameFailed)
+            }
         },
         onDeleteMedia = { entry -> mediaOf(entry)?.let { state.deleteMedia(it) } },
         onDeleteMediaMany = { entries -> entries.forEach { entry -> mediaOf(entry)?.let { state.deleteMedia(it) } } },

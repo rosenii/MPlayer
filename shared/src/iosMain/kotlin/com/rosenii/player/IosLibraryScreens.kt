@@ -1,9 +1,5 @@
 package com.rosenii.player
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -14,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.ui.pages.FavoritesScreen
@@ -27,17 +22,13 @@ import com.rosenii.player.ui.pages.PlaylistDetailScreen
 import com.rosenii.player.library.LocalMedia
 import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.resources.*
+import com.rosenii.player.ui.MediaManageDialog
+import com.rosenii.player.ui.PlaylistPickSheet
+import com.rosenii.player.ui.pages.PlaylistNameDialog
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The shared favorites page, fed with the local files and the Emby titles. */
 @Composable
@@ -256,221 +247,95 @@ fun IosPlaylistDetailScreen(
     )
 }
 
-/** A small modal with one text field: create a playlist or rename one. */
+/** Long-press actions of one library file outside the media pages (home, favorites, history). */
 @Composable
-fun IosPlaylistNameDialog(
-    show: Boolean,
-    title: String,
-    initial: String,
-    confirmText: String,
-    backdrop: Backdrop,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var name by remember(show, initial) { mutableStateOf(initial) }
-    GlassDialog(
-        material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.dialogStroke(),
-        show = show,
-        onDismissRequest = onDismiss,
-        backdrop = backdrop,
-        title = title,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            TextField(
-                value = name,
-                onValueChange = { name = it },
-                label = stringResource(Res.string.playlists_name),
-                singleLine = true,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
-                }
-                GlassDialogButton(
-                    onClick = { onConfirm(name) },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Primary,
-                    enabled = name.isNotBlank(),
-                ) {
-                    Text(text = confirmText, style = MiuixTheme.textStyles.button)
-                }
-            }
-        }
-    }
-}
-
-/** Overflow actions for one library file. */
-@Composable
-fun IosMediaActionsSheet(
+fun IosMediaManageDialog(
+    state: IosAppState,
     target: LocalMedia?,
     backdrop: Backdrop,
-    favorite: Boolean,
     onDismiss: () -> Unit,
-    onPlayNext: (LocalMedia) -> Unit,
     onAddToPlaylist: (LocalMedia) -> Unit,
-    onToggleFavorite: (LocalMedia) -> Unit,
-    onRename: (LocalMedia) -> Unit,
     onDelete: (LocalMedia) -> Unit,
 ) {
-    GlassBottomSheet(
-        material = com.rosenii.player.ui.AppGlass.sheetMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.sheetStroke(),
-        show = target != null,
+    val renameFailed = stringResource(Res.string.ios_rename_failed)
+    MediaManageDialog(
+        fileName = target?.fileName,
         onDismissRequest = onDismiss,
         backdrop = backdrop,
-        title = target?.title ?: "",
-    ) {
-        val media = target
-        if (media != null) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-                Card {
-                    BasicComponent(
-                        title = stringResource(Res.string.library_play_next),
-                        onClick = {
-                            onDismiss()
-                            onPlayNext(media)
-                        },
-                    )
-                    BasicComponent(
-                        title = stringResource(Res.string.ios_add_to_playlist),
-                        onClick = {
-                            onDismiss()
-                            onAddToPlaylist(media)
-                        },
-                    )
-                    BasicComponent(
-                        title = stringResource(if (favorite) Res.string.ios_favorite_remove else Res.string.manage_favorite),
-                        onClick = {
-                            onDismiss()
-                            onToggleFavorite(media)
-                        },
-                    )
-                    BasicComponent(
-                        title = stringResource(Res.string.media_rename_title),
-                        onClick = {
-                            onDismiss()
-                            onRename(media)
-                        },
-                    )
-                    BasicComponent(
-                        title = stringResource(Res.string.media_delete),
-                        onClick = {
-                            onDismiss()
-                            onDelete(media)
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Picks an existing playlist or creates a new one for the selected song. */
-@Composable
-fun IosPlaylistPickerSheet(
-    show: Boolean,
-    playlists: List<LocalPlaylist>,
-    backdrop: Backdrop,
-    onDismiss: () -> Unit,
-    onPick: (LocalPlaylist) -> Unit,
-    onCreate: () -> Unit,
-) {
-    GlassBottomSheet(
-        material = com.rosenii.player.ui.AppGlass.sheetMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.sheetStroke(),
-        show = show,
-        onDismissRequest = onDismiss,
-        backdrop = backdrop,
-        title = stringResource(Res.string.ios_add_to_playlist),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Card {
-                if (playlists.isEmpty()) {
-                    BasicComponent(
-                        title = stringResource(Res.string.playlists_pick_empty),
-                    )
-                } else {
-                    playlists.forEach { playlist ->
-                        BasicComponent(
-                            title = playlist.name,
-                            summary = stringResource(Res.string.playlists_songs) + ": " + playlist.fileNames.size,
-                            onClick = {
-                                onDismiss()
-                                onPick(playlist)
-                            },
-                        )
-                    }
-                }
+        favorite = target != null && state.collections.isFavorite(target.fileName),
+        onFavoriteChange = { checked ->
+            if (target != null && state.collections.isFavorite(target.fileName) != checked) state.toggleFavorite(target)
+        },
+        onRename = { newName ->
+            if (target != null && state.renameMedia(target, newName) == null) state.toast = IosToast(renameFailed)
+        },
+        onDelete = { target?.let(onDelete) },
+        actions = {
+            Card(modifier = Modifier.padding(bottom = 8.dp)) {
                 BasicComponent(
-                    title = stringResource(Res.string.playlists_create),
+                    title = stringResource(Res.string.library_play_next),
                     onClick = {
+                        target?.let { state.playback.playNext(listOf(it.toIosTrack())) }
                         onDismiss()
-                        onCreate()
+                    },
+                )
+                BasicComponent(
+                    title = stringResource(Res.string.playlists_pick_title),
+                    onClick = {
+                        target?.let(onAddToPlaylist)
+                        onDismiss()
                     },
                 )
             }
-        }
-    }
+        },
+    )
 }
 
-/** Rename dialog of a library file. [onRename] returns false when the name is taken. */
+/**
+ * The shared "add to playlist" sheet for the file [fileName] (null hides it), followed by the name dialog when the
+ * user picks a new playlist.
+ */
 @Composable
-fun IosRenameDialog(
-    target: LocalMedia?,
+fun IosAddToPlaylist(
+    state: IosAppState,
+    fileName: String?,
     backdrop: Backdrop,
     onDismiss: () -> Unit,
-    onRename: (LocalMedia, String) -> Boolean,
 ) {
-    var text by remember(target?.fileName) { mutableStateOf(target?.fileName ?: "") }
-    var failed by remember(target?.fileName) { mutableStateOf(false) }
-    GlassDialog(
-        material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
-        stroke = com.rosenii.player.ui.AppGlass.dialogStroke(),
-        show = target != null,
-        onDismissRequest = onDismiss,
+    // The sheet keeps showing this file's marks while it animates out.
+    var shown by remember { mutableStateOf(fileName) }
+    if (fileName != null && fileName != shown) shown = fileName
+    var creatingFor by remember { mutableStateOf<String?>(null) }
+    PlaylistPickSheet(
+        show = fileName != null,
+        onDismiss = onDismiss,
         backdrop = backdrop,
-        title = stringResource(Res.string.media_rename_title),
-    ) {
-        val media = target
-        if (media != null) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                TextField(
-                    value = text,
-                    onValueChange = {
-                        text = it
-                        failed = false
-                    },
-                    label = stringResource(Res.string.media_rename_label),
-                    singleLine = true,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                )
-                if (failed) {
-                    Text(
-                        text = stringResource(Res.string.ios_rename_failed),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-                    )
-                }
-                Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                        Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
-                    }
-                    GlassDialogButton(
-                        onClick = { if (onRename(media, text)) onDismiss() else failed = true },
-                        modifier = Modifier.weight(1f),
-                        role = GlassDialogButtonRole.Primary,
-                        enabled = text.isNotBlank(),
-                    ) {
-                        Text(text = stringResource(Res.string.action_confirm), style = MiuixTheme.textStyles.button)
-                    }
-                }
+        playlists = state.collections.playlists,
+        key = { it.id },
+        name = { it.name },
+        songCount = { it.fileNames.size },
+        holdsSong = { playlist -> shown?.let { it in playlist.fileNames } == true },
+        onPick = { playlist ->
+            fileName?.let { state.collections.addToPlaylist(playlist.id, listOf(it)) }
+            onDismiss()
+        },
+        onCreate = {
+            creatingFor = fileName
+            onDismiss()
+        },
+    )
+    PlaylistNameDialog(
+        show = creatingFor != null,
+        title = stringResource(Res.string.playlists_create),
+        initialName = "",
+        confirmLabel = stringResource(Res.string.playlists_create_confirm),
+        backdrop = backdrop,
+        onDismiss = { creatingFor = null },
+        onConfirm = { name ->
+            creatingFor?.let {
+                state.collections.addToPlaylist(state.collections.createPlaylist(name).id, listOf(it))
             }
-        }
-    }
+            creatingFor = null
+        },
+    )
 }
-

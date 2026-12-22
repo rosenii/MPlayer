@@ -66,6 +66,7 @@ import com.rosenii.player.ui.SortKey
 import com.rosenii.player.ui.FolderGridCard
 import com.rosenii.player.ui.FolderRowCard
 import com.rosenii.player.ui.ManageDialog
+import com.rosenii.player.ui.MediaManageDialog
 import com.rosenii.player.ui.mediaItems
 import com.rosenii.player.ui.musicEffective
 import com.rosenii.player.ui.PageHorizontalPadding
@@ -87,7 +88,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
@@ -203,7 +203,6 @@ fun LibraryScreenCore(
     val gridColumns = com.rosenii.player.ui.windowGridColumns()
     val folderPath = initialFolderPath
     var editingEntry by remember { mutableStateOf<MediaEntry?>(null) }
-    var renameText by remember { mutableStateOf("") }
     var deletingEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var managingFolder by remember { mutableStateOf<MediaFolder?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -512,7 +511,6 @@ fun LibraryScreenCore(
                                             },
                                             onLongClick = { entry ->
                                                 editingEntry = entry
-                                                renameText = entry.fileName
                                             },
                                             selectedUris = if (selectionMode) selectedUris else null,
                                         )
@@ -727,66 +725,21 @@ fun LibraryScreenCore(
 
         val renameEntry = editingEntry
         val renameFavorite = renameEntry?.toFavorite()
-        ManageDialog(
-            show = renameEntry != null,
+        MediaManageDialog(
+            fileName = renameEntry?.fileName,
             onDismissRequest = { editingEntry = null },
             backdrop = backdrop,
-            name = renameEntry?.fileName,
             favorite = renameFavorite != null && renameFavorite.key in favoriteKeys,
             onFavoriteChange = { checked ->
                 if (renameFavorite != null) onSetFavorite(renameFavorite, checked)
             },
+            onRename = { newName -> renameEntry?.let { onRenameMedia(it, newName) } },
+            onDelete = { deletingEntry = renameEntry },
             privateSpace = renameFavorite != null && renameFavorite.key in privateKeys,
             onPrivateChange = { checked ->
                 if (renameFavorite != null) onSetPrivate(renameFavorite, checked)
             },
-        ) {
-            TextField(
-                value = renameText,
-                onValueChange = { renameText = it },
-                label = stringResource(Res.string.media_rename_label),
-                singleLine = true,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                GlassDialogButton(
-                    onClick = {
-                        deletingEntry = renameEntry
-                        editingEntry = null
-                    },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Destructive,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.media_delete),
-                        style = MiuixTheme.textStyles.button,
-                    )
-                }
-                GlassDialogButton(
-                    onClick = {
-                        val entry = renameEntry
-                        val newName = renameText.trim()
-                        if (entry != null && newName.isNotEmpty()) {
-                            // Only touch the file when the name actually changed.
-                            if (newName != entry.fileName) onRenameMedia(entry, newName)
-                            editingEntry = null
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Primary,
-                    enabled = renameText.isNotBlank(),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.media_save),
-                        style = MiuixTheme.textStyles.button,
-                    )
-                }
-            }
-        }
+        )
 
         val manageFolder = managingFolder
         val folderFavorite = manageFolder?.toFavorite()
