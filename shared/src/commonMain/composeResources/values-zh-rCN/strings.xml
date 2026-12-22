@@ -1314,7 +1314,6 @@
     <string name="ios_server_none">还没有网络来源。可以添加 WebDAV、Emby 服务器，或直接打开网络串流。</string>
     <string name="ios_direct_stream">打开串流地址</string>
     <string name="ios_stream_title">网络串流</string>
-    <string name="ios_playlist_empty">这个歌单还没有歌曲</string>
     <string name="ios_add_to_playlist">添加到歌单</string>
     <string name="ios_favorite_remove">取消收藏</string>
     <string name="ios_sort_title">排序与视图</string>

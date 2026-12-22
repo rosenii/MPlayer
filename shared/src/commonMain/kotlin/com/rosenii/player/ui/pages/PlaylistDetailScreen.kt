@@ -19,26 +19,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.*
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.Playlist
 import com.rosenii.player.library.hasQualityBadge
-import com.rosenii.player.network.MusicPluginEngine
-import com.rosenii.player.ui.DiscoverBarSearch
-import com.rosenii.player.ui.DiscoverFloatingBar
 import com.rosenii.player.ui.MediaRowCard
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
-import com.rosenii.player.ui.PlaylistAddSheet
 import com.rosenii.player.ui.ShellHost
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -71,6 +68,16 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * (the songs after it become the queue, exactly like the Music tab of "My favorites"); long-pressing offers taking the
  * song out of the playlist. The top bar's More menu renames or deletes the playlist.
  */
+/** The page's own search, shown by the platform's floating bar. */
+class PlaylistSearch(
+    val active: Boolean,
+    val query: String,
+    val hint: String,
+    val onOpen: () -> Unit,
+    val onQueryChange: (String) -> Unit,
+    val onClose: () -> Unit,
+)
+
 @Composable
 fun PlaylistDetailScreen(
     playlist: Playlist?,
@@ -81,11 +88,13 @@ fun PlaylistDetailScreen(
     onNewQueue: (List<FavoriteItem>) -> Unit,
     /** The "+" of a music source's song; local songs use the app's own play-next action. */
     onPlayNext: (FavoriteItem) -> Unit,
+    /** Whether a streamed song can be played next, which gives its row a "+". */
+    canPlayNext: (FavoriteItem) -> Boolean,
     onRemoveSong: (String) -> Unit,
-    /** The favorite items the 导入 sheet's 收藏 tab offers. */
-    favorites: List<FavoriteItem>,
-    /** The songs picked in the 导入 sheet; the caller adds the ones the playlist does not hold yet. */
-    onAddSongs: (List<FavoriteItem>) -> Unit,
+    /** The platform's 导入 sheet; null leaves "导入" out of the More menu. */
+    importSheet: (@Composable (show: Boolean, backdrop: Backdrop, onDismiss: () -> Unit) -> Unit)?,
+    /** The floating bar under the list. */
+    bottomBar: @Composable (backdrop: Backdrop, search: PlaylistSearch) -> Unit,
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -115,17 +124,14 @@ fun PlaylistDetailScreen(
     // The floating bar's search filters the rows; the header buttons always take the whole list.
     var searching by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    BackHandler(enabled = searching) { searching = false; searchQuery = "" }
-    val searchHint = stringResource(R.string.discover_bar_list_search_hint)
-    val barSearch = remember(searching, searchQuery, searchHint) {
-        DiscoverBarSearch(
-            active = searching,
-            query = searchQuery,
-            hint = searchHint,
-            onQueryChange = { searchQuery = it },
-            onClose = { searching = false; searchQuery = "" },
-        )
-    }
+    val search = PlaylistSearch(
+        active = searching,
+        query = searchQuery,
+        hint = stringResource(Res.string.discover_bar_list_search_hint),
+        onOpen = { searching = true },
+        onQueryChange = { searchQuery = it },
+        onClose = { searching = false; searchQuery = "" },
+    )
 
     // Looked up once per change: a playlist can hold thousands of songs.
     val byUri = remember(library) { library.items.associateBy { it.uri } }
@@ -149,21 +155,19 @@ fun PlaylistDetailScreen(
     val minutes = if (durations.all { it > 0L }) (durations.sum() / 60_000L).toInt() else 0
     val duration = when {
         minutes <= 0 -> null
-        minutes < 60 -> stringResource(R.string.discover_duration_m, minutes)
-        else -> stringResource(R.string.discover_duration_hm, minutes / 60, minutes % 60)
+        minutes < 60 -> stringResource(Res.string.discover_duration_m, minutes)
+        else -> stringResource(Res.string.discover_duration_hm, minutes / 60, minutes % 60)
     }
     val info = listOfNotNull(
-        stringResource(R.string.discover_playlist),
-        stringResource(R.string.discover_track_count, "${songs.size}"),
+        stringResource(Res.string.discover_playlist),
+        stringResource(Res.string.discover_track_count, "${songs.size}"),
         duration,
     ).joinToString(" · ")
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            bottomBar = {
-                DiscoverFloatingBar(backdrop = backdrop, onSearch = { searching = true }, inlineSearch = barSearch)
-            },
+            bottomBar = { bottomBar(backdrop, search) },
             topBar = {
                 // No title here: the header under the bar carries it.
                 GlassTopAppBar(
@@ -178,7 +182,7 @@ fun PlaylistDetailScreen(
                         GlassIconButton(onClick = onBack) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                contentDescription = stringResource(R.string.player_back),
+                                contentDescription = stringResource(Res.string.player_back),
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
                             )
@@ -195,7 +199,7 @@ fun PlaylistDetailScreen(
                         ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                                contentDescription = stringResource(R.string.network_more),
+                                contentDescription = stringResource(Res.string.network_more),
                                 modifier = Modifier.size(28.dp).glassPopupAnchorContent(moreAnchor),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
@@ -234,8 +238,8 @@ fun PlaylistDetailScreen(
                             item(key = "playlist-empty") {
                                 Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                                     BasicComponent(
-                                        title = stringResource(R.string.playlists_songs_empty),
-                                        summary = stringResource(R.string.playlists_songs_empty_summary),
+                                        title = stringResource(Res.string.playlists_songs_empty),
+                                        summary = stringResource(Res.string.playlists_songs_empty_summary),
                                     )
                                 }
                             }
@@ -251,8 +255,7 @@ fun PlaylistDetailScreen(
                                         description = favorite.description,
                                         artwork = favoriteArtwork(item),
                                         // A streamed song of a music source is resolved first; site songs have no "+".
-                                        showPlayNext = item.kind == FavoriteKind.LocalMedia ||
-                                            MusicPluginEngine.isAudioSiteKey(item.siteKey),
+                                        showPlayNext = item.kind == FavoriteKind.LocalMedia || canPlayNext(item),
                                         onPlayNext = if (item.kind == FavoriteKind.LocalMedia) {
                                             null
                                         } else {
@@ -285,23 +288,27 @@ fun PlaylistDetailScreen(
             },
             entries = listOf(
                 DropdownEntry(
-                    listOf(
+                    listOfNotNull(
+                        if (importSheet != null) {
+                            DropdownItem(
+                                text = stringResource(Res.string.playlists_import_songs),
+                                onClick = {
+                                    showMoreMenu = false
+                                    importing = true
+                                },
+                            )
+                        } else {
+                            null
+                        },
                         DropdownItem(
-                            text = stringResource(R.string.playlists_import_songs),
-                            onClick = {
-                                showMoreMenu = false
-                                importing = true
-                            },
-                        ),
-                        DropdownItem(
-                            text = stringResource(R.string.playlists_rename),
+                            text = stringResource(Res.string.playlists_rename),
                             onClick = {
                                 showMoreMenu = false
                                 renaming = true
                             },
                         ),
                         DropdownItem(
-                            text = stringResource(R.string.playlists_delete),
+                            text = stringResource(Res.string.playlists_delete),
                             onClick = {
                                 showMoreMenu = false
                                 confirmDelete = true
@@ -314,31 +321,13 @@ fun PlaylistDetailScreen(
             collapseOnSelection = true,
         )
 
-        val context = androidx.compose.ui.platform.LocalContext.current
-        PlaylistAddSheet(
-            show = importing,
-            onDismiss = { importing = false },
-            backdrop = backdrop,
-            library = library,
-            favorites = favorites,
-            existingKeys = remember(songs) { songs.mapTo(HashSet()) { it.key } },
-            onAdd = { picked ->
-                importing = false
-                val fresh = picked.count { pick -> songs.none { it.key == pick.key } }
-                onAddSongs(picked)
-                android.widget.Toast.makeText(
-                    context,
-                    context.getString(R.string.playlists_add_done, fresh),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
-            },
-        )
+        importSheet?.invoke(importing, backdrop) { importing = false }
 
         PlaylistNameDialog(
             show = renaming,
-            title = stringResource(R.string.playlists_rename),
+            title = stringResource(Res.string.playlists_rename),
             initialName = shown.name,
-            confirmLabel = stringResource(R.string.action_save),
+            confirmLabel = stringResource(Res.string.action_save),
             backdrop = backdrop,
             onDismiss = { renaming = false },
             onConfirm = { name ->
@@ -352,12 +341,12 @@ fun PlaylistDetailScreen(
             show = confirmDelete,
             onDismissRequest = { confirmDelete = false },
             backdrop = backdrop,
-            title = stringResource(R.string.playlists_delete),
-            summary = stringResource(R.string.playlists_delete_summary, shown.name),
+            title = stringResource(Res.string.playlists_delete),
+            summary = stringResource(Res.string.playlists_delete_summary, shown.name),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = { confirmDelete = false }, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
                 }
                 GlassDialogButton(
                     onClick = {
@@ -367,7 +356,7 @@ fun PlaylistDetailScreen(
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Destructive,
                 ) {
-                    Text(text = stringResource(R.string.playlists_delete), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.playlists_delete), style = MiuixTheme.textStyles.button)
                 }
             }
         }
@@ -378,12 +367,12 @@ fun PlaylistDetailScreen(
             show = removeItem != null,
             onDismissRequest = { removing = null },
             backdrop = backdrop,
-            title = stringResource(R.string.playlists_remove_song_title),
-            summary = stringResource(R.string.playlists_remove_song_summary, removeItem?.name.orEmpty()),
+            title = stringResource(Res.string.playlists_remove_song_title),
+            summary = stringResource(Res.string.playlists_remove_song_summary, removeItem?.name.orEmpty()),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = { removing = null }, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
                 }
                 GlassDialogButton(
                     onClick = {
@@ -393,7 +382,7 @@ fun PlaylistDetailScreen(
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Destructive,
                 ) {
-                    Text(text = stringResource(R.string.playlists_remove_song), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.playlists_remove_song), style = MiuixTheme.textStyles.button)
                 }
             }
         }

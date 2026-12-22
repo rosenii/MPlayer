@@ -1,12 +1,9 @@
 package com.rosenii.player
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -14,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -27,32 +23,21 @@ import com.rosenii.player.library.ListenRecord
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.ui.pages.ListenHistoryScreen
 import com.rosenii.player.ui.pages.PlaylistsScreen
+import com.rosenii.player.ui.pages.PlaylistDetailScreen
 import com.rosenii.player.library.LocalMedia
 import com.rosenii.player.library.LocalMediaTypes
-import com.rosenii.player.library.LocalRecents
 import com.rosenii.player.resources.*
-import com.rosenii.player.ui.PageHorizontalPadding
-import com.rosenii.player.ui.PageList
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-@Composable
-private fun EmptyCard(text: String, summary: String? = null) {
-    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
-        BasicComponent(title = text, summary = summary)
-    }
-}
 
 /** The shared favorites page, fed with the local files and the Emby titles. */
 @Composable
@@ -206,114 +191,69 @@ fun IosPlaylistsScreen(
     )
 }
 
-/** One playlist: play all, rename, delete and remove individual songs. */
+/** The shared playlist page over the local files; iOS has no 导入 sheet yet. */
 @Composable
 fun IosPlaylistDetailScreen(
     state: IosAppState,
     playlistId: Long,
     onBack: () -> Unit,
+    onHome: () -> Unit,
     onOpenPlayer: () -> Unit,
-    onMore: (LocalMedia) -> Unit,
 ) {
-    val playlist = state.collections.playlists.firstOrNull { it.id == playlistId }
-    var showRename by remember { mutableStateOf(false) }
-    var showDelete by remember { mutableStateOf(false) }
-    if (playlist == null) {
-        IosSubPage(title = stringResource(Res.string.playlists_title), onBack = onBack) { padding, _, listState, scrollBehavior ->
-            PageList(listState, scrollBehavior, padding) {
-                item { EmptyCard(stringResource(Res.string.playlists_empty)) }
-            }
-        }
-        return
-    }
-    val tracks = state.mediaFor(playlist.fileNames)
-    IosSubPage(title = playlist.name, onBack = onBack) { padding, backdrop, listState, scrollBehavior ->
-        PageList(listState, scrollBehavior, padding) {
-            item(key = "playlist-actions") {
-                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp).padding(bottom = 12.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            text = stringResource(Res.string.library_play_all),
-                            onClick = {
-                                val first = tracks.firstOrNull()
-                                if (first != null) {
-                                    state.play(first, tracks)
-                                    onOpenPlayer()
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            text = stringResource(Res.string.playlists_rename),
-                            onClick = { showRename = true },
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            text = stringResource(Res.string.playlists_delete),
-                            onClick = { showDelete = true },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+    val byName = state.library.associateBy { it.fileName }
+    val byPath = state.library.associateBy { it.path }
+    // As on the playlists page: songs point at paths for covers and tags, and deleted files are not shown.
+    val playlist = state.collections.sharedPlaylists.firstOrNull { it.id == playlistId }?.let { stored ->
+        stored.copy(
+            songs = stored.songs.mapNotNull { song ->
+                byName[song.target]?.let {
+                    song.copy(target = it.path, name = it.title, artist = it.artist, isVideo = it.isVideo)
                 }
-            }
-            if (tracks.isEmpty()) {
-                item(key = "playlist-empty") { EmptyCard(stringResource(Res.string.ios_playlist_empty)) }
-            } else {
-                items(tracks, key = { "playlist-song-${it.fileName}" }) { media ->
-                    IosMediaRow(
-                        media = media,
-                        summary = mediaSummary(media),
-                        favorite = state.collections.isFavorite(media.fileName),
-                        onPlay = {
-                            state.play(media, tracks)
-                            onOpenPlayer()
-                        },
-                        onToggleFavorite = { state.toggleFavorite(media) },
-                        onMore = { state.collections.removeFromPlaylist(playlist.id, media.fileName) },
-                        moreLabel = "✕",
-                    )
-                }
-            }
-        }
-        IosPlaylistNameDialog(
-            show = showRename,
-            title = stringResource(Res.string.playlists_rename),
-            initial = playlist.name,
-            confirmText = stringResource(Res.string.playlists_rename),
-            backdrop = backdrop,
-            onDismiss = { showRename = false },
-            onConfirm = { name ->
-                state.collections.renamePlaylist(playlist.id, name)
-                showRename = false
             },
         )
-        GlassDialog(
-            material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
-            stroke = com.rosenii.player.ui.AppGlass.dialogStroke(),
-            show = showDelete,
-            onDismissRequest = { showDelete = false },
-            backdrop = backdrop,
-            title = stringResource(Res.string.playlists_delete),
-            summary = stringResource(Res.string.playlists_delete_summary, playlist.name),
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassDialogButton(onClick = { showDelete = false }, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
-                }
-                GlassDialogButton(
-                    onClick = {
-                        state.collections.deletePlaylist(playlist.id)
-                        showDelete = false
-                        onBack()
-                    },
-                    modifier = Modifier.weight(1f),
-                    role = GlassDialogButtonRole.Destructive,
-                ) {
-                    Text(text = stringResource(Res.string.media_delete), style = MiuixTheme.textStyles.button)
-                }
-            }
-        }
     }
+
+    fun play(queue: List<FavoriteItem>, start: FavoriteItem) {
+        val media = byPath[start.target] ?: return
+        state.play(media, queue.mapNotNull { byPath[it.target] })
+    }
+
+    PlaylistDetailScreen(
+        playlist = playlist,
+        library = state.toSharedLibrary(),
+        onBack = onBack,
+        onPlay = { queue, start ->
+            play(queue, start)
+            onOpenPlayer()
+        },
+        onNewQueue = { queue -> queue.firstOrNull()?.let { play(queue, it) } },
+        onPlayNext = {},
+        canPlayNext = { false },
+        onRemoveSong = { key ->
+            // The displayed key holds the path; the store is keyed by file name.
+            playlist?.songs?.firstOrNull { it.key == key }
+                ?.let { byPath[it.target] }
+                ?.let { state.collections.removeFromPlaylist(playlistId, it.fileName) }
+        },
+        importSheet = null,
+        bottomBar = { backdrop, search ->
+            IosPlayerFloatingBar(
+                state = state,
+                backdrop = backdrop,
+                onSearch = search.onOpen,
+                onPlaylists = null,
+                onOpenPlayer = onOpenPlayer,
+                stacked = false,
+                onHome = onHome,
+                search = search,
+            )
+        },
+        onRename = { state.collections.renamePlaylist(playlistId, it) },
+        onDelete = {
+            state.collections.deletePlaylist(playlistId)
+            onBack()
+        },
+    )
 }
 
 /** A small modal with one text field: create a playlist or rename one. */

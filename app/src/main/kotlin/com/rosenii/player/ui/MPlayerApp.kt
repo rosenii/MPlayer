@@ -151,7 +151,7 @@ import com.rosenii.player.ui.pages.toPluginSheet
 import com.rosenii.player.ui.pages.DiscoverListScreen
 import com.rosenii.player.ui.pages.DiscoverScreen
 import com.rosenii.player.ui.pages.ListenHistoryScreen
-import com.rosenii.player.ui.pages.PlaylistDetailScreen
+import com.rosenii.player.ui.pages.AndroidPlaylistDetail
 import com.rosenii.player.ui.pages.PlaylistsScreen
 import com.rosenii.player.ui.pages.GestureSettingsScreen
 import com.rosenii.player.ui.pages.GlassAppearanceScreen
@@ -3094,7 +3094,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.PlaylistDetail>(transition = NavTransitions.Expansion) { route ->
-                    PlaylistDetailScreen(
+                    AndroidPlaylistDetail(
                         playlist = playlistStore.get(route.id),
                         library = publicLibrary,
                         onBack = popRoute,

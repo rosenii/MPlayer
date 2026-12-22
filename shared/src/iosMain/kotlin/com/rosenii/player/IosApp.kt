@@ -65,6 +65,7 @@ import com.rosenii.player.ui.SpinningCover
 import com.rosenii.player.ui.ThemeMode
 import com.rosenii.player.ui.ViewPage
 import com.rosenii.player.ui.floatingBarLeft
+import com.rosenii.player.ui.pages.PlaylistSearch
 import com.rosenii.player.ui.navFirstItemLongPress
 import com.rosenii.player.ui.navigationGutter
 import com.rosenii.player.ui.pages.LocalSearchResults
@@ -381,8 +382,8 @@ fun IosApp() {
                             state = state,
                             playlistId = route.id,
                             onBack = popRoute,
+                            onHome = { while (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
                             onOpenPlayer = { openRoute(Route.Player) },
-                            onMore = { actionTarget = it },
                         )
                     }
                     entry<Route.Remote>(transition = NavTransitions.Expansion) { route ->
@@ -1269,13 +1270,15 @@ private fun IosLibraryContent(
 
 /** Shared Android floating player bar, filled from the iOS playback state. */
 @Composable
-private fun IosPlayerFloatingBar(
+internal fun IosPlayerFloatingBar(
     state: IosAppState,
     backdrop: Backdrop,
     onSearch: () -> Unit,
     onPlaylists: (() -> Unit)?,
     onOpenPlayer: () -> Unit,
     stacked: Boolean,
+    onHome: () -> Unit = {},
+    search: PlaylistSearch? = null,
 ) {
     val track = state.playback.currentTrack
     val playing = state.playback.status == PlayStatus.Playing
@@ -1296,11 +1299,16 @@ private fun IosPlayerFloatingBar(
         leftDescription = leftDescription,
         leftRoute = if (onPlaylists != null) Route.Playlists else null,
         leftSourceKey = "discover-bar-playlists",
-        onLeft = { onPlaylists?.invoke() },
+        onLeft = { if (onPlaylists != null) onPlaylists() else onHome() },
         onOpenPlayer = onOpenPlayer,
         onPlayPause = { state.playback.toggle() },
         onSearch = onSearch,
         stacked = stacked,
+        searching = search?.active == true,
+        searchQuery = search?.query.orEmpty(),
+        searchHint = search?.hint.orEmpty(),
+        onSearchQueryChange = { search?.onQueryChange?.invoke(it) },
+        onCloseSearch = { search?.onClose?.invoke() },
     )
 }
 
