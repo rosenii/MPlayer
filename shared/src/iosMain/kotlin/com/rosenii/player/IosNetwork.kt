@@ -2,6 +2,7 @@
 
 package com.rosenii.player
 
+import com.rosenii.player.network.WebDavListing
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -256,28 +257,19 @@ private fun encodePath(path: String): String = path.split('/').joinToString("/")
 
 private fun originOf(address: String): String = Regex("^(https?://[^/]+)", RegexOption.IGNORE_CASE).find(address)?.groupValues?.get(1) ?: address.trimEnd('/')
 
-private fun xmlField(block: String, name: String): String? {
-    val regex = Regex("<(?:[A-Za-z0-9]+:)?$name(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?$name>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-    return regex.find(block)?.groupValues?.get(1)?.trim()
-}
-
 private suspend fun listWebDav(source: IosNetworkSource, url: String): List<IosRemoteEntry> {
     val auth = if (source.username.isNotEmpty() || source.password.isNotEmpty()) mapOf("Authorization" to basicAuth(source.username, source.password)) else emptyMap()
-    val body = """<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>"""
     val response = iosHttp(
         url = url,
         method = "PROPFIND",
         headers = auth + mapOf("Depth" to "1", "Content-Type" to "application/xml; charset=utf-8"),
-        body = body,
+        body = WebDavListing.PROPFIND_BODY,
     )
     if (response.status !in 200..299) throw RuntimeException("WebDAV ${response.status}")
-    require(response.text.contains("multistatus", ignoreCase = true)) { "Invalid WebDAV response" }
     val origin = originOf(source.address)
     val requestUrl = url.trimEnd('/')
-    val blocks = Regex("<(?:[A-Za-z0-9]+:)?response(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9]+:)?response>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-        .findAll(response.text).map { it.groupValues[1] }.toList()
-    return blocks.mapNotNull { block ->
-        val href = xmlField(block, "href")?.trim() ?: return@mapNotNull null
+    return WebDavListing.parse(response.text).mapNotNull { item ->
+        val href = item.href.ifEmpty { return@mapNotNull null }
         val fullUrl = if (href.startsWith("http://", ignoreCase = true) || href.startsWith("https://", ignoreCase = true)) {
             href
         } else if (href.startsWith("/")) {
@@ -287,10 +279,9 @@ private suspend fun listWebDav(source: IosNetworkSource, url: String): List<IosR
         }
         if (!originOf(fullUrl).equals(origin, ignoreCase = true)) return@mapNotNull null
         if (fullUrl.trimEnd('/') == requestUrl.trimEnd('/')) return@mapNotNull null
-        val rawName = xmlField(block, "displayname")?.takeIf { it.isNotEmpty() }
-            ?: percentDecode(href.trimEnd('/').substringAfterLast('/'))
-        val isDir = xmlField(block, "resourcetype")?.contains("collection", ignoreCase = true) == true || href.endsWith("/")
-        val size = xmlField(block, "getcontentlength")?.toLongOrNull() ?: 0L
+        val rawName = item.displayName.ifEmpty { percentDecode(href.trimEnd('/').substringAfterLast('/')) }
+        val isDir = item.isCollection || href.endsWith("/")
+        val size = item.sizeBytes
         IosRemoteEntry(
             name = rawName,
             path = fullUrl,

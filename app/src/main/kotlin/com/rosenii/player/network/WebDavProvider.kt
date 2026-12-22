@@ -12,13 +12,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
 import java.io.IOException
 import java.io.InputStream
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -146,7 +141,7 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
     private suspend fun <T> propfind(url: HttpUrl, depth: String, read: (Response) -> T): T {
         val request = Request.Builder()
             .url(url)
-            .method("PROPFIND", PROPFIND_BODY.toRequestBody(XML))
+            .method("PROPFIND", WebDavListing.PROPFIND_BODY.toRequestBody(XML))
             .header("Depth", depth)
             .build()
         return try {
@@ -171,94 +166,38 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
         val url = endpoint.urlFor(path, directory = true)
         return propfind(url, depth = "1") { r ->
             requireSuccess(r.code)
-            val stream = r.body?.byteStream()
+            val body = r.body?.string()
                 ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
-            try {
-                parseMultiStatus(stream, url, path)
-            } catch (e: org.xmlpull.v1.XmlPullParserException) {
-                throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)
-            }
+            parseMultiStatus(body, url, path)
         }
     }
 
-    private fun parseMultiStatus(stream: InputStream, requestUrl: HttpUrl, parentPath: String): List<RemoteEntry> {
-        val parser = XmlPullParserFactory.newInstance().apply { isNamespaceAware = true }.newPullParser()
-        parser.setInput(stream, null)
-
+    private fun parseMultiStatus(body: String, requestUrl: HttpUrl, parentPath: String): List<RemoteEntry> {
         val selfPath = Uri.decode(requestUrl.encodedPath).trim('/')
         val result = ArrayList<RemoteEntry>()
-
-        var responseIndex = 0
-        var href = ""
-        var displayName = ""
-        var length = 0L
-        var modified = 0L
-        var contentType: String? = null
-        var collection = false
-
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG) {
-                when (parser.name.lowercase()) {
-                    "response" -> {
-                        href = ""
-                        displayName = ""
-                        length = 0L
-                        modified = 0L
-                        contentType = null
-                        collection = false
-                    }
-
-                    "href" -> if (href.isEmpty()) href = parser.nextText().trim()
-                    "displayname" -> displayName = parser.nextText().trim()
-                    "getcontentlength" -> length = parser.nextText().trim().toLongOrNull() ?: 0L
-                    "getlastmodified" -> modified = parseHttpDate(parser.nextText().trim())
-                    "getcontenttype" -> contentType = parser.nextText().trim().ifEmpty { null }
-                    "collection" -> collection = true
-                }
-            } else if (event == XmlPullParser.END_TAG && parser.name.equals("response", ignoreCase = true)) {
-                val first = responseIndex++ == 0
-                // Uri.path is already percent-decoded; only fall back to decoding by hand when parsing fails.
-                val entryPath = (Uri.parse(href).path ?: Uri.decode(href)).trim('/')
-                val name = entryPath.substringAfterLast('/').ifBlank { displayName }
-                val isSelf = entryPath == selfPath ||
-                    (first && collection && entryPath.substringAfterLast('/') == selfPath.substringAfterLast('/'))
-                // Hidden entries (".recycle", ".DS_Store") are never media.
-                if (!isSelf && name.isNotBlank() && !name.startsWith(".")) {
-                    val childPath = if (parentPath.isEmpty()) name else "$parentPath/$name"
-                    result += RemoteEntry(
-                        name = name,
-                        path = childPath,
-                        isDirectory = collection,
-                        sizeBytes = length,
-                        modifiedMs = modified,
-                        mimeType = contentType?.substringBefore(';')?.trim(),
-                        url = if (collection) null else endpoint.urlFor(childPath, directory = false).toString(),
-                    )
-                }
+        WebDavListing.parse(body).forEachIndexed { index, item ->
+            val entryPath = item.path
+            val name = entryPath.substringAfterLast('/').ifBlank { item.displayName }
+            val isSelf = entryPath == selfPath ||
+                (index == 0 && item.isCollection && entryPath.substringAfterLast('/') == selfPath.substringAfterLast('/'))
+            // Hidden entries (".recycle", ".DS_Store") are never media.
+            if (!isSelf && name.isNotBlank() && !name.startsWith(".")) {
+                val childPath = if (parentPath.isEmpty()) name else "$parentPath/$name"
+                result += RemoteEntry(
+                    name = name,
+                    path = childPath,
+                    isDirectory = item.isCollection,
+                    sizeBytes = item.sizeBytes,
+                    modifiedMs = item.modifiedMs,
+                    mimeType = item.contentType?.substringBefore(';')?.trim(),
+                    url = if (item.isCollection) null else endpoint.urlFor(childPath, directory = false).toString(),
+                )
             }
-            event = parser.next()
         }
         return result
     }
 
-    private fun parseHttpDate(text: String): Long {
-        if (text.isEmpty()) return 0L
-        return HTTP_DATE_PATTERNS.firstNotNullOfOrNull { pattern ->
-            runCatching {
-                SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT") }.parse(text)?.time
-            }.getOrNull()
-        } ?: 0L
-    }
-
     private companion object {
         val XML = "application/xml; charset=utf-8".toMediaType()
-        const val PROPFIND_BODY = """<?xml version="1.0" encoding="utf-8"?>
-<d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:getcontentlength/><d:getlastmodified/><d:getcontenttype/><d:resourcetype/></d:prop></d:propfind>"""
-        val HTTP_DATE_PATTERNS = listOf(
-            "EEE, dd MMM yyyy HH:mm:ss zzz",
-            "EEEE, dd-MMM-yy HH:mm:ss zzz",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'",
-        )
     }
 }
