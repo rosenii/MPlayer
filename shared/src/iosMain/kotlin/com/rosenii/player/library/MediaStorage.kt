@@ -146,7 +146,7 @@ object MediaStorage {
 
     fun readText(path: String): String? {
         val data = NSData.dataWithContentsOfFile(path) ?: return null
-        return NSString.create(data = data, encoding = NSUTF8StringEncoding)?.toString()
+        return com.rosenii.player.decodeIosText(data)
     }
 
     private fun encodeProbe(probe: Probe): String = listOf(

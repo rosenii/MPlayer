@@ -74,7 +74,8 @@ class IosAppState(
     var library by mutableStateOf(MediaStorage.scan(store, playbackSettings.filterShortAudio))
         private set
 
-    var recents by mutableStateOf(LocalRecents.read(store))
+    internal val localRecents = LocalRecents(store)
+    var recents by mutableStateOf(localRecents.read())
         private set
 
     /** Which list the Media tab shows. */
@@ -115,15 +116,15 @@ class IosAppState(
         playback.onPosition = { track, positionMs, durationMs ->
             val name = track.localFileName
             if (name != null) {
-                LocalRecents.record(store, name, positionMs, durationMs, nowMs())
-                recents = LocalRecents.read(store)
+                localRecents.record(name, positionMs, durationMs, nowMs(), LocalMediaTypes.isVideo(name) == true)
+                recents = localRecents.read()
             }
         }
         playback.onListen = { track, durationMs ->
             val name = track.localFileName
             if (name != null) {
-                LocalRecents.addListen(store, name, durationMs, nowMs())
-                recents = LocalRecents.read(store)
+                localRecents.addListen(name, nowMs())
+                recents = localRecents.read()
             }
         }
     }
@@ -205,11 +206,11 @@ class IosAppState(
     }
 
     fun updateRecents() {
-        recents = LocalRecents.read(store)
+        recents = localRecents.read()
     }
 
     fun toggleFavorite(media: LocalMedia) {
-        collections.toggleFavorite(media.fileName, nowMs())
+        collections.toggleFavorite(media.fileName)
     }
 
     /** Starts [media] inside [source]; when [fromStart] is true the saved position is ignored. */
@@ -278,8 +279,8 @@ class IosAppState(
         if (playback.currentTrack?.localFileName == media.fileName) playback.stop()
         MediaStorage.delete(media)
         collections.removeFile(media.fileName)
-        LocalRecents.remove(store, media.fileName)
-        recents = LocalRecents.read(store)
+        localRecents.remove(media.fileName)
+        recents = localRecents.read()
         reloadLibrary()
     }
 
@@ -289,8 +290,8 @@ class IosAppState(
         val newName = MediaStorage.rename(media, requested) ?: return null
         if (newName == media.fileName) return newName
         collections.renameFile(media.fileName, newName)
-        LocalRecents.rename(store, media.fileName, newName)
-        recents = LocalRecents.read(store)
+        localRecents.rename(media.fileName, newName)
+        recents = localRecents.read()
         reloadLibrary()
         return newName
     }
@@ -299,7 +300,7 @@ class IosAppState(
         playback.stop()
         library.forEach { MediaStorage.delete(it) }
         collections.clearAll()
-        LocalRecents.clear(store)
+        localRecents.clear()
         recents = emptyList()
         reloadLibrary()
     }

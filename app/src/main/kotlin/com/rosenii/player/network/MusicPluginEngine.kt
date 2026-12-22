@@ -106,10 +106,6 @@ object MusicPluginEngine {
     private const val ARTIST_LOOKUP_TIMEOUT_MS = 20_000L
     private const val LYRIC_TIMEOUT_MS = 20_000L
 
-    /** Line that separates a song's LRC from the plugin's translation LRC in the lyrics text kept for it. */
-    const val TRANSLATION_MARK = com.rosenii.player.ui.LYRIC_TRANSLATION_MARK
-    /** Longest lyric text kept (the lyrics file reader allows 2 MB). */
-    private const val MAX_LYRIC_CHARS = 1_000_000
     /** Largest HTTP answer a plugin gets (as text). */
     private const val MAX_BODY_BYTES = 8L * 1024 * 1024
     /**
@@ -561,41 +557,28 @@ object MusicPluginEngine {
         val job = currentCoroutineContext()[Job]
         return withContext(Dispatchers.IO) {
             val item = runCatching { JSONObject(raw) }.getOrNull() ?: JSONObject()
-            var text = lyricText(item.optString("rawLrc"))
-            var translation: String? = lyricText(item.optString("translation"))
-            if (text == null) {
-                val payload = try {
-                    val script = scriptOf(source)
-                    val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                        "var item = " + (if (item.length() > 0) raw else "{}") + "; item.platform = p.platform || item.platform; " +
-                        "if (typeof p.getLyric !== 'function') { return done(null); } " +
-                        "Promise.resolve(p.getLyric(item)).then(done, fail); } catch (e) { fail(e); } })();"
-                    runGuarded(script, call, LYRIC_TIMEOUT_MS) { job?.isActive != false }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    "null"
-                }
-                val answer = if (payload == "null") null else runCatching { JSONObject(payload) }.getOrNull()
-                text = answer?.let { lyricText(it.optString("rawLrc")) ?: lyricText(it.optString("lrc")) }
-                translation = answer?.let { lyricText(it.optString("translation")) }
-            }
-            if (text == null) text = lyricText(item.optString("lrc"))
-            // Some plugins give the address of an .lrc file instead of its text.
-            if (text != null && text.startsWith("http", ignoreCase = true) && '\n' !in text) {
-                text = try {
-                    lyricText(download(text.trim()))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-            }
-            // The plugin's translation (a second LRC) rides behind a marker line; the lyrics parser pairs it by time.
-            if (text != null && translation != null && '[' in translation && !text.contains(TRANSLATION_MARK)) {
-                text = text + "\n" + TRANSLATION_MARK + "\n" + translation
-            }
-            text
+            pluginLyrics(
+                itemRawLrc = item.optString("rawLrc"),
+                itemLrc = item.optString("lrc"),
+                itemTranslation = item.optString("translation"),
+                ask = {
+                    val payload = try {
+                        val script = scriptOf(source)
+                        val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
+                            "var item = " + (if (item.length() > 0) raw else "{}") + "; item.platform = p.platform || item.platform; " +
+                            "if (typeof p.getLyric !== 'function') { return done(null); } " +
+                            "Promise.resolve(p.getLyric(item)).then(done, fail); } catch (e) { fail(e); } })();"
+                        runGuarded(script, call, LYRIC_TIMEOUT_MS) { job?.isActive != false }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        "null"
+                    }
+                    val answer = if (payload == "null") null else runCatching { JSONObject(payload) }.getOrNull()
+                    answer?.let { PluginLyricAnswer(it.optString("rawLrc"), it.optString("lrc"), it.optString("translation")) }
+                },
+                download = { download(it.trim()) },
+            )
         }
     }
 
@@ -633,10 +616,6 @@ object MusicPluginEngine {
             replies = replies,
         )
     }
-
-    /** A plugin's lyric text, trimmed; null when blank (or the literal "null" some plugins stringify). */
-    private fun lyricText(value: String?): String? =
-        value?.trim()?.takeIf { it.isNotEmpty() && it != "null" }?.take(MAX_LYRIC_CHARS)
 
     /**
      * The cover address a plugin knows for the song whose own item is [raw] (its `getMusicInfo`), for songs whose

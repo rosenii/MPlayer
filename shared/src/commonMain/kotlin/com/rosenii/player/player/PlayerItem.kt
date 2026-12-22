@@ -28,6 +28,8 @@ data class PlayerItem(
     val creditsStartMs: Long? = null,
     /** Cover address of an online (plugin) song. */
     val artworkUrl: String? = null,
+    /** Stable identity of an online song, under which its lyrics and cover are cached. */
+    val metaKey: String? = null,
     /** Fetches the lyrics text of an online (plugin) song. */
     val pluginLyric: (suspend () -> String?)? = null,
     /** Set on a queued online song whose stream address is only asked for when it is played. */

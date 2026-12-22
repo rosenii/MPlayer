@@ -2,13 +2,14 @@
 
 package com.rosenii.player
 
+import com.rosenii.player.network.SONG_MATCH_STEP_TIMEOUT_MS
+import com.rosenii.player.network.SONG_MATCH_MAX_CANDIDATES
+import com.rosenii.player.network.SONG_MATCH_MAX_SOURCES
+import com.rosenii.player.network.attemptWithin
+import com.rosenii.player.network.searchMatchingSongs
 import com.rosenii.player.player.PlayerItem
-import kotlinx.coroutines.coroutineScope
 import com.rosenii.player.resources.Res
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.async
 import com.rosenii.player.resources.remote_play_failed
 import com.rosenii.player.network.SongNameMatch
 import com.rosenii.player.ui.pages.MusicSearchData
@@ -117,7 +118,7 @@ fun IosMusicSearchResults(
     val scope = rememberCoroutineScope()
     val failed = stringResource(Res.string.remote_play_failed)
     // Lyrics of a site song come from the music sources (as Android's "get cover & lyrics automatically").
-    val lyricPlugins = if (state.misc.autoFetchSongMeta) plugins.take(LYRIC_MAX_SOURCES) else emptyList()
+    val lyricPlugins = if (state.misc.autoFetchSongMeta) plugins.take(SONG_MATCH_MAX_SOURCES) else emptyList()
     fun report(message: String? = null) {
         state.toast = IosToast(message?.takeIf { it.isNotBlank() } ?: failed)
     }
@@ -128,6 +129,7 @@ fun IosMusicSearchResults(
         } ?: return null
         return remoteIosTrack(url, video.title, false, siteArtist(video)).copy(
             artworkUrl = coverAddress(video.poster),
+            metaKey = "net:site:${video.id}:${video.title}",
             pluginLyric = if (lyricPlugins.isEmpty()) {
                 null
             } else {
@@ -143,6 +145,7 @@ fun IosMusicSearchResults(
             album = entry.album,
             durationMs = entry.durationMs,
             artworkUrl = coverAddress(entry.artwork),
+            metaKey = "net:${entry.uri}",
             pluginLyric = { state.network.musicClient.lyric(payload.source, payload.song) },
             resolve = { state.network.musicClient.resolve(payload.source, payload.song) },
         )
@@ -273,12 +276,6 @@ fun IosMusicSearchResults(
 
 private fun siteArtist(video: CmsVideo): String? = video.remarks.ifBlank { video.genre }.ifBlank { null }
 
-private const val LYRIC_MAX_SOURCES = 6
-private const val LYRIC_MAX_CANDIDATES = 6
-private const val LYRIC_SEARCH_TIMEOUT_MS = 20_000L
-private const val LYRIC_STEP_TIMEOUT_MS = 25_000L
-private const val LYRIC_MIN_SCORE = 0.7
-
 /** The lyrics of the best matching song of the music sources; null when none matches. */
 private suspend fun findSiteLyric(
     state: IosAppState,
@@ -286,34 +283,22 @@ private suspend fun findSiteLyric(
     title: String,
     artist: String?,
 ): String? {
-    suspend fun <T> attempt(timeoutMs: Long, block: suspend () -> T): T? = try {
-        withTimeoutOrNull(timeoutMs) { block() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
     val client = state.network.musicClient
-    val guesses = SongNameMatch.parse(title, artist)
-    for (query in SongNameMatch.queries(guesses)) {
-        val candidates = coroutineScope {
-            plugins.map { (subscription, plugin) ->
-                async {
-                    attempt(LYRIC_SEARCH_TIMEOUT_MS) {
-                        val source = client.load(subscription, plugin)
-                        client.search(source, query, 1).songs.map { song ->
-                            val score = SongNameMatch.score(guesses, song.entry.title, song.entry.artist, song.entry.durationMs, 0L)
-                            Triple(score, source, song)
-                        }
-                    }.orEmpty()
-                }
-            }.awaitAll().flatten().filter { it.first >= LYRIC_MIN_SCORE }.sortedByDescending { it.first }
-        }
-        for ((_, source, song) in candidates.take(LYRIC_MAX_CANDIDATES)) {
-            val text = attempt(LYRIC_STEP_TIMEOUT_MS) { client.lyric(source, song) }
-            if (text != null && text.trim().length >= 10) return text
-        }
-        if (candidates.isNotEmpty()) break
+    val candidates = searchMatchingSongs(
+        plugins,
+        title,
+        artist,
+        search = { (subscription, plugin), query ->
+            val source = client.load(subscription, plugin)
+            client.search(source, query, 1).songs.map { source to it }
+        },
+        score = { guesses, (_, song) ->
+            SongNameMatch.score(guesses, song.entry.title, song.entry.artist, song.entry.durationMs, 0L)
+        },
+    )
+    for ((source, song) in candidates.take(SONG_MATCH_MAX_CANDIDATES)) {
+        val text = attemptWithin(SONG_MATCH_STEP_TIMEOUT_MS) { client.lyric(source, song) }
+        if (text != null && text.trim().length >= 10) return text
     }
     return null
 }

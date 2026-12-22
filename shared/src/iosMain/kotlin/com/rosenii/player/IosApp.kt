@@ -532,7 +532,7 @@ fun IosApp() {
                 onDismiss = { playlistTarget = null },
                 onPick = { playlist ->
                     playlistTarget?.let { media ->
-                        state.collections.addToPlaylist(playlist.id, listOf(media.fileName), nowMs())
+                        state.collections.addToPlaylist(playlist.id, listOf(media.fileName))
                     }
                     playlistTarget = null
                 },
@@ -551,8 +551,8 @@ fun IosApp() {
                 onConfirm = { name ->
                     val media = createTarget
                     if (media != null) {
-                        val playlist = state.collections.createPlaylist(name, nowMs())
-                        state.collections.addToPlaylist(playlist.id, listOf(media.fileName), nowMs())
+                        val playlist = state.collections.createPlaylist(name)
+                        state.collections.addToPlaylist(playlist.id, listOf(media.fileName))
                     }
                     createTarget = null
                 },
@@ -916,7 +916,7 @@ private fun IosMainShell(
                             },
                             onRemoveRecent = { recent ->
                                 state.library.firstOrNull { it.path == recent.uri }?.let { media ->
-                                    LocalRecents.remove(state.store, media.fileName)
+                                    state.localRecents.remove(media.fileName)
                                     state.updateRecents()
                                 }
                             },
@@ -1234,7 +1234,7 @@ private fun IosLibraryContent(
         onSetFavorite = { favorite, makeFavorite ->
             state.library.firstOrNull { it.path == favorite.target }?.let { media ->
                 val isFavorite = state.collections.isFavorite(media.fileName)
-                if (isFavorite != makeFavorite) state.collections.toggleFavorite(media.fileName, nowMs())
+                if (isFavorite != makeFavorite) state.collections.toggleFavorite(media.fileName)
             }
         },
         privateKeys = emptySet(),

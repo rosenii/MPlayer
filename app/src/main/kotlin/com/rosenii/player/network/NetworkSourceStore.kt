@@ -7,8 +7,7 @@ import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import org.json.JSONArray
-import org.json.JSONObject
+import com.rosenii.player.SharedPreferencesStore
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -21,49 +20,15 @@ import javax.crypto.spec.GCMParameterSpec
  * plain text.
  */
 class NetworkSourceStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("network_sources", Context.MODE_PRIVATE)
+    private val repository = NetworkSourceRepository(
+        SharedPreferencesStore(context.applicationContext.getSharedPreferences("network_sources", Context.MODE_PRIVATE)),
+        SecretBox,
+    )
 
-    fun load(): List<NetworkSource> {
-        val json = prefs.getString(KEY_SOURCES, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(json)
-            buildList {
-                for (i in 0 until array.length()) {
-                    val o = array.getJSONObject(i)
-                    val type = NetworkSourceType.entries.firstOrNull { it.name == o.optString("type") } ?: continue
-                    add(
-                        NetworkSource(
-                            id = o.getLong("id"),
-                            type = type,
-                            name = o.optString("name"),
-                            address = o.optString("address"),
-                            username = o.optString("username"),
-                            password = SecretBox.decrypt(o.optString("password")),
-                            trustedCertSha256 = o.optString("certSha256"),
-                            rootPath = o.optString("rootPath").ifBlank { "/" },
-                        ),
-                    )
-                }
-            }
-        }.getOrDefault(emptyList())
-    }
+    fun load(): List<NetworkSource> = repository.load()
 
     fun save(sources: List<NetworkSource>) {
-        val array = JSONArray()
-        sources.forEach { s ->
-            array.put(
-                JSONObject()
-                    .put("id", s.id)
-                    .put("type", s.type.name)
-                    .put("name", s.name)
-                    .put("address", s.address)
-                    .put("username", s.username)
-                    .put("password", SecretBox.encrypt(s.password))
-                    .put("certSha256", s.trustedCertSha256)
-                    .put("rootPath", s.rootPath),
-            )
-        }
-        prefs.edit().putString(KEY_SOURCES, array.toString()).apply()
+        repository.save(sources)
         revision++
     }
 
@@ -76,15 +41,13 @@ class NetworkSourceStore(context: Context) {
     }
 
     companion object {
-        private const val KEY_SOURCES = "sources"
-
         /** Bumped on every save, so UI holding its own copy of the sources can notice outside changes. */
         var revision by mutableIntStateOf(0)
             private set
     }
 }
 
-private object SecretBox {
+private object SecretBox : CredentialCipher {
     private const val ALIAS = "mplayer_network_sources"
     private const val IV_BYTES = 12
 
@@ -102,7 +65,7 @@ private object SecretBox {
         return generator.generateKey()
     }
 
-    fun encrypt(plain: String): String {
+    override fun encrypt(sourceId: Long, plain: String): String {
         if (plain.isEmpty()) return ""
         return runCatching {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
@@ -112,7 +75,7 @@ private object SecretBox {
     }
 
     /** Returns "" when the value cannot be decrypted (for example after restoring a backup on another device). */
-    fun decrypt(stored: String): String {
+    override fun decrypt(sourceId: Long, stored: String): String {
         if (stored.isEmpty()) return ""
         return runCatching {
             val raw = Base64.decode(stored, Base64.NO_WRAP)

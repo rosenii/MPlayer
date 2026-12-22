@@ -1,5 +1,8 @@
 package com.rosenii.player
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
 import com.rosenii.player.player.QueueMode
@@ -103,6 +106,7 @@ import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.SharedVideoControls
 import com.rosenii.player.ui.TimedText
 import com.rosenii.player.ui.parseLyrics
+import com.rosenii.player.ui.firstLyrics
 import com.rosenii.player.ui.TimedTextLine
 import com.rosenii.player.ui.effect.BgEffectBackground
 import com.rosenii.player.ui.formatDuration
@@ -227,19 +231,33 @@ fun IosPlayerScreen(
             MediaStorage.readText(path)?.let { raw -> TimedText.parse(raw) }
         } ?: emptyList()
     }
-    // The same parser as Android (word timing, translation, background vocals). Only for .lrc files:
+    // Same order and parser as Android: the .lrc next to the file, then the lyrics in its tags.
     // .srt / .vtt sidecars are subtitles and stay with TimedText.
-    val songLyrics = remember(local?.lyricsPath, local?.sizeBytes) {
-        local?.lyricsPath?.takeIf { it.endsWith(".lrc", ignoreCase = true) }
-            ?.let { path -> MediaStorage.readText(path)?.let(::parseLyrics) }
+    val songLyrics by produceState<LyricsState.Ready?>(null, local?.path, local?.lyricsPath, local?.sizeBytes) {
+        value = null
+        val file = local ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            firstLyrics(
+                { file.lyricsPath?.takeIf { it.endsWith(".lrc", ignoreCase = true) }?.let { MediaStorage.readText(it) } },
+                { readIosEmbeddedLyrics(file.path) },
+            )
+        }
     }
 
     var onlineLyrics by remember(track.id) { mutableStateOf<LyricsState?>(null) }
     LaunchedEffect(track.id) {
-        val load = track.pluginLyric ?: return@LaunchedEffect
+        val key = track.metaKey
+        val load = track.pluginLyric
+        if (key == null && load == null) return@LaunchedEffect
         onlineLyrics = LyricsState.Loading
-        val text = load()
-        onlineLyrics = text?.let { parseLyrics(it) } ?: LyricsState.None
+        val cached = key?.let { withContext(Dispatchers.Default) { iosSongMeta.readLyrics(it) } }
+        val text = cached ?: load?.invoke()
+        val parsed = text?.let { parseLyrics(it) }
+        onlineLyrics = parsed ?: LyricsState.None
+        // Only text that could be shown is kept, so a bad answer is asked for again.
+        if (cached == null && key != null && text != null && parsed != null) {
+            withContext(Dispatchers.Default) { iosSongMeta.writeLyrics(key, text) }
+        }
     }
 
     DisposableEffect(track.id, state.playbackSettings.keepScreenOn, state.audioOnly) {
@@ -561,7 +579,7 @@ fun IosPlayerScreen(
             songCount = { it.fileNames.size },
             holdsSong = { currentFile != null && currentFile in it.fileNames },
             onPick = { playlist ->
-                currentFile?.let { state.collections.addToPlaylist(playlist.id, listOf(it), nowMs()) }
+                currentFile?.let { state.collections.addToPlaylist(playlist.id, listOf(it)) }
                 showPlaylistPicker = false
             },
             onCreate = {
@@ -578,8 +596,8 @@ fun IosPlayerScreen(
         backdrop = backdrop,
         onDismiss = { showCreatePlaylist = false },
         onConfirm = { name ->
-            val playlist = state.collections.createPlaylist(name, nowMs())
-            currentFile?.let { state.collections.addToPlaylist(playlist.id, listOf(it), nowMs()) }
+            val playlist = state.collections.createPlaylist(name)
+            currentFile?.let { state.collections.addToPlaylist(playlist.id, listOf(it)) }
             showCreatePlaylist = false
         },
     )
@@ -868,9 +886,22 @@ private fun IosMusicPlayerContent(
     }
     var remoteCover by remember(track.id) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(track.id) {
+        val key = track.metaKey
+        val cached = key?.let {
+            withContext(Dispatchers.Default) {
+                iosSongMeta.readCover(it)?.let { bytes -> runCatching { decodeArtwork(bytes) }.getOrNull() }
+            }
+        }
+        if (cached != null) {
+            remoteCover = cached
+            return@LaunchedEffect
+        }
         val url = track.artworkUrl ?: return@LaunchedEffect
         remoteCover = runCatching {
-            state.network.fetchData(url)?.let { decodeArtwork(it.toByteArray()) }
+            val bytes = state.network.fetchData(url)?.toByteArray() ?: return@runCatching null
+            decodeArtwork(bytes)?.also {
+                if (key != null) withContext(Dispatchers.Default) { iosSongMeta.writeCover(key, bytes) }
+            }
         }.getOrNull()
     }
     val bitmap = localCover ?: remoteCover
@@ -895,7 +926,7 @@ private fun IosMusicPlayerContent(
     val localFile = track.localFileName
     val isFavorite = localFile?.let { state.collections.isFavorite(it) } == true
     val toggleFavorite: (() -> Unit)? = localFile?.let { name ->
-        { state.collections.toggleFavorite(name, nowMs()) }
+        { state.collections.toggleFavorite(name) }
     }
     val speedLabel = remember(playback.speed) {
         if (playback.speed % 1f == 0f) "${playback.speed.toInt()}x" else "${playback.speed}x"

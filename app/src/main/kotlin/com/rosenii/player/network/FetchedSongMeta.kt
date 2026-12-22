@@ -1,5 +1,8 @@
 package com.rosenii.player.network
 
+import com.rosenii.player.library.MetaFiles
+import com.rosenii.player.library.SongMetaCache
+import com.rosenii.player.library.sha1Hex
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -13,14 +16,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 
 /**
@@ -43,15 +41,8 @@ object FetchedSongMeta {
     private const val TRIED_PREFS = "fetched_meta_tried_v2"
     private const val RETRY_AFTER_MS = 3L * 24 * 60 * 60 * 1000
     private const val MAX_TRIED = 2000
-    private const val MAX_FILES = 3000
-    private const val MAX_SOURCES = 6
-    private const val MAX_CANDIDATES = 6
-    private const val SEARCH_TIMEOUT_MS = 20_000L
-    private const val STEP_TIMEOUT_MS = 25_000L
-    private const val MIN_SCORE = 0.7
     private const val MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
     private const val COVER_PX = 800
-    private const val MAX_LYRICS_BYTES = 2L * 1024 * 1024
 
     private var versionState by mutableIntStateOf(0)
 
@@ -68,45 +59,40 @@ object FetchedSongMeta {
 
     // ---- Storage -------------------------------------------------------------------------------
 
-    private fun triedName(key: String): String =
-        MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+    private fun triedName(key: String): String = sha1Hex(key)
 
-    private fun base(context: Context, key: String): File {
-        val dir = File(context.applicationContext.filesDir, DIR).apply { mkdirs() }
-        return File(dir, triedName(key))
-    }
+    private fun cache(context: Context) = SongMetaCache(DirectoryMetaFiles(File(context.applicationContext.filesDir, DIR)))
 
-    fun readLyrics(context: Context, key: String): String? = runCatching {
-        val file = File(base(context, key).path + ".lrc")
-        if (!file.isFile || file.length() <= 0L || file.length() > MAX_LYRICS_BYTES) null else file.readText()
-    }.getOrNull()
+    fun readLyrics(context: Context, key: String): String? = cache(context).readLyrics(key)
 
-    fun readCover(context: Context, key: String): ByteArray? = runCatching {
-        val file = File(base(context, key).path + ".jpg")
-        if (!file.isFile || file.length() <= 0L) null else file.readBytes()
-    }.getOrNull()
+    fun readCover(context: Context, key: String): ByteArray? = cache(context).readCover(key)
 
     private fun write(context: Context, key: String, lyrics: String?, cover: ByteArray?) {
-        val base = base(context, key)
-        if (lyrics != null) store(File(base.path + ".lrc"), lyrics.toByteArray(Charsets.UTF_8))
-        if (cover != null) store(File(base.path + ".jpg"), cover)
-        trim(base.parentFile)
+        val cache = cache(context)
+        if (lyrics != null) cache.writeLyrics(key, lyrics)
+        if (cover != null) cache.writeCover(key, cover)
         main.post { versionState++ }
     }
 
-    private fun store(target: File, bytes: ByteArray) {
-        val temp = File(target.parentFile, target.name + ".tmp")
-        temp.writeBytes(bytes)
-        if (!temp.renameTo(target)) {
-            target.delete()
-            if (!temp.renameTo(target)) temp.delete()
-        }
-    }
+    private class DirectoryMetaFiles(private val dir: File) : MetaFiles {
+        override fun read(name: String): ByteArray? = File(dir, name).takeIf { it.isFile }?.readBytes()
 
-    private fun trim(dir: File?) {
-        val files = dir?.listFiles() ?: return
-        if (files.size <= MAX_FILES) return
-        files.sortedBy { it.lastModified() }.take(files.size - MAX_FILES + 200).forEach { it.delete() }
+        override fun write(name: String, bytes: ByteArray) {
+            dir.mkdirs()
+            val target = File(dir, name)
+            val temp = File(dir, "$name.tmp")
+            temp.writeBytes(bytes)
+            if (!temp.renameTo(target)) {
+                target.delete()
+                if (!temp.renameTo(target)) temp.delete()
+            }
+        }
+
+        override fun oldestFirst(): List<String> = dir.listFiles().orEmpty().sortedBy { it.lastModified() }.map { it.name }
+
+        override fun delete(name: String) {
+            File(dir, name).delete()
+        }
     }
 
     // ---- Automatic search ----------------------------------------------------------------------
@@ -132,8 +118,6 @@ object FetchedSongMeta {
 
     // ---- Search --------------------------------------------------------------------------------
 
-    private class Candidate(val song: AudioSong, val score: Double)
-
     /**
      * Looks for the lyrics ([needLyrics]) and / or the cover ([needCover]) of the song called [title] by [artist]
      * ([durationMs] 0 = unknown) in the music sources and stores what was found under [key]. Best effort: a source
@@ -149,33 +133,33 @@ object FetchedSongMeta {
         needCover: Boolean,
     ): Outcome = withContext(Dispatchers.IO) {
         val app = context.applicationContext
-        val sources = AudioSources.list(SubscriptionStore(app).load()).take(MAX_SOURCES)
+        val sources = AudioSources.list(SubscriptionStore(app).load()).take(SONG_MATCH_MAX_SOURCES)
         if (sources.isEmpty()) return@withContext Outcome(Reason.NoSource)
-        val guesses = SongNameMatch.parse(title, artist)
-        if (guesses.isEmpty()) return@withContext Outcome(Reason.NotFound)
+        if (SongNameMatch.parse(title, artist).isEmpty()) return@withContext Outcome(Reason.NotFound)
 
-        var candidates = emptyList<Candidate>()
-        for (query in SongNameMatch.queries(guesses)) {
-            candidates = search(sources, query, guesses, durationMs)
-            if (candidates.isNotEmpty()) break
-        }
+        val candidates = searchMatchingSongs(
+            sources,
+            title,
+            artist,
+            search = { source, query -> MusicPluginEngine.search(source, query).songs },
+            score = { guesses, song -> SongNameMatch.score(guesses, song.title, song.artist, song.durationMs, durationMs) },
+        )
         if (candidates.isEmpty()) return@withContext Outcome(Reason.NotFound)
 
         var lyrics: String? = null
         var cover: ByteArray? = null
         var matched: AudioSong? = null
-        for (candidate in candidates.take(MAX_CANDIDATES)) {
-            val song = candidate.song
+        for (song in candidates.take(SONG_MATCH_MAX_CANDIDATES)) {
             var gained = false
             if (needLyrics && lyrics == null) {
-                val text = attempt { withTimeoutOrNull(STEP_TIMEOUT_MS) { MusicPluginEngine.lyric(song.source, song.raw) } }
+                val text = attemptWithin(SONG_MATCH_STEP_TIMEOUT_MS) { MusicPluginEngine.lyric(song.source, song.raw) }
                 if (text != null && text.trim().length >= 10) {
                     lyrics = text
                     gained = true
                 }
             }
             if (needCover && cover == null) {
-                val bytes = attempt { withTimeoutOrNull(STEP_TIMEOUT_MS) { coverOf(song) } }
+                val bytes = attemptWithin(SONG_MATCH_STEP_TIMEOUT_MS) { coverOf(song) }
                 if (bytes != null) {
                     cover = bytes
                     gained = true
@@ -189,28 +173,6 @@ object FetchedSongMeta {
         val label = matched?.let { listOfNotNull(it.title.takeIf { t -> t.isNotBlank() }, it.artist?.takeIf { a -> a.isNotBlank() }).joinToString(" - ") }
         Outcome(Reason.Ok, lyrics = lyrics != null, cover = cover != null, matched = label)
     }
-
-    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
-
-    /** Every source's answer to [query], the songs that match the wanted one, best first. */
-    private suspend fun search(sources: List<AudioSource>, query: String, guesses: List<SongNameMatch.Guess>, durationMs: Long): List<Candidate> =
-        coroutineScope {
-            sources.map { source ->
-                async {
-                    val page = attempt { withTimeoutOrNull(SEARCH_TIMEOUT_MS) { MusicPluginEngine.search(source, query) } }
-                    page?.songs.orEmpty().mapNotNull { song ->
-                        val score = SongNameMatch.score(guesses, song.title, song.artist, song.durationMs, durationMs)
-                        if (score >= MIN_SCORE) Candidate(song, score) else null
-                    }
-                }
-            }.awaitAll().flatten().sortedByDescending { it.score }
-        }
 
     private suspend fun coverOf(song: AudioSong): ByteArray? {
         val url = normalizeUrl(song.coverUrl) ?: normalizeUrl(MusicPluginEngine.artwork(song.source, song.raw)) ?: return null

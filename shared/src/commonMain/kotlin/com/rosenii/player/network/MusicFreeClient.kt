@@ -1,7 +1,6 @@
 package com.rosenii.player.network
 
 import com.rosenii.player.library.MediaEntry
-import com.rosenii.player.ui.LYRIC_TRANSLATION_MARK
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.*
 
@@ -41,28 +40,23 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
     }
 
     /** Lyrics of [song] (with the plugin's translation behind the marker line), or null when there are none. */
-    suspend fun lyric(source: Source, song: Song): String? {
-        val answer = try {
-            runtime.invoke(source.script, "getLyric", buildJsonArray { add(song.raw) }) as? JsonObject
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        var text = answer?.text("rawLrc") ?: answer?.text("lrc") ?: song.raw.text("lrc") ?: return null
-        // Some plugins give the address of an .lrc file instead of its text.
-        if (text.startsWith("http", ignoreCase = true) && '\n' !in text) {
-            text = try {
-                fetch(text.trim())
+    suspend fun lyric(source: Source, song: Song): String? = pluginLyrics(
+        itemRawLrc = song.raw.text("rawLrc"),
+        itemLrc = song.raw.text("lrc"),
+        itemTranslation = song.raw.text("translation"),
+        ask = {
+            try {
+                (runtime.invoke(source.script, "getLyric", buildJsonArray { add(song.raw) }) as? JsonObject)?.let {
+                    PluginLyricAnswer(it.text("rawLrc"), it.text("lrc"), it.text("translation"))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                return null
+                null
             }
-        }
-        val translation = answer?.text("translation")?.takeIf { '[' in it }
-        return if (translation != null) "$text\n$LYRIC_TRANSLATION_MARK\n$translation" else text
-    }
+        },
+        download = { fetch(it) },
+    )
 
     suspend fun resolve(source: Source, song: Song, quality: String = "standard"): String {
         val result = runtime.invoke(source.script, "getMediaSource", buildJsonArray { add(song.raw); add(quality) })

@@ -12,8 +12,6 @@ data class TimedTextLine(
  * and an optional `[offset:]`), SRT and WebVTT subtitles. Plain Kotlin, so Android and iOS share the same rules.
  */
 object TimedText {
-    private val lrcTime = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
-    private val lrcOffset = Regex("""\[offset:\s*([+-]?\d+)]""", RegexOption.IGNORE_CASE)
     private val srtTime = Regex("""(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})[,.](\d{1,3})\s*-->\s*(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})[,.](\d{1,3})""")
 
     fun parse(raw: String): List<TimedTextLine> {
@@ -22,35 +20,15 @@ object TimedText {
         return lines.filter { it.text.isNotBlank() }.sortedBy { it.startMs }
     }
 
+    // LRC has one parser, the lyrics one (LyricParser.kt); a subtitle only keeps the text and its time range.
     private fun parseLrc(text: String): List<TimedTextLine> {
-        val offset = lrcOffset.find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        val merged = LinkedHashMap<Long, StringBuilder>()
-        for (line in text.lines()) {
-            val times = lrcTime.findAll(line).toList()
-            if (times.isEmpty()) continue
-            val content = lrcTime.replace(line, "").trim()
-            if (content.isEmpty()) continue
-            for (match in times) {
-                val min = match.groupValues[1].toLongOrNull() ?: 0L
-                val sec = match.groupValues[2].toLongOrNull() ?: 0L
-                val frac = match.groupValues[3].let { value ->
-                    when (value.length) {
-                        0 -> 0L
-                        1 -> (value.toLongOrNull() ?: 0L) * 100L
-                        2 -> (value.toLongOrNull() ?: 0L) * 10L
-                        else -> value.take(3).toLongOrNull() ?: 0L
-                    }
-                }
-                val at = (min * 60_000L + sec * 1_000L + frac - offset).coerceAtLeast(0L)
-                val builder = merged.getOrPut(at) { StringBuilder() }
-                if (builder.isNotEmpty()) builder.append('\n')
-                builder.append(content)
-            }
-        }
-        val starts = merged.keys.sorted()
-        return starts.mapIndexed { i, start ->
-            val next = starts.getOrNull(i + 1) ?: (start + 6_000L)
-            TimedTextLine(start, next, merged.getValue(start).toString())
+        val lines = parseLyrics(text)?.takeIf { it.synced }?.lines ?: return emptyList()
+        // Lines sharing a time stamp are one subtitle.
+        val merged = lines.groupBy { it.timeMs }.toList()
+        return merged.mapIndexed { i, (start, together) ->
+            val end = merged.getOrNull(i + 1)?.first ?: (start + 6_000L)
+            val content = together.flatMap { listOfNotNull(it.text, it.translation) }.joinToString("\n")
+            TimedTextLine(start, end, content)
         }
     }
 

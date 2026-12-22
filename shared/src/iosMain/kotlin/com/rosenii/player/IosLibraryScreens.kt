@@ -181,7 +181,7 @@ fun IosHistoryScreen(
                 GlassDialogButton(
                     onClick = {
                         val wantVideo = tab == 1
-                        LocalRecents.clearWhere(state.store) { recent ->
+                        state.localRecents.clearWhere { recent ->
                             val isVideo = byName[recent.fileName]?.isVideo ?: (LocalMediaTypes.isVideo(recent.fileName) == true)
                             isVideo == wantVideo
                         }
@@ -243,7 +243,7 @@ fun IosPlaylistsScreen(
             backdrop = backdrop,
             onDismiss = { showCreate = false },
             onConfirm = { name ->
-                val playlist = state.collections.createPlaylist(name, nowMs())
+                val playlist = state.collections.createPlaylist(name)
                 showCreate = false
                 onOpenPlaylist(playlist.id)
             },
@@ -314,7 +314,7 @@ fun IosPlaylistDetailScreen(
                             onOpenPlayer()
                         },
                         onToggleFavorite = { state.toggleFavorite(media) },
-                        onMore = { state.collections.removeFromPlaylist(playlist.id, media.fileName, nowMs()) },
+                        onMore = { state.collections.removeFromPlaylist(playlist.id, media.fileName) },
                         moreLabel = "✕",
                     )
                 }
@@ -328,7 +328,7 @@ fun IosPlaylistDetailScreen(
             backdrop = backdrop,
             onDismiss = { showRename = false },
             onConfirm = { name ->
-                state.collections.renamePlaylist(playlist.id, name, nowMs())
+                state.collections.renamePlaylist(playlist.id, name)
                 showRename = false
             },
         )

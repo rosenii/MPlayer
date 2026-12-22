@@ -36,6 +36,8 @@ data class IosRemoteEntry(
 
 @Stable
 class IosNetworkStore(private val store: KeyValueStore) {
+    private val repository = com.rosenii.player.network.NetworkSourceRepository(store, KeychainCipher, "network_sources_v2")
+
     /** Shared HTTP text fetch for subscriptions and the shared VOD browser. */
     suspend fun fetchText(url: String): String {
         // Same limits / User-Agent as Android's VodConfigParser download, so sources that only serve TVBox clients
@@ -60,7 +62,7 @@ class IosNetworkStore(private val store: KeyValueStore) {
             NSURL(string = relative, relativeToURL = NSURL.URLWithString(base))?.absoluteString ?: relative
         },
     )
-    var sources by mutableStateOf(read())
+    var sources by mutableStateOf(loadSources())
         private set
 
     fun save(draft: com.rosenii.player.network.NetworkSource, editingId: Long?) {
@@ -90,8 +92,21 @@ class IosNetworkStore(private val store: KeyValueStore) {
         return address
     }
 
-    private fun read(): List<IosNetworkSource> =
-        (store.getString(KEY, null) ?: "").lines().mapNotNull { line ->
+    private fun loadSources(): List<IosNetworkSource> {
+        if (store.contains("network_sources_v2")) return repository.load()
+        val old = readOld()
+        if (old.isNotEmpty()) {
+            repository.save(old)
+            // The old list holds passwords in plain text.
+            store.edit().remove(OLD_KEY).apply()
+        }
+        return old
+    }
+
+    private fun write() = repository.save(sources)
+
+    private fun readOld(): List<IosNetworkSource> =
+        (store.getString(OLD_KEY, null) ?: "").lines().mapNotNull { line ->
             val p = line.split('\t')
             if (p.size < 7) return@mapNotNull null
             val id = p[0].toLongOrNull() ?: return@mapNotNull null
@@ -107,35 +122,8 @@ class IosNetworkStore(private val store: KeyValueStore) {
             )
         }
 
-    private fun write() {
-        val text = sources.joinToString("\n") { source ->
-            listOf(
-                source.id.toString(),
-                source.type.name,
-                netEscape(source.name),
-                netEscape(source.address),
-                netEscape(source.username),
-                netEscape(source.password),
-                netEscape(source.rootPath),
-            ).joinToString("\t")
-        }
-        store.edit().putString(KEY, text).apply()
-    }
-
     private companion object {
-        const val KEY = "ios_network_sources_v1"
-    }
-}
-
-private fun netEscape(value: String): String = buildString(value.length) {
-    for (ch in value) {
-        when (ch) {
-            '%' -> append("%25")
-            '\t' -> append("%09")
-            '\n' -> append("%0A")
-            '\r' -> append("%0D")
-            else -> append(ch)
-        }
+        const val OLD_KEY = "ios_network_sources_v1"
     }
 }
 

@@ -2,9 +2,16 @@ package com.rosenii.player
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.library.FavoritesStore
+import com.rosenii.player.library.Playlist
+import com.rosenii.player.library.PlaylistStorage
+import com.rosenii.player.library.PlaylistStore
+import com.rosenii.player.library.favoriteKey
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** One favorite of the local iOS library (the files live in Documents/Media, identified by their file name). */
 @Immutable
@@ -24,193 +31,108 @@ data class LocalPlaylist(
 )
 
 /**
- * Favorites and playlists for the imported library. Kept in UserDefaults as escaped line lists: a user-curated set is
- * small, and plain text needs no JSON implementation in common code (the Android app uses the same model with JSON).
+ * The iOS view of the shared [FavoritesStore] and [PlaylistStore]: imported files are identified by their file name.
+ * Data of the old line format is converted on first launch; the old keys are left in place.
  */
 @Stable
 class IosCollections(private val store: KeyValueStore) {
-    var favorites by mutableStateOf(readFavorites())
-        private set
+    private val favoriteStore: FavoritesStore
+    private val playlistStore: PlaylistStore
 
-    var playlists by mutableStateOf(readPlaylists())
-        private set
-
-    fun isFavorite(fileName: String): Boolean = favorites.any { it.fileName == fileName }
-
-    fun toggleFavorite(fileName: String, nowMs: Long) {
-        favorites = if (isFavorite(fileName)) {
-            favorites.filterNot { it.fileName == fileName }
-        } else {
-            listOf(LocalFavorite(fileName, nowMs)) + favorites
+    init {
+        if (!store.contains(KEY_FAVORITES)) {
+            val old = readOldFavorites()
+            if (old.isNotEmpty()) {
+                // Written through the shared format directly, so the original dates survive.
+                store.edit().putString(KEY_FAVORITES, favoritesJson(old)).apply()
+            }
         }
-        writeFavorites()
+        favoriteStore = FavoritesStore(store, KEY_FAVORITES)
+        val migratePlaylists = !store.contains(KEY_PLAYLISTS)
+        playlistStore = PlaylistStore(DefaultsPlaylistStorage(store, KEY_PLAYLISTS))
+        if (migratePlaylists) readOldPlaylists().takeIf { it.isNotEmpty() }?.let(playlistStore::restore)
     }
 
-    fun removeFavorite(fileName: String) {
-        val next = favorites.filterNot { it.fileName == fileName }
-        if (next.size != favorites.size) {
-            favorites = next
-            writeFavorites()
-        }
+    val favorites: List<LocalFavorite>
+        get() = favoriteStore.items.filter { it.kind == FavoriteKind.LocalMedia }.map { LocalFavorite(it.target, it.addedAt) }
+
+    val playlists: List<LocalPlaylist>
+        get() = playlistStore.playlists.map { it.toLocal() }
+
+    fun isFavorite(fileName: String): Boolean = favoriteStore.isFavorite(keyOf(fileName))
+
+    fun toggleFavorite(fileName: String) = favoriteStore.setFavorite(itemOf(fileName), !isFavorite(fileName))
+
+    fun createPlaylist(name: String): LocalPlaylist = playlistStore.create(name.trim().ifEmpty { "Playlist" }).toLocal()
+
+    fun renamePlaylist(id: Long, name: String) {
+        if (name.isNotBlank()) playlistStore.rename(id, name)
     }
 
-    fun createPlaylist(name: String, nowMs: Long): LocalPlaylist {
-        var id = nowMs
-        while (playlists.any { it.id == id }) id++
-        val playlist = LocalPlaylist(id, name.trim().ifEmpty { "Playlist" }, nowMs, nowMs)
-        playlists = listOf(playlist) + playlists
-        writePlaylists()
-        return playlist
-    }
+    fun deletePlaylist(id: Long) = playlistStore.delete(id)
 
-    fun renamePlaylist(id: Long, name: String, nowMs: Long) {
-        val clean = name.trim()
-        if (clean.isEmpty()) return
-        playlists = playlists.map {
-            if (it.id == id) it.copy(name = clean, updatedAtMs = nowMs) else it
-        }
-        writePlaylists()
-    }
+    fun addToPlaylist(id: Long, fileNames: List<String>) =
+        playlistStore.addSongs(id, fileNames.filter { it.isNotBlank() }.map { itemOf(it) })
 
-    fun deletePlaylist(id: Long) {
-        val next = playlists.filterNot { it.id == id }
-        if (next.size != playlists.size) {
-            playlists = next
-            writePlaylists()
-        }
-    }
-
-    fun addToPlaylist(id: Long, fileNames: List<String>, nowMs: Long) {
-        val fresh = fileNames.filter { it.isNotBlank() }.distinct()
-        if (fresh.isEmpty()) return
-        var changed = false
-        playlists = playlists.map { playlist ->
-            if (playlist.id != id) return@map playlist
-            val known = playlist.fileNames.toMutableSet()
-            val added = fresh.filter { known.add(it) }
-            if (added.isEmpty()) return@map playlist
-            changed = true
-            playlist.copy(fileNames = playlist.fileNames + added, updatedAtMs = nowMs)
-        }
-        if (changed) writePlaylists()
-    }
-
-    fun removeFromPlaylist(id: Long, fileName: String, nowMs: Long) {
-        var changed = false
-        playlists = playlists.map { playlist ->
-            if (playlist.id != id || fileName !in playlist.fileNames) return@map playlist
-            changed = true
-            playlist.copy(fileNames = playlist.fileNames.filterNot { it == fileName }, updatedAtMs = nowMs)
-        }
-        if (changed) writePlaylists()
-    }
+    fun removeFromPlaylist(id: Long, fileName: String) = playlistStore.removeSong(id, keyOf(fileName))
 
     fun playlistsContaining(fileName: String): List<LocalPlaylist> = playlists.filter { fileName in it.fileNames }
 
-    /** Keeps favorites and playlists pointing at a renamed file. */
     fun renameFile(oldName: String, newName: String) {
         if (oldName == newName) return
-        var changed = false
-        val nextFavorites = favorites.map {
-            if (it.fileName == oldName) {
-                changed = true
-                it.copy(fileName = newName)
-            } else {
-                it
-            }
-        }
-        if (nextFavorites != favorites) favorites = nextFavorites
-        val nextPlaylists = playlists.map { playlist ->
-            if (oldName !in playlist.fileNames) return@map playlist
-            changed = true
-            playlist.copy(fileNames = playlist.fileNames.map { if (it == oldName) newName else it })
-        }
-        if (nextPlaylists != playlists) playlists = nextPlaylists
-        if (changed) {
-            writeFavorites()
-            writePlaylists()
-        }
+        favoriteStore.retarget(keyOf(oldName), newName, newName)
+        playlistStore.retargetSong(keyOf(oldName), newName, newName)
     }
 
-    /** Drops a deleted file from favorites and every playlist. */
     fun removeFile(fileName: String) {
-        var changed = false
-        val nextFavorites = favorites.filterNot { it.fileName == fileName }
-        if (nextFavorites.size != favorites.size) {
-            favorites = nextFavorites
-            changed = true
-        }
-        val nextPlaylists = playlists.map { playlist ->
-            if (fileName !in playlist.fileNames) return@map playlist
-            changed = true
-            playlist.copy(fileNames = playlist.fileNames.filterNot { it == fileName })
-        }
-        if (nextPlaylists != playlists) playlists = nextPlaylists
-        if (changed) {
-            writeFavorites()
-            writePlaylists()
-        }
+        favoriteStore.remove(keyOf(fileName))
+        playlistStore.removeSongsWhere { it.key == keyOf(fileName) }
     }
 
     /** Drops everything that points at the local library (used when all imported media is removed). */
     fun clearAll() {
-        favorites = emptyList()
-        playlists = playlists.map { it.copy(fileNames = emptyList()) }
-        writeFavorites()
-        writePlaylists()
+        favoriteStore.removeWhere { it.kind == FavoriteKind.LocalMedia }
+        playlistStore.removeSongsWhere { it.kind == FavoriteKind.LocalMedia }
     }
 
-    private fun readFavorites(): List<LocalFavorite> =
-        (store.getString(KEY_FAVORITES, null) ?: "").lines().mapNotNull { line ->
+    private fun keyOf(fileName: String) = favoriteKey(FavoriteKind.LocalMedia, 0L, fileName)
+
+    private fun itemOf(fileName: String, addedAt: Long = 0L) =
+        FavoriteItem(kind = FavoriteKind.LocalMedia, name = fileName, target = fileName, addedAt = addedAt)
+
+    private fun Playlist.toLocal() = LocalPlaylist(id, name, createdAt, updatedAt, songs.map { it.target })
+
+    private fun favoritesJson(items: List<FavoriteItem>): String = JsonArray(
+        items.map {
+            buildJsonObject {
+                put("kind", it.kind.name)
+                put("name", it.name)
+                put("target", it.target)
+                put("added", it.addedAt)
+            }
+        },
+    ).toString()
+
+    private fun readOldFavorites(): List<FavoriteItem> =
+        (store.getString("local_favorites_v1", null) ?: "").lines().mapNotNull { line ->
             val p = line.split('\t')
             if (p.size < 2) return@mapNotNull null
             val name = unescape(p[0]).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            LocalFavorite(name, p[1].toLongOrNull() ?: 0L)
+            itemOf(name, p[1].toLongOrNull() ?: 0L)
         }
 
-    private fun writeFavorites() {
-        val text = favorites.joinToString("\n") { "${escape(it.fileName)}\t${it.addedAtMs}" }
-        store.edit().putString(KEY_FAVORITES, text).apply()
-    }
-
-    private fun readPlaylists(): List<LocalPlaylist> =
-        (store.getString(KEY_PLAYLISTS, null) ?: "").lines().mapNotNull { line ->
+    private fun readOldPlaylists(): List<Playlist> =
+        (store.getString("local_playlists_v1", null) ?: "").lines().mapNotNull { line ->
             val p = line.split('\t')
             if (p.size < 4) return@mapNotNull null
-            val id = p[0].toLongOrNull() ?: return@mapNotNull null
-            LocalPlaylist(
-                id = id,
+            Playlist(
+                id = p[0].toLongOrNull() ?: return@mapNotNull null,
                 name = unescape(p[1]),
-                createdAtMs = p[2].toLongOrNull() ?: 0L,
-                updatedAtMs = p[3].toLongOrNull() ?: 0L,
-                fileNames = p.drop(4).map { unescape(it) }.filter { it.isNotEmpty() },
+                createdAt = p[2].toLongOrNull() ?: 0L,
+                updatedAt = p[3].toLongOrNull() ?: 0L,
+                songs = p.drop(4).map { unescape(it) }.filter { it.isNotEmpty() }.map { itemOf(it) },
             )
         }
-
-    private fun writePlaylists() {
-        val text = playlists.joinToString("\n") { playlist ->
-            buildList {
-                add(playlist.id.toString())
-                add(escape(playlist.name))
-                add(playlist.createdAtMs.toString())
-                add(playlist.updatedAtMs.toString())
-                playlist.fileNames.forEach { add(escape(it)) }
-            }.joinToString("\t")
-        }
-        store.edit().putString(KEY_PLAYLISTS, text).apply()
-    }
-
-    private fun escape(value: String): String = buildString(value.length) {
-        for (ch in value) {
-            when (ch) {
-                '%' -> append("%25")
-                '\t' -> append("%09")
-                '\n' -> append("%0A")
-                '\r' -> append("%0D")
-                else -> append(ch)
-            }
-        }
-    }
 
     private fun unescape(value: String): String = buildString(value.length) {
         var i = 0
@@ -229,7 +151,13 @@ class IosCollections(private val store: KeyValueStore) {
     }
 
     private companion object {
-        const val KEY_FAVORITES = "local_favorites_v1"
-        const val KEY_PLAYLISTS = "local_playlists_v1"
+        const val KEY_FAVORITES = "favorites_v2"
+        const val KEY_PLAYLISTS = "playlists_v2"
     }
+}
+
+private class DefaultsPlaylistStorage(private val store: KeyValueStore, private val key: String) : PlaylistStorage {
+    override fun <T> load(parse: (String?) -> T, deliver: (T) -> Unit) = deliver(parse(store.getString(key, null)))
+
+    override fun save(produce: () -> String) = store.edit().putString(key, produce()).apply()
 }
