@@ -44,8 +44,17 @@ fun LazyListScope.subscriptionList(state: SubscriptionController, scope: Corouti
         if (shown.isEmpty()) item { SubscriptionEmptyCard() }
         val grouped = shown.groupBy { if (state.groupSites) it.parent.id else null }
         for ((id, members) in grouped) {
-            if (id != null) item(key = "group:$id") { SmallTitle(text = members.first().parent.name) }
-            subscriptionItems(members, grid, columns = columns,
+            val open = id == null || state.expandedSiteGroups[id] == true
+            if (id != null) item(key = "group:$id") {
+                Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
+                    BasicComponent(
+                        title = members.first().parent.name,
+                        summary = "${members.size}  ${if (open) "▾" else "▸"}",
+                        onClick = { state.expandedSiteGroups[id] = !open },
+                    )
+                }
+            }
+            if (open) subscriptionItems(members, grid, columns = columns,
                 keyOf = { "${if (liveTab) "live" else "site"}:${it.parent.id}:${it.key.child}" },
                 title = { it.name }, summary = { it.parent.name },
                 overlay = { item ->

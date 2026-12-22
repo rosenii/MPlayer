@@ -312,10 +312,11 @@ fun IosApp() {
                             onMore = { actionTarget = it },
                         )
                     }
-                    entry<Route.Player> {
-                        IosPlayerScreen(state = state, onBack = popRoute)
+                    entry<Route.Player>(transition = NavTransitions.Expansion) {
+                        // Bottom sheets are shown by a Scaffold; without one the player's buttons seem dead.
+                        Scaffold { _ -> IosPlayerScreen(state = state, onBack = popRoute) }
                     }
-                    entry<Route.Library> { route ->
+                    entry<Route.Library>(transition = NavTransitions.Expansion) { route ->
                         IosLibraryContent(
                             state = state,
                             kind = route.kind,
@@ -355,7 +356,7 @@ fun IosApp() {
                     entry<Route.ThirdPartyLicenses> {
                         ThirdPartyLicensesScreen(libs = CommonAboutLibs, versions = info.dependencyVersions, onBack = popRoute)
                     }
-                    entry<Route.Favorites> {
+                    entry<Route.Favorites>(transition = NavTransitions.Expansion) {
                         IosFavoritesScreen(
                             state = state,
                             onBack = popRoute,
@@ -364,7 +365,7 @@ fun IosApp() {
                             onOpenEmby = { sourceId, itemId -> openRoute(Route.EmbyDetail(sourceId, itemId)) },
                         )
                     }
-                    entry<Route.ListenHistory> {
+                    entry<Route.ListenHistory>(transition = NavTransitions.Expansion) {
                         IosHistoryScreen(
                             state = state,
                             onBack = popRoute,
@@ -372,14 +373,14 @@ fun IosApp() {
                             onMore = { actionTarget = it },
                         )
                     }
-                    entry<Route.Playlists> {
+                    entry<Route.Playlists>(transition = NavTransitions.Expansion) {
                         IosPlaylistsScreen(
                             state = state,
                             onBack = popRoute,
                             onOpenPlaylist = { openRoute(Route.PlaylistDetail(it)) },
                         )
                     }
-                    entry<Route.PlaylistDetail> { route ->
+                    entry<Route.PlaylistDetail>(transition = NavTransitions.Expansion) { route ->
                         IosPlaylistDetailScreen(
                             state = state,
                             playlistId = route.id,
@@ -388,7 +389,7 @@ fun IosApp() {
                             onMore = { actionTarget = it },
                         )
                     }
-                    entry<Route.Remote> { route ->
+                    entry<Route.Remote>(transition = NavTransitions.Expansion) { route ->
                         val source = state.network.sources.firstOrNull { it.id == route.sourceId }
                         if (source == null) {
                             IosSubPage(title = stringResource(Res.string.ios_server_sources), onBack = popRoute) { padding, _, listState, scrollBehavior ->
@@ -427,7 +428,7 @@ fun IosApp() {
                             }
                         }
                     }
-                    entry<Route.EmbyDetail> { route ->
+                    entry<Route.EmbyDetail>(transition = NavTransitions.Expansion) { route ->
                         val source = state.network.sources.firstOrNull { it.id == route.sourceId }
                         if (source == null) {
                             IosSubPage(title = stringResource(Res.string.ios_server_sources), onBack = popRoute) { padding, _, listState, scrollBehavior ->
@@ -451,7 +452,7 @@ fun IosApp() {
                             )
                         }
                     }
-                    entry<Route.Vod> { route ->
+                    entry<Route.Vod>(transition = NavTransitions.Expansion) { route ->
                         val site = state.network.subscriptions.entries
                             .filter { it.enabled }
                             .flatMap { it.sites }
@@ -475,7 +476,7 @@ fun IosApp() {
                             )
                         }
                     }
-                    entry<Route.Iptv> { route ->
+                    entry<Route.Iptv>(transition = NavTransitions.Expansion) { route ->
                         val live = state.network.subscriptions.entries
                             .filter { it.enabled }
                             .flatMap { it.lives }

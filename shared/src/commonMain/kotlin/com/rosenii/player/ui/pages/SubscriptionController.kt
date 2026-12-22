@@ -35,6 +35,8 @@ class SubscriptionController(
     var showMore by mutableStateOf(false)
     var refreshVersion by mutableIntStateOf(0)
     var hideInvalid by mutableStateOf(store.getBoolean("hide_invalid", false))
+    /** Site / channel groups the user has unfolded; every group starts folded, as on Android. */
+    val expandedSiteGroups = androidx.compose.runtime.mutableStateMapOf<Long, Boolean>()
     var groupSites by mutableStateOf(store.getBoolean("group_sites", false))
     var hideNonMedia by mutableStateOf(store.getBoolean("hide_non_media", false))
     fun persistView() {
