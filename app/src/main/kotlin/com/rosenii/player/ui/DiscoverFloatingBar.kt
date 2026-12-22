@@ -308,9 +308,6 @@ private fun InlineSearchField(search: DiscoverBarSearch, onSurface: Color) {
     )
 }
 
-/** How much room a list needs under its last item so the floating bar does not cover it. */
-val FloatingBarClearance = 120.dp
-
 /**
  * Wraps the results of a search overlay with the floating player bar at the bottom: the bar blurs the results under
  * it, its right button closes the search ([onClose]) and its left button (home, or 歌单 when [onPlaylists] is set)
