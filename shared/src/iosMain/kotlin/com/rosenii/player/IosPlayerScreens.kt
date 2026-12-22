@@ -210,7 +210,6 @@ fun IosPlayerScreen(
             onSleep = { showSleep = true },
             onInfo = { showInfo = true },
             remainingSleep = state.remainingMinutes,
-            backdrop = backdrop,
         )
     } else {
         IosVideoPlayerContent(
@@ -593,8 +592,9 @@ private fun IosMusicPlayerContent(
     onSleep: () -> Unit,
     onInfo: () -> Unit,
     remainingSleep: Int,
-    backdrop: Backdrop,
 ) {
+    // Its own layer: the glass controls must not sample a backdrop that also records them.
+    val backdrop = rememberLayerBackdrop()
     val playback = state.playback
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val duration = if (playback.durationMs > 0L) playback.durationMs else track.durationMs
