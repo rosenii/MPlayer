@@ -1,7 +1,4 @@
 import Foundation
-import AVFoundation
-import ObjectiveC
-import UniformTypeIdentifiers
 import AMSMB2
 import shared
 
@@ -63,7 +60,7 @@ private actor SMBReader: LANReader {
 
 final class NativeLAN: NSObject, LanProvider {
     static let sharedInstance = NativeLAN()
-    private func reader(_ request: LANRequest) throws -> LANReader {
+    func reader(_ request: LANRequest) throws -> LANReader {
         switch URLComponents(string: request.address)?.scheme?.lowercased() {
         case "smb": return try SMBReader(request)
         case "ftp", "ftps": return try FTPReader(request)
@@ -80,62 +77,5 @@ final class NativeLAN: NSObject, LanProvider {
             } catch { response = nil }
             await MainActor.run { result.complete(json: response) }
         }
-    }
-    func playerItem(request: String) -> AVPlayerItem? {
-        guard let config = try? JSONDecoder().decode(LANRequest.self, from: Data(request.utf8)),
-              config.size > 0, let reader = try? reader(config) else { return nil }
-        let loader = LANResourceLoader(config, reader)
-        var mediaURL = URL(string: "mplayer-lan://media/" + UUID().uuidString)!
-        let ext = (config.path as NSString).pathExtension
-        if !ext.isEmpty { mediaURL.appendPathExtension(ext) }
-        let asset = AVURLAsset(url: mediaURL)
-        asset.resourceLoader.setDelegate(loader, queue: .main)
-        objc_setAssociatedObject(asset, &loaderKey, loader, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        return AVPlayerItem(asset: asset)
-    }
-}
-
-private var loaderKey: UInt8 = 0
-private final class LANResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
-    let size: Int64
-    let contentType: String
-    let reader: LANReader
-    var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
-    init(_ config: LANRequest, _ reader: LANReader) {
-        self.reader = reader
-        size = config.size
-        contentType = UTType(filenameExtension: (config.path as NSString).pathExtension)?.identifier ?? UTType.data.identifier
-    }
-    func resourceLoader(_ loader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
-        if let info = request.contentInformationRequest {
-            info.contentLength = size
-            info.contentType = contentType
-            info.isByteRangeAccessSupported = true
-        }
-        guard let data = request.dataRequest else { request.finishLoading(); return true }
-        let key = ObjectIdentifier(request)
-        tasks[key] = Task { @MainActor [weak self] in
-            guard let self else { return }
-            defer { self.tasks[key] = nil }
-            do {
-                var pos = max(data.requestedOffset, data.currentOffset)
-                guard data.requestedOffset >= 0, data.requestedLength >= 0, pos >= 0, pos <= size else { throw URLError(.badServerResponse) }
-                let end = data.requestsAllDataToEndOfResource ? size : data.requestedOffset + min(Int64(data.requestedLength), size - data.requestedOffset)
-                while pos < end {
-                    try Task.checkCancellation()
-                    let count = min(end - pos, 512 * 1024)
-                    let chunk = try await reader.read(pos..<(pos + count))
-                    try Task.checkCancellation()
-                    guard !chunk.isEmpty, chunk.count <= count else { throw URLError(.cannotDecodeContentData) }
-                    data.respond(with: chunk)
-                    pos += Int64(chunk.count)
-                }
-                request.finishLoading()
-            } catch { if !request.isCancelled { request.finishLoading(with: error) } }
-        }
-        return true
-    }
-    func resourceLoader(_ loader: AVAssetResourceLoader, didCancel request: AVAssetResourceLoadingRequest) {
-        tasks.removeValue(forKey: ObjectIdentifier(request))?.cancel()
     }
 }

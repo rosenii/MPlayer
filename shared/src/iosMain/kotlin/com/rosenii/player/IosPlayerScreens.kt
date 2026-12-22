@@ -1,5 +1,9 @@
 package com.rosenii.player
 
+import com.rosenii.player.player.PlayerController
+import com.rosenii.player.player.PlayerItem
+import com.rosenii.player.player.QueueMode
+import com.rosenii.player.player.PlayStatus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -128,12 +132,12 @@ private val LyricsOffsets = listOf(-3000L, -2000L, -1000L, -500L, 0L, 500L, 1000
 private val SleepChoices = listOf(0, 15, 30, 45, 60, 90, 120)
 
 @Composable
-private fun playModeLabel(mode: IosPlayMode): String = stringResource(
+private fun playModeLabel(mode: QueueMode): String = stringResource(
     when (mode) {
-        IosPlayMode.Sequential -> Res.string.music_mode_sequential
-        IosPlayMode.RepeatAll -> Res.string.music_mode_repeat_all
-        IosPlayMode.RepeatOne -> Res.string.music_mode_repeat_one
-        IosPlayMode.Shuffle -> Res.string.music_mode_shuffle
+        QueueMode.Sequential -> Res.string.music_mode_sequential
+        QueueMode.RepeatAll -> Res.string.music_mode_repeat_all
+        QueueMode.RepeatOne -> Res.string.music_mode_repeat_one
+        QueueMode.Shuffle -> Res.string.music_mode_shuffle
     },
 )
 
@@ -230,7 +234,6 @@ fun IosPlayerScreen(
             IosVideoPlayerContent(
                 state = state,
                 track = track,
-                timedLines = timedLines,
                 aspect = videoAspect,
                 scrubbing = scrubbing,
                 onScrubbing = { scrubbing = it },
@@ -400,7 +403,7 @@ private fun PlayerIconButton(
 
 @Composable
 private fun IosPlayerProgress(
-    playback: IosPlaybackManager,
+    playback: PlayerController,
     scrubbing: Float?,
     onScrubbing: (Float?) -> Unit,
     light: Boolean,
@@ -437,8 +440,7 @@ private fun IosPlayerProgress(
 @Composable
 private fun IosVideoPlayerContent(
     state: IosAppState,
-    track: IosTrack,
-    timedLines: List<TimedTextLine>,
+    track: PlayerItem,
     aspect: IosVideoAspect,
     scrubbing: Float?,
     onScrubbing: (Float?) -> Unit,
@@ -447,7 +449,6 @@ private fun IosVideoPlayerContent(
 ) {
     val playback = state.playback
     var controlsVisible by remember(track.id) { mutableStateOf(true) }
-    val subtitle = TimedText.active(timedLines, playback.positionMs)
     val fixedIntroMs = state.playbackSettings.skipIntroSec * 1000L
     val fixedOutroMs = state.playbackSettings.skipOutroSec * 1000L
     val introStartMs = track.skipIntroStartMs ?: 0L
@@ -504,14 +505,12 @@ private fun IosVideoPlayerContent(
             val ratio = aspect.ratio
             if (ratio == null) {
                 IosVideoSurface(
-                    player = playback.player,
                     aspect = aspect.gravity,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Box(modifier = Modifier.aspectRatio(ratio), contentAlignment = Alignment.Center) {
                     IosVideoSurface(
-                        player = playback.player,
                         aspect = 0,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -535,21 +534,6 @@ private fun IosVideoPlayerContent(
                     )
                 },
         )
-        if (subtitle != null) {
-            Text(
-                text = subtitle,
-                color = Color.White,
-                fontSize = 18.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 28.dp)
-                    .padding(bottom = if (controlsVisible) 150.dp else 36.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
         SharedVideoControls(
             title = track.title,
             isPlaying = playback.status == PlayStatus.Playing,
@@ -592,22 +576,22 @@ internal fun platform.Foundation.NSData.toByteArray(): ByteArray {
     return result
 }
 
-private fun IosPlayMode.toSharedPlayMode(): PlayMode = when (this) {
-    IosPlayMode.Shuffle -> PlayMode.Shuffle
-    IosPlayMode.RepeatOne -> PlayMode.RepeatOne
+private fun QueueMode.toSharedPlayMode(): PlayMode = when (this) {
+    QueueMode.Shuffle -> PlayMode.Shuffle
+    QueueMode.RepeatOne -> PlayMode.RepeatOne
     else -> PlayMode.Sequential
 }
 
-private fun PlayMode.toIosPlayMode(): IosPlayMode = when (this) {
-    PlayMode.Shuffle -> IosPlayMode.Shuffle
-    PlayMode.RepeatOne -> IosPlayMode.RepeatOne
-    PlayMode.Sequential -> IosPlayMode.RepeatAll
+private fun PlayMode.toIosPlayMode(): QueueMode = when (this) {
+    PlayMode.Shuffle -> QueueMode.Shuffle
+    PlayMode.RepeatOne -> QueueMode.RepeatOne
+    PlayMode.Sequential -> QueueMode.RepeatAll
 }
 
 @Composable
 private fun IosMusicPlayerContent(
     state: IosAppState,
-    track: IosTrack,
+    track: PlayerItem,
     artwork: platform.Foundation.NSData?,
     timedLines: List<TimedTextLine>,
     songLyrics: LyricsState.Ready?,
@@ -727,7 +711,7 @@ private fun IosPlayerMoreSheet(
     show: Boolean,
     backdrop: Backdrop,
     state: IosAppState,
-    track: IosTrack,
+    track: PlayerItem,
     isVideo: Boolean,
     aspect: IosVideoAspect,
     onAspectChange: (IosVideoAspect) -> Unit,
@@ -785,6 +769,7 @@ private fun IosPlayerMoreSheet(
                         onSelectedIndexChange = { onAspectChange(IosVideoAspect.entries.getOrElse(it) { IosVideoAspect.Original }) },
                         backdrop = backdrop,
                     )
+                    IosTrackPreferences(playback, backdrop)
                     BasicComponent(
                         title = stringResource(Res.string.player_volume),
                         summary = "${(playback.volume * 100).toInt()}%",
@@ -830,11 +815,45 @@ private fun IosPlayerMoreSheet(
     }
 }
 
+private val SubtitleDelays = listOf(-5000L, -2000L, -1000L, -500L, 0L, 500L, 1000L, 2000L, 5000L)
+
+/** Audio track, subtitle track and subtitle delay of the open video. */
+@Composable
+private fun IosTrackPreferences(playback: PlayerController, backdrop: Backdrop) {
+    val audio = playback.tracks.filter { !it.isSubtitle }
+    val subtitles = playback.tracks.filter { it.isSubtitle }
+    if (audio.size > 1) {
+        GlassDropdownPreference(
+            title = stringResource(Res.string.player_audio),
+            items = audio.map { it.label },
+            selectedIndex = audio.indexOfFirst { it.selected }.coerceAtLeast(0),
+            onSelectedIndexChange = { index -> audio.getOrNull(index)?.let { playback.selectTrack(it.trackId, false) } },
+            backdrop = backdrop,
+        )
+    }
+    if (subtitles.isNotEmpty()) {
+        GlassDropdownPreference(
+            title = stringResource(Res.string.player_subtitles),
+            items = listOf(stringResource(Res.string.music_sleep_off)) + subtitles.map { it.label },
+            selectedIndex = subtitles.indexOfFirst { it.selected } + 1,
+            onSelectedIndexChange = { index -> playback.selectTrack(subtitles.getOrNull(index - 1)?.trackId ?: 0, true) },
+            backdrop = backdrop,
+        )
+        GlassDropdownPreference(
+            title = stringResource(Res.string.player_subtitles) + " ± s",
+            items = SubtitleDelays.map { (if (it > 0L) "+" else "") + "${it / 1000f} s" },
+            selectedIndex = SubtitleDelays.indexOf(playback.subtitleDelayMs).coerceAtLeast(0),
+            onSelectedIndexChange = { playback.setSubtitleDelay(SubtitleDelays.getOrElse(it) { 0L }) },
+            backdrop = backdrop,
+        )
+    }
+}
+
 @Composable
 private fun IosQueueSheet(
     show: Boolean,
     backdrop: Backdrop,
-    playback: IosPlaybackManager,
+    playback: PlayerController,
     onDismiss: () -> Unit,
 ) {
     GlassBottomSheet(
@@ -956,7 +975,7 @@ private fun IosSpeedSheet(
 private fun IosInfoSheet(
     show: Boolean,
     backdrop: Backdrop,
-    track: IosTrack,
+    track: PlayerItem,
     local: LocalMedia?,
     durationMs: Long,
     onDismiss: () -> Unit,

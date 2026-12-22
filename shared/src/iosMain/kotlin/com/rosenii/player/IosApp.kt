@@ -1,5 +1,7 @@
 package com.rosenii.player
 
+import com.rosenii.player.player.PlayerController
+import com.rosenii.player.player.PlayStatus
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.background
@@ -188,7 +190,7 @@ private fun EmbyProgressReporter(state: IosAppState) {
 
 /**
  * The iOS app: theme, glass navigation shell, local library, player queue, network sources, settings and their
- * pushed pages. A single IosPlaybackManager lives as long as the composition, so audio keeps going across screens.
+ * pushed pages. A single PlayerController lives as long as the composition, so audio keeps going across screens.
  */
 @Composable
 fun IosApp() {
@@ -205,14 +207,6 @@ fun IosApp() {
                 else -> ColorSchemeMode.System
             },
         )
-    }
-
-    // Read AVPlayer a few times a second so progress, ended state and failed state reach every screen.
-    LaunchedEffect(playback) {
-        while (true) {
-            playback.refresh()
-            delay(200L)
-        }
     }
 
     // Sleep timer: runs above the navigation stack so leaving the player page does not cancel it.
@@ -1291,7 +1285,7 @@ private fun IosLibraryContent(
     )
 }
 
-/** Shared Android floating player bar, filled from the iOS AVPlayer state. */
+/** Shared Android floating player bar, filled from the iOS playback state. */
 @Composable
 private fun IosPlayerFloatingBar(
     state: IosAppState,

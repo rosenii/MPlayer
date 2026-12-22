@@ -325,9 +325,10 @@ fun IosRemoteBrowserScreen(
                                                     track = track.copy(embySourceId = source.id, embyItemId = it.path)
                                                 }
                                                 if (source.type == IosNetworkType.Smb || source.type == IosNetworkType.Ftp) {
-                                                    track = track.copy(lanItem = {
-                                                        LanBridge.provider?.playerItem(lanRequest(source, it.path, it.sizeBytes))
-                                                    })
+                                                    track = track.copy(lanRequest = lanRequest(source, it.path, it.sizeBytes))
+                                                }
+                                                if (source.type == IosNetworkType.WebDav && (source.username.isNotEmpty() || source.password.isNotEmpty())) {
+                                                    track = track.copy(headers = listOf("Authorization: " + basicAuth(source.username, source.password)))
                                                 }
                                                 if (source.type == IosNetworkType.Emby && it.path == entry.path && markers != null) {
                                                     track = track.copy(

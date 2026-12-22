@@ -3,15 +3,13 @@ package com.rosenii.player
 import com.rosenii.player.library.LocalMediaTypes
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.*
-import platform.AVFoundation.AVPlayerItem
 
-/** Swift owns protocol clients and native AVAsset loaders; Compose sees only directory entries. */
+/** Swift owns the protocol clients; Compose sees only directory entries. */
 interface LanListingResult {
     fun complete(json: String?)
 }
 interface LanProvider {
     fun directory(request: String, result: LanListingResult)
-    fun playerItem(request: String): AVPlayerItem?
 }
 object LanBridge {
     var provider: LanProvider? = null

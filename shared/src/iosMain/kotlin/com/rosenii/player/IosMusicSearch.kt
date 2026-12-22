@@ -2,6 +2,7 @@
 
 package com.rosenii.player
 
+import com.rosenii.player.player.PlayerItem
 import kotlinx.coroutines.coroutineScope
 import com.rosenii.player.resources.Res
 import org.jetbrains.compose.resources.stringResource
@@ -121,7 +122,7 @@ fun IosMusicSearchResults(
         state.toast = IosToast(message?.takeIf { it.isNotBlank() } ?: failed)
     }
     // As on Android, one result is one song: the first playable episode.
-    fun siteTrack(video: CmsVideo): IosTrack? {
+    fun siteTrack(video: CmsVideo): PlayerItem? {
         val url = video.sources.firstNotNullOfOrNull { line ->
             line.episodes.firstOrNull { (_, url) -> SubscriptionContent.remote(url) }?.second
         } ?: return null
@@ -136,7 +137,7 @@ fun IosMusicSearchResults(
         )
     }
     // A plugin song; its stream address is asked for when it is played.
-    fun audioTrack(payload: IosAudioPayload): IosTrack {
+    fun audioTrack(payload: IosAudioPayload): PlayerItem {
         val entry = payload.song.entry
         return remoteIosTrack(entry.uri, entry.title, false, entry.artist).copy(
             album = entry.album,
@@ -147,7 +148,7 @@ fun IosMusicSearchResults(
         )
     }
     // Resolves the tapped one first, so a failure leaves the queue as it was.
-    suspend fun resolved(track: IosTrack): IosTrack? = try {
+    suspend fun resolved(track: PlayerItem): PlayerItem? = try {
         val address = track.resolve?.invoke()
         if (address == null) track else track.copy(url = address, resolve = null)
     } catch (e: CancellationException) {

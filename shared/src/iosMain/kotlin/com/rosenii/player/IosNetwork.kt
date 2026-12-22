@@ -198,7 +198,7 @@ internal suspend fun iosHttp(
 @Suppress("CAST_NEVER_SUCCEEDS")
 private fun String.asNsString(): NSString = this as NSString
 
-private fun basicAuth(username: String, password: String): String = "Basic " + base64Encode("$username:$password")
+internal fun basicAuth(username: String, password: String): String = "Basic " + base64Encode("$username:$password")
 
 private fun base64Encode(text: String): String {
     val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"

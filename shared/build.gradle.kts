@@ -64,6 +64,9 @@ kotlin {
         iosTest.dependencies {
             implementation(kotlin("test"))
         }
+        androidMain.dependencies {
+            implementation(libs.androidx.media3.exoplayer)
+        }
         iosMain.dependencies {
             implementation("io.github.dokar3:quickjs-kt:1.1.4")
         }

@@ -1,5 +1,7 @@
 package com.rosenii.player
 
+import com.rosenii.player.player.PlayerController
+import com.rosenii.player.player.PlayerItem
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,7 +39,7 @@ private const val SEARCH_QUEUE_NEW_LIST = 2
 @Stable
 class IosAppState(
     val store: KeyValueStore,
-    val playback: IosPlaybackManager,
+    val playback: PlayerController,
     val collections: IosCollections,
 ) {
     val network = IosNetworkStore(store)
@@ -234,7 +236,7 @@ class IosAppState(
     var searchPlayJob: kotlinx.coroutines.Job? = null
 
     /** Plays a tapped search result as Settings → 搜索结果加入播放列表 says; [followers] are the other loaded results. */
-    fun playSearchResult(track: IosTrack, followers: List<IosTrack>) {
+    fun playSearchResult(track: PlayerItem, followers: List<PlayerItem>) {
         audioOnly = false
         playback.setSpeed(playbackSettings.defaultSpeed)
         when (misc.searchQueueMode) {
@@ -248,7 +250,7 @@ class IosAppState(
         }
     }
 
-    fun playQueue(tracks: List<IosTrack>, index: Int, startMs: Long = 0L) {
+    fun playQueue(tracks: List<PlayerItem>, index: Int, startMs: Long = 0L) {
         if (tracks.isEmpty()) return
         audioOnly = false
         playback.setSpeed(playbackSettings.defaultSpeed)
@@ -266,7 +268,7 @@ class IosAppState(
         return fileNames.mapNotNull { byName[it] }
     }
 
-    fun track(media: LocalMedia, source: List<LocalMedia> = emptyList(), explicitStartMs: Long? = null): Pair<List<IosTrack>, Int> {
+    fun track(media: LocalMedia, source: List<LocalMedia> = emptyList(), explicitStartMs: Long? = null): Pair<List<PlayerItem>, Int> {
         val queue = source.ifEmpty { listOf(media) }
         val index = queue.indexOfFirst { it.fileName == media.fileName }.coerceAtLeast(0)
         return queue.map { it.toIosTrack() } to index

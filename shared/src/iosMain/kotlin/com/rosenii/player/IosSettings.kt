@@ -1,6 +1,7 @@
 package com.rosenii.player
 
 import androidx.compose.runtime.Immutable
+import com.rosenii.player.player.PlayerSettings
 
 /** Playback options that are particular to the iOS build; layout and appearance live in [com.rosenii.player.ui.LayoutSettings]. */
 @Immutable
@@ -16,16 +17,16 @@ data class IosPlaybackSettings(
     /** 0 original, 1 fill, 2 crop. */
     val defaultAspect: Int = 0,
     /** Move on to the next item when one ends. */
-    val autoPlayNext: Boolean = true,
+    override val autoPlayNext: Boolean = true,
     /** Start a single video from the beginning again at the end. */
-    val loopVideo: Boolean = false,
+    override val loopVideo: Boolean = false,
     val keepScreenOn: Boolean = true,
     /** Seconds skipped by the intro/outro buttons of the video player; 0 hides the button. */
     val skipIntroSec: Int = 0,
     val skipOutroSec: Int = 0,
     /** Prefer skip times marked by the network source (Emby chapters), as on Android. */
     val skipPreferSource: Boolean = true,
-) {
+) : PlayerSettings {
     companion object {
         const val KEY_RESUME = "resume_playback"
         const val KEY_BACKGROUND = "background_playback"

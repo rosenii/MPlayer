@@ -16,15 +16,23 @@ packages:
   AMSMB2:
     url: https://github.com/amosavian/AMSMB2.git
     exactVersion: 4.0.3
+  # libmpv + FFmpeg (LGPL build). SwiftPM checks each binary against the checksums in this tag's Package.swift.
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit.git
+    exactVersion: 1.1.1
 targets:
   MPlayer:
     dependencies:
       - package: AMSMB2
+      - package: MPVKit
+        product: MPVKit
     type: application
     platform: iOS
     sources:
       - Sources
       - path: AMSMB2-LICENSE.txt
+        buildPhase: resources
+      - path: cacert.pem
         buildPhase: resources
       - path: ../app/src/main/resources/musicfree
         type: folder
@@ -45,7 +53,7 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         # Keeps audio playing when the app is left (the AVAudioSession category is set in IosPlaybackManager).
         UIBackgroundModes: [audio]
-        # Plain-http URLs (LAN NAS / WebDAV / Emby) must work for AVPlayer, as they do in the Android app.
+        # Plain-http URLs (LAN NAS / WebDAV / Emby) must work, as they do in the Android app.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         # iOS prompts before an app may talk to servers on the local network (WebDAV / Emby / OpenList).

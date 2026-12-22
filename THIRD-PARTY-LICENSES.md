@@ -23,6 +23,14 @@ MPlayer 自身以 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布。下�
 | crypto-js / qs / dayjs / he / cheerio / core-js-pure | 4.2.0 / 6.13.0 / 1.11.13 / 1.2.0 / 1.0.0 / 3.39.0 | MIT（qs 为 BSD-3-Clause） | 打包在 `app/src/main/resources/musicfree/`，供 MusicFree 插件 `require` |
 | big-integer | 1.6.52 | Unlicense | 同上 |
 
+## iOS 播放内核（MPVKit 1.1.1，LGPL 构建）
+
+由 SwiftPM 下载 <https://github.com/mpvkit/MPVKit> 的预编译静态库，未启用 GPL，不含 libsmbclient。版本：mpv 0.42.0、FFmpeg n9.1、libass 0.17.5、libplacebo 7.387.0、MoltenVK 1.4.2、GnuTLS 3.8.11，其余见该标签的 `Package.swift`。
+
+mpv、FFmpeg、FriBidi、GnuTLS、GMP、Nettle、libplacebo 等为 LGPL；MoltenVK、shaderc 为 Apache-2.0；libass、FreeType、HarfBuzz、dav1d、libdovi 等为宽松许可。静态链接 LGPL 库要求让使用者能够替换库并重新链接，分发 IPA 前需确认做法，并附上各组件的许可证全文（待补）。
+
+`iosApp/cacert.pem` 是 Mozilla 根证书（MPL-2.0），取自 Ubuntu `ca-certificates` 包。
+
 ## 2. FFmpeg（LGPL-2.1-or-later）
 
 `scripts/publish-media3-ffmpeg.sh` 从 FFmpeg `release/6.0` 编译 Media3 的 `decoder_ffmpeg`，**只启用** `ac3`、`eac3`、`dca`、`mlp`、`truehd` 五个解码器，不启用 `--enable-gpl`、`--enable-nonfree`。FFmpeg 以 LGPL 许可，完整文本见本文末尾。

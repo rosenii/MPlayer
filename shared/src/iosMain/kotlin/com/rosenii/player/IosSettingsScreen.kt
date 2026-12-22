@@ -126,8 +126,8 @@ fun IosSettingsPage(
         override fun onRenderModeChange(index: Int) {
             explain(
                 renderTitle,
-                "iOS always renders video with AVPlayerLayer. SurfaceView/TextureView are Android-only.",
-                "iOS 端统一使用 AVPlayerLayer 渲染视频，SurfaceView / TextureView 仅适用于 Android。",
+                "iOS always renders video through libmpv on Metal. SurfaceView/TextureView are Android-only.",
+                "iOS 端统一使用 libmpv（Metal）渲染视频，SurfaceView / TextureView 仅适用于 Android。",
             )
         }
         override fun onResumePlaybackChange(enabled: Boolean) {
@@ -226,8 +226,8 @@ fun IosSettingsPage(
         override fun onOpenMedia3Settings() {
             explain(
                 media3Title,
-                "iOS uses AVPlayer instead of Media3/ExoPlayer, so the Media3 options do not apply.",
-                "iOS 使用 AVPlayer 而不是 Media3 / ExoPlayer，因此 Media3 选项不适用。",
+                "iOS uses libmpv instead of Media3/ExoPlayer, so the Media3 options do not apply.",
+                "iOS 使用 libmpv 而不是 Media3 / ExoPlayer，因此 Media3 选项不适用。",
             )
         }
         override fun onOpenDebug() {
@@ -314,7 +314,7 @@ fun IosSettingsPage(
 }
 
 /**
- * iOS supports the local library, the AVPlayer player, subscriptions and the shared appearance/layout choices.
+ * iOS supports the local library, the libmpv player, subscriptions and the shared appearance/layout choices.
  * Android-only engine rows (Media3, Surface/Texture rendering, PiP, gestures, audio output, debug log, APK cache,
  * spider pop-up guard, custom DNS, private space and its home-pull switch) are not rendered at all, instead of
  * opening an explanatory dialog.
