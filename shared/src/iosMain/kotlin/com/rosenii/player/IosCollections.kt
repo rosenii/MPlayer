@@ -1,5 +1,6 @@
 package com.rosenii.player
 
+import platform.Foundation.NSUserDefaults
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import com.rosenii.player.library.FavoriteItem
@@ -48,6 +49,11 @@ class IosCollections(private val store: KeyValueStore) {
             }
         }
         favoriteStore = FavoritesStore(store, KEY_FAVORITES)
+        if (!store.getBoolean(KEY_EMBY_MIGRATED, false)) {
+            // Oldest first: add() puts each one in front.
+            readOldEmbyFavorites().asReversed().forEach(favoriteStore::add)
+            store.edit().putBoolean(KEY_EMBY_MIGRATED, true).apply()
+        }
         val migratePlaylists = !store.contains(KEY_PLAYLISTS)
         playlistStore = PlaylistStore(DefaultsPlaylistStorage(store, KEY_PLAYLISTS))
         if (migratePlaylists) readOldPlaylists().takeIf { it.isNotEmpty() }?.let(playlistStore::restore)
@@ -63,9 +69,9 @@ class IosCollections(private val store: KeyValueStore) {
     val sharedPlaylists: List<Playlist>
         get() = playlistStore.playlists
 
-    /** Favorited VOD titles. */
+    /** Favorited VOD and Emby titles. */
     val titles: List<FavoriteItem>
-        get() = favoriteStore.items.filter { it.kind == FavoriteKind.VodTitle }
+        get() = favoriteStore.items.filter { it.kind == FavoriteKind.VodTitle || it.kind == FavoriteKind.EmbyTitle }
 
     fun isFavoriteKey(key: String): Boolean = favoriteStore.isFavorite(key)
 
@@ -133,6 +139,18 @@ class IosCollections(private val store: KeyValueStore) {
             itemOf(name, p[1].toLongOrNull() ?: 0L)
         }
 
+    /** The Emby favorites older builds kept apart, newest first: "source id, item id, name" separated by tabs. */
+    private fun readOldEmbyFavorites(): List<FavoriteItem> =
+        NSUserDefaults.standardUserDefaults.stringArrayForKey("emby_favorites").orEmpty().mapNotNull { line ->
+            val parts = (line as? String)?.split('\t', limit = 3) ?: return@mapNotNull null
+            if (parts.size < 3) return@mapNotNull null
+            val sourceId = parts[0].toLongOrNull() ?: return@mapNotNull null
+            FavoriteItem(kind = FavoriteKind.EmbyTitle, name = parts[2], target = parts[1], sourceId = sourceId, isVideo = true)
+        }
+
+    /** Drops the favorites of deleted network sources. */
+    fun removeSources(ids: Set<Long>) = ids.forEach(favoriteStore::removeSource)
+
     private fun readOldPlaylists(): List<Playlist> =
         (store.getString("local_playlists_v1", null) ?: "").lines().mapNotNull { line ->
             val p = line.split('\t')
@@ -165,6 +183,7 @@ class IosCollections(private val store: KeyValueStore) {
     private companion object {
         const val KEY_FAVORITES = "favorites_v2"
         const val KEY_PLAYLISTS = "playlists_v2"
+        const val KEY_EMBY_MIGRATED = "emby_favorites_migrated"
     }
 }
 

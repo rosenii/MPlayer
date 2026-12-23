@@ -162,7 +162,10 @@ fun BoxScope.IosNetworkPage(
         },
     )
     DeleteSourceDialog(deleteTarget?.name, backdrop, { onDeleteTargetChange(null) }) {
-        deleteTarget?.let { state.network.remove(it.id) }
+        deleteTarget?.let {
+            state.network.remove(it.id)
+            state.collections.removeSources(setOf(it.id))
+        }
         onDeleteTargetChange(null)
     }
 }

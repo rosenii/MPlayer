@@ -136,10 +136,11 @@ class SubscriptionController(
     suspend fun readChannels(live: VodLive): List<LiveChannel> {
         val raw = live.raw.trim()
         return withContext(Dispatchers.Default) {
+            val pasted = SubscriptionContent.pastedPlaylist(live)
             val inline = if (raw.startsWith('{')) IptvParser.parseInline(raw) else emptyList()
             val list = when {
                 inline.isNotEmpty() -> inline
-                SubscriptionContent.playlist(raw) -> IptvParser.parse(raw)
+                pasted != null -> IptvParser.parse(pasted)
                 SubscriptionContent.remote(live.url) -> IptvParser.parse(fetch(live.url))
                 else -> emptyList()
             }

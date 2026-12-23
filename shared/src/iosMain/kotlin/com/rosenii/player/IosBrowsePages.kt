@@ -1,5 +1,8 @@
 package com.rosenii.player
 
+import com.rosenii.player.network.EmbyImageType
+import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.library.FavoriteItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.basic.Text
@@ -344,4 +347,79 @@ private fun IosMissingSource(title: String, onBack: () -> Unit) {
             }
         }
     }
+}
+
+/** An Emby server's pages (home, library, detail), drawn by the same screen as on Android. */
+@Composable
+internal fun IosEmbyPage(state: IosAppState, source: IosNetworkSource, path: String, navigation: IosBrowseNavigation) {
+    val provider = remember(source) { embyBackend(source) }
+    val host = remember(state) { IosBrowseHost(state) }
+    val scope = rememberCoroutineScope()
+
+    /** A queue entry that reports its progress back to the server. */
+    fun embyTrack(provider: EmbyBackend, item: EmbyItem, url: String?, isVideo: Boolean, artist: String? = null) =
+        (if (url != null) remoteIosTrack(url, item.displayTitle, isVideo, artist) else browseTrack(provider, item, isVideo, artist))
+            .copy(embySourceId = source.id, embyItemId = item.id)
+
+    EmbyBrowseScreen(
+        host = host,
+        title = source.name,
+        provider = provider,
+        sourceId = source.id,
+        onBack = navigation.pop,
+        onOpenFolder = { itemId -> navigation.openOrReturn(Route.Remote(source.id, itemId)) },
+        onPlay = { itemId, url, title, startMs, queue ->
+            scope.launch {
+                val markers = try {
+                    embySkipMarkers(source, itemId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                val others = queue?.items?.filter { it.isPlayable }.orEmpty()
+                val at = others.indexOfFirst { it.id == itemId }
+                val tracks = if (queue == null || at < 0) {
+                    listOf(remoteIosTrack(url, title, isVideo = true).copy(embySourceId = source.id, embyItemId = itemId))
+                } else {
+                    others.mapIndexed { i, item ->
+                        embyTrack(queue.provider, item, url.takeIf { i == at }, isVideo = true, artist = queue.title)
+                    }
+                }
+                val index = at.coerceAtLeast(0).coerceAtMost(tracks.lastIndex)
+                val marked = tracks.mapIndexed { i, track ->
+                    if (i != index || markers == null) {
+                        track
+                    } else {
+                        track.copy(
+                            skipIntroStartMs = markers.introStartMs,
+                            skipIntroEndMs = markers.introEndMs,
+                            creditsStartMs = markers.creditsStartMs,
+                        )
+                    }
+                }
+                state.playQueue(marked, index, if (state.playbackSettings.resumePlayback) startMs else 0L)
+                navigation.openPlayer()
+            }
+        },
+        onPlayAudio = { backend, item, url, following, _ ->
+            val tracks = listOf(embyTrack(backend, item, url, isVideo = false)) +
+                following.map { embyTrack(backend, it, null, isVideo = false) }
+            state.playQueue(tracks, 0)
+            navigation.openPlayer()
+        },
+        initialPath = path,
+        favoriteOf = { item ->
+            FavoriteItem(
+                kind = FavoriteKind.EmbyTitle,
+                name = item.displayTitle,
+                target = item.id,
+                sourceId = source.id,
+                isVideo = true,
+                thumbnailUri = provider.imageUrl(item, EmbyImageType.Primary),
+            )
+        },
+        isFavorite = state.collections::isFavoriteKey,
+        onToggleFavorite = { state.collections.setItem(it, !state.collections.isFavoriteKey(it.key)) },
+    )
 }

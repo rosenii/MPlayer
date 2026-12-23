@@ -316,6 +316,7 @@ fun IosApp() {
                             onOpenPlayer = { openRoute(Route.Player) },
                             aggregateHome = { bottomPadding -> IosAggregateHome(state, browseNavigation, bottomPadding) },
                             onOpenVodTitle = { site, itemId -> openRoute(Route.Vod(site, itemId)) },
+                            onOpenEmbyTitle = { sourceId, itemId -> openRoute(Route.EmbyDetail(sourceId, itemId)) },
                             onOpenFavorites = { openRoute(Route.Favorites(0)) },
                             onOpenHistory = { openRoute(Route.ListenHistory(0)) },
                             onOpenPlaylists = { openRoute(Route.Playlists) },
@@ -432,20 +433,8 @@ fun IosApp() {
                                     onOpenFolder = { folder -> openRoute(Route.Remote(source.id, folder)) },
                                     onOpenPlayer = { openRoute(Route.Player) },
                                 )
-                            } else if (route.path.isEmpty()) {
-                                IosEmbyHomeScreen(
-                                    source = source,
-                                    onBack = popRoute,
-                                    onOpenLibrary = { openRoute(Route.Remote(source.id, it)) },
-                                    onOpenDetail = { openRoute(Route.EmbyDetail(source.id, it)) },
-                                )
                             } else {
-                                IosEmbyCategoryScreen(
-                                    source = source,
-                                    parentId = route.path,
-                                    onBack = popRoute,
-                                    onOpenDetail = { openRoute(Route.EmbyDetail(source.id, it)) },
-                                )
+                                IosEmbyPage(state, source, route.path, browseNavigation)
                             }
                         }
                     }
@@ -462,15 +451,7 @@ fun IosApp() {
                                 }
                             }
                         } else {
-                            IosEmbyDetailScreen(
-                                state = state,
-                                source = source,
-                                itemId = route.itemId,
-                                onBack = popRoute,
-                                onOpenFolder = { itemId -> openRoute(Route.Remote(source.id, itemId)) },
-                                onOpenDetail = { itemId -> openRoute(Route.EmbyDetail(source.id, itemId)) },
-                                onOpenPlayer = { openRoute(Route.Player) },
-                            )
+                            IosEmbyPage(state, source, route.itemId, browseNavigation)
                         }
                     }
                     entry<Route.Vod>(transition = NavTransitions.Expansion) { route ->
@@ -531,6 +512,7 @@ private fun IosMainShell(
     onMore: (LocalMedia) -> Unit,
     aggregateHome: @Composable (bottomPadding: Dp) -> Unit,
     onOpenVodTitle: (site: String, itemId: String) -> Unit,
+    onOpenEmbyTitle: (sourceId: Long, itemId: String) -> Unit,
 ) {
     var showImport by remember { mutableStateOf(false) }
     var showSort by remember { mutableStateOf(false) }
@@ -730,7 +712,10 @@ private fun IosMainShell(
                             state.network.subscriptions,
                             state.network.sources.map { it.id },
                             backdrop,
-                            state.network::removeAll,
+                            { ids ->
+                                state.network.removeAll(ids)
+                                state.collections.removeSources(ids)
+                            },
                         )
                     }
                     if (musicHomeBar && homeKind != null) {
@@ -869,6 +854,8 @@ private fun IosMainShell(
                             onOpenFavorite = { favorite ->
                                 if (favorite.kind == FavoriteKind.VodTitle) {
                                     onOpenVodTitle(favorite.siteKey, favorite.target)
+                                } else if (favorite.kind == FavoriteKind.EmbyTitle) {
+                                    onOpenEmbyTitle(favorite.sourceId, favorite.target)
                                 } else state.library.firstOrNull { it.path == favorite.target }?.let { media ->
                                     state.play(media)
                                     onOpenPlayer()

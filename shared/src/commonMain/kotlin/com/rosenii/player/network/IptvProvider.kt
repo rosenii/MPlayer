@@ -45,9 +45,7 @@ class IptvProvider(
     private suspend fun read(): List<LiveChannel> {
         val raw = parseObjectOrNull(live.raw)
         val inline = raw?.let { IptvParser.parseInline(it.toString(), ungroupedLabel) }.orEmpty()
-        val pasted = raw?.str("content")?.takeIf { it.isNotBlank() }
-        // Pasted text: Android keeps it in `content`, the shared subscription parser as the raw text itself.
-            ?: live.raw.takeIf { raw == null && SubscriptionContent.playlist(it) }
+        val pasted = SubscriptionContent.pastedPlaylist(live)
         val parsed = inline.ifEmpty { IptvParser.parse(pasted ?: download(live.url.trim()), ungroupedLabel) }
         val list = parsed.mapNotNull { channel ->
             val urls = channel.urls.filter(platform::canPlay)

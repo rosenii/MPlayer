@@ -19,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -43,9 +45,6 @@ data class AudioSong(
     /** Only carries what a card shows; its uri is a unique list key (the real stream is resolved when played). */
     val entry: MediaEntry,
 )
-
-/** A resolved stream of a plugin song. */
-data class PluginMedia(val url: String, val headers: Map<String, String>)
 
 class MusicPluginException(message: String) : Exception(message)
 
@@ -131,18 +130,44 @@ object MusicPluginEngine {
     /** One page of a plugin's search; [isEnd] is the plugin saying there is no further page. */
     data class SearchPage(val songs: List<AudioSong>, val isEnd: Boolean)
 
+    /**
+     * Runs one call of the client shared with iOS on the plugin of [source]. This object only supplies the engine
+     * ([runtime]) and the script.
+     */
+    private suspend fun <T> shared(
+        source: AudioSource,
+        timeoutMs: Long,
+        trace: StringBuilder? = null,
+        block: suspend (MusicFreeClient, MusicFreeClient.Source) -> T,
+    ): T {
+        val script = withContext(Dispatchers.IO) { scriptOf(source) }
+        val client = MusicFreeClient(runtime(timeoutMs, trace)) { download(it.trim()) }
+        return try {
+            block(client, MusicFreeClient.Source(source.key, script))
+        } catch (e: IllegalStateException) {
+            // CancellationException is an IllegalStateException too.
+            if (e is CancellationException) throw e
+            throw MusicPluginException(e.message ?: "插件执行失败")
+        } catch (e: IllegalArgumentException) {
+            throw MusicPluginException("插件返回的数据无效")
+        }
+    }
+
+    private fun runtime(timeoutMs: Long, trace: StringBuilder?) = MusicFreeRuntime { script, method, args ->
+        val job = currentCoroutineContext()[Job]
+        withContext(Dispatchers.IO) {
+            val call = MusicFreeInvocation.call(method, args)
+            Json.parseToJsonElement(runGuarded(script, call, timeoutMs, trace) { job?.isActive != false })
+        }
+    }
+
+    private fun itemOf(raw: String): JsonObject =
+        runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: JsonObject(emptyMap())
+
     /** Searches page [page] (1-based) of [source] for [query]; throws [MusicPluginException] with a readable reason when the plugin cannot. */
     suspend fun search(source: AudioSource, query: String, page: Int = 1): SearchPage {
-        val job = currentCoroutineContext()[Job]
-        return withContext(Dispatchers.IO) {
-            val script = scriptOf(source)
-            val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                "Promise.resolve(p.search(" + JSONObject.quote(query) + ", " + page + ", 'music')).then(done, fail); } " +
-                "catch (e) { fail(e); } })();"
-            val payload = runGuarded(script, call, SEARCH_TIMEOUT_MS) { job?.isActive != false }
-            val isEnd = payload.trimStart().startsWith("{") && JSONObject(payload).optBoolean("isEnd", false)
-            SearchPage(parseSongs(source, payload), isEnd)
-        }
+        val found = shared(source, SEARCH_TIMEOUT_MS) { client, plugin -> client.search(plugin, query, page) }
+        return SearchPage(found.songs.mapNotNull { songFrom(source, JSONObject(it.raw.toString())) }, found.end)
     }
 
     /** Calls the plugin's [method] with [args] (JavaScript source); null when the plugin does not have it. */
@@ -437,10 +462,8 @@ object MusicPluginEngine {
      * The levels tried in order: just [quality] when the user switched one song to a level, else the default level
      * ([preferred], from Settings) first and the nearest other levels as fallbacks.
      */
-    private fun qualityOrder(quality: String?, preferred: String): String {
-        val order = if (quality != null && quality in QUALITY_LEVELS) listOf(quality) else NetMusicQuality.fallbackOrder(preferred)
-        return order.joinToString(prefix = "[", postfix = "]") { JSONObject.quote(it) }
-    }
+    private fun qualityOrder(quality: String?, preferred: String): List<String> =
+        if (quality != null && quality in QUALITY_LEVELS) listOf(quality) else NetMusicQuality.fallbackOrder(preferred).toList()
 
     /**
      * Resolves the stream of [song] (at [quality] when given); null when the plugin has none for it.
@@ -513,39 +536,17 @@ object MusicPluginEngine {
     }
 
     private suspend fun resolveItem(song: AudioSong, quality: String?, preferred: String): PluginMedia? {
-        val job = currentCoroutineContext()[Job]
-        return withContext(Dispatchers.IO) {
-            val script = scriptOf(song.source)
-            val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                "var item = " + song.raw + "; item.platform = p.platform || item.platform; " + ITEM_REPAIR + " var first; var qs = " + qualityOrder(quality, preferred) + "; " +
-                "var step = function(i){ " +
-                "if (typeof p.getMediaSource !== 'function') { return done(item.url ? { url: item.url } : null); } " +
-                "if (i >= qs.length) { return first ? fail(first) : done(null); } " +
-                "Promise.resolve(p.getMediaSource(item, qs[i])).then(function(r){ " +
-                "if (r && r.url) { done(r); } else { step(i + 1); } " +
-                "}, function(e){ first = first || e; console.warn('getMediaSource ' + qs[i] + ': ' + (e && e.message || e)); step(i + 1); }); }; " +
-                "step(0); } catch (e) { fail(e); } })();"
-            val trace = StringBuilder()
-            val payload = try {
-                runGuarded(script, call, RESOLVE_TIMEOUT_MS, trace) { job?.isActive != false }
-            } catch (e: MusicPluginException) {
-                AppLog.playback("音源取链失败：${song.source.name}《${song.title}》", "${e.message}\n$trace")
-                throw e
+        val trace = StringBuilder()
+        val media = try {
+            shared(song.source, RESOLVE_TIMEOUT_MS, trace) { client, plugin ->
+                client.media(plugin, itemOf(song.raw), qualityOrder(quality, preferred))
             }
-            if (payload == "null") {
-                AppLog.playback("音源没有返回链接：${song.source.name}《${song.title}》", trace.toString())
-                return@withContext null
-            }
-            val o = JSONObject(payload)
-            val url = o.optString("url").trim()
-            if (url.isEmpty()) return@withContext null
-            val headers = LinkedHashMap<String, String>()
-            o.optJSONObject("headers")?.let { h ->
-                h.keys().forEach { k -> headers[k] = h.optString(k) }
-            }
-            o.optString("userAgent").takeIf { it.isNotBlank() }?.let { headers["User-Agent"] = it }
-            PluginMedia(url, headers)
+        } catch (e: MusicPluginException) {
+            AppLog.playback("音源取链失败：${song.source.name}《${song.title}》", "${e.message}\n$trace")
+            throw e
         }
+        if (media == null) AppLog.playback("音源没有返回链接：${song.source.name}《${song.title}》", trace.toString())
+        return media
     }
 
     /**
@@ -553,34 +554,8 @@ object MusicPluginEngine {
      * the plugin has no lyrics for it. A plugin without `getLyric` may still hand lyrics along on the item itself
      * (`rawLrc`, or `lrc` as text or as an address). A failing plugin is "no lyrics", never an error for the player.
      */
-    suspend fun lyric(source: AudioSource, raw: String): String? {
-        val job = currentCoroutineContext()[Job]
-        return withContext(Dispatchers.IO) {
-            val item = runCatching { JSONObject(raw) }.getOrNull() ?: JSONObject()
-            pluginLyrics(
-                itemRawLrc = item.optString("rawLrc"),
-                itemLrc = item.optString("lrc"),
-                itemTranslation = item.optString("translation"),
-                ask = {
-                    val payload = try {
-                        val script = scriptOf(source)
-                        val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                            "var item = " + (if (item.length() > 0) raw else "{}") + "; item.platform = p.platform || item.platform; " +
-                            "if (typeof p.getLyric !== 'function') { return done(null); } " +
-                            "Promise.resolve(p.getLyric(item)).then(done, fail); } catch (e) { fail(e); } })();"
-                        runGuarded(script, call, LYRIC_TIMEOUT_MS) { job?.isActive != false }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        "null"
-                    }
-                    val answer = if (payload == "null") null else runCatching { JSONObject(payload) }.getOrNull()
-                    answer?.let { PluginLyricAnswer(it.optString("rawLrc"), it.optString("lrc"), it.optString("translation")) }
-                },
-                download = { download(it.trim()) },
-            )
-        }
-    }
+    suspend fun lyric(source: AudioSource, raw: String): String? =
+        shared(source, LYRIC_TIMEOUT_MS) { client, plugin -> client.lyric(plugin, itemOf(raw)) }
 
     /**
      * One page (1-based) of the comments of the song whose own item is [raw] (the plugin's `getMusicComments`);
@@ -621,27 +596,12 @@ object MusicPluginEngine {
      * The cover address a plugin knows for the song whose own item is [raw] (its `getMusicInfo`), for songs whose
      * search result carried none; null when it has none.
      */
-    suspend fun artwork(source: AudioSource, raw: String): String? {
-        val job = currentCoroutineContext()[Job]
-        return withContext(Dispatchers.IO) {
-            try {
-                val script = scriptOf(source)
-                val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                    "var item = " + raw + "; item.platform = p.platform || item.platform; " +
-                    "if (typeof p.getMusicInfo !== 'function') { return done(null); } " +
-                    "Promise.resolve(p.getMusicInfo(item)).then(done, fail); } catch (e) { fail(e); } })();"
-                val payload = runGuarded(script, call, LYRIC_TIMEOUT_MS) { job?.isActive != false }
-                if (payload == "null") {
-                    null
-                } else {
-                    JSONObject(payload).optString("artwork").trim().takeIf { it.startsWith("http") || it.startsWith("//") }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-        }
+    suspend fun artwork(source: AudioSource, raw: String): String? = try {
+        shared(source, LYRIC_TIMEOUT_MS) { client, plugin -> client.artwork(plugin, itemOf(raw)) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** [SearchSongInfo.siteKey] / favorite site key of a song of [source]: tells it apart from the VOD sites' bind keys. */
@@ -1027,16 +987,6 @@ object MusicPluginEngine {
             return ByteArray(clean.length / 2) { i -> clean.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
         }
     }
-
-    /**
-     * Aggregating plugins (e.g. netease-source) keep the platform's own id in `item._src.<platform>`; an item that lost
-     * it (an old favorite, a trimmed copy) has no candidate source and fails at once. The platform and id are also in
-     * `item.id` ("netease_123"), so the missing part is rebuilt from it. The item's shape goes to the failure trace.
-     */
-    private const val ITEM_REPAIR =
-        "if (!item._src || typeof item._src !== 'object') { var __m = /^([A-Za-z]+)_(\\d+)\$/.exec(String(item.id || '')); " +
-            "if (__m) { item._src = {}; item._src[__m[1]] = { id: __m[2] }; item._srcOrder = [__m[1]]; console.warn('item 缺少 _src，已按 id 补全'); } } " +
-            "console.warn('item id=' + item.id + ' title=' + item.title + ' _src=' + (item._src ? Object.keys(item._src).join('|') : 'none')); "
 
     /** `done` / `fail` for a call: they hand the answer (as JSON) or the error text to the app. */
     private const val UNSUPPORTED = "__unsupported__"

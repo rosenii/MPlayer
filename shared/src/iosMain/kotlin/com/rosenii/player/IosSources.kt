@@ -2,6 +2,7 @@
 
 package com.rosenii.player
 
+import com.rosenii.player.network.EmbyFeaturedPick
 import androidx.compose.runtime.Composable
 import com.rosenii.player.network.EmbyDetail
 import com.rosenii.player.network.EmbyHome
@@ -139,6 +140,8 @@ private object IosBrowseCache : BrowseCache {
     }
 
     override suspend fun clearPages(source: String) {
+        // A refresh also picks the big cover again, as on Android.
+        EmbyFeaturedPick.clear(source)
         homes.remove(source)
         val prefix = "$source\n"
         children.keys.removeAll { it.startsWith(prefix) }
