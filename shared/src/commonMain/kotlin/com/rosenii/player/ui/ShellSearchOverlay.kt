@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
+import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.search_label
 import com.rosenii.player.resources.search_label_home
