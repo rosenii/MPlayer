@@ -64,7 +64,7 @@ private class AndroidMusicSearchData(
     sourceItem = { SearchSourceItem(it.key, it.name) },
 ) {
     override suspend fun searchSitePage(site: VodSiteEntry, query: String, page: Int): MusicSearchHits {
-        val songs = siteSongs(network, site, query, page)
+        val songs = withContext(Dispatchers.IO) { siteSongs(network.providerFor(site), site, query, page) }
         return MusicSearchHits(songs.map { SearchResultSong(it.entry, it.coverUrl, it) }, hasMore = true)
     }
 

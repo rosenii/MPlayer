@@ -24,28 +24,28 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
 
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
+    /** The script of [source] as listed by [AudioSources]. */
+    suspend fun load(source: AudioSource): Source {
+        val url = source.plugin.url
+        val script = if (url.isBlank()) source.subscriptionAddress else {
+            require(SubscriptionContent.remote(url))
+            fetch(url)
+        }
+        require(script.isNotBlank() && script.length <= 4_194_304)
+        return Source(source.key, script)
+    }
+
     suspend fun search(source: Source, query: String, page: Int): Page {
         require(query.isNotBlank() && page > 0)
         val payload = runtime.invoke(source.script, "search", buildJsonArray { add(query.trim()); add(page); add("music") })
         check((payload as? JsonPrimitive)?.contentOrNull != MusicFreeInvocation.UNSUPPORTED) { "Plugin cannot search" }
         val data = payload as? JsonArray ?: (payload as? JsonObject)?.get("data") as? JsonArray ?: JsonArray(emptyList())
         val songs = data.filterIsInstance<JsonObject>().mapNotNull { raw ->
-            val id = raw.text("id") ?: return@mapNotNull null
-            val title = raw.text("title") ?: raw.text("name") ?: id
-            val key = "${source.key}:$id"
-            val entry = MediaEntry(id = key.hashCode().toLong(), uri = "audiosrc:$key", fileName = title, title = title,
-                artist = raw.text("artist")?.takeIf { it != "null" }, album = raw.text("album")?.takeIf { it != "null" },
-                durationMs = ((raw.text("duration")?.toDoubleOrNull() ?: 0.0) * 1000).toLong().coerceAtLeast(0L),
-                dateAddedMs = 0, sizeBytes = 0, mimeType = null, folderPath = "", folderName = "", isVideo = false,
-                artwork = coverUrl(raw.text("artwork")))
-            Song(id, entry, raw)
+            val (id, entry) = pluginSongEntry(source.key, "", raw) ?: return@mapNotNull null
+            Song(id, entry.copy(artwork = pluginCoverUrl(raw.text("artwork").orEmpty())), raw)
         }.distinctBy { it.id }
         return Page(songs, songs.isEmpty() || (payload as? JsonObject)?.text("isEnd") == "true")
     }
-
-    private fun coverUrl(value: String?): String? = value?.trim()
-        ?.takeIf { it.startsWith("http") || it.startsWith("//") }
-        ?.let { if (it.startsWith("//")) "https:$it" else it }
 
     /** Lyrics of the song whose own item is [item] (with the plugin's translation), or null when there are none. */
     suspend fun lyric(source: Source, item: JsonObject): String? = pluginLyrics(
@@ -71,7 +71,7 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
     /** The cover the plugin's `getMusicInfo` knows for [item]; null when it has none. */
     suspend fun artwork(source: Source, item: JsonObject): String? =
         (runtime.invoke(source.script, "getMusicInfo", buildJsonArray { add(item) }) as? JsonObject)
-            ?.let { coverUrl(it.text("artwork")) }
+            ?.let { pluginCoverUrl(it.text("artwork").orEmpty()) }
 
     /** The stream of [item] at the first of [qualities] the plugin has; null when it has none. */
     suspend fun media(source: Source, item: JsonObject, qualities: List<String>): PluginMedia? {
@@ -90,9 +90,11 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
     }
 
     /** The stream address only, for players that take no request headers. */
-    suspend fun resolve(source: Source, song: Song, quality: String = "standard"): String {
+    suspend fun resolve(source: Source, song: Song, quality: String = "standard"): String = resolve(source, song.raw, quality)
+
+    suspend fun resolve(source: Source, item: JsonObject, quality: String = "standard"): String {
         val order = listOf(quality) + listOf("standard", "high", "low", "super").filter { it != quality }
-        val url = media(source, song.raw, order)?.url ?: error("Missing stream")
+        val url = media(source, item, order)?.url ?: error("Missing stream")
         require(SubscriptionContent.remote(url))
         return url
     }

@@ -10,7 +10,6 @@ import com.rosenii.player.AppLog
 import com.whl.quickjs.android.QuickJSLoader
 import com.whl.quickjs.wrapper.JSCallFunction
 import com.whl.quickjs.wrapper.QuickJSContext
-import com.rosenii.player.library.MediaEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.withPermit
@@ -20,6 +19,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
@@ -30,20 +31,6 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.security.SecureRandom
-
-/** One song found by a music-source (MusicFree) plugin; [raw] is the plugin's own item, handed back to it to resolve the stream. */
-data class AudioSong(
-    val source: AudioSource,
-    val id: String,
-    val title: String,
-    val artist: String?,
-    val album: String?,
-    val coverUrl: String?,
-    val durationMs: Long,
-    val raw: String,
-    /** Only carries what a card shows; its uri is a unique list key (the real stream is resolved when played). */
-    val entry: MediaEntry,
-)
 
 class MusicPluginException(message: String) : Exception(message)
 
@@ -148,7 +135,7 @@ object MusicPluginEngine {
     /** Searches page [page] (1-based) of [source] for [query]; throws [MusicPluginException] with a readable reason when the plugin cannot. */
     suspend fun search(source: AudioSource, query: String, page: Int = 1): SearchPage {
         val found = shared(source, SEARCH_TIMEOUT_MS) { client, plugin -> client.search(plugin, query, page) }
-        return SearchPage(found.songs.mapNotNull { songFrom(source, JSONObject(it.raw.toString())) }, found.end)
+        return SearchPage(found.audioSongs(source), found.end)
     }
 
     /** Runs a browsing call of the catalog shared with iOS on the plugin of [source]. */
@@ -300,7 +287,7 @@ object MusicPluginEngine {
     )
 
     private fun songsOf(source: AudioSource, items: List<kotlinx.serialization.json.JsonObject>): List<AudioSong> =
-        items.mapNotNull { songFrom(source, JSONObject(it.toString())) }.distinctBy { it.id }
+        items.mapNotNull { audioSongOf(source, it) }.distinctBy { it.id }
 
     /** Quality levels a MusicFree plugin understands, lowest to highest. */
     val QUALITY_LEVELS = listOf("low", "standard", "high", "super", "lossless")
@@ -435,48 +422,18 @@ object MusicPluginEngine {
 
     /** Rebuilds a favorited song: from the plugin's own item when it was kept, else from what a favorite shows. */
     fun songFromFavorite(source: AudioSource, id: String, title: String, artist: String?, coverUrl: String?, extra: String): AudioSong {
-        val item = runCatching { JSONObject(extra) }.getOrNull()
-            ?: JSONObject().put("id", id).put("title", title).also { o ->
-                artist?.let { o.put("artist", it) }
-                coverUrl?.let { o.put("artwork", it) }
+        val bare = buildJsonObject {
+            put("id", id)
+            put("title", title)
+        }
+        val item = runCatching { Json.parseToJsonElement(extra) as? JsonObject }.getOrNull()
+            ?: buildJsonObject {
+                put("id", id)
+                put("title", title)
+                artist?.let { put("artist", it) }
+                coverUrl?.let { put("artwork", it) }
             }
-        return songFrom(source, item) ?: songFrom(source, JSONObject().put("id", id).put("title", title))!!
-    }
-
-    /** One plugin item as a song; null when it has no id. */
-    private fun songFrom(source: AudioSource, o: JSONObject): AudioSong? {
-        val id = o.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: return null
-        val title = o.optString("title").ifBlank { o.optString("name") }.ifBlank { id }
-        val artist = o.optString("artist").takeIf { it.isNotBlank() && it != "null" }
-        val album = o.optString("album").takeIf { it.isNotBlank() && it != "null" }
-        val cover = o.optString("artwork").trim().takeIf { it.startsWith("http") || it.startsWith("//") }
-            ?.let { if (it.startsWith("//")) "https:$it" else it }
-        val durationMs = (o.optDouble("duration", 0.0) * 1000).toLong().coerceAtLeast(0L)
-        return AudioSong(
-            source = source,
-            id = id,
-            title = title,
-            artist = artist,
-            album = album,
-            coverUrl = cover,
-            durationMs = durationMs,
-            raw = o.toString(),
-            entry = MediaEntry(
-                id = "${source.key}:$id".hashCode().toLong(),
-                uri = "audiosrc:${source.key}:$id",
-                fileName = title,
-                title = title,
-                artist = artist,
-                album = album,
-                durationMs = durationMs,
-                dateAddedMs = 0L,
-                sizeBytes = 0L,
-                mimeType = null,
-                folderPath = source.name,
-                folderName = source.name,
-                isVideo = false,
-            ),
-        )
+        return audioSongOf(source, item) ?: audioSongOf(source, bare)!!
     }
 
     /** The plugin's script: downloaded once per address (kept in memory), or the pasted text of its subscription. */

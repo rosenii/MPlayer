@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
@@ -18,36 +17,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
-import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.network.EmbyBackend
-import com.rosenii.player.network.EmbyImageType
 import com.rosenii.player.network.AudioSong
 import com.rosenii.player.network.PluginSheet
 import com.rosenii.player.network.AudioSource
-import com.rosenii.player.network.EmbyItem
 import com.rosenii.player.network.MusicPluginEngine
 import com.rosenii.player.network.VodSiteEntry
-import com.rosenii.player.network.bindKey
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-
-/**
- * One search result of a bound music site, dressed as a local music entry so that it goes through the very same
- * cards ([MediaRowCard] / [MediaGridCard]). [entry] only carries what a card shows; its uri is a unique list key
- * (the real stream is resolved when the song is played), [item] is the site's own result.
- */
-@Immutable
-data class NetworkSong(
-    val site: VodSiteEntry,
-    val item: EmbyItem,
-    val entry: MediaEntry,
-    val coverUrl: String?,
-)
 
 /** The state of the picked music source (MusicFree plugin) while the music page is searched. */
 sealed interface AudioSearch {
@@ -93,44 +73,14 @@ class MusicNetworkSearch(
 
 val LocalMusicNetworkSearch = compositionLocalOf<MusicNetworkSearch?> { null }
 
-/** One page of a site's search. */
-internal suspend fun siteSongs(network: MusicNetworkSearch, site: VodSiteEntry, query: String, page: Int): List<NetworkSong> {
-    val provider = network.providerFor(site)
-    val items = withContext(Dispatchers.IO) { provider.searchPage(query, page) }
-    return items.map { songOf(site, provider, it) }.distinctBy { it.entry.uri }
-}
-
-private fun songOf(site: VodSiteEntry, provider: EmbyBackend, item: EmbyItem): NetworkSong {
-    val artist = item.officialRating?.takeIf { it.isNotBlank() } ?: item.genres.firstOrNull()?.takeIf { it.isNotBlank() }
-    return NetworkSong(
-        site = site,
-        item = item,
-        entry = MediaEntry(
-            id = item.id.hashCode().toLong(),
-            uri = "netsearch:${site.bindKey}:${item.id}",
-            fileName = item.name,
-            title = item.name,
-            artist = artist,
-            album = null,
-            durationMs = item.runtimeMs,
-            dateAddedMs = 0L,
-            sizeBytes = 0L,
-            mimeType = null,
-            folderPath = site.name,
-            folderName = site.name,
-            isVideo = false,
-        ),
-        coverUrl = provider.imageUrl(item, EmbyImageType.Primary),
-    )
-}
-
 /** The cover of a network song, drawn like a local one (same placeholder) but loaded through its site. */
 internal fun networkArtwork(song: NetworkSong, provider: EmbyBackend): @Composable (Modifier, Dp, Dp) -> Unit =
     { modifier, cornerRadius, iconSize ->
-        if (song.coverUrl == null) {
+        val cover = song.coverUrl
+        if (cover == null) {
             MediaArtwork(uri = null, isVideo = false, modifier = modifier, cornerRadius = cornerRadius, iconSize = iconSize)
         } else {
-            EmbyImage(provider = provider, url = song.coverUrl, modifier = modifier, cornerRadius = cornerRadius, iconSize = iconSize)
+            EmbyImage(provider = provider, url = cover, modifier = modifier, cornerRadius = cornerRadius, iconSize = iconSize)
         }
     }
 

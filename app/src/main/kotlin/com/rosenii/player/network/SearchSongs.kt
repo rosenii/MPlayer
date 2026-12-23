@@ -146,6 +146,5 @@ object SearchSongs {
     fun find(url: String?): SearchSongInfo? = url?.let { LazySong.infoOf(it) ?: byUrl[keyOf(it)] }
 
     /** The artist line shown for a search result (same choice as the result cards). */
-    fun artistOf(item: EmbyItem): String? =
-        item.officialRating?.takeIf { it.isNotBlank() } ?: item.genres.firstOrNull()?.takeIf { it.isNotBlank() }
+    fun artistOf(item: EmbyItem): String? = com.rosenii.player.ui.siteArtistOf(item)
 }
