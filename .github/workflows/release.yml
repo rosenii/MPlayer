@@ -203,7 +203,8 @@ jobs:
       MIUIX_REF: ${{ needs.miuix.outputs.sha }}
       MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
     name: iOS unsigned IPA
-    runs-on: macos-15
+    # Repository variable IOS_RUNNER overrides the image without editing this file.
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-26' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
