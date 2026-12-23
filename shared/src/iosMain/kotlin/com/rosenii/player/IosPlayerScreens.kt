@@ -417,80 +417,83 @@ fun IosPlayerScreen(
                 ),
             )
         }
-        GlassIconDropdownMenu(
-            show = showMore,
-            onDismissRequest = { showMore = false },
-            anchor = moreAnchor,
-            anchorContent = {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(if (musicLayout) ButtonIconSize else PlayerChromeIconSize),
+        // GlassIconDropdownMenu is a BoxScope extension; PlayerTheme's content is not a BoxScope.
+        Box(modifier = Modifier.fillMaxSize()) {
+            GlassIconDropdownMenu(
+                show = showMore,
+                onDismissRequest = { showMore = false },
+                anchor = moreAnchor,
+                anchorContent = {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.More.toImageVector(),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(if (musicLayout) ButtonIconSize else PlayerChromeIconSize),
+                    )
+                },
+                entries = moreEntries,
+                backdrop = backdrop,
+                visuals = visuals,
+                collapseOnSelection = false,
+            )
+            if (musicLayout) {
+                GlassIconDropdownMenu(
+                    show = showSpeed,
+                    onDismissRequest = { showSpeed = false },
+                    anchor = speedAnchor,
+                    anchorContent = {
+                        Text(text = playerSpeedLabel(playback.speed), color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    },
+                    entries = choiceEntries(IosSpeeds.map(::playerSpeedLabel), speeds) {
+                        playback.setSpeed(IosSpeeds[it])
+                        showSpeed = false
+                    },
+                    backdrop = backdrop,
+                    visuals = visuals,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    collapseOnSelection = true,
                 )
-            },
-            entries = moreEntries,
-            backdrop = backdrop,
-            visuals = visuals,
-            collapseOnSelection = false,
-        )
-        if (musicLayout) {
-            GlassIconDropdownMenu(
-                show = showSpeed,
-                onDismissRequest = { showSpeed = false },
-                anchor = speedAnchor,
-                anchorContent = {
-                    Text(text = playerSpeedLabel(playback.speed), color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                },
-                entries = choiceEntries(IosSpeeds.map(::playerSpeedLabel), speeds) {
-                    playback.setSpeed(IosSpeeds[it])
-                    showSpeed = false
-                },
-                backdrop = backdrop,
-                visuals = visuals,
-                horizontalAlignment = Alignment.CenterHorizontally,
-                collapseOnSelection = true,
-            )
-            val playMode = playback.playMode.toSharedPlayMode()
-            GlassIconDropdownMenu(
-                show = showMode,
-                onDismissRequest = { showMode = false },
-                anchor = modeAnchor,
-                anchorContent = {
-                    Icon(
-                        imageVector = playMode.icon,
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(SleepTimerIconSize),
-                    )
-                },
-                entries = choiceEntries(PlayMode.entries.map { it.label() }, playMode.ordinal) {
-                    playback.playMode = PlayMode.entries[it].toIosPlayMode()
-                    showMode = false
-                },
-                backdrop = backdrop,
-                visuals = visuals,
-                horizontalAlignment = Alignment.CenterHorizontally,
-                collapseOnSelection = true,
-            )
-            GlassIconDropdownMenu(
-                show = showSleep,
-                onDismissRequest = { showSleep = false },
-                anchor = sleepAnchor,
-                anchorContent = {
-                    Icon(
-                        imageVector = MiuixIcons.Symbol.Timer.toImageVector(),
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(SleepTimerIconSize),
-                    )
-                },
-                entries = sleepTimerEntries(labels, sleepMenu),
-                backdrop = backdrop,
-                visuals = visuals,
-                horizontalAlignment = Alignment.CenterHorizontally,
-                collapseOnSelection = true,
-            )
+                val playMode = playback.playMode.toSharedPlayMode()
+                GlassIconDropdownMenu(
+                    show = showMode,
+                    onDismissRequest = { showMode = false },
+                    anchor = modeAnchor,
+                    anchorContent = {
+                        Icon(
+                            imageVector = playMode.icon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(SleepTimerIconSize),
+                        )
+                    },
+                    entries = choiceEntries(PlayMode.entries.map { it.label() }, playMode.ordinal) {
+                        playback.playMode = PlayMode.entries[it].toIosPlayMode()
+                        showMode = false
+                    },
+                    backdrop = backdrop,
+                    visuals = visuals,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    collapseOnSelection = true,
+                )
+                GlassIconDropdownMenu(
+                    show = showSleep,
+                    onDismissRequest = { showSleep = false },
+                    anchor = sleepAnchor,
+                    anchorContent = {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Timer.toImageVector(),
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(SleepTimerIconSize),
+                        )
+                    },
+                    entries = sleepTimerEntries(labels, sleepMenu),
+                    backdrop = backdrop,
+                    visuals = visuals,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    collapseOnSelection = true,
+                )
+            }
         }
 
         SleepCustomDialog(
