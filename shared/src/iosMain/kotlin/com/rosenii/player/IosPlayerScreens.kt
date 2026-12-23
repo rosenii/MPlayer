@@ -1,11 +1,12 @@
 package com.rosenii.player
 
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import com.rosenii.player.ui.VideoTitleRow
 import com.rosenii.player.ui.VideoTopActions
 import com.rosenii.player.ui.PlaylistSideButton
+import com.rosenii.player.ui.PlaylistEntry
+import com.rosenii.player.ui.VideoPlaylist
+import com.rosenii.player.ui.VideoPlaylistMenu
+import com.rosenii.player.ui.neighbor
 import com.rosenii.player.ui.VideoBottomActions
 import com.rosenii.player.ui.VideoVolumePanel
 import androidx.compose.animation.core.animateDpAsState
@@ -530,35 +531,17 @@ fun IosPlayerScreen(
                     collapseOnSelection = true,
                 )
             if (!musicLayout) {
-                GlassIconDropdownMenu(
+                VideoPlaylistMenu(
                     show = showPlaylist,
+                    playlist = rememberVideoQueue(playback),
                     onDismissRequest = { showPlaylist = false },
-                    anchor = playlistAnchor,
-                    anchorContent = {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.ExpandList.toImageVector(),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
+                    onSelect = { entry ->
+                        showPlaylist = false
+                        entry.key.toIntOrNull()?.let(playback::playIndex)
                     },
-                    entries = listOf(
-                        DropdownEntry(
-                            playback.queue.mapIndexed { index, item ->
-                                DropdownItem(
-                                    text = item.title,
-                                    selected = index == playback.currentIndex,
-                                    onClick = {
-                                        showPlaylist = false
-                                        playback.playIndex(index)
-                                    },
-                                )
-                            },
-                        ),
-                    ),
+                    anchor = playlistAnchor,
                     backdrop = backdrop,
                     visuals = visuals,
-                    collapseOnSelection = true,
                 )
             }
             if (musicLayout) {
@@ -825,6 +808,17 @@ private fun IosPlayerProgress(
     }
 }
 
+/** The video playlist panel's view of the player queue; rows are keyed by their position. */
+@Composable
+private fun rememberVideoQueue(playback: PlayerController): VideoPlaylist =
+    remember(playback.queue, playback.currentIndex) {
+        VideoPlaylist(
+            title = "",
+            entries = playback.queue.mapIndexed { index, item -> PlaylistEntry(index.toString(), item.title) },
+            currentKey = playback.currentIndex.toString(),
+        )
+    }
+
 @Composable
 private fun IosVideoPlayerContent(
     state: IosAppState,
@@ -885,6 +879,7 @@ private fun IosVideoPlayerContent(
     }
     val live = track.live
     val hasPlaylist = live == null && playback.queue.size > 1
+    val videoQueue = rememberVideoQueue(playback)
     val fixedIntroMs = state.playbackSettings.skipIntroSec * 1000L
     val fixedOutroMs = state.playbackSettings.skipOutroSec * 1000L
     val introStartMs = track.skipIntroStartMs ?: 0L
@@ -1026,15 +1021,15 @@ private fun IosVideoPlayerContent(
                     if (live != null) {
                         Spacer(Modifier.size(PlayerSeekButtonSize))
                     } else {
-                        val target = playback.currentIndex + if (forward) 1 else -1
+                        val target = videoQueue.neighbor(if (forward) 1 else -1)?.key?.toInt()
                         PlaylistSideButton(
                             forward = forward,
-                            enabled = target in playback.queue.indices,
+                            enabled = target != null,
                             backdrop = null,
                             solid = false,
                             onClick = {
                                 interaction++
-                                if (target in playback.queue.indices) playback.playIndex(target)
+                                if (target != null) playback.playIndex(target)
                             },
                         )
                     }

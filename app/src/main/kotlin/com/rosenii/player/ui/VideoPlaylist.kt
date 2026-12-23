@@ -1,6 +1,5 @@
 package com.rosenii.player.ui
 
-import androidx.compose.runtime.Immutable
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.network.EmbyBackend
@@ -11,39 +10,6 @@ import com.rosenii.player.network.RemoteEntry
 import com.rosenii.player.network.RemoteMediaKind
 import com.rosenii.player.network.RemoteProvider
 import com.rosenii.player.network.mediaKind
-
-/** One row of the video player's playlist. [key] is unique inside its list (a URI, a path or an item id). */
-@Immutable
-data class PlaylistEntry(
-    val key: String,
-    val title: String,
-    val subtitle: String? = null,
-)
-
-/** What switching to a [PlaylistEntry] should play. */
-data class PlaylistTarget(
-    val url: String,
-    val title: String,
-    val startMs: Long = 0L,
-    val durationMs: Long = 0L,
-    /** Emby item id, so watch progress keeps being written back after switching episodes. */
-    val embyItemId: String? = null,
-)
-
-/**
- * The videos next to the one that is playing: the files of its folder, or the episodes of its season / play
- * line. Videos are played one at a time, so this is only the list the player offers, not the Media3 queue.
- * [resolve] turns a row into something playable (network sources may need a request for the URL).
- */
-@Immutable
-data class VideoPlaylist(
-    val title: String,
-    val entries: List<PlaylistEntry>,
-    val currentKey: String,
-    /** Source id of a real Emby server, so switching episodes re-arms the watch-progress report; null otherwise. */
-    val embySourceId: Long? = null,
-    val resolve: suspend (PlaylistEntry) -> PlaylistTarget?,
-)
 
 /** The other videos of the folder a library video lives in; null when it is alone there. */
 fun localVideoPlaylist(library: MediaLibrary, uri: String, history: PlaybackHistory): VideoPlaylist? {

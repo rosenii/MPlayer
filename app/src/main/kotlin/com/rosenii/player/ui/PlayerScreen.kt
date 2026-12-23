@@ -139,7 +139,6 @@ import com.rosenii.player.network.EmbySkipMarkers
 import com.rosenii.player.network.LiveSession
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
-import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import com.rosenii.player.player.VideoColor
 import com.rosenii.player.player.ChannelMode
@@ -1035,31 +1034,15 @@ private fun PlayerContent(
             showSpeedMenu = false
         }
     }
-    // The playlist is a glass dropdown anchored on the icon after the title; the playing video is the selected row.
+    // Picking a row, the skip buttons, the swipe and the end of a video all go through this.
     val selectPlaylistEntry by rememberUpdatedState(onPlaylistSelect)
-    val playlistEntries = remember(playlist) {
-        listOf(
-            DropdownEntry(
-                playlist?.entries.orEmpty().map { entry ->
-                    DropdownItem(
-                        text = entry.title,
-                        selected = entry.key == playlist?.currentKey,
-                        onClick = {
-                            showPlaylist = false
-                            selectPlaylistEntry(entry)
-                        },
-                    )
-                },
-            ),
-        )
-    }
     // With several videos in the playlist the centre skip buttons switch video instead of seeking 10 s.
-    val playlistIndex = playlist?.let { pl -> pl.entries.indexOfFirst { it.key == pl.currentKey } } ?: -1
+    val playlistIndex = playlist?.currentIndex ?: -1
     val playlistNav = playlist != null && playlist.entries.size > 1 && !isLive
-    val playlistHasPrev = playlistNav && playlistIndex > 0
-    val playlistHasNext = playlistNav && playlistIndex in 0 until (playlist?.entries?.lastIndex ?: 0)
+    val playlistHasPrev = playlistNav && playlist?.neighbor(-1) != null
+    val playlistHasNext = playlistNav && playlist?.neighbor(1) != null
     fun switchPlaylist(step: Int) {
-        val target = playlist?.entries?.getOrNull(playlistIndex + step) ?: return
+        val target = playlist?.neighbor(step) ?: return
         touch()
         selectPlaylistEntry(target)
     }
@@ -1069,12 +1052,7 @@ private fun PlayerContent(
         val step = if (up) 1 else -1
         val list = playlist
         if (playlistNav && list != null) {
-            if (playlistIndex < 0) {
-                null
-            } else {
-                list.entries.getOrNull(playlistIndex + step)
-                    ?.let { VideoSwitchTarget(it.title, playlistIndex + step + 1, list.entries.size) }
-            }
+            list.neighbor(step)?.let { VideoSwitchTarget(it.title, playlistIndex + step + 1, list.entries.size) }
         } else if ((up && player.hasNextMediaItem()) || (!up && player.hasPreviousMediaItem())) {
             val index = if (up) player.nextMediaItemIndex else player.previousMediaItemIndex
             VideoSwitchTarget(player.getMediaItemAt(index).mediaMetadata.title?.toString().orEmpty(), index + 1, player.mediaItemCount)
@@ -1168,10 +1146,9 @@ private fun PlayerContent(
         if (!playbackEnded || !playlistNav || list == null || confirmedMusic != false || mediaUri == endHandledUri) {
             return@LaunchedEffect
         }
-        val entries = list.entries
         val next = when (videoMode) {
-            VideoPlayMode.RepeatAll -> entries.getOrNull((playlistIndex + 1) % entries.size)
-            VideoPlayMode.Shuffle -> entries.filterIndexed { index, _ -> index != playlistIndex }.randomOrNull()
+            VideoPlayMode.RepeatAll -> list.nextWrapped()
+            VideoPlayMode.Shuffle -> list.randomOther()
             else -> null
         } ?: return@LaunchedEffect
         endHandledUri = mediaUri
@@ -2308,22 +2285,17 @@ private fun PlayerContent(
                     visuals = popupVisuals,
                     collapseOnSelection = true,
                 )
-                GlassIconDropdownMenu(
-                    show = showPlaylist && playlist != null,
+                VideoPlaylistMenu(
+                    show = showPlaylist,
+                    playlist = playlist,
                     onDismissRequest = { showPlaylist = false },
-                    anchor = playlistAnchor,
-                    anchorContent = {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.ExpandList.toImageVector(),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
+                    onSelect = { entry ->
+                        showPlaylist = false
+                        selectPlaylistEntry(entry)
                     },
-                    entries = playlistEntries,
+                    anchor = playlistAnchor,
                     backdrop = uiBackdrop,
                     visuals = popupVisuals,
-                    collapseOnSelection = true,
                 )
                 GlassIconDropdownMenu(
                     show = showMoreMenu,

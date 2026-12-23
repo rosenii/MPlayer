@@ -1,35 +1,17 @@
 package com.rosenii.player.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.core.Animatable
-import top.yukonga.miuix.kmp.glass.GlassMotion
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,11 +19,9 @@ import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,7 +54,6 @@ import com.rosenii.player.ui.pages.rememberNetworkPageState
 import com.rosenii.player.ui.pages.HomeSearchResults
 import com.rosenii.player.ui.pages.SearchResults
 import com.rosenii.player.ui.pages.SUBTAB_SITES
-import com.rosenii.player.ui.pages.SearchResultsTopGap
 import com.rosenii.player.ui.pages.SubscriptionSearchResults
 import com.rosenii.player.ui.pages.subscriptionSearchGroups
 import com.rosenii.player.ui.pages.SettingsPage
@@ -84,37 +63,25 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
-import top.yukonga.miuix.kmp.glass.GlassNavigationItem
-import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Help
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
-import top.yukonga.miuix.kmp.utils.springAnimateToPage
-import kotlinx.coroutines.launch
 
 /**
  * Main shell: glass top bar + page content + floating glass navigation bar with a round search
@@ -185,8 +152,6 @@ fun MainShell(
     /** Opens the player page; the button itself is the expansion source. */
     onOpenPlayer: () -> Unit,
 ) {
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
 
     // Records the page content so the glass bars can sample it.
@@ -199,17 +164,7 @@ fun MainShell(
     val visibleDestinations = remember(layout.navHomeVisible, layout.navBrowseVisible, layout.navNetworkVisible) {
         Destination.entries.filter { layout.navVisible(it) }
     }
-    var selected by rememberSaveable { mutableIntStateOf(visibleDestinations.first().ordinal) }
-    // Tabs are pages of a pager so a bottom-bar switch slides left/right with miuix's pager spring.
-    // `selected` moves immediately (bar highlight, title), the pager catches up with the spring.
-    val pagerState = rememberPagerState(initialPage = selected, pageCount = { Destination.entries.size })
-    val pagerScope = rememberCoroutineScope()
-    val selectTab: (Int) -> Unit = { index ->
-        if (index != selected) {
-            selected = index
-            pagerScope.launch { pagerState.springAnimateToPage(index) }
-        }
-    }
+    val tabs = rememberShellTabs(visibleDestinations)
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
     // Navigation keeps the result list composed for the expansion, but the keyboard must go away.
@@ -241,11 +196,7 @@ fun MainShell(
         if (!proUnlocked && networkState.tab == 1) networkState.selectTab(0)
     }
 
-    val destination = Destination.entries[selected]
-    // A tab hidden while selected (e.g. a restored state) falls back to the first visible one.
-    LaunchedEffect(visibleDestinations, selected) {
-        if (destination !in visibleDestinations) selectTab(visibleDestinations.first().ordinal)
-    }
+    val destination = tabs.destination
     // A page (Music, ...) set as Home replaces the Home tab: it brings its own top bar, and has no search.
     // M Pro feature: without Pro the regular Home shows and the long-press menu stays closed.
     val homeKind = homePages.active.takeIf { proUnlocked }
@@ -277,36 +228,10 @@ fun MainShell(
     // navigation bar's round button give theirs up.
     val musicHomeBar = homeTabIsPage && homeKind == LibraryKind.Music && nowPlaying != null && !nowPlaying.isVideo
     val coverMode = searchAvailable && nowPlaying != null && !musicHomeBar
-    // Browsing down the list folds that bar into the spinning cover beside the navigation bar; scrolling back restores it.
-    var barCollapsed by remember { mutableStateOf(false) }
-    LaunchedEffect(musicHomeBar) { if (!musicHomeBar) barCollapsed = false }
-    val coverInNavBar = !musicHomeBar || barCollapsed
-    // The navigation bar animates its trailing button with this same spring, so the two move as one.
-    val barCollapse = animateFloatAsState(
-        targetValue = if (musicHomeBar && barCollapsed) 1f else 0f,
-        animationSpec = GlassMotion.navShowHide(),
-        label = "musicBarCollapse",
-    )
-    val collapseThreshold = with(LocalDensity.current) { 24.dp.toPx() }
-    val barScrollConnection = remember(collapseThreshold) {
-        object : NestedScrollConnection {
-            // Distance dragged in one direction; turning around starts over, so a jittery finger does not flicker.
-            private var travel = 0f
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                // Only what the list really scrolled under the finger: not flings, not pulls past an edge.
-                if (source == NestedScrollSource.UserInput && consumed.y != 0f) {
-                    if (travel * consumed.y < 0f) travel = 0f
-                    travel += consumed.y
-                    if (travel <= -collapseThreshold) barCollapsed = true
-                    if (travel >= collapseThreshold) barCollapsed = false
-                }
-                return Offset.Zero
-            }
-        }
-    }
+    // Browsing down the list folds that bar into the spinning cover beside the navigation bar.
+    val musicBar = rememberShellMusicBar(musicHomeBar)
     val openSearch: () -> Unit = {
-        searchTarget = selected
+        searchTarget = destination.ordinal
         searchKindName = if (homeTabIsPage) homeKind?.name else null
         searchExpanded = true
     }
@@ -356,14 +281,6 @@ fun MainShell(
     }
     val homeLayout = remember(layout) { layout.copy(fileLayout = layout.layoutFor(ViewPage.Home)) }
 
-    val navLabels = visibleDestinations.map { stringResource(it.labelRes) }
-    val navItems = remember(navLabels, visibleDestinations) {
-        visibleDestinations.mapIndexed { i, d -> GlassNavigationItem(d.icon, navLabels[i]) }
-    }
-    val searchDescription = stringResource(R.string.action_search)
-    val nowPlayingDescription = stringResource(R.string.now_playing_open)
-    val searchIcon = MiuixIcons.Symbol.Search.toImageVector()
-
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier
@@ -371,68 +288,26 @@ fun MainShell(
                 .graphicsLayer { alpha = searchBarAlpha.value }
                 .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
             topBar = {
-                if (!homeTabIsPage) GlassTopAppBar(
-                    title = stringResource(destination.labelRes),
+                if (!homeTabIsPage) ShellTopBar(
+                    destination = destination,
                     isContentScrolled = contentUnderTopBar.value,
                     contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = true,
-                    style = style,
-                    // On the Network page the search button that audio playback displaced sits at the top left.
+                    sortAnchor = sortAnchor,
+                    onSort = if (viewPage != null) ({ showSortMenu = true }) else null,
+                    onOpenSearch = if (coverMode) openSearch else null,
+                    network = ShellNetworkActions(
+                        addAnchor = networkState.addAnchor,
+                        onAdd = {
+                            if (networkState.tab == 1) networkState.openSubscriptionAdd() else networkState.showAddMenu = true
+                        },
+                        moreAnchor = networkState.moreAnchor,
+                        onMore = { networkState.showMoreMenu = true },
+                    ),
                     // The Help button (AI search prompts for 订阅源) is always there on the Network page.
-                    navigationIcon = {
-                        if (destination == Destination.Network) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                GlassIconButton(onClick = { showAiSearchHelp = true }) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Symbol.Help.toImageVector(),
-                                        contentDescription = stringResource(R.string.network_help),
-                                        modifier = Modifier.size(28.dp),
-                                        tint = MiuixTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                if (coverMode) {
-                                    Spacer(Modifier.width(4.dp))
-                                    GlassIconButton(onClick = openSearch) {
-                                        Icon(
-                                            imageVector = searchIcon,
-                                            contentDescription = searchDescription,
-                                            modifier = Modifier.size(28.dp),
-                                            tint = MiuixTheme.colorScheme.onSurface,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    actions = {
-                        val showSort = viewPage != null
-                        if (showSort) {
-                            PageSortButton(sortAnchor) { showSortMenu = true }
-                            if (destination == Destination.Network) Spacer(Modifier.width(4.dp))
-                        }
-                        if (coverMode && destination != Destination.Network) {
-                            if (showSort) Spacer(Modifier.width(4.dp))
-                            GlassIconButton(onClick = openSearch) {
-                                Icon(
-                                    imageVector = searchIcon,
-                                    contentDescription = searchDescription,
-                                    modifier = Modifier.size(28.dp),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                        if (destination == Destination.Network) {
-                            com.rosenii.player.ui.pages.NetworkAddButton(networkState.addAnchor) {
-                                if (networkState.tab == 1) networkState.openSubscriptionAdd() else networkState.showAddMenu = true
-                            }
-                            Spacer(Modifier.width(4.dp))
-                            com.rosenii.player.ui.pages.NetworkMoreButton(networkState.moreAnchor) {
-                                networkState.showMoreMenu = true
-                            }
-                        }
-                    },
+                    onNetworkHelp = { showAiSearchHelp = true },
                     bottomContent = {
                         if (destination == Destination.Network) {
                             val tabSurface = if (contentUnderTopBar.value) 1f else 0f
@@ -442,19 +317,32 @@ fun MainShell(
                                 }, selectSubTab = { networkState.subTab = it })
                         }
                     },
-            material = AppGlass.buttonMaterial(),
-            stroke = AppGlass.buttonStroke(),
-            buttonShadow = AppGlass.buttonShadow(),
-            buttonShape = AppGlass.buttonShape(),
-        )
+                )
             },
             bottomBar = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = navigationGutter()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                ShellBottomBar(
+                    backdrop = backdrop,
+                    destinations = visibleDestinations,
+                    selected = destination,
+                    onSelect = tabs::select,
+                    // The spinning cover is always available while audio plays, including Network / Settings.
+                    nowPlaying = nowPlaying,
+                    searchAvailable = searchAvailable,
+                    showTrailing = musicBar.coverInNavBar,
+                    onOpenPlayer = onOpenPlayer,
+                    onOpenSearch = openSearch,
+                    // Only once a page was set as Home: without one there is nothing to switch between.
+                    homeSwitchEnabled = proUnlocked && homePages.pages.isNotEmpty(),
+                    onSwitchHome = { showHomeSwitcher = true },
+                    coverModifier = {
+                        Modifier.navTransitionSource(
+                            route = Route.Player,
+                            cornerRadius = GlassNavigationBarDefaults.Height * 0.5f,
+                            containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                            shape = CircleShape,
+                            sourceKey = "now-playing-cover",
+                        )
+                    },
                 ) {
                     // Select mode of the Network page: the action capsules float right above the navigation bar. The
                     // list's bottom padding follows this bar's height, so its last rows stay reachable.
@@ -482,90 +370,16 @@ fun MainShell(
                             onSearch = openSearch,
                             onPlaylists = onOpenPlaylists,
                             stacked = true,
-                            modifier = Modifier.collapseIntoCover { barCollapse.value },
+                            modifier = musicBar.barModifier,
                         )
                     }
-                    GlassNavigationBar(
-                        items = navItems,
-                        selectedIndex = visibleDestinations.indexOf(destination).coerceAtLeast(0),
-                        onSelect = { selectTab(visibleDestinations[it].ordinal) },
-                        backdrop = backdrop,
-                        modifier = Modifier.fillMaxWidth().navFirstItemLongPress(
-                            // Only once a page was set as Home: without one there is nothing to switch between.
-                            enabled = proUnlocked && homePages.pages.isNotEmpty() && visibleDestinations.first() == Destination.Home,
-                            itemCount = navItems.size,
-                            hasTrailingAction = coverInNavBar && (nowPlaying != null || searchAvailable),
-                            onLongPress = { showHomeSwitcher = true },
-                        ),
-                        style = style,
-                        // The spinning cover is always available while audio plays, including Network / Settings.
-                        trailingAction = if (!coverInNavBar) null else if (nowPlaying != null) ({
-                            GlassIconButton(
-                                onClick = onOpenPlayer,
-                                backdrop = backdrop,
-                                size = GlassNavigationBarDefaults.Height,
-                                style = style,
-                                shadow = AppGlass.shadow(GlassShadows.Float),
-                                modifier = Modifier.navTransitionSource(
-                                    route = Route.Player,
-                                    cornerRadius = GlassNavigationBarDefaults.Height * 0.5f,
-                                    containerColor = MiuixTheme.colorScheme.surfaceContainer,
-                                    shape = CircleShape,
-                                    sourceKey = "now-playing-cover",
-                                ),
-            stroke = AppGlass.buttonStroke(),
-            material = AppGlass.buttonMaterial(),
-            shape = AppGlass.shape((GlassNavigationBarDefaults.Height) / 2),
-        ) {
-                                SpinningCover(
-                                    nowPlaying = nowPlaying,
-                                    size = GlassNavigationBarDefaults.Height - 14.dp,
-                                    contentDescription = nowPlayingDescription,
-                                )
-                            }
-                        }) else if (searchAvailable) ({
-                            GlassIconButton(
-                                onClick = openSearch,
-                                backdrop = backdrop,
-                                size = GlassNavigationBarDefaults.Height,
-                                style = style,
-                                shadow = AppGlass.shadow(GlassShadows.Float),
-            stroke = AppGlass.buttonStroke(),
-            material = AppGlass.buttonMaterial(),
-            shape = AppGlass.shape((GlassNavigationBarDefaults.Height) / 2),
-        ) {
-                                Icon(
-                                    imageVector = searchIcon,
-                                    contentDescription = searchDescription,
-                                    modifier = Modifier.size(28.dp),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }) else null,
-            stroke = AppGlass.navStroke(),
-            shadow = AppGlass.shadow(top.yukonga.miuix.kmp.material.GlassShadows.Float),
-            material = AppGlass.navMaterial(),
-            shape = AppGlass.shapePercent(50),
-        )
                 }
             },
         ) { innerPadding ->
-            val barScroll = if (musicHomeBar) Modifier.nestedScroll(barScrollConnection) else Modifier
-            Box(modifier = Modifier.fillMaxSize().then(barScroll).layerBackdrop(backdrop)) {
+            Box(modifier = Modifier.fillMaxSize().then(musicBar.contentModifier).layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                        // Switching is driven by the bottom bar only; no swipe between tabs.
-                        userScrollEnabled = false,
-                        verticalAlignment = Alignment.Top,
-                        flingBehavior = PagerDefaults.flingBehavior(
-                            state = pagerState,
-                            snapAnimationSpec = PagerNavigationSpringSpec,
-                        ),
-                        key = { it },
-                    ) { page ->
-                        when (Destination.entries[page]) {
+                    ShellPager(tabs) { page ->
+                        when (page) {
                             Destination.Home -> if (homeKind != null) {
                                 // The page's own top bar carries the search button only while the bottom one is the cover button.
                                 androidx.compose.runtime.CompositionLocalProvider(LocalMusicHomeBar provides musicHomeBar) {
@@ -694,7 +508,7 @@ fun MainShell(
             onSelect = { kind ->
                 showHomeSwitcher = false
                 onSelectHomePage(kind)
-                selectTab(Destination.Home.ordinal)
+                tabs.select(Destination.Home)
             },
         )
 
@@ -736,33 +550,14 @@ fun MainShell(
         // The 订阅源 search has the same tabbed header.
         val subscriptionSearch = searchTarget == Destination.Network.ordinal
         val tabbedSearch = homeMusicSearch != null || subscriptionSearch
-        GlassSearchOverlay(
+        ShellSearchOverlay(
             expanded = searchExpanded,
             onDismissRequest = { searchExpanded = false },
-            label = stringResource(
-                when {
-                    subscriptionSearch -> R.string.subscription_search_label
-                    searchTarget != Destination.Home.ordinal -> R.string.search_label
-                    searchKindName == LibraryKind.Videos.name -> R.string.search_label_videos
-                    searchKindName == LibraryKind.Music.name -> R.string.search_label_music
-                    searchKindName != null -> R.string.search_label
-                    else -> R.string.search_label_home
-                },
-            ),
-            scrollMaterialThreshold = if (tabbedSearch) Dp.Unspecified else SearchResultsTopGap,
-            scrollOffset = {
-                if (tabbedSearch) {
-                    0f
-                } else if (searchList.firstVisibleItemIndex > 0) {
-                    Float.MAX_VALUE
-                } else {
-                    searchList.firstVisibleItemScrollOffset.toFloat()
-                }
-            },
+            target = Destination.entries[searchTarget],
+            kind = LibraryKind.entries.firstOrNull { it.name == searchKindName },
+            list = searchList,
             blurEnabled = blurEnabled,
-            style = style,
-            searchIcon = searchIcon,
-            closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+            tabbed = tabbedSearch,
         ) { query ->
             val searchKind = LibraryKind.entries.firstOrNull { it.name == searchKindName }
             if (subscriptionSearch) {
@@ -826,28 +621,3 @@ fun MainShell(
         }
     }
 }
-
-/**
- * Shrinks the floating player bar into the spot of the cover button at the right end of the navigation bar below it
- * ([progress] 0 = shown, 1 = gone). The bar keeps its layout height, so the list above never jumps; once gone it is
- * not placed, so it takes no touches.
- */
-private fun Modifier.collapseIntoCover(progress: () -> Float): Modifier = this
-    .layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
-        layout(placeable.width, placeable.height) {
-            if (progress() < 0.99f) placeable.place(0, 0)
-        }
-    }
-    .graphicsLayer {
-        val p = progress().coerceIn(0f, 1f)
-        val coverRadius = GlassNavigationBarDefaults.Height.toPx() / 2f
-        transformOrigin = TransformOrigin(if (size.width > 0f) 1f - coverRadius / size.width else 1f, 0.5f)
-        scaleX = 1f - 0.84f * p
-        scaleY = scaleX
-        // From this bar's centre to the cover's: half this bar, the 12 dp gap, half the navigation bar.
-        translationY = p * (size.height / 2f + 12.dp.toPx() + coverRadius)
-        alpha = (1f - 1.25f * p).coerceAtLeast(0f)
-        // Keeps the glass buttons' shadows from being clipped by an offscreen layer while fading.
-        compositingStrategy = CompositingStrategy.ModulateAlpha
-    }
