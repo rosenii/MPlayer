@@ -4,12 +4,6 @@ import android.content.Context
 import org.json.JSONArray
 
 /**
- * Identity of a site across all subscriptions: the owning subscription's id plus the site's own toggle id.
- * Unlike [VodSiteEntry.name] it does not change when another site takes the same display name ("_1" suffix).
- */
-val VodSiteEntry.bindKey: String get() = "$subscriptionId|${site.toggleId}"
-
-/**
  * The sites bound to the music page (Music → More → Bind music sites). Their search results are listed
  * under the local ones whenever the music page is searched. Only the keys are stored; the sites themselves
  * are looked up again in the subscriptions on every search, so a removed / switched-off site just drops out.
@@ -66,7 +60,5 @@ class DiscoverVideoBinding(context: Context, prefsName: String = "discover_video
 }
 
 /** The bound sites that still exist and are switched on, in subscription order. Reads storage: call off the main thread. */
-fun resolveBoundSites(context: Context, keys: Set<String>): List<VodSiteEntry> {
-    if (keys.isEmpty()) return emptyList()
-    return VodAggregate.sites(SubscriptionStore(context).load()).filter { it.bindKey in keys }
-}
+fun resolveBoundSites(context: Context, keys: Set<String>): List<VodSiteEntry> =
+    if (keys.isEmpty()) emptyList() else VodAggregate.bound(SubscriptionStore(context).load(), keys)

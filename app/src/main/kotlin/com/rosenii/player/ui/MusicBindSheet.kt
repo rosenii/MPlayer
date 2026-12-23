@@ -13,25 +13,22 @@ import com.rosenii.player.network.ShelfSource
 import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.allShelfSources
-import com.rosenii.player.ui.pages.BindSiteGroup
+import com.rosenii.player.ui.pages.BindRow
 import com.rosenii.player.ui.pages.BindSiteItem
 import com.rosenii.player.ui.pages.MusicSiteBindSheet
+import com.rosenii.player.ui.pages.toBindGroups
+import com.rosenii.player.ui.pages.toBindRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.blur.Backdrop
 
 private const val AUDIO_PREFIX = "audio|"
 
-private class BindItem(val item: BindSiteItem, val groupId: String, val groupName: String)
-
-private fun ShelfSource.toBindItem(): BindItem = when (this) {
-    is ShelfSource.Site -> BindItem(BindSiteItem(key, name), "${entry.subscriptionId}", entry.source)
-    is ShelfSource.Iptv -> BindItem(BindSiteItem(key, name, "IPTV"), "${entry.subscriptionId}", entry.source)
-    is ShelfSource.Audio -> BindItem(BindSiteItem(key, name), source.key.substringBefore(':'), source.subscriptionName)
+private fun ShelfSource.toRow(): BindRow = when (this) {
+    is ShelfSource.Site -> entry.toBindRow()
+    is ShelfSource.Iptv -> BindRow(BindSiteItem(key, name, "IPTV"), "${entry.subscriptionId}", entry.source)
+    is ShelfSource.Audio -> BindRow(BindSiteItem(key, name), source.key.substringBefore(':'), source.subscriptionName)
 }
-
-private fun List<BindItem>.toGroups(): List<BindSiteGroup> =
-    groupBy { it.groupId }.values.map { group -> BindSiteGroup(group.first().groupName, group.map { it.item }) }
 
 /** Reads the bindable sources for the shared [MusicSiteBindSheet] and confirms the choice with a toast. */
 @Composable
@@ -44,7 +41,7 @@ fun MusicBindSheet(
     radio: Boolean = false,
 ) {
     val context = LocalContext.current
-    var items by remember { mutableStateOf<List<BindItem>?>(null) }
+    var items by remember { mutableStateOf<List<BindRow>?>(null) }
 
     // Read afresh every time the sheet opens, so subscriptions edited meanwhile show up.
     LaunchedEffect(show) {
@@ -56,7 +53,7 @@ fun MusicBindSheet(
             } else {
                 VodAggregate.sites(SubscriptionStore(context).load()).map { ShelfSource.Site(it) }
             }
-            sources.map { it.toBindItem() }
+            sources.map { it.toRow() }
         }
     }
 
@@ -64,8 +61,8 @@ fun MusicBindSheet(
     MusicSiteBindSheet(
         show = show,
         backdrop = backdrop,
-        groups = remember(split) { split?.second?.toGroups() },
-        audioGroups = remember(split) { split?.first?.toGroups().orEmpty() },
+        groups = remember(split) { split?.second?.toBindGroups() },
+        audioGroups = remember(split) { split?.first?.toBindGroups().orEmpty() },
         boundKeys = boundKeys,
         radio = radio,
         onDismiss = onDismiss,

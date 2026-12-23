@@ -22,6 +22,12 @@ data class VodSiteEntry(
     val subscriptionId: Long = 0L,
 )
 
+/**
+ * Identity of a site across all subscriptions: the owning subscription's id plus the site's own toggle id.
+ * Unlike [VodSiteEntry.name] it does not change when another site takes the same display name ("_1" suffix).
+ */
+val VodSiteEntry.bindKey: String get() = "$subscriptionId|${site.toggleId}"
+
 /** An IPTV list as shown in the IPTV tab. */
 data class VodLiveEntry(
     val name: String,
@@ -72,6 +78,10 @@ object VodAggregate {
             }
         }
     }
+
+    /** The sites whose [bindKey] is in [keys] and that still exist and are switched on. */
+    fun bound(subscriptions: List<Subscription>, keys: Set<String>): List<VodSiteEntry> =
+        if (keys.isEmpty()) emptyList() else sites(subscriptions).filter { it.bindKey in keys }
 
     fun lives(subscriptions: List<Subscription>): List<VodLiveEntry> {
         var order = 0L

@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import com.rosenii.player.network.VodSiteEntry
+import com.rosenii.player.network.bindKey
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.music_bind_button
 import com.rosenii.player.resources.music_bind_empty
@@ -51,6 +53,15 @@ data class BindSiteItem(val key: String, val name: String, val summary: String? 
 
 @Immutable
 data class BindSiteGroup(val name: String, val items: List<BindSiteItem>)
+
+/** One tickable row and the subscription it is listed under. */
+class BindRow(val item: BindSiteItem, val groupId: String, val groupName: String)
+
+fun VodSiteEntry.toBindRow(): BindRow = BindRow(BindSiteItem(bindKey, name), "$subscriptionId", source)
+
+/** Rows of one subscription together, subscriptions in the order they first appear. */
+fun List<BindRow>.toBindGroups(): List<BindSiteGroup> =
+    groupBy { it.groupId }.values.map { group -> BindSiteGroup(group.first().groupName, group.map { it.item }) }
 
 /**
  * 绑定音乐站点, shared by both platforms: a subscription menu, the tickable sites of the chosen one (ticks are kept

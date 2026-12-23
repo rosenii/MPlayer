@@ -41,50 +41,30 @@ import com.rosenii.player.network.MusicFreeClient
 import com.rosenii.player.network.MusicPlugin
 import com.rosenii.player.network.Subscription
 import com.rosenii.player.network.SubscriptionContent
-import com.rosenii.player.network.VodSite
 import com.rosenii.player.network.pluginKey
-import com.rosenii.player.network.toggleId
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.pages.BindSiteGroup
-import com.rosenii.player.ui.pages.BindSiteItem
+import com.rosenii.player.ui.pages.toBindGroups
+import com.rosenii.player.ui.pages.toBindRow
+import com.rosenii.player.network.VodAggregate
+import com.rosenii.player.network.VodSiteEntry
+import com.rosenii.player.network.bindKey
 import com.rosenii.player.ui.pages.SearchResultSong
 import com.rosenii.player.ui.pages.SearchSourceItem
 import com.rosenii.player.ui.pages.SharedMusicSearchResults
 import kotlinx.coroutines.launch
 
-/** One bound VOD site of the music page. */
-data class IosBoundSite(
-    val key: String,
-    val site: VodSite,
-    val subscriptionName: String,
-) {
-    val name: String get() = site.name.ifBlank { site.key }
-}
+/** Spider (`csp_`) sites run only on Android, so they can be neither bound nor searched here. */
+private val VodSiteEntry.searchableOnIos: Boolean
+    get() = site.api.isNotBlank() && !site.api.startsWith("csp_", true)
 
-/** All usable VOD sites for the bind sheet, grouped by subscription (after the shared parser has filled entries). */
-fun IosAppState.musicBindGroups(): List<BindSiteGroup> {
-    val groups = ArrayList<BindSiteGroup>()
-    for (subscription in network.subscriptions.entries.filter { it.enabled }.sortedBy { it.id }) {
-        val items = subscription.sites.filterNot { it.toggleId in subscription.disabledSites }.mapNotNull { site ->
-            if (site.api.isBlank() || site.api.startsWith("csp_", true)) return@mapNotNull null
-            val key = "${subscription.id}|${site.toggleId}"
-            BindSiteItem(key = key, name = site.name.ifBlank { site.key })
-        }
-        if (items.isNotEmpty()) groups += BindSiteGroup(subscription.name, items)
-    }
-    return groups
-}
+/** All usable VOD sites for the bind sheet, grouped by subscription. */
+fun IosAppState.musicBindGroups(): List<BindSiteGroup> =
+    VodAggregate.sites(network.subscriptions.entries).filter { it.searchableOnIos }.map { it.toBindRow() }.toBindGroups()
 
 /** The bound sites that still exist and are switched on. */
-fun IosAppState.boundSites(): List<IosBoundSite> = buildList {
-    for (subscription in network.subscriptions.entries.filter { it.enabled }.sortedBy { it.id }) {
-        for (site in subscription.sites) {
-            if (site.toggleId in subscription.disabledSites || site.api.isBlank()) continue
-            val key = "${subscription.id}|${site.toggleId}"
-            if (key in boundSiteKeys) add(IosBoundSite(key, site, subscription.name))
-        }
-    }
-}
+fun IosAppState.boundSites(): List<VodSiteEntry> =
+    VodAggregate.bound(network.subscriptions.entries, boundSiteKeys).filter { it.searchableOnIos }
 
 /** Enabled MusicFree plugins of enabled subscriptions, as the music search's 音源 results. */
 fun IosAppState.audioPlugins(): List<Pair<Subscription, MusicPlugin>> = buildList {
@@ -161,22 +141,22 @@ fun IosMusicSearchResults(
         return siblings.drop(at + 1) + siblings.take(at)
     }
     val data = remember(sites, plugins, scope, failed, lyricPlugins.size) {
-        object : PlatformMusicSearchData<IosBoundSite, Pair<Subscription, MusicPlugin>, CmsVideo, IosAudioPayload>(
+        object : PlatformMusicSearchData<VodSiteEntry, Pair<Subscription, MusicPlugin>, CmsVideo, IosAudioPayload>(
             sites = sites,
             sources = plugins,
-            siteItem = { SearchSourceItem(it.key, it.name) },
+            siteItem = { SearchSourceItem(it.bindKey, it.name) },
             sourceItem = { (subscription, plugin) ->
                 SearchSourceItem("${subscription.id}:${plugin.pluginKey}", plugin.name)
             },
         ) {
-            override suspend fun searchSitePage(site: IosBoundSite, query: String, page: Int): MusicSearchHits {
+            override suspend fun searchSitePage(site: VodSiteEntry, query: String, page: Int): MusicSearchHits {
                 val url = CmsCatalog.url(site.site.api, page, query = query)
                 val parsed = CmsCatalog.parse(state.network.fetchText(url), page)
                 val songs = parsed.videos.map { video ->
                     SearchResultSong(
                         entry = MediaEntry(
                             id = video.id.hashCode().toLong(),
-                            uri = "netsearch:${site.key}:${video.id}",
+                            uri = "netsearch:${site.bindKey}:${video.id}",
                             fileName = video.title,
                             title = video.title,
                             artist = siteArtist(video),
