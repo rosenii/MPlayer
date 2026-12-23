@@ -20,7 +20,6 @@ import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.LocalRecent
 import com.rosenii.player.library.LocalRecents
 import com.rosenii.player.library.PlaybackHistory
-import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.ui.LayoutSettings

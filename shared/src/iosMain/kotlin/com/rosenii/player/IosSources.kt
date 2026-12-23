@@ -99,16 +99,6 @@ private object IosSourceHttp : SourceHttp {
     }
 }
 
-private fun NSData.toByteArray(): ByteArray {
-    val size = length.toInt()
-    val result = ByteArray(size)
-    if (size > 0) {
-        val source = bytes ?: return result
-        source.reinterpret<ByteVar>().readBytes(size).copyInto(result)
-    }
-    return result
-}
-
 /** The browse pages' cache: kept in memory while the app runs. */
 private object IosBrowseCache : BrowseCache {
     private val items = HashMap<String, EmbyItem>()

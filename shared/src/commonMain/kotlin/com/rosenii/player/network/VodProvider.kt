@@ -436,7 +436,7 @@ class VodProvider(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notes += "parse ${hostOf(api.url)}: ${e.javaClass.simpleName} ${e.message.orEmpty()}".trim()
+                notes += "parse ${hostOf(api.url)}: ${e::class.simpleName} ${e.message.orEmpty()}".trim()
                 null
             }
             if (answer == null) continue

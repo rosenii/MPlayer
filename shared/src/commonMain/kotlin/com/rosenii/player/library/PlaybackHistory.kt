@@ -200,7 +200,7 @@ class PlaybackHistory(
         // Fold the old listening history in: same uri => one entry (listen count / artist from the old store,
         // position from this one, newest opened time wins).
         val byUri = LinkedHashMap<String, RecentPlay>()
-        current.forEach { byUri.putIfAbsent(it.uri, it) }
+        current.forEach { byUri.getOrPut(it.uri) { it } }
         parseLegacy(legacyRaw).forEach { old ->
             val existing = byUri[old.uri]
             byUri[old.uri] = if (existing == null) {
