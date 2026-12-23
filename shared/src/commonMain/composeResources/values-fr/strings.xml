@@ -201,8 +201,8 @@
     <string name="remote_loading">Chargement…</string>
     <string name="remote_retry">Réessayer</string>
     <string name="remote_play_failed">Impossible de lire ce fichier</string>
-    <string name="remote_error_invalid_address">L\'adresse du serveur n\'est pas valide</string>
-    <string name="remote_error_unauthorized">Nom d\'utilisateur ou mot de passe incorrect</string>
+    <string name="remote_error_invalid_address">L’adresse du serveur n’est pas valide</string>
+    <string name="remote_error_unauthorized">Nom d’utilisateur ou mot de passe incorrect</string>
     <string name="remote_error_forbidden">Accès refusé</string>
     <string name="remote_error_not_found">Dossier introuvable</string>
     <string name="remote_error_network">Impossible de joindre le serveur</string>
@@ -212,11 +212,11 @@
     <string name="remote_error_certificate">Impossible de vérifier le certificat du serveur</string>
     <string name="remote_trust_certificate">Faire confiance à ce certificat</string>
     <string name="remote_cert_title">Faire confiance à ce certificat ?</string>
-    <string name="remote_cert_summary">Le certificat de ce serveur n\'a pas été émis par une autorité de confiance, ce qui est courant avec les certificats auto-signés d\'un NAS. N\'y faites confiance que si l\'empreinte ci-dessous correspond à celle de votre serveur.</string>
+    <string name="remote_cert_summary">Le certificat de ce serveur n’a pas été émis par une autorité de confiance, ce qui est courant avec les certificats auto-signés d’un NAS. N’y faites confiance que si l’empreinte ci-dessous correspond à celle de votre serveur.</string>
     <string name="remote_cert_changed_summary">Le certificat ne correspond plus à celui auquel vous aviez fait confiance. Ne faites confiance au nouveau que si vous avez vous-même remplacé le certificat.</string>
     <string name="remote_cert_subject">Délivré à</string>
     <string name="remote_cert_issuer">Délivré par</string>
-    <string name="remote_cert_valid_until">Valide jusqu\'au</string>
+    <string name="remote_cert_valid_until">Valide jusqu’au</string>
     <string name="remote_cert_fingerprint">Empreinte SHA-256</string>
     <string name="remote_cert_trust">Faire confiance</string>
     <string name="remote_cert_read_failed">Impossible de lire le certificat du serveur</string>
@@ -237,15 +237,15 @@
     <string name="network_status_connected">Connecté</string>
     <string name="network_status_failed">Échec de la connexion</string>
     <string name="action_confirm">OK</string>
-    <string name="remote_error_otp_required">Ce compte nécessite un code d\'authentification à deux facteurs</string>
+    <string name="remote_error_otp_required">Ce compte nécessite un code d’authentification à deux facteurs</string>
     <string name="remote_error_password_required">Ce dossier est protégé par un mot de passe</string>
     <string name="remote_enter_code">Saisir le code</string>
     <string name="remote_enter_password">Saisir le mot de passe</string>
     <string name="remote_otp_title">Authentification à deux facteurs</string>
-    <string name="remote_otp_summary">Saisissez le code actuel de votre application d\'authentification.</string>
+    <string name="remote_otp_summary">Saisissez le code actuel de votre application d’authentification.</string>
     <string name="remote_otp_label">Code de vérification</string>
     <string name="remote_folder_password_title">Mot de passe du dossier</string>
-    <string name="remote_folder_password_summary">Saisissez le mot de passe de ce dossier. Il est conservé jusqu\'à ce que vous quittiez cette source.</string>
+    <string name="remote_folder_password_summary">Saisissez le mot de passe de ce dossier. Il est conservé jusqu’à ce que vous quittiez cette source.</string>
 
     <!-- Player gestures -->
     <string name="gesture_title">Gestes du lecteur</string>

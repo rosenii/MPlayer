@@ -4,48 +4,21 @@ import com.rosenii.player.ui.pages.resolve
 import com.rosenii.player.ui.pages.AggregateSelection
 import com.rosenii.player.ui.pages.AggregateMenu
 import com.rosenii.player.ui.pages.AggregateKind
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rosenii.player.library.formatFileSize
-import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.resources.*
-import com.rosenii.player.ui.PageHorizontalPadding
-import com.rosenii.player.ui.PageList
 import org.jetbrains.compose.resources.stringResource
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import com.rosenii.player.ui.pages.DirectUrlDialog
 import com.rosenii.player.ui.pages.SharedNetworkPage
 import com.rosenii.player.ui.ViewPage
-import com.rosenii.player.ui.pages.hasHttpHost
 import com.rosenii.player.ui.pages.subscriptionList
 import com.rosenii.player.ui.pages.ControllerListState
 import com.rosenii.player.ui.pages.rememberSiteGroupDrag
@@ -53,26 +26,23 @@ import com.rosenii.player.ui.sortedFor
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodSiteStatus
 import com.rosenii.player.network.toggleId
-import com.rosenii.player.ui.pages.NetworkTextField
 import com.rosenii.player.ui.pages.SubscriptionOverlays
 import com.rosenii.player.library.pickSubscriptionFile
 import androidx.compose.runtime.rememberCoroutineScope
-import com.rosenii.player.ui.pages.NetworkAddMenu
-import com.rosenii.player.ui.pages.NetworkMoreMenu
 import com.rosenii.player.ui.pages.NetworkKey
 import androidx.compose.foundation.layout.BoxScope
 import com.rosenii.player.ui.pages.NetworkSourceEditor
 import com.rosenii.player.ui.pages.NetworkSourceDialog
 import com.rosenii.player.ui.pages.DeleteSourceDialog
-import com.rosenii.player.network.NetworkSource
-import com.rosenii.player.network.NetworkSourceType
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlinx.coroutines.launch
+import com.rosenii.player.ui.pages.RemoteBrowserPage
+import com.rosenii.player.network.RemoteMediaKind
+import com.rosenii.player.network.mediaKind
+import platform.Foundation.NSDate
+import platform.Foundation.NSDateFormatter
+import platform.Foundation.NSDateFormatterMediumStyle
+import platform.Foundation.NSDateFormatterNoStyle
+import platform.Foundation.dateWithTimeIntervalSince1970
 
 /** Platform bindings for shared source and subscription sections. */
 @Composable
@@ -213,7 +183,7 @@ fun BoxScope.IosNetworkPage(
     }
 }
 
-/** Browses one network folder (WebDAV / Emby / OpenList). Folders push a new route; playable files build a stream queue. */
+/** iOS side of the shared [RemoteBrowserPage]: folders push a new route; playable files build a stream queue. */
 @Composable
 fun IosRemoteBrowserScreen(
     state: IosAppState,
@@ -221,195 +191,45 @@ fun IosRemoteBrowserScreen(
     path: String,
     onBack: () -> Unit,
     onOpenFolder: (String) -> Unit,
-    onOpenDetail: ((String) -> Unit)? = null,
     onOpenPlayer: () -> Unit,
 ) {
-    var entries by remember(source.id, path) { mutableStateOf<List<IosRemoteEntry>?>(null) }
-    var error by remember(source.id, path) { mutableStateOf<String?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-    var query by remember(source.id, path) { mutableStateOf("") }
-    var searching by remember(source.id, path) { mutableStateOf(false) }
-    var searchResults by remember(source.id, path) { mutableStateOf<List<IosRemoteEntry>?>(null) }
-    var searchError by remember(source.id, path) { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(source.id, path, reload) {
-        entries = null
-        error = null
-        searchResults = null
-        searchError = null
-        runCatching { listNetworkDirectory(source, path) }
-            .onSuccess { entries = it }
-            .onFailure { error = it.message ?: it.toString() }
-    }
-    IosSubPage(
-        title = source.name,
-        onBack = onBack,
-        actions = {
-            TextButton(text = stringResource(Res.string.network_refresh), onClick = { reload++ })
-        },
-    ) { padding, _, listState, scrollBehavior ->
-        PageList(listState, scrollBehavior, padding) {
-            if (source.type == IosNetworkType.Emby) {
-                item(key = "emby-search") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = PageHorizontalPadding)
-                            .padding(top = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            NetworkTextField(
-                                label = stringResource(Res.string.action_search),
-                                value = query,
-                                onValueChange = {
-                                    query = it
-                                    if (it.isBlank()) {
-                                        searchResults = null
-                                        searchError = null
-                                    }
-                                },
-                                bottomPadding = 0.dp,
-                            )
-                        }
-                        TextButton(
-                            text = stringResource(Res.string.action_search),
-                            onClick = {
-                                val term = query.trim()
-                                if (term.isNotEmpty() && !searching) {
-                                    searching = true
-                                    searchError = null
-                                    scope.launch {
-                                        runCatching { searchNetworkDirectory(source, term) }
-                                            .onSuccess { searchResults = it }
-                                            .onFailure { searchError = it.message ?: it.toString() }
-                                        searching = false
-                                    }
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-            val current = (searchResults ?: entries)?.filter { it.isDir || !state.network.subscriptions.hideNonMedia ||
-                source.type == IosNetworkType.Emby || LocalMediaTypes.isVideo(it.name) != null }
-            when {
-                error != null -> {
-                    item(key = "remote-error") {
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
-                            BasicComponent(
-                                title = stringResource(Res.string.remote_error_network),
-                                summary = error,
-                                onClick = { reload++ },
-                            )
-                        }
-                    }
-                }
-                searchError != null -> {
-                    item(key = "remote-search-error") {
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
-                            BasicComponent(
-                                title = stringResource(Res.string.remote_error_network),
-                                summary = searchError,
-                                onClick = {
-                                    val term = query.trim()
-                                    if (term.isNotBlank()) {
-                                        searching = true
-                                        searchError = null
-                                        scope.launch {
-                                            runCatching { searchNetworkDirectory(source, term) }
-                                                .onSuccess { searchResults = it }
-                                                .onFailure { searchError = it.message ?: it.toString() }
-                                            searching = false
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-                searching -> {
-                    item(key = "remote-searching") {
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
-                            BasicComponent(title = stringResource(Res.string.network_refreshing))
-                        }
-                    }
-                }
-                current == null -> {
-                    item(key = "remote-loading") {
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
-                            BasicComponent(title = stringResource(Res.string.network_refreshing))
-                        }
-                    }
-                }
-                current.isEmpty() -> {
-                    item(key = "remote-empty") {
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
-                            BasicComponent(title = stringResource(Res.string.ios_browse_empty))
-                        }
-                    }
-                }
-                else -> {
-                    item(key = "remote-spacer") { Spacer(Modifier.height(12.dp)) }
-                    val list = current
-                    val playable = list.filter { !it.isDir && it.url.isNotEmpty() }
-                    items(list, key = { it.path + "|" + it.name }) { entry ->
-                        val defaultSummary = if (entry.isDir) {
-                            stringResource(Res.string.browse_folders)
-                        } else {
-                            (if (entry.isVideo) stringResource(Res.string.media_type_video) else stringResource(Res.string.media_type_music)) +
-                                (if (entry.sizeBytes > 0L) " · " + formatFileSize(entry.sizeBytes) else "")
-                        }
-                        val rowSummary = listOfNotNull(
-                            stringResource(Res.string.emby_continue_watching).takeIf { entry.resume },
-                            entry.summary,
-                        ).joinToString(" · ").ifBlank { defaultSummary }
-                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                            BasicComponent(
-                                title = entry.name,
-                                summary = rowSummary,
-                                onClick = {
-                                    if (entry.isDir) {
-                                        onOpenFolder(entry.path)
-                                    } else if (source.type == IosNetworkType.Emby && onOpenDetail != null) {
-                                        onOpenDetail(entry.path)
-                                    } else {
-                                        val index = playable.indexOf(entry).coerceAtLeast(0)
-                                        scope.launch {
-                                            val markers = if (source.type == IosNetworkType.Emby) {
-                                                runCatching { embySkipMarkers(source, entry.path) }.getOrNull()
-                                            } else {
-                                                null
-                                            }
-                                            val tracks = playable.map {
-                                                var track = remoteIosTrack(it.url, it.name.substringBeforeLast('.', it.name), it.isVideo)
-                                                if (source.type == IosNetworkType.Emby) {
-                                                    track = track.copy(embySourceId = source.id, embyItemId = it.path)
-                                                }
-                                                if (source.type == IosNetworkType.Smb || source.type == IosNetworkType.Ftp) {
-                                                    track = track.copy(lanRequest = lanRequest(source, it.path, it.sizeBytes))
-                                                }
-                                                if (source.type == IosNetworkType.WebDav && (source.username.isNotEmpty() || source.password.isNotEmpty())) {
-                                                    track = track.copy(headers = listOf("Authorization: " + basicAuth(source.username, source.password)))
-                                                }
-                                                if (source.type == IosNetworkType.Emby && it.path == entry.path && markers != null) {
-                                                    track = track.copy(
-                                                        skipIntroStartMs = markers.introStartMs,
-                                                        skipIntroEndMs = markers.introEndMs,
-                                                        creditsStartMs = markers.creditsStartMs,
-                                                    )
-                                                }
-                                                track
-                                            }
-                                            state.playQueue(tracks, index, startMs = entry.resumePositionMs)
-                                            onOpenPlayer()
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+    val provider = remember(source) { IosRemoteProvider(source) }
+    val dateFormat = remember {
+        NSDateFormatter().apply {
+            dateStyle = NSDateFormatterMediumStyle
+            timeStyle = NSDateFormatterNoStyle
         }
     }
+    RemoteBrowserPage(
+        title = source.name,
+        sourceId = source.id,
+        provider = provider,
+        fileLayout = state.layout.layoutFor(ViewPage.Remote),
+        onBack = onBack,
+        onOpenFolder = onOpenFolder,
+        onPlay = { file, _, files, _ ->
+            // The queue holds the folder's other files of the same kind: videos with videos, music with music.
+            val queue = files.filter { it.mediaKind == file.mediaKind && it.url != null }
+            val tracks = queue.map { entry ->
+                val url = entry.url.orEmpty()
+                val track = remoteIosTrack(url, entry.name.substringBeforeLast('.', entry.name), entry.mediaKind == RemoteMediaKind.Video)
+                when {
+                    source.type == IosNetworkType.Smb || source.type == IosNetworkType.Ftp ->
+                        track.copy(lanRequest = lanRequest(source, entry.path, entry.sizeBytes))
+                    source.type == IosNetworkType.WebDav && (source.username.isNotEmpty() || source.password.isNotEmpty()) ->
+                        track.copy(headers = listOf("Authorization: " + basicAuth(source.username, source.password)))
+                    else -> track
+                }
+            }
+            state.playQueue(tracks, queue.indexOfFirst { it.path == file.path }.coerceAtLeast(0))
+            onOpenPlayer()
+        },
+        onMessage = { message, _ -> state.toast = IosToast(message) },
+        formatSize = ::formatFileSize,
+        formatDate = { dateFormat.stringFromDate(NSDate.dateWithTimeIntervalSince1970(it / 1000.0)) },
+        initialPath = path,
+        hideNonMedia = state.network.subscriptions.hideNonMedia,
+        view = state.layout.view(ViewPage.Remote),
+        onViewChange = { state.updateLayout(state.layout.withView(ViewPage.Remote, it)) },
+    )
 }

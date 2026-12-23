@@ -81,9 +81,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
-/** One picture of the viewer. [source] is a `content://` / `file://` URI of the device, or the URL of a network source's file. */
-data class ViewerImage(val title: String, val source: String)
-
 /** What the viewer shows: [images] (a folder's pictures) opened at [startIndex]. */
 class ImageViewerRequest(val images: List<ViewerImage>, val startIndex: Int)
 

@@ -34,6 +34,8 @@ data class IosRemoteEntry(
     val sizeBytes: Long = 0L,
     val url: String = "",
     val isVideo: Boolean = true,
+    val modifiedMs: Long = 0L,
+    val mimeType: String? = null,
     /** Emby overview / production year shown under the title, like Android's Emby cards. */
     val summary: String? = null,
     /** Emby Continue Watching row: the UI prefixes the localized "Continue watching" label. */
@@ -297,13 +299,15 @@ private suspend fun listWebDav(source: IosNetworkSource, url: String): List<IosR
             sizeBytes = size,
             url = if (isDir) "" else fullUrl,
             isVideo = LocalMediaTypes.isVideo(rawName) != false,
+            modifiedMs = item.modifiedMs,
+            mimeType = item.contentType,
         )
     }.sortedWith(compareBy<IosRemoteEntry> { if (it.isDir) 0 else 1 }.thenBy { it.name.lowercase() })
 }
 
-private suspend fun listEmby(source: IosNetworkSource, path: String, search: String? = null): List<IosRemoteEntry> {
+private suspend fun listEmby(source: IosNetworkSource, path: String): List<IosRemoteEntry> {
     val backend = embyBackend(source)
-    val resume = if (search == null && path.isEmpty()) {
+    val resume = if (path.isEmpty()) {
         try {
             backend.resume()
         } catch (e: CancellationException) {
@@ -315,7 +319,6 @@ private suspend fun listEmby(source: IosNetworkSource, path: String, search: Str
         emptyList()
     }
     val items = when {
-        search != null -> backend.search(search)
         // The Emby home: Continue Watching first (directly playable), then the user's libraries.
         path.isEmpty() -> (resume + backend.views()).distinctBy { it.id }
         else -> backend.children(path)
@@ -355,9 +358,11 @@ private suspend fun listEmby(source: IosNetworkSource, path: String, search: Str
     }
 }
 
-private suspend fun listOpenList(source: IosNetworkSource, path: String): List<IosRemoteEntry> {
-    val base = normalizeOpenListAddress(source.address).trimEnd('/')
-    val client = OpenListClient(
+private fun openListBase(source: IosNetworkSource) = normalizeOpenListAddress(source.address).trimEnd('/')
+
+internal fun openListClient(source: IosNetworkSource): OpenListClient {
+    val base = openListBase(source)
+    return OpenListClient(
         base = base,
         username = source.username,
         password = source.password,
@@ -376,28 +381,28 @@ private suspend fun listOpenList(source: IosNetworkSource, path: String): List<I
             OpenListHttpResponse(response.status, response.text)
         },
     )
-    val folder = if (path.isEmpty()) client.absolutePath("") else path
-    val items = try {
-        client.list(folder)
-    } catch (e: RemoteException) {
-        // The list page shows the message only.
-        throw RemoteException(e.reason, e.message ?: "OpenList: ${e.reason}", e)
-    }
-    return items.map { item ->
+}
+
+/** [path] is relative to the source root, as on Android. [client] keeps the folder passwords the user typed. */
+internal suspend fun listOpenList(source: IosNetworkSource, client: OpenListClient, path: String): List<IosRemoteEntry> {
+    val base = openListBase(source)
+    val folder = client.absolutePath(path)
+    return client.list(folder).map { item ->
         val childPath = folder.trimEnd('/') + "/" + item.name
         val sign = if (item.sign.isEmpty()) "" else "?sign=${percentEncode(item.sign)}"
         IosRemoteEntry(
             name = item.name,
-            path = childPath,
+            path = if (path.isEmpty()) item.name else "$path/${item.name}",
             isDir = item.isDirectory,
             sizeBytes = item.sizeBytes,
             url = if (item.isDirectory) "" else "$base/d${encodePath(childPath)}$sign",
             isVideo = LocalMediaTypes.isVideo(item.name) != false,
+            modifiedMs = item.modifiedMs,
         )
     }.sortedWith(compareBy<IosRemoteEntry> { if (it.isDir) 0 else 1 }.thenBy { it.name.lowercase() })
 }
 
-/** Lists the folder addressed by [path]: empty for the source root, a URL for WebDAV, an item id for Emby, a path for OpenList. */
+/** Lists the folder addressed by [path]: empty for the source root, a URL for WebDAV, an item id for Emby, a relative path for OpenList. */
 suspend fun listNetworkDirectory(source: IosNetworkSource, path: String): List<IosRemoteEntry> = when (source.type) {
     IosNetworkType.WebDav -> listWebDav(
         source,
@@ -410,12 +415,8 @@ suspend fun listNetworkDirectory(source: IosNetworkSource, path: String): List<I
     )
     IosNetworkType.Smb, IosNetworkType.Ftp -> listLan(source, path)
     IosNetworkType.Emby -> listEmby(source, path)
-    IosNetworkType.OpenList -> listOpenList(source, path)
+    IosNetworkType.OpenList -> listOpenList(source, openListClient(source), path)
 }
-
-/** Searches an Emby source (the only network source with server-side search); other types return an empty list. */
-suspend fun searchNetworkDirectory(source: IosNetworkSource, query: String): List<IosRemoteEntry> =
-    if (source.type == IosNetworkType.Emby && query.isNotBlank()) listEmby(source, "", query) else emptyList()
 
 suspend fun embySkipMarkers(source: IosNetworkSource, itemId: String): SkipMarkers? =
     embyBackend(source).skipMarkers(itemId)
