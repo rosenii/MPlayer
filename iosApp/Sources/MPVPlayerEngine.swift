@@ -36,7 +36,9 @@ private final class MPVVideoView: UIView {
         super.layoutSubviews()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        metalLayer.frame = bounds
+        // Bounds and position rather than frame: the layer may carry a zoom transform.
+        metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
+        metalLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
         CATransaction.commit()
     }
 }
@@ -54,6 +56,7 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
     private var currentEntry: Int64 = -1          // main thread only
     private var eventEntry: Int64 = -1            // events queue only
     private var lastPositionMs: Int64 = -1000     // events queue only
+    private var lastBufferedMs: Int64 = -1        // events queue only
     private var videoSuspended = false
 
     private override init() {
@@ -89,14 +92,50 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
         for (name, value) in options { mpv_set_option_string(handle, name, value) }
         guard mpv_initialize(handle) >= 0 else { mpv_terminate_destroy(handle); return nil }
         mpv_stream_cb_add_ro(handle, LANStreams.scheme, nil, lanStreamOpen)
-        for name in ["time-pos", "duration"] { mpv_observe_property(handle, 0, name, MPV_FORMAT_DOUBLE) }
+        for name in ["time-pos", "duration", "demuxer-cache-time"] { mpv_observe_property(handle, 0, name, MPV_FORMAT_DOUBLE) }
         for name in ["pause", "paused-for-cache", "seeking", "eof-reached"] { mpv_observe_property(handle, 0, name, MPV_FORMAT_FLAG) }
-        mpv_observe_property(handle, 0, "track-list", MPV_FORMAT_NONE)
+        for name in ["track-list", "video-params"] { mpv_observe_property(handle, 0, name, MPV_FORMAT_NONE) }
         mpv = handle
         mpv_set_wakeup_callback(handle, { context in
             Unmanaged<MPVPlayerEngine>.fromOpaque(context!).takeUnretainedValue().drain()
         }, Unmanaged.passUnretained(self).toOpaque())
         return handle
+    }
+
+    // MARK: - PlayerVideoOutput
+
+    func setLandscape(landscape: Bool) {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let mask: UIInterfaceOrientationMask = landscape ? .landscapeRight : .portrait
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+    }
+
+    func setTransform(scale: Float, offsetX: Float, offsetY: Float) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        view.metalLayer.setAffineTransform(
+            CGAffineTransform(a: CGFloat(scale), b: 0, c: 0, d: CGFloat(scale), tx: CGFloat(offsetX), ty: CGFloat(offsetY)))
+        CATransaction.commit()
+    }
+
+    func setProperties(properties: [String: String]) {
+        guard core() != nil else { return }
+        for (name, value) in properties { set(name, value) }
+    }
+
+    private var shaderFile: URL?
+
+    func setShader(source: String?) {
+        guard core() != nil else { return }
+        let previous = shaderFile
+        shaderFile = nil
+        if let source {
+            // A new name each time: mpv does not reload a file it has already read.
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("color-\(UUID().uuidString).glsl")
+            if (try? source.write(to: file, atomically: true, encoding: .utf8)) != nil { shaderFile = file }
+        }
+        set("glsl-shaders", shaderFile?.path ?? "")
+        if let previous { try? FileManager.default.removeItem(at: previous) }
     }
 
     // MARK: - PlayerEngine
@@ -202,6 +241,7 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
         case MPV_EVENT_START_FILE:
             eventEntry = event.data.assumingMemoryBound(to: mpv_event_start_file.self).pointee.playlist_entry_id
             lastPositionMs = -1000
+            lastBufferedMs = -1
         case MPV_EVENT_FILE_LOADED:
             let paused = flag("pause"), tracks = readTracks()
             var duration: Double = 0
@@ -230,6 +270,11 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
         if name == "track-list" {
             let tracks = readTracks()
             post(eventEntry) { $0.onTracks(tracks: tracks) }
+            postVideoInfo()
+            return
+        }
+        if name == "video-params" {
+            postVideoInfo()
             return
         }
         guard let data = property.data else { return }
@@ -242,11 +287,27 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
         case "duration":
             let ms = Int64(data.assumingMemoryBound(to: Double.self).pointee * 1000)
             post(eventEntry) { $0.onDuration(ms: ms) }
+        case "demuxer-cache-time":
+            // Arrives for every packet read; whole seconds are enough for the bar.
+            let ms = Int64(data.assumingMemoryBound(to: Double.self).pointee) * 1000
+            if ms == lastBufferedMs { return }
+            lastBufferedMs = ms
+            post(eventEntry) { $0.onBuffered(ms: ms) }
         case "eof-reached":
             if data.assumingMemoryBound(to: Int32.self).pointee != 0 { post(eventEntry) { $0.onEnded() } }
         default:
             let paused = flag("pause"), buffering = flag("paused-for-cache") || flag("seeking")
             post(eventEntry) { $0.onState(paused: paused, buffering: buffering) }
+        }
+    }
+
+    private func postVideoInfo() {
+        guard let width = int("video-params/w"), let height = int("video-params/h") else { return }
+        let codec = string("video-format")
+        let dolbyVision = int("current-tracks/video/dolby-vision-profile") != nil
+        let atmos = string("current-tracks/audio/codec-profile")?.contains("Atmos") == true
+        post(eventEntry) {
+            $0.onVideoInfo(width: Int32(width), height: Int32(height), codec: codec, dolbyVision: dolbyVision, atmos: atmos)
         }
     }
 

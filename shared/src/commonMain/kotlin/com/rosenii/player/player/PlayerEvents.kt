@@ -5,6 +5,10 @@ interface PlayerEngineListener {
     fun onLoaded()
     fun onPosition(ms: Long)
     fun onDuration(ms: Long)
+    /** How far the current item is cached, as a position in it. */
+    fun onBuffered(ms: Long)
+    /** The playing video's picture and codecs, for the quality badges; [codec] is the engine's own codec name. */
+    fun onVideoInfo(width: Int, height: Int, codec: String?, dolbyVision: Boolean, atmos: Boolean)
     fun onState(paused: Boolean, buffering: Boolean)
     fun onEnded()
     fun onError(error: PlayerError)

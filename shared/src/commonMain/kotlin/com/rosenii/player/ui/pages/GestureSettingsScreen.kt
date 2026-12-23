@@ -13,9 +13,46 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.R
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.gesture_action_none
+import com.rosenii.player.resources.gesture_action_play_pause
+import com.rosenii.player.resources.gesture_action_seek
+import com.rosenii.player.resources.gesture_action_speed
+import com.rosenii.player.resources.gesture_action_toggle_controls
+import com.rosenii.player.resources.gesture_center_switch
+import com.rosenii.player.resources.gesture_double_center
+import com.rosenii.player.resources.gesture_double_section
+import com.rosenii.player.resources.gesture_double_sides
+import com.rosenii.player.resources.gesture_haptic_long_press
+import com.rosenii.player.resources.gesture_haptic_section
+import com.rosenii.player.resources.gesture_haptic_slider
+import com.rosenii.player.resources.gesture_haptic_swipe
+import com.rosenii.player.resources.gesture_horizontal_seek
+import com.rosenii.player.resources.gesture_horizontal_sensitivity
+import com.rosenii.player.resources.gesture_left_brightness
+import com.rosenii.player.resources.gesture_pinch_zoom
+import com.rosenii.player.resources.gesture_right_volume
+import com.rosenii.player.resources.gesture_section_picture
+import com.rosenii.player.resources.gesture_section_seek
+import com.rosenii.player.resources.gesture_section_vertical
+import com.rosenii.player.resources.gesture_sens_high
+import com.rosenii.player.resources.gesture_sens_low
+import com.rosenii.player.resources.gesture_sens_medium
+import com.rosenii.player.resources.gesture_speed_default
+import com.rosenii.player.resources.gesture_speed_footer
+import com.rosenii.player.resources.gesture_speed_left
+import com.rosenii.player.resources.gesture_speed_right
+import com.rosenii.player.resources.gesture_speed_section
+import com.rosenii.player.resources.gesture_tap_center
+import com.rosenii.player.resources.gesture_tap_section
+import com.rosenii.player.resources.gesture_tap_sides
+import com.rosenii.player.resources.gesture_title
+import com.rosenii.player.resources.gesture_two_finger_pan
+import com.rosenii.player.resources.gesture_two_finger_reset
+import com.rosenii.player.resources.gesture_vertical_sensitivity
+import com.rosenii.player.resources.player_back
 import com.rosenii.player.ui.CenterDoubleTapActions
 import com.rosenii.player.ui.CenterTapActions
 import com.rosenii.player.ui.GestureAction
@@ -46,6 +83,7 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.roundToInt
 
 /** Settings → Playback → Player gestures. Built only from Miuix components. */
 @Composable
@@ -65,19 +103,19 @@ fun GestureSettingsScreen(
     }
 
     val sensitivityItems = listOf(
-        stringResource(R.string.gesture_sens_low),
-        stringResource(R.string.gesture_sens_medium),
-        stringResource(R.string.gesture_sens_high),
+        stringResource(Res.string.gesture_sens_low),
+        stringResource(Res.string.gesture_sens_medium),
+        stringResource(Res.string.gesture_sens_high),
     )
-    val speedItems = GestureSpeeds.map { "%.2f X".format(it) }
-    val defaultSpeedItems = DefaultSpeeds.map { "%.2f X".format(it) }
+    val speedItems = GestureSpeeds.map { speedItem(it) }
+    val defaultSpeedItems = DefaultSpeeds.map { speedItem(it) }
     // stringResource is composable, so resolve every label up front; the lookup itself is plain.
     val actionLabels = mapOf(
-        GestureAction.None to stringResource(R.string.gesture_action_none),
-        GestureAction.ToggleControls to stringResource(R.string.gesture_action_toggle_controls),
-        GestureAction.PlayPause to stringResource(R.string.gesture_action_play_pause),
-        GestureAction.SeekStep to stringResource(R.string.gesture_action_seek),
-        GestureAction.Speed to stringResource(R.string.gesture_action_speed),
+        GestureAction.None to stringResource(Res.string.gesture_action_none),
+        GestureAction.ToggleControls to stringResource(Res.string.gesture_action_toggle_controls),
+        GestureAction.PlayPause to stringResource(Res.string.gesture_action_play_pause),
+        GestureAction.SeekStep to stringResource(Res.string.gesture_action_seek),
+        GestureAction.Speed to stringResource(Res.string.gesture_action_speed),
     )
     fun actionLabel(action: GestureAction): String = actionLabels.getValue(action)
     val cardModifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)
@@ -87,7 +125,7 @@ fun GestureSettingsScreen(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 GlassTopAppBar(
-                    title = stringResource(R.string.gesture_title),
+                    title = stringResource(Res.string.gesture_title),
                     isContentScrolled = contentUnderTopBar.value,
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
@@ -97,7 +135,7 @@ fun GestureSettingsScreen(
                         GlassIconButton(onClick = onBack) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                contentDescription = stringResource(R.string.player_back),
+                                contentDescription = stringResource(Res.string.player_back),
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
                             )
@@ -113,25 +151,25 @@ fun GestureSettingsScreen(
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(listState, scrollBehavior, innerPadding) {
-                        item(key = "speed-title") { SmallTitle(text = stringResource(R.string.gesture_speed_section)) }
+                        item(key = "speed-title") { SmallTitle(text = stringResource(Res.string.gesture_speed_section)) }
                         item(key = "speed") {
                             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding)) {
                                 GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_speed_default),
+                                    title = stringResource(Res.string.gesture_speed_default),
                                     items = defaultSpeedItems,
                                     selectedIndex = DefaultSpeeds.indexOf(settings.defaultSpeed).coerceAtLeast(0),
                                     onSelectedIndexChange = { onChange(settings.copy(defaultSpeed = DefaultSpeeds[it])) },
                                     backdrop = backdrop,
                                 )
                                 GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_speed_left),
+                                    title = stringResource(Res.string.gesture_speed_left),
                                     items = speedItems,
                                     selectedIndex = GestureSpeeds.indexOf(settings.leftSpeed).coerceAtLeast(0),
                                     onSelectedIndexChange = { onChange(settings.copy(leftSpeed = GestureSpeeds[it])) },
                                     backdrop = backdrop,
                                 )
                                 GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_speed_right),
+                                    title = stringResource(Res.string.gesture_speed_right),
                                     items = speedItems,
                                     selectedIndex = GestureSpeeds.indexOf(settings.rightSpeed).coerceAtLeast(0),
                                     onSelectedIndexChange = { onChange(settings.copy(rightSpeed = GestureSpeeds[it])) },
@@ -141,43 +179,43 @@ fun GestureSettingsScreen(
                         }
                         item(key = "speed-hint") {
                             Text(
-                                text = stringResource(R.string.gesture_speed_footer),
+                                text = stringResource(Res.string.gesture_speed_footer),
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 fontSize = MiuixTheme.textStyles.body2.fontSize,
                                 modifier = Modifier.padding(start = PageHorizontalPadding + 12.dp, end = PageHorizontalPadding, top = 8.dp, bottom = 12.dp),
                             )
                         }
 
-                        item(key = "picture-title") { SmallTitle(text = stringResource(R.string.gesture_section_picture)) }
+                        item(key = "picture-title") { SmallTitle(text = stringResource(Res.string.gesture_section_picture)) }
                         item(key = "two-finger") {
                             Card(modifier = cardModifier) {
                                 SwitchPreference(
-                                    title = stringResource(R.string.gesture_pinch_zoom),
+                                    title = stringResource(Res.string.gesture_pinch_zoom),
                                     checked = settings.pinchZoom,
                                     onCheckedChange = { onChange(settings.copy(pinchZoom = it)) },
                                 )
                                 SwitchPreference(
-                                    title = stringResource(R.string.gesture_two_finger_pan),
+                                    title = stringResource(Res.string.gesture_two_finger_pan),
                                     checked = settings.twoFingerPan,
                                     onCheckedChange = { onChange(settings.copy(twoFingerPan = it)) },
                                 )
                                 SwitchPreference(
-                                    title = stringResource(R.string.gesture_two_finger_reset),
+                                    title = stringResource(Res.string.gesture_two_finger_reset),
                                     checked = settings.twoFingerTapReset,
                                     onCheckedChange = { onChange(settings.copy(twoFingerTapReset = it)) },
                                 )
                             }
                         }
-                        item(key = "seek-title") { SmallTitle(text = stringResource(R.string.gesture_section_seek)) }
+                        item(key = "seek-title") { SmallTitle(text = stringResource(Res.string.gesture_section_seek)) }
                         item(key = "horizontal") {
                             Card(modifier = cardModifier) {
                                 SwitchPreference(
-                                    title = stringResource(R.string.gesture_horizontal_seek),
+                                    title = stringResource(Res.string.gesture_horizontal_seek),
                                     checked = settings.horizontalSeek,
                                     onCheckedChange = { onChange(settings.copy(horizontalSeek = it)) },
                                 )
                                 GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_horizontal_sensitivity),
+                                    title = stringResource(Res.string.gesture_horizontal_sensitivity),
                                     items = sensitivityItems,
                                     selectedIndex = settings.horizontalSensitivity.ordinal,
                                     onSelectedIndexChange = {
@@ -187,26 +225,26 @@ fun GestureSettingsScreen(
                                 )
                             }
                         }
-                        item(key = "vertical-title") { SmallTitle(text = stringResource(R.string.gesture_section_vertical)) }
+                        item(key = "vertical-title") { SmallTitle(text = stringResource(Res.string.gesture_section_vertical)) }
                         item(key = "vertical") {
                             Card(modifier = cardModifier) {
                                 SwitchPreference(
-                                    title = stringResource(R.string.gesture_left_brightness),
+                                    title = stringResource(Res.string.gesture_left_brightness),
                                     checked = settings.leftBrightness,
                                     onCheckedChange = { onChange(settings.copy(leftBrightness = it)) },
                                 )
                                 SwitchPreference(
-                                    title = stringResource(R.string.gesture_right_volume),
+                                    title = stringResource(Res.string.gesture_right_volume),
                                     checked = settings.rightVolume,
                                     onCheckedChange = { onChange(settings.copy(rightVolume = it)) },
                                 )
                                 SwitchPreference(
-                                    title = stringResource(R.string.gesture_center_switch),
+                                    title = stringResource(Res.string.gesture_center_switch),
                                     checked = settings.centerSwitchMedia,
                                     onCheckedChange = { onChange(settings.copy(centerSwitchMedia = it)) },
                                 )
                                 GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_vertical_sensitivity),
+                                    title = stringResource(Res.string.gesture_vertical_sensitivity),
                                     items = sensitivityItems,
                                     selectedIndex = settings.verticalSensitivity.ordinal,
                                     onSelectedIndexChange = {
@@ -216,18 +254,18 @@ fun GestureSettingsScreen(
                                 )
                             }
                         }
-                        item(key = "tap-title") { SmallTitle(text = stringResource(R.string.gesture_tap_section)) }
+                        item(key = "tap-title") { SmallTitle(text = stringResource(Res.string.gesture_tap_section)) }
                         item(key = "tap") {
                             Card(modifier = cardModifier) {
                                 GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_tap_center),
+                                    title = stringResource(Res.string.gesture_tap_center),
                                     items = CenterTapActions.map { actionLabel(it) },
                                     selectedIndex = CenterTapActions.indexOf(settings.tapCenter).coerceAtLeast(0),
                                     onSelectedIndexChange = { onChange(settings.copy(tapCenter = CenterTapActions[it])) },
                                     backdrop = backdrop,
                                 )
                                 GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_tap_sides),
+                                    title = stringResource(Res.string.gesture_tap_sides),
                                     items = SideTapActions.map { actionLabel(it) },
                                     selectedIndex = SideTapActions.indexOf(settings.tapSides).coerceAtLeast(0),
                                     onSelectedIndexChange = { onChange(settings.copy(tapSides = SideTapActions[it])) },
@@ -236,18 +274,18 @@ fun GestureSettingsScreen(
                             }
                         }
 
-                        item(key = "double-title") { SmallTitle(text = stringResource(R.string.gesture_double_section)) }
+                        item(key = "double-title") { SmallTitle(text = stringResource(Res.string.gesture_double_section)) }
                         item(key = "double") {
                             Card(modifier = cardModifier) {
                                 GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_double_center),
+                                    title = stringResource(Res.string.gesture_double_center),
                                     items = CenterDoubleTapActions.map { actionLabel(it) },
                                     selectedIndex = CenterDoubleTapActions.indexOf(settings.doubleTapCenter).coerceAtLeast(0),
                                     onSelectedIndexChange = { onChange(settings.copy(doubleTapCenter = CenterDoubleTapActions[it])) },
                                     backdrop = backdrop,
                                 )
                                 GlassDropdownPreference(
-                                    title = stringResource(R.string.gesture_double_sides),
+                                    title = stringResource(Res.string.gesture_double_sides),
                                     items = SideDoubleTapActions.map { actionLabel(it) },
                                     selectedIndex = SideDoubleTapActions.indexOf(settings.doubleTapSides).coerceAtLeast(0),
                                     onSelectedIndexChange = { onChange(settings.copy(doubleTapSides = SideDoubleTapActions[it])) },
@@ -256,21 +294,21 @@ fun GestureSettingsScreen(
                             }
                         }
 
-                        item(key = "haptic-title") { SmallTitle(text = stringResource(R.string.gesture_haptic_section)) }
+                        item(key = "haptic-title") { SmallTitle(text = stringResource(Res.string.gesture_haptic_section)) }
                         item(key = "haptic") {
                             Card(modifier = cardModifier) {
                                 SwitchPreference(
-                                    title = stringResource(R.string.gesture_haptic_long_press),
+                                    title = stringResource(Res.string.gesture_haptic_long_press),
                                     checked = settings.hapticLongPress,
                                     onCheckedChange = { onChange(settings.copy(hapticLongPress = it)) },
                                 )
                                 SwitchPreference(
-                                    title = stringResource(R.string.gesture_haptic_swipe),
+                                    title = stringResource(Res.string.gesture_haptic_swipe),
                                     checked = settings.hapticSwipeSeek,
                                     onCheckedChange = { onChange(settings.copy(hapticSwipeSeek = it)) },
                                 )
                                 SwitchPreference(
-                                    title = stringResource(R.string.gesture_haptic_slider),
+                                    title = stringResource(Res.string.gesture_haptic_slider),
                                     checked = settings.hapticSliderDrag,
                                     onCheckedChange = { onChange(settings.copy(hapticSliderDrag = it)) },
                                 )
@@ -281,4 +319,10 @@ fun GestureSettingsScreen(
             }
         }
     }
+}
+
+/** "0.50 X": `String.format` is not available in common code. */
+private fun speedItem(speed: Float): String {
+    val hundredths = (speed * 100).roundToInt()
+    return "${hundredths / 100}.${(hundredths % 100).toString().padStart(2, '0')} X"
 }

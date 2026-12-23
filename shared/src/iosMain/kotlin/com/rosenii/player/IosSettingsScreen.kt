@@ -67,12 +67,14 @@ fun IosSettingsPage(
     backdrop: Backdrop,
     versionName: String,
     onOpenPro: () -> Unit,
+    onOpenGestureSettings: () -> Unit,
     onOpenGlassAppearance: () -> Unit,
     onOpenAbout: () -> Unit,
     onClearLibrary: () -> Unit,
 ) {
     val misc = state.misc
     var showSkip by remember { mutableStateOf(false) }
+    var showSubtitleStyle by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<IosSettingsNotice?>(null) }
     val zh = state.language == AppLanguage.SimplifiedChinese || state.language == AppLanguage.TraditionalChinese
@@ -163,20 +165,8 @@ fun IosSettingsPage(
                 "iOS 版尚未实现画中画；未开启后台播放时，应用进入后台会暂停视频。",
             )
         }
-        override fun onOpenGestureSettings() {
-            explain(
-                gestureTitle,
-                "Custom gesture settings are Android-only in this build. iOS currently supports tap for controls and double-tap on the left/right side to seek 10 seconds.",
-                "手势设置页目前仅 Android 版提供。iOS 当前支持单击显示/隐藏控制栏、双击左右区域快退/快进 10 秒。",
-            )
-        }
-        override fun onOpenSubtitleStyle() = requirePro {
-            explain(
-                subtitleTitle,
-                "Custom subtitle styling is Android-only in this build. iOS shows external LRC/SRT/VTT subtitles with the default style.",
-                "自定义字幕样式目前仅 Android 版提供。iOS 使用默认样式显示外挂 LRC / SRT / VTT 字幕。",
-            )
-        }
+        override fun onOpenGestureSettings() = onOpenGestureSettings.invoke()
+        override fun onOpenSubtitleStyle() = requirePro { showSubtitleStyle = true }
         override fun onOpenSkipSettings() { showSkip = true }
         override fun onFilterShortAudioChange(enabled: Boolean) {
             state.updatePlaybackSettings(state.playbackSettings.copy(filterShortAudio = enabled))
@@ -255,6 +245,13 @@ fun IosSettingsPage(
                 onDismiss = { showSkip = false },
                 onApply = state::updatePlaybackSettings,
             )
+            com.rosenii.player.ui.SubtitleStyleDialog(
+                show = showSubtitleStyle,
+                onDismiss = { showSubtitleStyle = false },
+                backdrop = backdrop,
+                style = com.rosenii.player.player.SubtitleStyle.read(state.store),
+                onStyleChange = { it.save(state.store) },
+            )
             IosSettingsNoticeDialog(notice = notice, backdrop = backdrop, onDismiss = { notice = null })
             GlassDialog(
                 material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
@@ -287,7 +284,7 @@ fun IosSettingsPage(
 
 /**
  * iOS supports the local library, the libmpv player, subscriptions and the shared appearance/layout choices.
- * Android-only engine rows (Media3, Surface/Texture rendering, PiP, gestures, audio output, debug log, APK cache,
+ * Android-only engine rows (Media3, Surface/Texture rendering, PiP, audio output, debug log, APK cache,
  * spider pop-up guard, custom DNS, private space and its home-pull switch) are not rendered at all, instead of
  * opening an explanatory dialog.
  */
@@ -295,9 +292,9 @@ val IosSettingsCapabilities = SettingsCapabilities(
     homeKinds = listOf(LibraryKind.Music, LibraryKind.Videos, LibraryKind.Folders, LibraryKind.Aggregate),
     renderMode = false,
     autoPip = false,
-    gestureSettings = false,
-    subtitleStyle = false,
-    defaultChannel = false,
+    gestureSettings = true,
+    subtitleStyle = true,
+    defaultChannel = true,
     filterShortAudio = true,
     musicEffects = false,
     autoFetchSongMeta = false,

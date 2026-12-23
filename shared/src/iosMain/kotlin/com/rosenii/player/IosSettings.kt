@@ -44,7 +44,7 @@ data class IosPlaybackSettings(
             resumePlayback = store.getBoolean(KEY_RESUME, true),
             backgroundPlayback = store.getBoolean(KEY_BACKGROUND, true),
             filterShortAudio = store.getBoolean(KEY_FILTER_SHORT, false),
-            defaultSpeed = store.getFloat(KEY_SPEED, 1f).coerceIn(0.25f, 3f),
+            defaultSpeed = store.getFloat(KEY_SPEED, 1f).coerceIn(0.25f, 4f),
             defaultAspect = store.getInt(KEY_ASPECT, 0).coerceIn(0, 2),
             autoPlayNext = store.getBoolean(KEY_AUTO_NEXT, true),
             loopVideo = store.getBoolean(KEY_LOOP_VIDEO, false),

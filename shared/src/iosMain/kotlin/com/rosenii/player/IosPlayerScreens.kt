@@ -1,5 +1,36 @@
 package com.rosenii.player
 
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.icon.symbol.ExpandList
+import com.rosenii.player.ui.VideoTitleRow
+import com.rosenii.player.ui.VideoTopActions
+import com.rosenii.player.ui.PlaylistSideButton
+import com.rosenii.player.ui.VideoBottomActions
+import com.rosenii.player.ui.VideoVolumePanel
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.rosenii.player.player.ChannelMode
+import com.rosenii.player.player.SubtitleStyle
+import com.rosenii.player.player.VideoColor
+import com.rosenii.player.player.audioTweakOptions
+import com.rosenii.player.player.mpvCodecLabel
+import com.rosenii.player.player.mpvOptions
+import com.rosenii.player.player.mpvShader
+import com.rosenii.player.player.namesAtmos
+import com.rosenii.player.player.namesDolbyVision
+import com.rosenii.player.ui.ColorEqualizerDialog
+import com.rosenii.player.ui.GestureHudPill
+import com.rosenii.player.ui.GestureSettings
+import com.rosenii.player.ui.SubtitleStyleDialog
+import com.rosenii.player.ui.VideoBadges
+import com.rosenii.player.ui.VideoGestureState
+import com.rosenii.player.ui.VideoTags
+import com.rosenii.player.ui.rememberVideoGestureState
+import com.rosenii.player.ui.videoGestures
+import com.rosenii.player.ui.LiveBadgeRow
+import com.rosenii.player.ui.PlayerSeekButtonSize
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
@@ -9,7 +40,6 @@ import com.rosenii.player.player.QueueMode
 import com.rosenii.player.player.PlayStatus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -155,8 +185,7 @@ private enum class IosVideoAspect(val ratio: Float? = null, val label: String? =
     }
 }
 
-// PlayerController clamps the speed to 3x.
-private val IosSpeeds = PlayerSpeedChoices.filter { it <= 3f }
+private val IosSpeeds = PlayerSpeedChoices
 private val IosVolumes = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
 
 @Composable
@@ -197,6 +226,20 @@ fun IosPlayerScreen(
     val modeAnchor = rememberGlassPopupAnchor()
     val sleepAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
+    var showPlaylist by remember { mutableStateOf(false) }
+    val playlistAnchor = rememberGlassPopupAnchor()
+    val gestureState = rememberVideoGestureState()
+    var videoColor by remember { mutableStateOf(VideoColor.read(state.store)) }
+    var subtitleStyle by remember { mutableStateOf(SubtitleStyle.read(state.store)) }
+    var channelMode by remember { mutableStateOf(state.store.getInt(PREF_CHANNEL_MODE, ChannelMode.AUTO).coerceIn(0, 2)) }
+    var audioDelayMs by remember(track?.id) { mutableStateOf(0L) }
+    var showColor by remember { mutableStateOf(false) }
+    var showSubtitleStyle by remember { mutableStateOf(false) }
+    var showChannelMode by remember { mutableStateOf(false) }
+    var showAudioDelay by remember { mutableStateOf(false) }
+    LaunchedEffect(track?.id, channelMode, audioDelayMs) {
+        PlayerEngineBridge.video?.setProperties(audioTweakOptions(channelMode, audioDelayMs))
+    }
 
     if (track == null) {
         IosSubPage(title = stringResource(Res.string.music_now_playing), onBack = onBack) { padding, _, listState, scrollBehavior ->
@@ -295,6 +338,15 @@ fun IosPlayerScreen(
                 onBack = onBack,
                 onMore = { showMore = true },
                 moreAnchor = moreAnchor,
+                speedAnchor = speedAnchor,
+                onSpeed = { showSpeed = !showSpeed },
+                playlistAnchor = playlistAnchor,
+                onPlaylist = { showPlaylist = !showPlaylist },
+                onChannels = { showQueue = true },
+                menuOpen = showMore || showSpeed || showPlaylist || showQueue || showColor || showSubtitleStyle,
+                gestureState = gestureState,
+                subtitleStyle = subtitleStyle,
+                videoColor = videoColor,
             )
         }
     }
@@ -349,6 +401,12 @@ fun IosPlayerScreen(
     }
     val addToPlaylist = currentFile?.let { MenuLink { showMore = false; showPlaylistPicker = true } }
     val speeds = IosSpeeds.indexOfFirst { kotlin.math.abs(it - playback.speed) < 0.01f }
+    val channelNames = listOf(
+        stringResource(Res.string.audio_channels_auto),
+        stringResource(Res.string.audio_channels_stereo),
+        stringResource(Res.string.audio_channels_mono),
+    )
+    val proLocked = stringResource(Res.string.pro_locked_toast)
 
     // Controls, menus and dialogs over video are always dark, like Android's player.
     PlayerTheme(dark = !musicLayout) {
@@ -383,6 +441,21 @@ fun IosPlayerScreen(
                 VideoMoreMenu(
                     aspect = MenuPicker(aspects, videoAspect.ordinal) { videoAspect = IosVideoAspect.entries[it] },
                     audioTrack = audioTrackLink,
+                    audioChannels = MenuLink(channelNames[channelMode]) { showMore = false; showChannelMode = true },
+                    audioDelay = MenuLink(signedMs(audioDelayMs)) { showMore = false; showAudioDelay = true },
+                    primarySubtitle = if (subtitles.isEmpty()) {
+                        null
+                    } else {
+                        MenuToggle(subtitleStyle.primaryOn) {
+                            subtitleStyle = subtitleStyle.copy(primaryOn = !subtitleStyle.primaryOn)
+                            subtitleStyle.save(state.store)
+                        }
+                    },
+                    subtitleStyle = MenuLink {
+                        showMore = false
+                        if (state.misc.proUnlocked) showSubtitleStyle = true else state.toast = IosToast(proLocked)
+                    },
+                    colorEqualizer = MenuLink { showMore = false; showColor = true },
                     primaryTrack = if (subtitles.isEmpty()) {
                         null
                     } else {
@@ -396,7 +469,10 @@ fun IosPlayerScreen(
                     } else {
                         MenuLink { showMore = false; showSubtitleDelay = true }
                     },
-                    speed = MenuPicker(IosSpeeds.map(::playerSpeedLabel), speeds) { playback.setSpeed(IosSpeeds[it]) },
+                    speed = MenuPicker(IosSpeeds.map(::playerSpeedLabel), speeds) {
+                        gestureState.forgetSpeedToggle()
+                        playback.setSpeed(IosSpeeds[it])
+                    },
                     volume = MenuPicker(
                         IosVolumes.map { "${(it * 100).toInt()}%" },
                         IosVolumes.indexOfFirst { kotlin.math.abs(it - playback.volume) < 0.01f },
@@ -436,8 +512,7 @@ fun IosPlayerScreen(
                 visuals = visuals,
                 collapseOnSelection = false,
             )
-            if (musicLayout) {
-                GlassIconDropdownMenu(
+            GlassIconDropdownMenu(
                     show = showSpeed,
                     onDismissRequest = { showSpeed = false },
                     anchor = speedAnchor,
@@ -445,6 +520,7 @@ fun IosPlayerScreen(
                         Text(text = playerSpeedLabel(playback.speed), color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     },
                     entries = choiceEntries(IosSpeeds.map(::playerSpeedLabel), speeds) {
+                        gestureState.forgetSpeedToggle()
                         playback.setSpeed(IosSpeeds[it])
                         showSpeed = false
                     },
@@ -453,6 +529,39 @@ fun IosPlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     collapseOnSelection = true,
                 )
+            if (!musicLayout) {
+                GlassIconDropdownMenu(
+                    show = showPlaylist,
+                    onDismissRequest = { showPlaylist = false },
+                    anchor = playlistAnchor,
+                    anchorContent = {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.ExpandList.toImageVector(),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    entries = listOf(
+                        DropdownEntry(
+                            playback.queue.mapIndexed { index, item ->
+                                DropdownItem(
+                                    text = item.title,
+                                    selected = index == playback.currentIndex,
+                                    onClick = {
+                                        showPlaylist = false
+                                        playback.playIndex(index)
+                                    },
+                                )
+                            },
+                        ),
+                    ),
+                    backdrop = backdrop,
+                    visuals = visuals,
+                    collapseOnSelection = true,
+                )
+            }
+            if (musicLayout) {
                 val playMode = playback.playMode.toSharedPlayMode()
                 GlassIconDropdownMenu(
                     show = showMode,
@@ -522,6 +631,51 @@ fun IosPlayerScreen(
             onOffsetChange = playback::setSubtitleDelay,
         )
         ChoiceDialog(
+            show = showChannelMode,
+            onDismiss = { showChannelMode = false },
+            backdrop = backdrop,
+            title = labels.audioChannels,
+            options = channelNames,
+            selectedIndex = channelMode,
+            onSelect = { mode ->
+                channelMode = mode
+                state.store.edit().putInt(PREF_CHANNEL_MODE, mode).apply()
+                showChannelMode = false
+            },
+        )
+        OffsetAdjustDialog(
+            show = showAudioDelay,
+            onDismiss = { showAudioDelay = false },
+            backdrop = backdrop,
+            title = labels.audioDelay,
+            offsetMs = audioDelayMs,
+            onOffsetChange = { audioDelayMs = it },
+            steps = listOf(-100L, -50L, 50L, 100L),
+            valueText = { signedMs(it) },
+            stepText = { if (it > 0) "+$it" else "$it" },
+        )
+        SubtitleStyleDialog(
+            show = showSubtitleStyle,
+            onDismiss = { showSubtitleStyle = false },
+            backdrop = backdrop,
+            style = subtitleStyle,
+            onStyleChange = {
+                subtitleStyle = it
+                it.save(state.store)
+            },
+        )
+        ColorEqualizerDialog(
+            show = showColor,
+            onDismiss = { showColor = false },
+            backdrop = backdrop,
+            color = videoColor,
+            onColorChange = { videoColor = it },
+            onCommit = {
+                videoColor.save(state.store)
+                PlayerEngineBridge.video?.setShader(videoColor.mpvShader())
+            },
+        )
+        ChoiceDialog(
             show = showAudioTrack,
             onDismiss = { showAudioTrack = false },
             backdrop = backdrop,
@@ -571,6 +725,10 @@ fun IosPlayerScreen(
         onDismiss = { showPlaylistPicker = false },
     )
 }
+
+private const val PREF_CHANNEL_MODE = "audio_channel_mode"
+
+private fun signedMs(ms: Long): String = if (ms < 0) "$ms ms" else "+$ms ms"
 
 @Composable
 private fun PlayerTheme(dark: Boolean, content: @Composable () -> Unit) {
@@ -677,9 +835,56 @@ private fun IosVideoPlayerContent(
     onBack: () -> Unit,
     onMore: () -> Unit,
     moreAnchor: GlassPopupAnchor,
+    speedAnchor: GlassPopupAnchor,
+    onSpeed: () -> Unit,
+    playlistAnchor: GlassPopupAnchor,
+    onPlaylist: () -> Unit,
+    onChannels: () -> Unit,
+    menuOpen: Boolean,
+    gestureState: VideoGestureState,
+    subtitleStyle: SubtitleStyle,
+    videoColor: VideoColor,
 ) {
     val playback = state.playback
-    var controlsVisible by remember(track.id) { mutableStateOf(true) }
+    val gestureSettings = remember { GestureSettings.read(state.store) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(track.id) { controlsVisible = true }
+    var showVolume by remember(track.id) { mutableStateOf(false) }
+    // Bumped by every touch on a control, to restart the auto-hide timer.
+    var interaction by remember { mutableStateOf(0) }
+    val isPlaying = playback.status == PlayStatus.Playing
+    LaunchedEffect(controlsVisible, isPlaying, interaction, menuOpen, showVolume, scrubbing) {
+        if (controlsVisible && isPlaying && !menuOpen && !showVolume && scrubbing == null) {
+            delay(4_000L)
+            controlsVisible = false
+        }
+    }
+    var rotated by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose { if (rotated) PlayerEngineBridge.video?.setLandscape(false) }
+    }
+    val brightness = rememberIosBrightness()
+    val gestureHost = remember(playback, brightness) {
+        IosGestureHost(playback, brightness, onToggleControls = { controlsVisible = !controlsVisible }, interaction = { interaction++ })
+    }
+    DisposableEffect(Unit) { onDispose { gestureState.reset { playback.setSpeed(it) } } }
+    IosPictureTransform(gestureState)
+    LaunchedEffect(Unit) { PlayerEngineBridge.video?.setShader(videoColor.mpvShader()) }
+    val haptic = LocalHapticFeedback.current
+    var lastSliderSecond by remember { mutableStateOf(-1L) }
+    val info = playback.videoInfo
+    val videoTags = remember(info, track.title) {
+        info?.let {
+            VideoTags(
+                it.width, it.height,
+                it.dolbyVision || namesDolbyVision(track.title),
+                it.atmos || namesAtmos(track.title),
+                mpvCodecLabel(it.codec),
+            )
+        }
+    }
+    val live = track.live
+    val hasPlaylist = live == null && playback.queue.size > 1
     val fixedIntroMs = state.playbackSettings.skipIntroSec * 1000L
     val fixedOutroMs = state.playbackSettings.skipOutroSec * 1000L
     val introStartMs = track.skipIntroStartMs ?: 0L
@@ -731,7 +936,14 @@ private fun IosVideoPlayerContent(
             }
         }
     }
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        val landscape = maxWidth > maxHeight
+        // Subtitles move up while the control bar is on screen so it never covers them.
+        val lift by animateDpAsState(if (controlsVisible) 88.dp else 0.dp)
+        val liftFraction = lift / maxHeight
+        LaunchedEffect(subtitleStyle, liftFraction, track.id) {
+            PlayerEngineBridge.video?.setProperties(subtitleStyle.mpvOptions(liftFraction))
+        }
         BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val ratio = aspect.ratio
             if (ratio == null) {
@@ -751,23 +963,11 @@ private fun IosVideoPlayerContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(track.id) {
-                    detectTapGestures(
-                        onTap = { controlsVisible = !controlsVisible },
-                        onDoubleTap = { offset ->
-                            controlsVisible = true
-                            when {
-                                offset.x < size.width / 3f -> playback.seekByMs(-10_000L)
-                                offset.x > size.width * 2f / 3f -> playback.seekByMs(10_000L)
-                                else -> playback.toggle()
-                            }
-                        },
-                    )
-                },
+                .videoGestures(gestureState, gestureSettings, gestureHost),
         )
         SharedVideoControls(
             title = track.title,
-            isPlaying = playback.status == PlayStatus.Playing,
+            isPlaying = isPlaying,
             isLoading = playback.status == PlayStatus.Loading,
             error = if (playback.status == PlayStatus.Failed) playback.error ?: "" else null,
             positionMs = playback.positionMs,
@@ -775,7 +975,19 @@ private fun IosVideoPlayerContent(
             knownDuration = playback.durationMs > 0L,
             dragFraction = scrubbing,
             controlsVisible = controlsVisible,
-            onScrub = onScrubbing,
+            onScrub = { fraction ->
+                val second = (fraction * playback.durationMs).toLong() / 1000
+                if (gestureSettings.hapticSliderDrag && second != lastSliderSecond) {
+                    lastSliderSecond = second
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onScrubbing(fraction)
+            },
+            bufferedFraction = if (track.localPath == null && playback.durationMs > 0L) {
+                (playback.bufferedMs.toFloat() / playback.durationMs).coerceIn(0f, 1f)
+            } else {
+                0f
+            },
             onScrubFinished = {
                 val fraction = scrubbing
                 if (fraction != null && playback.durationMs > 0L) {
@@ -783,10 +995,86 @@ private fun IosVideoPlayerContent(
                 }
                 onScrubbing(null)
             },
-            onSeekBy = { playback.seekByMs(it) },
-            onTogglePlay = playback::toggle,
+            onSeekBy = {
+                interaction++
+                playback.seekByMs(it)
+            },
+            onTogglePlay = {
+                interaction++
+                playback.toggle()
+            },
             onBack = onBack,
             onMore = onMore,
+            solidButtons = false,
+            titleContent = {
+                VideoTitleRow(track.title, hasPlaylist, playlistAnchor, onPlaylist)
+                if (videoTags != null && videoTags.hasBadges) {
+                    VideoBadges(tags = videoTags, modifier = Modifier.padding(top = 2.dp), color = Color.White)
+                }
+            },
+            actions = {
+                VideoTopActions(
+                    backdrop = null,
+                    solid = false,
+                    listenOnly = state.audioOnly,
+                    onListenOnly = { state.audioOnly = true },
+                    onChannels = if (live != null) onChannels else null,
+                )
+            },
+            sideButton = if (live != null || hasPlaylist) {
+                { forward ->
+                    if (live != null) {
+                        Spacer(Modifier.size(PlayerSeekButtonSize))
+                    } else {
+                        val target = playback.currentIndex + if (forward) 1 else -1
+                        PlaylistSideButton(
+                            forward = forward,
+                            enabled = target in playback.queue.indices,
+                            backdrop = null,
+                            solid = false,
+                            onClick = {
+                                interaction++
+                                if (target in playback.queue.indices) playback.playIndex(target)
+                            },
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            showProgress = live == null,
+            aboveProgress = {
+                if (live != null) {
+                    LiveBadgeRow(
+                        group = live.channel?.group.orEmpty(),
+                        sourceIndex = live.sourceIndex,
+                        sourceCount = live.channel?.urls?.size ?: 0,
+                    )
+                }
+            },
+            bottomActions = {
+                VideoBottomActions(
+                    backdrop = null,
+                    solid = false,
+                    volume = playback.volume,
+                    onVolumeClick = {
+                        interaction++
+                        showVolume = !showVolume
+                    },
+                    speed = if (live == null) playback.speed else null,
+                    speedAnchor = speedAnchor,
+                    onSpeedClick = onSpeed,
+                    landscape = landscape,
+                    onRotate = {
+                        interaction++
+                        rotated = !landscape
+                        PlayerEngineBridge.video?.setLandscape(!landscape)
+                    },
+                )
+            },
+            overlay = {
+                VideoVolumePanel(showVolume, playback.volume, null) { playback.setVolume(it) }
+            },
             backdrop = null,
             moreModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = PlayerChromeButtonSize / 2, floating = true),
             moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
@@ -795,6 +1083,16 @@ private fun IosVideoPlayerContent(
             skipOutroLabel = if (canSkipOutro) skipOutroLabel else null,
             onSkipOutro = if (canSkipOutro) ({ playback.seekToMs(playback.durationMs) }) else null,
         )
+        gestureState.hud?.let { current ->
+            GestureHudPill(
+                hud = current,
+                backdrop = null,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(top = 72.dp),
+            )
+        }
     }
 }
 

@@ -8,13 +8,6 @@ import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 
-/** Output channel handling for [AudioTweakProcessor]. The numbers are what is saved in the settings. */
-object ChannelMode {
-    const val AUTO = 0
-    const val STEREO = 1
-    const val MONO = 2
-}
-
 /**
  * One audio stage for the two live audio controls of the player:
  *  - channel mode: Stereo folds a multichannel mix into the front left / right pair, Mono plays the average of

@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -172,9 +174,8 @@ fun PlayerSeekIcon(forward: Boolean, description: String) {
 }
 
 /**
- * Android's video player control layer in shared code: dark gradient, glass top bar, centre transport
- * (seek ±10 s and play / pause) and the progress bar. iOS feeds it the AVPlayer state, so both builds show the
- * same controls instead of two different players.
+ * The video player control layer of both builds: dark gradient, glass top bar, centre transport and progress
+ * bar. Platform-only buttons and panels come in through the slots.
  */
 @Composable
 fun SharedVideoControls(
@@ -203,7 +204,22 @@ fun SharedVideoControls(
     /** Anchor modifiers for a glass menu that grows out of the More button. */
     moreModifier: Modifier = Modifier,
     moreContentModifier: Modifier = Modifier,
+    /** Blur-free buttons, for a video surface the glass cannot sample (Android's SurfaceView). */
+    solidButtons: Boolean = false,
+    /** Replaces the plain title, e.g. with a playlist toggle and media badges. */
+    titleContent: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Replaces both ±10 s buttons beside play / pause (previous / next item, or nothing for live). */
+    sideButton: (@Composable (forward: Boolean) -> Unit)? = null,
+    /** Content just above the progress bar. */
+    aboveProgress: @Composable ColumnScope.() -> Unit = {},
+    showProgress: Boolean = true,
+    bufferedFraction: Float = 0f,
+    /** Button row under the progress bar. */
+    bottomActions: (@Composable RowScope.() -> Unit)? = null,
+    /** Panels positioned over the whole control layer. */
+    overlay: @Composable BoxScope.() -> Unit = {},
 ) {
+    val style = AppGlass.style(true)
     AnimatedVisibility(
         visible = controlsVisible,
         enter = fadeIn(),
@@ -228,7 +244,7 @@ fun SharedVideoControls(
                 modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PlayerGlassButton(onClick = onBack, backdrop = backdrop) {
+                PlayerIconButton(solidButtons, onBack, backdrop, PlayerChromeButtonSize, style) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                         contentDescription = stringResource(Res.string.player_back),
@@ -236,15 +252,18 @@ fun SharedVideoControls(
                         modifier = Modifier.size(PlayerChromeIconSize),
                     )
                 }
-                Text(
-                    text = title,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Column(
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                )
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    if (titleContent != null) {
+                        titleContent()
+                    } else {
+                        Text(text = title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 actions()
-                PlayerGlassButton(onClick = onMore, backdrop = backdrop, modifier = moreModifier) {
+                PlayerIconButton(solidButtons, onMore, backdrop, PlayerChromeButtonSize, style, modifier = moreModifier) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.More.toImageVector(),
                         contentDescription = stringResource(Res.string.player_more),
@@ -259,23 +278,27 @@ fun SharedVideoControls(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(32.dp),
             ) {
-                PlayerGlassButton(
-                    onClick = { onSeekBy(-10_000L) },
-                    backdrop = backdrop,
-                    size = PlayerSeekButtonSize,
-                ) {
-                    PlayerSeekIcon(forward = false, description = stringResource(Res.string.player_seek_back))
+                val seekButton: @Composable (Boolean) -> Unit = sideButton ?: { forward ->
+                    PlayerIconButton(
+                        solid = solidButtons,
+                        onClick = { onSeekBy(if (forward) 10_000L else -10_000L) },
+                        backdrop = backdrop,
+                        size = PlayerSeekButtonSize,
+                        style = style,
+                    ) {
+                        PlayerSeekIcon(
+                            forward = forward,
+                            description = stringResource(if (forward) Res.string.player_seek_forward else Res.string.player_seek_back),
+                        )
+                    }
                 }
+                seekButton(false)
                 if (isLoading) {
                     Box(modifier = Modifier.size(PlayerPlayButtonSize), contentAlignment = Alignment.Center) {
                         InfiniteProgressIndicator(color = Color.White, size = 40.dp, strokeWidth = 3.dp, orbitingDotSize = 4.dp)
                     }
                 } else {
-                    PlayerGlassButton(
-                        onClick = onTogglePlay,
-                        backdrop = backdrop,
-                        size = PlayerPlayButtonSize,
-                    ) {
+                    PlayerIconButton(solidButtons, onTogglePlay, backdrop, PlayerPlayButtonSize, style) {
                         Icon(
                             imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
                             contentDescription = stringResource(if (isPlaying) Res.string.player_pause else Res.string.player_play),
@@ -284,13 +307,7 @@ fun SharedVideoControls(
                         )
                     }
                 }
-                PlayerGlassButton(
-                    onClick = { onSeekBy(10_000L) },
-                    backdrop = backdrop,
-                    size = PlayerSeekButtonSize,
-                ) {
-                    PlayerSeekIcon(forward = true, description = stringResource(Res.string.player_seek_forward))
-                }
+                seekButton(true)
             }
 
             Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
@@ -302,36 +319,44 @@ fun SharedVideoControls(
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
                 }
+                aboveProgress()
                 if (skipIntroLabel != null && onSkipIntro != null || skipOutroLabel != null && onSkipOutro != null) {
                     Row(modifier = Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (skipIntroLabel != null && onSkipIntro != null) PlayerTextChip(skipIntroLabel, onSkipIntro)
                         if (skipOutroLabel != null && onSkipOutro != null) PlayerTextChip(skipOutroLabel, onSkipOutro)
                     }
                 }
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    val shown = if (dragFraction != null && knownDuration) (dragFraction * durationMs).toLong() else positionMs
-                    Text(text = formatDuration(shown), color = Color.White, fontSize = 12.sp)
-                    Box(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        PlaybackSeekBar(
-                            positionMs = positionMs,
-                            durationMs = durationMs,
-                            dragFraction = dragFraction,
-                            enabled = knownDuration,
-                            onSeekDrag = onScrub,
-                            onSeekFinished = onScrubFinished,
+                if (showProgress) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val shown = if (dragFraction != null && knownDuration) (dragFraction * durationMs).toLong() else positionMs
+                        val canSeek = knownDuration && durationMs > 0L
+                        Text(text = formatTime(shown), color = Color.White, fontSize = 12.sp)
+                        GlassSlider(
+                            fraction = dragFraction ?: if (canSeek) positionMs.toFloat() / durationMs else 0f,
+                            bufferedFraction = bufferedFraction,
+                            enabled = canSeek,
                             backdrop = backdrop,
-                            style = AppGlass.style(true),
-                            accentLight = Color.White,
-                            trackColor = Color.White.copy(alpha = 0.2f),
+                            style = style,
+                            onFractionChange = onScrub,
+                            onFractionChangeFinished = onScrubFinished,
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                        )
+                        Text(
+                            text = if (knownDuration) formatTime(durationMs) else "--:--",
+                            color = Color.White,
+                            fontSize = 12.sp,
                         )
                     }
-                    Text(
-                        text = if (knownDuration) formatDuration(durationMs) else "--:--",
-                        color = Color.White,
-                        fontSize = 12.sp,
+                }
+                if (bottomActions != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = bottomActions,
                     )
                 }
             }
+            overlay()
         }
     }
 }

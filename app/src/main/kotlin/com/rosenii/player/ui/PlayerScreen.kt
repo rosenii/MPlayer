@@ -27,18 +27,12 @@ import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
@@ -61,7 +55,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -85,7 +78,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -186,7 +178,6 @@ import com.rosenii.player.player.SleepTimer
 import com.rosenii.player.ui.pages.PlaylistCover
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
-import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
@@ -202,10 +193,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Send
-import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -219,20 +208,10 @@ private const val AUTO_HIDE_MS = 4_000L
 // Minimum gap between two live seeks while the progress bar is dragged.
 private const val LIVE_SEEK_INTERVAL_MS = 120L
 
-// Gesture tuning.
-private const val MIN_BRIGHTNESS = 0.01f
-
-/** Vertical band (fraction of the screen height) where the brightness / volume swipe is active. */
-private const val LEVEL_ZONE_TOP = 0.25f
-private const val LEVEL_ZONE_BOTTOM = 0.75f
-private const val MAX_ZOOM = 4f
-
 // Control sizing (all circular glass buttons). ButtonSize / ButtonIconSize live in shared PlayerChrome.kt.
 private val SeekButtonSize = 54.dp
 private val PlayButtonSize = 70.dp
 private val PlayIconSize = 36.dp
-private val PlaylistSkipIconSize = 28.dp
-private val SliderRowHeight = 40.dp
 
 /**
  * Full-screen player. Every control is a Miuix glass button; the progress and volume bars are
@@ -314,17 +293,6 @@ class NetSongActions(
     val switchQuality: (suspend (SearchSongInfo, level: String) -> Boolean)? = null,
 )
 
-/** What the transient gesture overlay is showing. */
-private sealed interface GestureHud {
-    data class Brightness(val fraction: Float) : GestureHud
-    data class Volume(val fraction: Float) : GestureHud
-    data class Seek(val targetMs: Long, val deltaMs: Long, val durationMs: Long) : GestureHud
-    data class Speed(val speed: Float) : GestureHud
-
-    /** Centre swipe: [title] of the video it would switch to (null when there is none), [armed] once the swipe is long enough. */
-    data class Switch(val up: Boolean, val title: String?, val position: Int, val total: Int, val armed: Boolean) : GestureHud
-}
-
 /** How the video is framed inside the screen. [ratio] is the fixed width/height for the forced-ratio modes. */
 private enum class AspectMode(val ratio: Float? = null) {
     Original,
@@ -355,11 +323,6 @@ private fun Modifier.videoFrame(mode: AspectMode, videoRatio: Float): Modifier =
 }
 
 /** The video a centre swipe would switch to, and its place (1-based) in the list. */
-private data class SwitchTarget(val title: String, val position: Int, val total: Int)
-
-private enum class DragMode { Undecided, Seek, Brightness, Volume, Switch, Ignored }
-
-@OptIn(UnstableApi::class)
 @Composable
 private fun PlayerContent(
     player: Player,
@@ -590,18 +553,11 @@ private fun PlayerContent(
     LaunchedEffect(channelMode, audioDelayMs) { player.applyAudioTweaks(channelMode, audioDelayMs) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
-    var hud by remember { mutableStateOf<GestureHud?>(null) }
-    var hudActive by remember { mutableStateOf(false) }
+    val gestureState = rememberVideoGestureState()
     // Non-null while a long press is boosting the speed: the speed to go back to on release.
-    var boostRestoreSpeed by remember { mutableStateOf<Float?>(null) }
     // Speed to return to when a "speed up" double-tap is toggled off again.
-    var speedToggleRestore by remember { mutableStateOf<Float?>(null) }
     var lastSliderSecond by remember { mutableLongStateOf(-1L) }
     var lastLiveSeek by remember { mutableLongStateOf(0L) }
-    // Pinch-zoom / two-finger-move transform of the video surface.
-    var zoom by remember { mutableFloatStateOf(1f) }
-    var panX by remember { mutableFloatStateOf(0f) }
-    var panY by remember { mutableFloatStateOf(0f) }
     val gs by rememberUpdatedState(gestures)
     val speedAnchor = rememberGlassPopupAnchor()
     val shareAnchor = rememberGlassPopupAnchor()
@@ -655,14 +611,7 @@ private fun PlayerContent(
     // The music screen shares nothing with the video gestures: drop any state they left behind.
     LaunchedEffect(musicMode) {
         if (musicMode) {
-            boostRestoreSpeed?.let { player.setPlaybackSpeed(it) }
-            boostRestoreSpeed = null
-            speedToggleRestore = null
-            hud = null
-            hudActive = false
-            zoom = 1f
-            panX = 0f
-            panY = 0f
+            gestureState.reset { player.setPlaybackSpeed(it) }
             controlsVisible = true
         }
     }
@@ -688,7 +637,7 @@ private fun PlayerContent(
         position = player.currentPosition
     }
 
-    fun togglePlayPause() {
+    fun toggleVideo() {
         touch()
         if (player.isPlaying) {
             player.pause()
@@ -700,36 +649,6 @@ private fun PlayerContent(
 
     fun tick(enabled: Boolean) {
         if (enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-    }
-
-    fun runAction(action: GestureAction, left: Boolean) {
-        when (action) {
-            GestureAction.None -> Unit
-            GestureAction.ToggleControls -> controlsVisible = !controlsVisible
-            GestureAction.PlayPause -> togglePlayPause()
-            GestureAction.SeekStep -> {
-                seekBy(if (left) -SEEK_STEP_MS else SEEK_STEP_MS)
-                touch()
-            }
-            GestureAction.Speed -> {
-                val target = if (left) gs.leftSpeed else gs.rightSpeed
-                val restore = speedToggleRestore
-                if (restore != null && player.playbackParameters.speed == target) {
-                    player.setPlaybackSpeed(restore)
-                    speedToggleRestore = null
-                } else {
-                    if (restore == null) speedToggleRestore = player.playbackParameters.speed
-                    player.setPlaybackSpeed(target)
-                }
-            }
-        }
-    }
-
-    fun clampPan(width: Float, height: Float) {
-        val limitX = width * maxOf(zoom - 1f, 0.5f) / 2f
-        val limitY = height * maxOf(zoom - 1f, 0.5f) / 2f
-        panX = panX.coerceIn(-limitX, limitX)
-        panY = panY.coerceIn(-limitY, limitY)
     }
 
     // Poll the position while playing.
@@ -783,14 +702,6 @@ private fun PlayerContent(
         onDispose { context.unregisterReceiver(receiver) }
     }
 
-    // The gesture overlay lingers briefly after the finger lifts.
-    LaunchedEffect(hud, hudActive) {
-        if (hud != null && !hudActive) {
-            delay(600)
-            hud = null
-        }
-    }
-
     // ---- Brightness ---------------------------------------------------------------------
     fun currentBrightness(): Float {
         val set = activity?.window?.attributes?.screenBrightness ?: -1f
@@ -800,7 +711,7 @@ private fun PlayerContent(
         } catch (e: Exception) {
             0.5f
         }
-        return system.coerceIn(MIN_BRIGHTNESS, 1f)
+        return system.coerceIn(MinGestureBrightness, 1f)
     }
 
     fun applyBrightness(value: Float) {
@@ -818,7 +729,7 @@ private fun PlayerContent(
 
     // Never leave the player stuck at the long-press speed.
     DisposableEffect(player) {
-        onDispose { boostRestoreSpeed?.let { player.setPlaybackSpeed(it) } }
+        onDispose { gestureState.endSpeedBoost { player.setPlaybackSpeed(it) } }
     }
 
     // ---- Window integration -------------------------------------------------------------
@@ -1120,7 +1031,7 @@ private fun PlayerContent(
     val speedEntries = remember(speed) {
         choiceEntries(PlayerSpeedChoices.map(::playerSpeedLabel), PlayerSpeedChoices.indexOf(speed)) { index ->
             player.setPlaybackSpeed(PlayerSpeedChoices[index])
-            speedToggleRestore = null
+            gestureState.forgetSpeedToggle()
             showSpeedMenu = false
         }
     }
@@ -1154,7 +1065,7 @@ private fun PlayerContent(
     }
     // The centre swipe switches video through the app's own playlist when there is one (the player then holds only
     // the video on screen), otherwise through the player's queue. Swipe up = next, down = previous; no wrap-around.
-    val switchTarget: (Boolean) -> SwitchTarget? = { up ->
+    val switchTargetFor: (Boolean) -> VideoSwitchTarget? = { up ->
         val step = if (up) 1 else -1
         val list = playlist
         if (playlistNav && list != null) {
@@ -1162,17 +1073,17 @@ private fun PlayerContent(
                 null
             } else {
                 list.entries.getOrNull(playlistIndex + step)
-                    ?.let { SwitchTarget(it.title, playlistIndex + step + 1, list.entries.size) }
+                    ?.let { VideoSwitchTarget(it.title, playlistIndex + step + 1, list.entries.size) }
             }
         } else if ((up && player.hasNextMediaItem()) || (!up && player.hasPreviousMediaItem())) {
             val index = if (up) player.nextMediaItemIndex else player.previousMediaItemIndex
-            SwitchTarget(player.getMediaItemAt(index).mediaMetadata.title?.toString().orEmpty(), index + 1, player.mediaItemCount)
+            VideoSwitchTarget(player.getMediaItemAt(index).mediaMetadata.title?.toString().orEmpty(), index + 1, player.mediaItemCount)
         } else {
             null
         }
     }
     val switchByGesture: (Boolean) -> Unit = { up ->
-        if (switchTarget(up) != null) {
+        if (switchTargetFor(up) != null) {
             if (playlistNav) {
                 switchPlaylist(if (up) 1 else -1)
             } else if (up) {
@@ -1182,46 +1093,50 @@ private fun PlayerContent(
             }
         }
     }
-    // The gesture handlers live for the whole screen, so they read these through updated state.
-    val switchTargetNow by rememberUpdatedState(switchTarget)
-    val switchByGestureNow by rememberUpdatedState(switchByGesture)
     // Where the playing video sits in the list, for the swipe hint when there is nothing to switch to.
     val currentPlace = if (playlistNav) playlistIndex + 1 to (playlist?.entries?.size ?: 0) else queueIndex + 1 to queueSize
-    val currentPlaceNow by rememberUpdatedState(currentPlace)
-    // Vertical offset of the video page during the centre swipe: it follows the finger, then (like a short-video feed)
-    // the old page slides out, the media switches, and the new page slides in from the opposite side.
-    var switchY by remember { mutableFloatStateOf(0f) }
-    val switchScope = rememberCoroutineScope()
-    var switchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val playSwitchAnimation: (Float, Float, () -> Unit) -> Unit = { dir, height, change ->
-        switchJob?.cancel()
-        switchJob = switchScope.launch {
-            androidx.compose.animation.core.animate(
-                initialValue = switchY,
-                targetValue = dir * height,
-                animationSpec = androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing),
-            ) { value, _ -> switchY = value }
+    // Inside the host below `volume` is the host's own property, so the screen's state is written through this.
+    fun showVolumeLevel(level: Float) {
+        volume = level
+    }
+    // The video gestures are shared with iOS; this is what they drive here.
+    val gestureHost = object : VideoGestureHost {
+        override val isPlaying: Boolean get() = player.isPlaying
+        override val isLive: Boolean get() = liveNow != null
+        override val positionMs: Long get() = player.currentPosition
+        override val durationMs: Long get() = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        override var speed: Float
+            get() = player.playbackParameters.speed
+            set(value) = player.setPlaybackSpeed(value)
+        override var brightness: Float
+            get() = currentBrightness()
+            set(value) = applyBrightness(value)
+        override var volume: Float
+            get() = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+            set(value) {
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (value * maxVolume).roundToInt(), 0)
+                showVolumeLevel(value)
+            }
+        override fun seekTo(ms: Long) {
+            player.seekTo(ms)
+            position = ms
+        }
+        override fun seekStep(forward: Boolean) = seekBy(if (forward) SEEK_STEP_MS else -SEEK_STEP_MS)
+        override fun togglePlayPause() = toggleVideo()
+        override fun toggleControls() {
+            controlsVisible = !controlsVisible
+        }
+        override fun onInteraction() = touch()
+        override val canSwitchChannel: Boolean get() = (liveNow?.channels?.size ?: 0) > 1
+        override fun switchTarget(up: Boolean): VideoSwitchTarget? = switchTargetFor(up)
+        override val place: Pair<Int, Int> get() = currentPlace
+        override suspend fun switchAndAwait(up: Boolean) {
             val before = mediaUri
-            change()
+            // Swipe up = next (channel), down = previous.
+            if (liveNow != null) switchChannel(if (up) 1 else -1) else switchByGesture(up)
             // Keep the page off screen until the new item is there, so the old frame never slides back in.
             kotlinx.coroutines.withTimeoutOrNull(600) { snapshotFlow { mediaUri }.first { it != before } }
             kotlinx.coroutines.withTimeoutOrNull(500) { snapshotFlow { tracksStale }.first { !it } }
-            switchY = -dir * height
-            androidx.compose.animation.core.animate(
-                initialValue = -dir * height,
-                targetValue = 0f,
-                animationSpec = androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.LinearOutSlowInEasing),
-            ) { value, _ -> switchY = value }
-        }
-    }
-    val springBackSwitch: () -> Unit = {
-        switchJob?.cancel()
-        switchJob = switchScope.launch {
-            androidx.compose.animation.core.animate(
-                initialValue = switchY,
-                targetValue = 0f,
-                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f),
-            ) { value, _ -> switchY = value }
         }
     }
     // ---- Play mode (single loop / list loop / shuffle / stop at the end) -----------------------
@@ -1839,7 +1754,7 @@ private fun PlayerContent(
                             touch()
                             castScope.launch { MusicCast.toggle(context, castUri, castTitle) }
                         } else {
-                            togglePlayPause()
+                            toggleVideo()
                         }
                     },
                     hasNext = hasNext,
@@ -2114,249 +2029,7 @@ private fun PlayerContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(backdrop)
-                    .pointerInput(player) {
-                        detectTapGestures(
-                            onPress = {
-                                // Returns on release or cancel; if a long press boosted the speed, undo it.
-                                tryAwaitRelease()
-                                boostRestoreSpeed?.let {
-                                    player.setPlaybackSpeed(it)
-                                    boostRestoreSpeed = null
-                                    hudActive = false
-                                    hud = null
-                                }
-                            },
-                            onLongPress = { offset ->
-                                if (liveNow == null && boostRestoreSpeed == null && player.isPlaying) {
-                                    val target = if (offset.x < size.width / 2f) gs.leftSpeed else gs.rightSpeed
-                                    boostRestoreSpeed = player.playbackParameters.speed
-                                    player.setPlaybackSpeed(target)
-                                    if (gs.hapticLongPress) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    hud = GestureHud.Speed(target)
-                                    hudActive = true
-                                }
-                            },
-                            onTap = { offset ->
-                                val fraction = offset.x / size.width
-                                val center = fraction in (1f / 3f)..(2f / 3f)
-                                runAction(if (center) gs.tapCenter else gs.tapSides, left = fraction < 0.5f)
-                            },
-                            onDoubleTap = { offset ->
-                                val fraction = offset.x / size.width
-                                val center = fraction in (1f / 3f)..(2f / 3f)
-                                runAction(if (center) gs.doubleTapCenter else gs.doubleTapSides, left = fraction < 0.5f)
-                            },
-                        )
-                    }
-                    // Declared after the tap detector, so it sees the events first and can claim a drag.
-                    .pointerInput(player) {
-                        var mode = DragMode.Ignored
-                        var startX = 0f
-                        var startY = 0f
-                        var totalX = 0f
-                        var totalY = 0f
-                        var startPosition = 0L
-                        var startLevel = 0f
-                        var seekTarget = 0L
-                        var lastTickSecond = -1L
-                        var switchArmed = false
-
-                        fun reset() {
-                            mode = DragMode.Ignored
-                            switchArmed = false
-                            if (hud is GestureHud.Seek || hud is GestureHud.Switch) hud = null
-                            hudActive = false
-                        }
-
-                        fun finish() {
-                            when (mode) {
-                                DragMode.Seek -> {
-                                    player.seekTo(seekTarget)
-                                    position = seekTarget
-                                }
-                                DragMode.Switch -> {
-                                    val threshold = 72.dp.toPx()
-                                    val up = totalY < 0f
-                                    val live = liveNow
-                                    val hasTarget = if (live != null) live.channels.size > 1 else switchTargetNow(up) != null
-                                    if (abs(totalY) >= threshold && hasTarget) {
-                                        val dir = if (up) -1f else 1f
-                                        playSwitchAnimation(dir, size.height.toFloat()) {
-                                            // Swipe up = next (channel), down = previous.
-                                            if (live != null) switchChannel(if (up) 1 else -1) else switchByGestureNow(up)
-                                        }
-                                    } else {
-                                        springBackSwitch()
-                                    }
-                                }
-                                else -> Unit
-                            }
-                            reset()
-                        }
-
-                        detectDragGestures(
-                            onDragStart = { offset ->
-                                totalX = 0f
-                                totalY = 0f
-                                startX = offset.x
-                                startY = offset.y
-                                lastTickSecond = -1L
-                                switchJob?.cancel()
-                                switchY = 0f
-                                mode = if (boostRestoreSpeed != null) DragMode.Ignored else DragMode.Undecided
-                            },
-                            onDragEnd = { finish() },
-                            onDragCancel = {
-                                if (mode == DragMode.Switch) springBackSwitch()
-                                reset()
-                            },
-                            onDrag = { change, amount ->
-                                if (mode == DragMode.Ignored) return@detectDragGestures
-                                change.consume()
-                                totalX += amount.x
-                                totalY += amount.y
-                                if (mode == DragMode.Undecided) {
-                                    val fraction = startX / size.width
-                                    if (abs(totalX) > abs(totalY)) {
-                                        val end = player.duration
-                                        if (gs.horizontalSeek && liveNow == null && end > 0 && end != C.TIME_UNSET) {
-                                            mode = DragMode.Seek
-                                            startPosition = player.currentPosition
-                                        } else {
-                                            mode = DragMode.Ignored
-                                        }
-                                    } else {
-                                        val region = if (gs.centerSwitchMedia || liveNow != null) {
-                                            when {
-                                                fraction < 1f / 3f -> 0
-                                                fraction > 2f / 3f -> 2
-                                                else -> 1
-                                            }
-                                        } else {
-                                            if (fraction < 0.5f) 0 else 2
-                                        }
-                                        // Brightness / volume only respond in the vertical middle of the screen,
-                                        // so swipes that start near the top or bottom bar are ignored.
-                                        val yFraction = startY / size.height
-                                        val inLevelZone = yFraction in LEVEL_ZONE_TOP..LEVEL_ZONE_BOTTOM
-                                        when {
-                                            region != 1 && !inLevelZone -> mode = DragMode.Ignored
-                                            region == 0 && gs.leftBrightness -> {
-                                                mode = DragMode.Brightness
-                                                startLevel = currentBrightness()
-                                            }
-                                            region == 2 && gs.rightVolume -> {
-                                                mode = DragMode.Volume
-                                                startLevel = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
-                                            }
-                                            region == 1 -> mode = DragMode.Switch
-                                            else -> mode = DragMode.Ignored
-                                        }
-                                    }
-                                    if (mode == DragMode.Ignored) return@detectDragGestures
-                                    hudActive = true
-                                }
-                                val levelHeight = size.height * when (gs.verticalSensitivity) {
-                                    Sensitivity.Low -> 0.9f
-                                    Sensitivity.Medium -> 0.6f
-                                    Sensitivity.High -> 0.4f
-                                }
-                                when (mode) {
-                                    DragMode.Seek -> {
-                                        val end = player.duration
-                                        val full = when (gs.horizontalSensitivity) {
-                                            Sensitivity.Low -> 60_000L
-                                            Sensitivity.Medium -> 120_000L
-                                            Sensitivity.High -> 240_000L
-                                        }
-                                        val delta = (totalX / size.width * minOf(full, end)).toLong()
-                                        seekTarget = (startPosition + delta).coerceIn(0L, end)
-                                        hud = GestureHud.Seek(seekTarget, seekTarget - startPosition, end)
-                                        if (seekTarget / 1000 != lastTickSecond) {
-                                            lastTickSecond = seekTarget / 1000
-                                            tick(gs.hapticSwipeSeek)
-                                        }
-                                        touch()
-                                    }
-                                    DragMode.Switch -> {
-                                        val dragUp = totalY < 0f
-                                        val live = liveNow
-                                        val dragHasTarget = if (live != null) live.channels.size > 1 else switchTargetNow(dragUp) != null
-                                        // The page follows the finger; with nothing to switch to it only stretches a little.
-                                        val limit = size.height * 0.12f
-                                        switchY = if (dragHasTarget) totalY * 0.9f else (totalY * 0.25f).coerceIn(-limit, limit)
-                                        if (live == null) {
-                                        val up = totalY < 0f
-                                        val target = switchTargetNow(up)
-                                        val armed = target != null && abs(totalY) >= 72.dp.toPx()
-                                        if (armed && !switchArmed) tick(gs.hapticSwipeSeek)
-                                        switchArmed = armed
-                                        val (place, total) = currentPlaceNow
-                                        hud = GestureHud.Switch(
-                                            up = up,
-                                            title = target?.title,
-                                            position = target?.position ?: place,
-                                            total = target?.total ?: total,
-                                            armed = armed,
-                                        )
-                                        touch()
-                                        }
-                                    }
-                                    DragMode.Brightness -> {
-                                        val level = (startLevel - totalY / levelHeight).coerceIn(MIN_BRIGHTNESS, 1f)
-                                        applyBrightness(level)
-                                        hud = GestureHud.Brightness(level)
-                                    }
-                                    DragMode.Volume -> {
-                                        val level = (startLevel - totalY / levelHeight).coerceIn(0f, 1f)
-                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (level * maxVolume).roundToInt(), 0)
-                                        volume = level
-                                        hud = GestureHud.Volume(level)
-                                    }
-                                    else -> Unit
-                                }
-                            },
-                        )
-                    }
-                    // Innermost: two-finger gestures (zoom, move, tap-to-reset). Single-finger input is left alone.
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            var multiTouch = false
-                            var maxPointers = 1
-                            var panDistance = 0f
-                            var zoomDrift = 0f
-                            var lastUptime = down.uptimeMillis
-                            do {
-                                val event = awaitPointerEvent()
-                                val pressed = event.changes.count { it.pressed }
-                                lastUptime = event.changes.first().uptimeMillis
-                                if (pressed >= 2) {
-                                    multiTouch = true
-                                    maxPointers = maxOf(maxPointers, pressed)
-                                    val zoomChange = event.calculateZoom()
-                                    val pan = event.calculatePan()
-                                    panDistance += pan.getDistance()
-                                    zoomDrift += abs(zoomChange - 1f)
-                                    if (gs.pinchZoom) zoom = (zoom * zoomChange).coerceIn(1f, MAX_ZOOM)
-                                    if (gs.twoFingerPan) {
-                                        panX += pan.x
-                                        panY += pan.y
-                                    }
-                                    if (gs.pinchZoom || gs.twoFingerPan) clampPan(size.width.toFloat(), size.height.toFloat())
-                                    event.changes.forEach { it.consume() }
-                                }
-                            } while (event.changes.any { it.pressed })
-                            val quick = lastUptime - down.uptimeMillis < 400L
-                            if (multiTouch && maxPointers == 2 && quick && gs.twoFingerTapReset &&
-                                panDistance < viewConfiguration.touchSlop * 2 && zoomDrift < 0.1f
-                            ) {
-                                zoom = 1f
-                                panX = 0f
-                                panY = 0f
-                            }
-                        }
-                    },
+                    .videoGestures(gestureState, gestures, gestureHost, player),
                 contentAlignment = Alignment.Center,
             ) {
                 // The black must live inside the recorded layer. Outside it the letterbox is transparent
@@ -2365,7 +2038,7 @@ private fun PlayerContent(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer { translationY = switchY }
+                        .graphicsLayer { translationY = gestureState.switchY }
                         .background(Color.Black),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2375,10 +2048,10 @@ private fun PlayerContent(
                             modifier = Modifier
                                 .videoFrame(aspectMode, ratio)
                                 .graphicsLayer {
-                                    scaleX = zoom
-                                    scaleY = zoom
-                                    translationX = panX
-                                    translationY = panY
+                                    scaleX = gestureState.zoom
+                                    scaleY = gestureState.zoom
+                                    translationX = gestureState.panX
+                                    translationY = gestureState.panY
                                 },
                             surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
                         )
@@ -2400,297 +2073,144 @@ private fun PlayerContent(
             }
 
             if (!inPip) {
-                AnimatedVisibility(
-                    visible = barsVisible,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = 0.5f),
-                                    0.3f to Color.Transparent,
-                                    0.7f to Color.Transparent,
-                                    1f to Color.Black.copy(alpha = 0.55f),
-                                ),
-                            )
-                            .windowInsetsPadding(WindowInsets.safeDrawing)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        // Top row
-                        Row(
-                            modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ControlButton(
-                                solid = solidButtons,
-                                icon = MiuixIcons.Symbol.Back,
-                                description = stringResource(R.string.player_back),
-                                backdrop = uiBackdrop,
-                                onClick = onClose,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                val hasPlaylist = playlist != null && playlist.entries.size > 1
-                                // Title and icon are one tap target: a tap anywhere on the title opens the playlist too.
-                                // The popup still grows out of the icon (it holds the anchor).
-                                Row(
-                                    modifier = Modifier
-                                        .then(
-                                            if (hasPlaylist) {
-                                                Modifier
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .clickable {
-                                                        touch()
-                                                        showPlaylist = !showPlaylist
-                                                    }
-                                            } else {
-                                                Modifier
-                                            },
-                                        ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = title,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    if (hasPlaylist) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .glassPopupAnchor(playlistAnchor, cornerRadius = 14.dp, floating = true),
-                                        ) {
-                                            Icon(
-                                                imageVector = MiuixIcons.Symbol.ExpandList.toImageVector(),
-                                                contentDescription = stringResource(R.string.player_playlist),
-                                                tint = Color.White,
-                                                modifier = Modifier.size(20.dp).glassPopupAnchorContent(playlistAnchor),
-                                            )
-                                        }
-                                    }
-                                }
-                                val shownTags = videoTags
-                                if (hasVideoTrack && !audioOnly && shownTags != null && shownTags.hasBadges) {
-                                    VideoBadges(
-                                        tags = shownTags,
-                                        modifier = Modifier.padding(top = 2.dp),
-                                        color = Color.White,
-                                    )
-                                }
-                            }
-                            ControlButton(
-                                solid = solidButtons,
-                                icon = MiuixIcons.Symbol.ScreenCasting,
-                                description = castLabel,
-                                backdrop = uiBackdrop,
-                                onClick = {
-                                    touch()
-                                    showCastSheet = true
-                                },
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            // "Listen only" only makes sense while a video track exists; audio files
-                            // have nothing to disable.
-                            if (hasVideoTrack) {
-                                ControlButton(
-                                solid = solidButtons,
-                                    icon = MiuixIcons.Symbol.Earphones,
-                                    description = stringResource(R.string.player_audio_only),
-                                    backdrop = uiBackdrop,
-                                    tint = if (audioOnly) MiuixTheme.colorScheme.primary else Color.White,
-                                    onClick = {
-                                        touch()
-                                        // Turning listen-only on is Pro; turning it back off is always allowed.
-                                        if (!audioOnly && !proUnlocked) {
-                                            context.toastProLocked()
-                                            return@ControlButton
-                                        }
-                                        player.trackSelectionParameters = player.trackSelectionParameters
-                                            .buildUpon()
-                                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !audioOnly)
-                                            .build()
-                                    },
-                                )
-                            }
-                            if (isLive) {
-                                Spacer(Modifier.width(8.dp))
-                                ControlButton(
-                                    solid = solidButtons,
-                                    icon = MiuixIcons.Symbol.Playlist,
-                                    description = stringResource(R.string.live_channels),
-                                    backdrop = uiBackdrop,
-                                    onClick = {
-                                        touch()
-                                        showChannels = true
-                                    },
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            ControlButton(
-                                solid = solidButtons,
-                                icon = MiuixIcons.Symbol.More,
-                                description = stringResource(R.string.player_more),
-                                backdrop = uiBackdrop,
-                                modifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
-                                iconModifier = Modifier.glassPopupAnchorContent(moreAnchor),
-                                onClick = {
-                                    touch()
-                                    showMoreMenu = !showMoreMenu
-                                },
+                SharedVideoControls(
+                    title = title,
+                    isPlaying = isPlaying,
+                    isLoading = isBuffering && !playbackFailed,
+                    error = null,
+                    positionMs = position,
+                    durationMs = duration,
+                    knownDuration = knownDuration,
+                    dragFraction = dragFraction,
+                    controlsVisible = barsVisible,
+                    onScrub = { onSeekDrag(it) },
+                    onScrubFinished = { onSeekFinished() },
+                    onSeekBy = {
+                        touch()
+                        seekBy(if (it > 0) SEEK_STEP_MS else -SEEK_STEP_MS)
+                    },
+                    onTogglePlay = { toggleVideo() },
+                    onBack = onClose,
+                    onMore = {
+                        touch()
+                        showMoreMenu = !showMoreMenu
+                    },
+                    backdrop = uiBackdrop,
+                    solidButtons = solidButtons,
+                    moreModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                    moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
+                    showProgress = !isLive,
+                    bufferedFraction = if (knownDuration && isStream) bufferedPosition.toFloat() / duration else 0f,
+                    titleContent = {
+                        VideoTitleRow(title, playlist != null && playlist.entries.size > 1, playlistAnchor) {
+                            touch()
+                            showPlaylist = !showPlaylist
+                        }
+                        val shownTags = videoTags
+                        if (hasVideoTrack && !audioOnly && shownTags != null && shownTags.hasBadges) {
+                            VideoBadges(
+                                tags = shownTags,
+                                modifier = Modifier.padding(top = 2.dp),
+                                color = Color.White,
                             )
                         }
-
-                        // Centre transport row
-                        Row(
-                            modifier = Modifier.align(Alignment.Center),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(32.dp),
-                        ) {
-                            if (isLive) Spacer(Modifier.size(SeekButtonSize)) else if (playlistNav) PlayerIconButton(
-                                solid = solidButtons,
-                                onClick = { switchPlaylist(-1) },
-                                backdrop = uiBackdrop,
-                                size = SeekButtonSize,
-                                style = style,
-                                shadow = AppGlass.shadow(GlassShadows.Float),
-                            ) {
-                                Icon(
-                                    // Same glyph as the music player: the "next" symbol, mirrored.
-                                    imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = SymbolWeights.Demibold),
-                                    contentDescription = stringResource(R.string.music_previous),
-                                    tint = Color.White.copy(alpha = if (playlistHasPrev) 1f else 0.35f),
-                                    modifier = Modifier.size(PlaylistSkipIconSize).graphicsLayer(scaleX = -1f),
-                                )
-                            } else PlayerIconButton(
-                                solid = solidButtons,
-                                onClick = {
-                                    touch()
-                                    seekBy(-SEEK_STEP_MS)
-                                },
-                                backdrop = uiBackdrop,
-                                size = SeekButtonSize,
-                                style = style,
-                                shadow = AppGlass.shadow(GlassShadows.Float),
-                            ) { SeekIcon(forward = false, description = stringResource(R.string.player_seek_back)) }
-                            if (isBuffering && !playbackFailed) {
-                                // Same slot and size as the play button, so nothing jumps when buffering ends.
-                                Box(modifier = Modifier.size(PlayButtonSize), contentAlignment = Alignment.Center) {
-                                    InfiniteProgressIndicator(
-                                        color = Color.White,
-                                        size = 40.dp,
-                                        strokeWidth = 3.dp,
-                                        orbitingDotSize = 4.dp,
-                                    )
+                    },
+                    actions = {
+                        ControlButton(
+                            solid = solidButtons,
+                            icon = MiuixIcons.Symbol.ScreenCasting,
+                            description = castLabel,
+                            backdrop = uiBackdrop,
+                            onClick = {
+                                touch()
+                                showCastSheet = true
+                            },
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        VideoTopActions(
+                            backdrop = uiBackdrop,
+                            solid = solidButtons,
+                            listenOnly = audioOnly,
+                            // "Listen only" only makes sense while a video track exists.
+                            onListenOnly = if (!hasVideoTrack) null else ({
+                                touch()
+                                // Turning listen-only on is Pro; turning it back off is always allowed.
+                                if (!audioOnly && !proUnlocked) {
+                                    context.toastProLocked()
+                                } else {
+                                    player.trackSelectionParameters = player.trackSelectionParameters
+                                        .buildUpon()
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !audioOnly)
+                                        .build()
                                 }
+                                Unit
+                            }),
+                            onChannels = if (!isLive) null else ({
+                                touch()
+                                showChannels = true
+                            }),
+                        )
+                    },
+                    sideButton = if (isLive || playlistNav) {
+                        { forward ->
+                            if (isLive) {
+                                Spacer(Modifier.size(SeekButtonSize))
                             } else {
-                                PlayerIconButton(
+                                PlaylistSideButton(
+                                    forward = forward,
+                                    enabled = if (forward) playlistHasNext else playlistHasPrev,
+                                    backdrop = uiBackdrop,
                                     solid = solidButtons,
-                                    onClick = { togglePlayPause() },
-                                    backdrop = uiBackdrop,
-                                    size = PlayButtonSize,
-                                    style = style,
-                                    shadow = AppGlass.shadow(GlassShadows.Float),
-                                ) {
-                                    Icon(
-                                        imageVector = (if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play).toImageVector(),
-                                        contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(PlayIconSize),
-                                    )
-                                }
-                            }
-                            if (isLive) Spacer(Modifier.size(SeekButtonSize)) else if (playlistNav) PlayerIconButton(
-                                solid = solidButtons,
-                                onClick = { switchPlaylist(1) },
-                                backdrop = uiBackdrop,
-                                size = SeekButtonSize,
-                                style = style,
-                                shadow = AppGlass.shadow(GlassShadows.Float),
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.PlaybackSpeed.toImageVector(weight = SymbolWeights.Demibold),
-                                    contentDescription = stringResource(R.string.music_next),
-                                    tint = Color.White.copy(alpha = if (playlistHasNext) 1f else 0.35f),
-                                    modifier = Modifier.size(PlaylistSkipIconSize),
+                                    onClick = { switchPlaylist(if (forward) 1 else -1) },
                                 )
-                            } else PlayerIconButton(
-                                solid = solidButtons,
-                                onClick = {
-                                    touch()
-                                    seekBy(SEEK_STEP_MS)
-                                },
-                                backdrop = uiBackdrop,
-                                size = SeekButtonSize,
-                                style = style,
-                                shadow = AppGlass.shadow(GlassShadows.Float),
-                            ) { SeekIcon(forward = true, description = stringResource(R.string.player_seek_forward)) }
+                            }
                         }
-
-                        // Bottom: progress + buttons
-                        Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                            if (previewTimeMs != null && m3.dragPreview != DragPreview.Off) {
-                                ScrubPreviewBubble(
-                                    timeMs = previewTimeMs,
-                                    thumbnail = if (m3.dragPreview == DragPreview.Thumbnail) thumbnail else null,
-                                    aspect = ratio,
-                                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
-                                )
-                            }
-                            if (isLive) {
-                                LiveBadgeRow(
-                                    group = live?.channel?.group.orEmpty(),
-                                    sourceIndex = live?.sourceIndex ?: 0,
-                                    sourceCount = live?.channel?.urls?.size ?: 0,
-                                )
-                            }
-                            if (!isLive) Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                val shownPosition = dragFraction?.let { (it * duration).toLong() } ?: position
-                                Text(text = formatTime(shownPosition), color = Color.White, fontSize = 12.sp)
-                                GlassSlider(
-                                    fraction = dragFraction ?: if (knownDuration) position.toFloat() / duration else 0f,
-                                    bufferedFraction = if (knownDuration && isStream) bufferedPosition.toFloat() / duration else 0f,
-                                    enabled = knownDuration,
-                                    backdrop = uiBackdrop,
-                                    style = style,
-                                    onFractionChange = { onSeekDrag(it) },
-                                    onFractionChangeFinished = { onSeekFinished() },
-                                    thickness = 8.dp,
-                                    draggingThickness = 14.dp,
-                                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                                )
-                                Text(
-                                    text = if (knownDuration) formatTime(duration) else "--:--",
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ControlButton(
-                                solid = solidButtons,
-                                    icon = if (volume <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp,
-                                    description = stringResource(R.string.player_volume),
-                                    backdrop = uiBackdrop,
-                                    onClick = {
-                                        touch()
-                                        volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
-                                        showVolume = !showVolume
-                                    },
-                                )
+                    } else {
+                        null
+                    },
+                    aboveProgress = {
+                        if (previewTimeMs != null && m3.dragPreview != DragPreview.Off) {
+                            ScrubPreviewBubble(
+                                timeMs = previewTimeMs,
+                                thumbnail = if (m3.dragPreview == DragPreview.Thumbnail) thumbnail else null,
+                                aspect = ratio,
+                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
+                            )
+                        }
+                        if (isLive) {
+                            LiveBadgeRow(
+                                group = live?.channel?.group.orEmpty(),
+                                sourceIndex = live?.sourceIndex ?: 0,
+                                sourceCount = live?.channel?.urls?.size ?: 0,
+                            )
+                        }
+                    },
+                    bottomActions = {
+                        VideoBottomActions(
+                            backdrop = uiBackdrop,
+                            solid = solidButtons,
+                            volume = volume,
+                            onVolumeClick = {
+                                touch()
+                                volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+                                showVolume = !showVolume
+                            },
+                            speed = if (isLive) null else speed,
+                            speedAnchor = speedAnchor,
+                            onSpeedClick = {
+                                touch()
+                                showSpeedMenu = !showSpeedMenu
+                            },
+                            landscape = isLandscape,
+                            onRotate = {
+                                touch()
+                                activity?.requestedOrientation = if (isLandscape) {
+                                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                } else {
+                                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                                }
+                            },
+                            leading = {
                                 if (shareUrl != null && !musicMode) {
                                     Spacer(Modifier.width(8.dp))
                                     PlayerIconButton(
@@ -2702,37 +2222,17 @@ private fun PlayerContent(
                                         backdrop = uiBackdrop,
                                         size = ButtonSize,
                                         style = style,
-                                        shadow = AppGlass.shadow(GlassShadows.Float),
                                         modifier = Modifier.glassPopupAnchor(shareAnchor, cornerRadius = ButtonSize / 2, floating = true),
                                     ) {
                                         ShareButtonFace(shareTask, Modifier.glassPopupAnchorContent(shareAnchor))
                                     }
                                 }
-                                Spacer(Modifier.weight(1f))
-                                if (!isLive) PlayerIconButton(
-                                solid = solidButtons,
-                                    onClick = {
-                                        touch()
-                                        showSpeedMenu = !showSpeedMenu
-                                    },
-                                    backdrop = uiBackdrop,
-                                    size = ButtonSize,
-                                    style = style,
-                                    shadow = AppGlass.shadow(GlassShadows.Float),
-                                    modifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
-                                ) {
-                                    Text(
-                                        text = playerSpeedLabel(speed),
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.glassPopupAnchorContent(speedAnchor),
-                                    )
-                                }
+                            },
+                            trailing = {
                                 if (pipSupported && showSurface) {
                                     Spacer(Modifier.width(8.dp))
                                     ControlButton(
-                                solid = solidButtons,
+                                        solid = solidButtons,
                                         icon = MiuixIcons.Symbol.SmallWindow,
                                         description = stringResource(R.string.player_pip),
                                         backdrop = uiBackdrop,
@@ -2743,83 +2243,18 @@ private fun PlayerContent(
                                         },
                                     )
                                 }
-                                Spacer(Modifier.width(8.dp))
-                                PlayerIconButton(
-                                solid = solidButtons,
-                                    onClick = {
-                                        touch()
-                                        activity?.requestedOrientation = if (isLandscape) {
-                                            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                        } else {
-                                            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                                        }
-                                    },
-                                    backdrop = uiBackdrop,
-                                    size = ButtonSize,
-                                    style = style,
-                                    shadow = AppGlass.shadow(GlassShadows.Float),
-                                ) {
-                                    if (isLandscape) {
-                                        ExitFullScreenIcon(description = stringResource(R.string.player_exit_fullscreen))
-                                    } else {
-                                        Icon(
-                                            imageVector = MiuixIcons.Symbol.FullScreen.toImageVector(),
-                                            contentDescription = stringResource(R.string.player_rotate),
-                                            tint = Color.White,
-                                            modifier = Modifier.size(ButtonIconSize),
-                                        )
-                                    }
-                                }
-                            }
+                            },
+                        )
+                    },
+                    overlay = {
+                        VideoVolumePanel(showVolume, volume, uiBackdrop) {
+                            volume = it
+                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
                         }
+                    },
+                )
 
-                        // Volume panel above the volume button
-                        AnimatedVisibility(
-                            visible = showVolume,
-                            enter = fadeIn(),
-                            exit = fadeOut(),
-                            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = SliderRowHeight + ButtonSize + 4.dp),
-                        ) {
-                            val panelShape = AppGlass.shape(ButtonSize / 2)
-                            Row(
-                                modifier = Modifier
-                                    .width(200.dp)
-                                    .height(ButtonSize)
-                                    .glassPanel(
-                                        backdrop = uiBackdrop,
-                                        shape = panelShape,
-                                        style = style,
-                                        shadow = AppGlass.shadow(GlassShadows.Float),
-                                        fallback = Modifier.background(Color.White.copy(alpha = 0.16f), panelShape),
-                                    )
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = (if (volume <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp).toImageVector(),
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(ButtonIconSize),
-                                )
-                                GlassSlider(
-                                    fraction = volume,
-                                    backdrop = uiBackdrop,
-                                    style = style,
-                                    onFractionChange = {
-                                        volume = it
-                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
-                                    },
-                                    onFractionChangeFinished = {},
-                                    thickness = 6.dp,
-                                    draggingThickness = 12.dp,
-                                    modifier = Modifier.weight(1f).padding(start = 12.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                hud?.let { current ->
+                gestureState.hud?.let { current ->
                     GestureHudPill(
                         hud = current,
                         backdrop = uiBackdrop,
@@ -3029,212 +2464,8 @@ private fun PlayerContent(
     }
 }
 
-/** Glass pill shown at the top while a gesture is in progress (same material as the volume panel). */
-/** Replaces the progress bar of a live channel: a red dot and "直播", the channel's group and the source in use. */
-@Composable
-private fun LiveBadgeRow(group: String, sourceIndex: Int, sourceCount: Int) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFFF3B30)))
-        Text(
-            text = stringResource(R.string.live_badge),
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 6.dp),
-        )
-        val detail = buildList {
-            if (group.isNotBlank()) add(group)
-            if (sourceCount > 1) add(stringResource(R.string.live_source, sourceIndex + 1, sourceCount))
-        }.joinToString(" · ")
-        if (detail.isNotEmpty()) {
-            Text(
-                text = detail,
-                color = Color.White.copy(alpha = 0.7f),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 10.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun GestureHudPill(
-    hud: GestureHud,
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
-    modifier: Modifier = Modifier,
-) {
-    val style = AppGlass.style(true)
-    val shape = AppGlass.shape(ButtonSize / 2)
-    Row(
-        modifier = modifier
-            .height(ButtonSize)
-            .glassPanel(
-                backdrop = backdrop,
-                shape = shape,
-                style = style,
-                shadow = AppGlass.shadow(GlassShadows.Float),
-                fallback = Modifier.background(Color.White.copy(alpha = 0.16f), shape),
-            )
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when (hud) {
-            is GestureHud.Brightness -> {
-                BrightnessIcon()
-                Spacer(Modifier.width(10.dp))
-                LevelBar(hud.fraction)
-                Spacer(Modifier.width(10.dp))
-                Text(text = "${(hud.fraction * 100).roundToInt()}%", color = Color.White, fontSize = 14.sp)
-            }
-            is GestureHud.Volume -> {
-                Icon(
-                    imageVector = (if (hud.fraction <= 0f) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp).toImageVector(),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(ButtonIconSize),
-                )
-                Spacer(Modifier.width(10.dp))
-                LevelBar(hud.fraction)
-                Spacer(Modifier.width(10.dp))
-                Text(text = "${(hud.fraction * 100).roundToInt()}%", color = Color.White, fontSize = 14.sp)
-            }
-            is GestureHud.Seek -> {
-                val sign = if (hud.deltaMs >= 0) "+" else "-"
-                val deltaSeconds = abs(hud.deltaMs) / 1000
-                Text(
-                    text = "${formatTime(hud.targetMs)} / ${formatTime(hud.durationMs)}  ($sign${deltaSeconds}s)",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-            is GestureHud.Switch -> Text(
-                text = (if (hud.up) "\u25B2 " else "\u25BC ") + (hud.title?.takeIf { it.isNotBlank() }?.let { "$it  " }.orEmpty()) +
-                    "${hud.position} / ${hud.total}",
-                color = Color.White.copy(alpha = if (hud.armed) 1f else 0.6f),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 240.dp),
-            )
-            is GestureHud.Speed -> Text(
-                text = "${playerSpeedLabel(hud.speed)}  \u25B6\u25B6",
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LevelBar(fraction: Float) {
-    Box(
-        modifier = Modifier
-            .width(96.dp)
-            .height(4.dp)
-            .background(Color.White.copy(alpha = 0.3f), RoundedCornerShape(2.dp)),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .background(Color.White, RoundedCornerShape(2.dp)),
-        )
-    }
-}
-
-/** A sun: filled disc with eight rays (Miuix has no brightness symbol). */
-@Composable
-private fun BrightnessIcon() {
-    Canvas(modifier = Modifier.size(ButtonIconSize)) {
-        val u = size.width / 24f
-        val c = Offset(size.width / 2f, size.height / 2f)
-        drawCircle(Color.White, radius = 4.5f * u, center = c)
-        for (i in 0 until 8) {
-            val a = Math.toRadians(i * 45.0)
-            val dx = Math.cos(a).toFloat()
-            val dy = Math.sin(a).toFloat()
-            drawLine(
-                color = Color.White,
-                start = Offset(c.x + dx * 7.5f * u, c.y + dy * 7.5f * u),
-                end = Offset(c.x + dx * 10f * u, c.y + dy * 10f * u),
-                strokeWidth = 2f * u,
-                cap = StrokeCap.Round,
-            )
-        }
-    }
-}
-
 /** The flat grey the video controls use instead of glass while a SurfaceView is the video renderer. */
 private val SolidButtonColor = Color(0xFF3A3A3C)
-
-/** "Exit full screen": four corner brackets pointing inwards (Miuix has no such symbol). */
-@Composable
-private fun ExitFullScreenIcon(description: String) {
-    Canvas(
-        modifier = Modifier
-            .size(ButtonIconSize)
-            .semantics { contentDescription = description },
-    ) {
-        val u = size.width / 24f
-        val stroke = Stroke(width = 2.2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        fun corner(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
-            val path = Path().apply {
-                moveTo(x1 * u, y1 * u)
-                lineTo(x2 * u, y2 * u)
-                lineTo(x3 * u, y3 * u)
-            }
-            drawPath(path, Color.White, style = stroke)
-        }
-        corner(3f, 9f, 9f, 9f, 9f, 3f)
-        corner(15f, 3f, 15f, 9f, 21f, 9f)
-        corner(3f, 15f, 9f, 15f, 9f, 21f)
-        corner(15f, 21f, 15f, 15f, 21f, 15f)
-    }
-}
-
-/** Replay-style "10" icon: an open circular arrow with an arrowhead, mirrored for backwards. */
-@Composable
-internal fun SeekIcon(forward: Boolean, description: String) {
-    Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = if (forward) 1f else -1f }) {
-            val strokeWidth = 2.dp.toPx()
-            val inset = strokeWidth + 1.dp.toPx()
-            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-            drawArc(
-                color = Color.White,
-                startAngle = -60f,
-                sweepAngle = 300f,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-            )
-            // Arrowhead at the arc end (angle -120°), pointing along the clockwise tangent.
-            val radius = arcSize.width / 2
-            val center = Offset(size.width / 2, size.height / 2)
-            val tip = Offset(center.x - radius * 0.5f, center.y - radius * 0.866f)
-            val dir = Offset(0.866f, -0.5f)
-            val normal = Offset(0.5f, 0.866f)
-            val head = 4.dp.toPx()
-            val path = Path().apply {
-                moveTo(tip.x + dir.x * head, tip.y + dir.y * head)
-                lineTo(tip.x + normal.x * head * 0.9f, tip.y + normal.y * head * 0.9f)
-                lineTo(tip.x - normal.x * head * 0.9f, tip.y - normal.y * head * 0.9f)
-                close()
-            }
-            drawPath(path, Color.White, style = Fill)
-        }
-        Text(text = "10", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-    }
-}
 
 /**
  * Shown while an item is opening and no picture is available yet (slow network sources, a VOD line being
@@ -3385,71 +2616,6 @@ private const val PREF_VIDEO_PLAY_MODE = "video_play_mode"
 private enum class VideoPlayMode { RepeatOne, RepeatAll, Shuffle, Stop }
 /** Shorter videos (clips, music videos) are never trimmed. */
 private const val SKIP_MIN_DURATION_MS = 10 * 60_000L
-
-/** Glass dialog with one slider per colour channel; the picture updates when a slider is released. */
-@Composable
-private fun ColorEqualizerDialog(
-    show: Boolean,
-    onDismiss: () -> Unit,
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
-    color: VideoColor,
-    onColorChange: (VideoColor) -> Unit,
-    onCommit: () -> Unit,
-) {
-    val style = AppGlass.style(true)
-    GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.player_color_equalizer)) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            @Composable
-            fun Channel(label: String, value: Float, set: (Float) -> Unit) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = label, color = MiuixTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.width(56.dp))
-                    GlassSlider(
-                        fraction = (value + 1f) / 2f,
-                        onFractionChange = { f -> set(((f * 2f - 1f) * 100f).roundToInt() / 100f) },
-                        onFractionChangeFinished = onCommit,
-                        backdrop = null,
-                        style = style,
-                        modifier = Modifier.weight(1f),
-                        playedColor = MiuixTheme.colorScheme.primary,
-                        fallbackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.15f),
-                    )
-                    Text(
-                        text = "%+d".format((value * 100).roundToInt()),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(44.dp),
-                    )
-                    SliderResetButton(
-                        onClick = {
-                            set(0f)
-                            onCommit()
-                        },
-                        enabled = value != 0f,
-                    )
-                }
-            }
-            Channel(stringResource(R.string.color_brightness), color.brightness) { onColorChange(color.copy(brightness = it)) }
-            Channel(stringResource(R.string.color_contrast), color.contrast) { onColorChange(color.copy(contrast = it)) }
-            Channel(stringResource(R.string.color_saturation), color.saturation) { onColorChange(color.copy(saturation = it)) }
-            Channel(stringResource(R.string.color_red), color.red) { onColorChange(color.copy(red = it)) }
-            Channel(stringResource(R.string.color_green), color.green) { onColorChange(color.copy(green = it)) }
-            Channel(stringResource(R.string.color_blue), color.blue) { onColorChange(color.copy(blue = it)) }
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassDialogButton(
-                    onClick = {
-                        onColorChange(VideoColor())
-                        onCommit()
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text(text = stringResource(R.string.music_reset)) }
-                GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.action_done))
-                }
-            }
-        }
-    }
-}
 
 /** The two dialogs behind the music "more" menu: song info and the lyrics offset. */
 @Composable

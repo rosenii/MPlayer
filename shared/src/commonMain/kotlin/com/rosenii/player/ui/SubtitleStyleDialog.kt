@@ -34,12 +34,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rosenii.player.R
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.subtitle_border_color
+import com.rosenii.player.resources.subtitle_border_width
+import com.rosenii.player.resources.subtitle_font_color
+import com.rosenii.player.resources.subtitle_force_override
+import com.rosenii.player.resources.subtitle_position
+import com.rosenii.player.resources.subtitle_size
+import com.rosenii.player.resources.subtitle_style
 import com.rosenii.player.player.SubtitleStyle
 import top.yukonga.miuix.kmp.basic.ColorPalette
 import top.yukonga.miuix.kmp.basic.Switch
@@ -50,6 +57,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val LabelWidth = 88.dp
@@ -88,7 +96,7 @@ fun SubtitleStyleDialog(
     val glass = AppGlass.style(true)
     // Edits go to a draft that starts from the saved style every time the dialog opens; only "Save" applies it.
     var draft by remember(show) { mutableStateOf(style) }
-    GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(R.string.subtitle_style)) {
+    GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(Res.string.subtitle_style)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
@@ -97,23 +105,23 @@ fun SubtitleStyleDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 SwitchRow(
-                    title = stringResource(R.string.subtitle_force_override),
+                    title = stringResource(Res.string.subtitle_force_override),
                     checked = draft.forceOverride,
                     onCheckedChange = { draft = draft.copy(forceOverride = it) },
                 )
-                ColorRow(stringResource(R.string.subtitle_font_color), draft.textColor) { draft = draft.copy(textColor = it) }
-                ColorRow(stringResource(R.string.subtitle_border_color), draft.borderColor) { draft = draft.copy(borderColor = it) }
+                ColorRow(stringResource(Res.string.subtitle_font_color), draft.textColor) { draft = draft.copy(textColor = it) }
+                ColorRow(stringResource(Res.string.subtitle_border_color), draft.borderColor) { draft = draft.copy(borderColor = it) }
                 BorderWidthRow(draft.borderWidth) { draft = draft.copy(borderWidth = it) }
                 SliderRow(
-                    label = stringResource(R.string.subtitle_size),
-                    valueText = "%.1f".format(draft.sizeDelta),
+                    label = stringResource(Res.string.subtitle_size),
+                    valueText = oneDecimal(draft.sizeDelta),
                     fraction = (draft.sizeDelta + 1f) / 2f,
                     glass = glass,
                     onFraction = { f -> draft = draft.copy(sizeDelta = ((f * 2f - 1f) * 10f).roundToInt() / 10f) },
                     onReset = { draft = draft.copy(sizeDelta = SubtitleStyle().sizeDelta) },
                 )
                 SliderRow(
-                    label = stringResource(R.string.subtitle_position),
+                    label = stringResource(Res.string.subtitle_position),
                     valueText = null,
                     fraction = draft.position,
                     glass = glass,
@@ -169,7 +177,7 @@ private fun ColorRow(label: String, color: Int, onPick: (Int) -> Unit) {
 private fun BorderWidthRow(width: Float, onChange: (Float) -> Unit) {
     fun step(delta: Float) = onChange(((width + delta).coerceIn(0f, MAX_BORDER) * 10f).roundToInt() / 10f)
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        RowTitle(text = stringResource(R.string.subtitle_border_width), modifier = Modifier.width(LabelWidth))
+        RowTitle(text = stringResource(Res.string.subtitle_border_width), modifier = Modifier.width(LabelWidth))
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -184,7 +192,7 @@ private fun BorderWidthRow(width: Float, onChange: (Float) -> Unit) {
                 contentAlignment = Alignment.Center,
             ) { Text(text = "\u2212", color = onPrimary, fontSize = 20.sp, fontWeight = RowTitleWeight) }
             Text(
-                text = "%.1f".format(width),
+                text = oneDecimal(width),
                 color = onPrimary,
                 fontSize = RowTitleSize,
                 fontWeight = RowTitleWeight,
@@ -203,7 +211,7 @@ private fun BorderWidthRow(width: Float, onChange: (Float) -> Unit) {
 /** "HEX: #AARRGGBB" field under the palette. Applies as soon as 6 (opaque) or 8 hex digits are typed. */
 @Composable
 private fun HexField(color: Int, onPick: (Int) -> Unit) {
-    var text by remember(color) { mutableStateOf("%08X".format(color)) }
+    var text by remember(color) { mutableStateOf(color.toUInt().toString(16).uppercase().padStart(8, '0')) }
     val textStyle = TextStyle(color = MiuixTheme.colorScheme.onSurface, fontSize = RowTitleSize, fontWeight = RowTitleWeight)
     BasicTextField(
         value = text,
@@ -238,3 +246,10 @@ private fun HexField(color: Int, onPick: (Int) -> Unit) {
 }
 
 private const val MAX_BORDER = 4f
+
+/** "-0.5", "1.0": `String.format` is not available in common code. */
+private fun oneDecimal(value: Float): String {
+    val tenths = (value * 10f).roundToInt()
+    val sign = if (tenths < 0) "-" else ""
+    return "$sign${abs(tenths) / 10}.${abs(tenths) % 10}"
+}

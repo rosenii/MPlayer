@@ -1,6 +1,6 @@
 package com.rosenii.player.player
 
-import android.content.SharedPreferences
+import com.rosenii.player.KeyValueStore
 
 /**
  * Colour equalizer for video. Every channel is in -1..1 with 0 meaning "unchanged"; the playback service
@@ -17,7 +17,7 @@ data class VideoColor(
     val isNeutral: Boolean
         get() = brightness == 0f && contrast == 0f && saturation == 0f && red == 0f && green == 0f && blue == 0f
 
-    fun save(prefs: SharedPreferences) {
+    fun save(prefs: KeyValueStore) {
         prefs.edit()
             .putFloat(K_BRIGHTNESS, brightness)
             .putFloat(K_CONTRAST, contrast)
@@ -36,7 +36,7 @@ data class VideoColor(
         private const val K_GREEN = "video_color_green"
         private const val K_BLUE = "video_color_blue"
 
-        fun read(prefs: SharedPreferences) = VideoColor(
+        fun read(prefs: KeyValueStore) = VideoColor(
             brightness = prefs.getFloat(K_BRIGHTNESS, 0f),
             contrast = prefs.getFloat(K_CONTRAST, 0f),
             saturation = prefs.getFloat(K_SATURATION, 0f),

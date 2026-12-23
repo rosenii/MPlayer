@@ -74,6 +74,14 @@
 - 修正 `%d` 占位符（`music_sleep_minutes`、`music_sleep_running`、`audio_track_n`、`subtitle_track_n`、`media_count_music`）。
 - 仅做了静态检查，两端均未编译或真机验证。
 
+## 视频控制层统一（2026-12-23）
+
+安卓和 iOS 现在都使用 `C/ui/PlayerChrome.kt` 的 `SharedVideoControls`（此前安卓仍用自己的一套）。安卓独有按钮经插槽传入。尚未编译和真机验证。
+
+## iOS 视频控件对齐第一批（2026-12-23）
+
+播放控件的组成部分在 `C/ui/VideoControlParts.kt`，两端共用。尚未编译和真机验证。手势、投屏、画中画、弹幕、字幕样式等尚未接入 iOS。
+
 ## 在 GitHub 上复核
 
 1. 将压缩包解压到仓库根目录，保留 `.github`、`gradle/wrapper`、`app`、`shared`、`iosApp`、`scripts`。先不要打发布标签。

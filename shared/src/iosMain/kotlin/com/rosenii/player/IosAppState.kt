@@ -239,9 +239,12 @@ class IosAppState(
             else -> 0L
         }
         audioOnly = false
-        playback.setSpeed(playbackSettings.defaultSpeed)
+        playback.setSpeed(startSpeed(queueClean.getOrNull(index)?.toIosTrack()?.isVideo == true))
         playback.playQueue(queueClean.map { it.toIosTrack() }, index, startMs)
     }
+
+    private fun startSpeed(isVideo: Boolean): Float =
+        if (isVideo) com.rosenii.player.ui.GestureSettings.read(store).defaultSpeed else playbackSettings.defaultSpeed
 
     /** A short message shown over the whole app (the Android toast). A new instance restarts its timer. */
     var toast by mutableStateOf<IosToast?>(null)
@@ -267,13 +270,13 @@ class IosAppState(
     fun playQueue(tracks: List<PlayerItem>, index: Int, startMs: Long = 0L) {
         if (tracks.isEmpty()) return
         audioOnly = false
-        playback.setSpeed(playbackSettings.defaultSpeed)
+        playback.setSpeed(startSpeed(tracks.getOrNull(index)?.isVideo == true))
         playback.playQueue(tracks, index, startMs)
     }
 
     fun playStream(url: String, title: String, isVideo: Boolean) {
         audioOnly = false
-        playback.setSpeed(playbackSettings.defaultSpeed)
+        playback.setSpeed(startSpeed(isVideo))
         playback.playQueue(listOf(remoteIosTrack(url, title, isVideo)), 0)
     }
 

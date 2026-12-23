@@ -1,7 +1,7 @@
 package com.rosenii.player.ui
 
-import android.content.SharedPreferences
 import androidx.compose.runtime.Immutable
+import com.rosenii.player.KeyValueStore
 
 /** What a tap / double-tap on a screen region does. */
 enum class GestureAction {
@@ -32,7 +32,7 @@ val SideDoubleTapActions = listOf(
     GestureAction.Speed,
 )
 
-/** Player gesture preferences, persisted in the shared "settings" SharedPreferences file. */
+/** Player gesture preferences, persisted in the "settings" store. */
 @Immutable
 data class GestureSettings(
     val pinchZoom: Boolean = false,
@@ -59,20 +59,20 @@ data class GestureSettings(
     companion object {
         private const val P = "gesture_"
 
-        private fun speed(prefs: SharedPreferences, key: String, default: Float, allowed: List<Float> = GestureSpeeds): Float {
+        private fun speed(prefs: KeyValueStore, key: String, default: Float, allowed: List<Float> = GestureSpeeds): Float {
             val v = prefs.getFloat(key, default)
             return allowed.firstOrNull { it == v } ?: default
         }
 
-        private fun action(prefs: SharedPreferences, key: String, default: GestureAction, allowed: List<GestureAction>): GestureAction {
+        private fun action(prefs: KeyValueStore, key: String, default: GestureAction, allowed: List<GestureAction>): GestureAction {
             val a = GestureAction.entries.getOrElse(prefs.getInt(key, default.ordinal)) { default }
             return if (a in allowed) a else default
         }
 
-        private fun sens(prefs: SharedPreferences, key: String): Sensitivity =
+        private fun sens(prefs: KeyValueStore, key: String): Sensitivity =
             Sensitivity.entries.getOrElse(prefs.getInt(key, Sensitivity.Medium.ordinal)) { Sensitivity.Medium }
 
-        fun read(prefs: SharedPreferences): GestureSettings {
+        fun read(prefs: KeyValueStore): GestureSettings {
             val d = GestureSettings()
             return GestureSettings(
                 pinchZoom = prefs.getBoolean(P + "pinch_zoom", d.pinchZoom),
@@ -97,7 +97,7 @@ data class GestureSettings(
             )
         }
 
-        fun write(prefs: SharedPreferences, s: GestureSettings) {
+        fun write(prefs: KeyValueStore, s: GestureSettings) {
             prefs.edit()
                 .putBoolean(P + "pinch_zoom", s.pinchZoom)
                 .putBoolean(P + "two_finger_pan", s.twoFingerPan)

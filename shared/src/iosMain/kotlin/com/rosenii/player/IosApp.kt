@@ -311,6 +311,7 @@ fun IosApp() {
                             state = state,
                             versionName = info.versionName,
                             onOpenPro = { openRoute(Route.ProConfig) },
+                            onOpenGestureSettings = { openRoute(Route.PlayerGestures) },
                             onOpenGlassAppearance = { openRoute(Route.GlassAppearance) },
                             onOpenAbout = { openRoute(Route.About) },
                             onOpenPlayer = { openRoute(Route.Player) },
@@ -360,6 +361,17 @@ fun IosApp() {
                         )
                     }
                     entry<Route.GlassAppearance> { GlassAppearanceScreen(onBack = popRoute) }
+                    entry<Route.PlayerGestures> {
+                        var gestures by remember { mutableStateOf(com.rosenii.player.ui.GestureSettings.read(state.store)) }
+                        com.rosenii.player.ui.pages.GestureSettingsScreen(
+                            settings = gestures,
+                            onChange = {
+                                gestures = it
+                                com.rosenii.player.ui.GestureSettings.write(state.store, it)
+                            },
+                            onBack = popRoute,
+                        )
+                    }
                     entry<Route.ProConfig> {
                         IosProScreen(
                             settings = state.misc,
@@ -498,6 +510,7 @@ private fun IosMainShell(
     state: IosAppState,
     versionName: String,
     onOpenPro: () -> Unit,
+    onOpenGestureSettings: () -> Unit,
     onOpenGlassAppearance: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenPlayer: () -> Unit,
@@ -907,6 +920,7 @@ private fun IosMainShell(
                             backdrop = backdrop,
                             versionName = versionName,
                             onOpenPro = onOpenPro,
+                            onOpenGestureSettings = onOpenGestureSettings,
                             onOpenGlassAppearance = onOpenGlassAppearance,
                             onOpenAbout = onOpenAbout,
                             onClearLibrary = { state.deleteAllMedia() },

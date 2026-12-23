@@ -1,6 +1,6 @@
 package com.rosenii.player.player
 
-import android.content.SharedPreferences
+import com.rosenii.player.KeyValueStore
 
 /**
  * How the player draws subtitles. Saved in the "settings" prefs and read again every time a video opens.
@@ -20,7 +20,7 @@ data class SubtitleStyle(
 ) {
     val sizeScale: Float get() = 1f + sizeDelta.coerceIn(-1f, 1f) * 0.5f
 
-    fun save(prefs: SharedPreferences) {
+    fun save(prefs: KeyValueStore) {
         prefs.edit()
             .putBoolean(K_PRIMARY_ON, primaryOn)
             .putBoolean(K_SECONDARY_ON, secondaryOn)
@@ -53,7 +53,7 @@ data class SubtitleStyle(
         private const val K_SIZE = "subtitle_size_delta"
         private const val K_POSITION = "subtitle_position"
 
-        fun read(prefs: SharedPreferences) = SubtitleStyle(
+        fun read(prefs: KeyValueStore) = SubtitleStyle(
             primaryOn = prefs.getBoolean(K_PRIMARY_ON, true),
             secondaryOn = prefs.getBoolean(K_SECONDARY_ON, false),
             forceOverride = prefs.getBoolean(K_FORCE, false),

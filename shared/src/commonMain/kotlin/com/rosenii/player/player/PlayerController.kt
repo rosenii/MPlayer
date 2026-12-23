@@ -15,6 +15,9 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
+/** Picture and codecs of the open video. */
+data class VideoInfo(val width: Int, val height: Int, val codec: String?, val dolbyVision: Boolean, val atmos: Boolean)
+
 /**
  * Shared playback logic: one [PlayerEngine], the play queue, speed and queue modes.
  * Compose observes its state properties, which the engine events update.
@@ -53,6 +56,14 @@ class PlayerController(
         private set
 
     var durationMs by mutableLongStateOf(0L)
+        private set
+
+    /** Cached up to this position. */
+    var bufferedMs by mutableLongStateOf(0L)
+        private set
+
+    /** What the engine reports about the open video; null until it does. */
+    var videoInfo by mutableStateOf<VideoInfo?>(null)
         private set
 
     var failure by mutableStateOf<PlayerError?>(null)
@@ -224,6 +235,8 @@ class PlayerController(
         durationMs = track.durationMs
         lastNowPlayingSecond = -1L
         tracks = emptyList()
+        bufferedMs = 0L
+        videoInfo = null
         subtitleDelayMs = 0L
         loaded = false
         pendingSeekMs = null
@@ -298,7 +311,7 @@ class PlayerController(
     fun seekByMs(deltaMs: Long) = seekToMs(positionMs + deltaMs)
 
     fun setSpeed(value: Float) {
-        speed = value.coerceIn(0.25f, 3f)
+        speed = value.coerceIn(0.25f, 4f)
         engine.setSpeed(speed)
         updateNowPlaying(force = true)
     }
@@ -463,6 +476,14 @@ class PlayerController(
 
         override fun onDuration(ms: Long) {
             if (ms > 0L) durationMs = ms
+        }
+
+        override fun onBuffered(ms: Long) {
+            bufferedMs = ms
+        }
+
+        override fun onVideoInfo(width: Int, height: Int, codec: String?, dolbyVision: Boolean, atmos: Boolean) {
+            videoInfo = VideoInfo(width, height, codec, dolbyVision, atmos)
         }
 
         override fun onState(paused: Boolean, buffering: Boolean) {
