@@ -77,16 +77,51 @@ fun SettingsPage(
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
     var skipSettings by remember { mutableStateOf(SkipSettings.read(prefs)) }
-    var defaultAspect by remember { mutableStateOf(prefs.getInt(PREF_ASPECT_MODE, 0).coerceIn(0, 2)) }
-    var defaultChannel by remember { mutableStateOf(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2)) }
     var showSubtitleStyle by remember { mutableStateOf(false) }
     var showSkipSettings by remember { mutableStateOf(false) }
-    var netMusicQuality by remember { mutableStateOf(NetMusicQuality.index(context)) }
-    var netMusicCacheMb by remember { mutableStateOf(NetworkMusicCache.limitMb(context)) }
     var netMusicCacheSongs by remember { mutableStateOf<Int?>(null) }
     val settingsScope = rememberCoroutineScope()
-    LaunchedEffect(netMusicCacheMb) {
-        netMusicCacheSongs = if (netMusicCacheMb > 0) {
+    var choices by remember {
+        mutableStateOf(
+            SettingsChoices(
+                autoPip = prefs.getBoolean(PREF_AUTO_PIP, true),
+                defaultAspect = prefs.getInt(PREF_ASPECT_MODE, 0).coerceIn(0, 2),
+                defaultChannel = prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2),
+                autoFetchSongMeta = prefs.getBoolean(FetchedSongMeta.PREF_AUTO, true),
+                searchQueueMode = SearchQueueMode.mode(context),
+                netMusicQuality = NetMusicQuality.index(context),
+                netMusicCacheMb = NetworkMusicCache.limitMb(context),
+                spiderPopupMode = SpiderPopupGuard.mode,
+                customDnsChoice = CustomDns.choice(context).ordinal,
+                customDnsUrl = CustomDns.customUrl(context),
+                privateHideMode = PrivateHideMode.mode(context).ordinal,
+            ),
+        )
+    }
+    // Each choice has its own store, some with side effects: only what changed is written.
+    val saveChoices: (SettingsChoices) -> Unit = { next ->
+        val old = choices
+        choices = next
+        prefs.edit().apply {
+            if (next.autoPip != old.autoPip) putBoolean(PREF_AUTO_PIP, next.autoPip)
+            if (next.defaultAspect != old.defaultAspect) putInt(PREF_ASPECT_MODE, next.defaultAspect)
+            if (next.defaultChannel != old.defaultChannel) putInt(PREF_CHANNEL_MODE, next.defaultChannel)
+            if (next.autoFetchSongMeta != old.autoFetchSongMeta) putBoolean(FetchedSongMeta.PREF_AUTO, next.autoFetchSongMeta)
+        }.apply()
+        if (next.searchQueueMode != old.searchQueueMode) SearchQueueMode.setMode(context, next.searchQueueMode)
+        if (next.netMusicQuality != old.netMusicQuality) NetMusicQuality.setIndex(context, next.netMusicQuality)
+        if (next.netMusicCacheMb != old.netMusicCacheMb) NetworkMusicCache.setLimitMb(context, next.netMusicCacheMb)
+        if (next.spiderPopupMode != old.spiderPopupMode) SpiderPopupGuard.setMode(context, next.spiderPopupMode)
+        if (next.customDnsChoice != old.customDnsChoice || next.customDnsUrl != old.customDnsUrl) {
+            val picked = CustomDns.Choice.entries[next.customDnsChoice]
+            if (picked == CustomDns.Choice.Custom) CustomDns.set(context, picked, next.customDnsUrl) else CustomDns.set(context, picked)
+        }
+        if (next.privateHideMode != old.privateHideMode) {
+            PrivateHideMode.set(context, PrivateHideMode.Mode.entries[next.privateHideMode])
+        }
+    }
+    LaunchedEffect(choices.netMusicCacheMb) {
+        netMusicCacheSongs = if (choices.netMusicCacheMb > 0) {
             withContext(Dispatchers.IO) {
                 runCatching { NetworkMusicCache.songCount(context) }.getOrDefault(0)
             }
@@ -94,84 +129,30 @@ fun SettingsPage(
             null
         }
     }
-    var autoPip by remember { mutableStateOf(prefs.getBoolean(PREF_AUTO_PIP, true)) }
-    var autoFetchSongMeta by remember { mutableStateOf(prefs.getBoolean(FetchedSongMeta.PREF_AUTO, true)) }
-    var spiderPopupMode by remember { mutableStateOf(SpiderPopupGuard.mode) }
-    var customDnsChoice by remember { mutableStateOf(CustomDns.choice(context).ordinal) }
-    var customDnsUrl by remember { mutableStateOf(CustomDns.customUrl(context)) }
-    var privateHideMode by remember { mutableStateOf(PrivateHideMode.mode(context).ordinal) }
-    var searchQueueMode by remember { mutableStateOf(SearchQueueMode.mode(context)) }
 
-    val uiState = SettingsUiState(
+    val uiState = settingsUiState(
+        choices = choices,
         proUnlocked = proUnlocked,
         activeHome = homePages.active,
         renderMode = renderMode,
         resumePlayback = resumePlayback,
         backgroundPlayback = backgroundPlayback,
-        autoPip = autoPip,
-        defaultAspect = defaultAspect,
-        defaultChannel = defaultChannel,
         filterShortAudio = filterShortAudio,
-        autoFetchSongMeta = autoFetchSongMeta,
-        searchQueueMode = searchQueueMode,
-        netMusicQuality = netMusicQuality,
-        netMusicCacheMb = netMusicCacheMb,
-        netMusicCacheSongs = netMusicCacheSongs,
-        spiderPopupMode = spiderPopupMode,
-        customDnsChoice = customDnsChoice,
-        customDnsUrl = customDnsUrl,
-        privateHideMode = privateHideMode,
         media3Enabled = media3Enabled,
         debugEnabled = AppLog.enabled,
+        netMusicCacheSongs = netMusicCacheSongs,
     )
-    val actions = object : SettingsUiActions {
+    val actions = object : SharedSettingsActions(proUnlocked, layout, onLayoutChange, { choices }, saveChoices) {
+        override fun onProLocked() = context.toastProLocked()
         override fun onOpenPro() = onOpenPro()
         override fun onPickAppHome(kind: LibraryKind?) = onPickAppHome(kind)
-        override fun onHomePullPrivateChange(enabled: Boolean) {
-            if (proUnlocked) onLayoutChange(layout.copy(homePullPrivate = enabled)) else context.toastProLocked()
-        }
         override fun onRenderModeChange(index: Int) = onRenderModeChange(index)
         override fun onResumePlaybackChange(enabled: Boolean) = onResumePlaybackChange(enabled)
         override fun onBackgroundPlaybackChange(enabled: Boolean) = onBackgroundPlaybackChange(enabled)
-        override fun onAutoPipChange(enabled: Boolean) {
-            autoPip = enabled
-            prefs.edit().putBoolean(PREF_AUTO_PIP, enabled).apply()
-        }
         override fun onOpenGestureSettings() = onOpenGestureSettings()
-        override fun onOpenSubtitleStyle() {
-            if (proUnlocked) showSubtitleStyle = true else context.toastProLocked()
-        }
-        override fun onDefaultAspectChange(index: Int) {
-            defaultAspect = index.coerceIn(0, 2)
-            prefs.edit().putInt(PREF_ASPECT_MODE, defaultAspect).apply()
-        }
-        override fun onDefaultChannelChange(index: Int) {
-            defaultChannel = index.coerceIn(0, 2)
-            prefs.edit().putInt(PREF_CHANNEL_MODE, defaultChannel).apply()
-        }
+        override fun onOpenSubtitleStyle() = requirePro { showSubtitleStyle = true }
         override fun onOpenSkipSettings() { showSkipSettings = true }
         override fun onFilterShortAudioChange(enabled: Boolean) = onFilterShortAudioChange(enabled)
-        override fun onMusicFlowChange(enabled: Boolean) = onLayoutChange(layout.copy(musicFlowBackground = enabled))
-        override fun onMusicLyricsBlurChange(enabled: Boolean) {
-            if (proUnlocked) onLayoutChange(layout.copy(musicLyricsBlur = enabled)) else context.toastProLocked()
-        }
-        override fun onAutoFetchSongMetaChange(enabled: Boolean) {
-            autoFetchSongMeta = enabled
-            prefs.edit().putBoolean(FetchedSongMeta.PREF_AUTO, enabled).apply()
-        }
-        override fun onMusicMiniLyricsChange(enabled: Boolean) = onLayoutChange(layout.copy(musicMiniLyrics = enabled))
-        override fun onSearchQueueModeChange(index: Int) {
-            searchQueueMode = index.coerceIn(0, 2)
-            SearchQueueMode.setMode(context, searchQueueMode)
-        }
-        override fun onNetMusicQualityChange(index: Int) {
-            netMusicQuality = index.coerceIn(0, 4)
-            NetMusicQuality.setIndex(context, netMusicQuality)
-        }
-        override fun onNetMusicCacheChange(index: Int, megabytes: Int) {
-            netMusicCacheMb = megabytes
-            NetworkMusicCache.setLimitMb(context, megabytes)
-        }
         override fun onClearNetMusicCache() {
             settingsScope.launch {
                 netMusicCacheSongs = withContext(Dispatchers.IO) {
@@ -183,26 +164,6 @@ fun SettingsPage(
             }
         }
         override fun onOpenCacheDownloads() = onOpenCacheDownloads()
-        override fun onSpiderPopupModeChange(index: Int) {
-            spiderPopupMode = index.coerceIn(0, 2)
-            SpiderPopupGuard.setMode(context, spiderPopupMode)
-        }
-        override fun onCustomDnsChange(choice: Int, customUrl: String?) {
-            val picked = CustomDns.Choice.entries.getOrNull(choice) ?: return
-            customDnsChoice = picked.ordinal
-            if (picked == CustomDns.Choice.Custom) {
-                val url = customUrl ?: return
-                customDnsUrl = url
-                CustomDns.set(context, picked, url)
-            } else {
-                CustomDns.set(context, picked)
-            }
-        }
-        override fun onPrivateHideModeChange(index: Int) {
-            val picked = PrivateHideMode.Mode.entries.getOrNull(index) ?: return
-            privateHideMode = picked.ordinal
-            PrivateHideMode.set(context, picked)
-        }
         override fun onOpenAudioOutput() = onOpenAudioOutput()
         override fun onOpenMedia3Settings() = onOpenMedia3Settings()
         override fun onOpenDebug() = onOpenDebug()

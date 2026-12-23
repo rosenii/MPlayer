@@ -36,9 +36,10 @@ import com.rosenii.player.resources.settings_auto_pip
 import com.rosenii.player.resources.settings_render
 import com.rosenii.player.resources.subtitle_style
 import com.rosenii.player.ui.PageHorizontalPadding
-import com.rosenii.player.ui.pages.SettingsUiActions
+import com.rosenii.player.ui.pages.SettingsChoices
+import com.rosenii.player.ui.pages.SharedSettingsActions
+import com.rosenii.player.ui.pages.settingsUiState
 import com.rosenii.player.ui.pages.SettingsCapabilities
-import com.rosenii.player.ui.pages.SettingsUiState
 import com.rosenii.player.ui.pages.SharedSettingsPage
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -71,9 +72,6 @@ fun IosSettingsPage(
     onClearLibrary: () -> Unit,
 ) {
     val misc = state.misc
-    val updateMisc: (IosMiscSettings) -> Unit = {
-        state.updateMisc(it)
-    }
     var showSkip by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<IosSettingsNotice?>(null) }
@@ -92,37 +90,59 @@ fun IosSettingsPage(
     val proTitle = stringResource(Res.string.pro_title)
     val proLocked = stringResource(Res.string.pro_locked_toast)
 
-    val activeHome = state.activeHome
-    val uiState = SettingsUiState(
+    val playback = state.playbackSettings
+    val choices = {
+        SettingsChoices(
+            autoPip = state.misc.autoPip,
+            defaultAspect = state.playbackSettings.defaultAspect,
+            defaultChannel = state.misc.defaultChannel,
+            autoFetchSongMeta = state.misc.autoFetchSongMeta,
+            searchQueueMode = state.misc.searchQueueMode,
+            netMusicQuality = state.misc.netMusicQuality,
+            netMusicCacheMb = state.misc.netMusicCacheMb,
+            spiderPopupMode = state.misc.spiderPopupMode,
+            customDnsChoice = state.misc.customDnsChoice,
+            customDnsUrl = state.misc.customDnsUrl,
+            privateHideMode = state.misc.privateHideMode,
+        )
+    }
+    val saveChoices: (SettingsChoices) -> Unit = { next ->
+        state.updateMisc(
+            state.misc.copy(
+                autoPip = next.autoPip,
+                defaultChannel = next.defaultChannel,
+                autoFetchSongMeta = next.autoFetchSongMeta,
+                searchQueueMode = next.searchQueueMode,
+                netMusicQuality = next.netMusicQuality,
+                netMusicCacheMb = next.netMusicCacheMb,
+                spiderPopupMode = next.spiderPopupMode,
+                customDnsChoice = next.customDnsChoice,
+                customDnsUrl = next.customDnsUrl,
+                privateHideMode = next.privateHideMode,
+            ),
+        )
+        // The aspect belongs to the player's settings.
+        if (next.defaultAspect != state.playbackSettings.defaultAspect) {
+            state.updatePlaybackSettings(state.playbackSettings.copy(defaultAspect = next.defaultAspect))
+        }
+    }
+    val uiState = settingsUiState(
+        choices = choices(),
         proUnlocked = misc.proUnlocked,
-        activeHome = activeHome,
+        activeHome = state.activeHome,
         renderMode = misc.renderMode,
-        resumePlayback = state.playbackSettings.resumePlayback,
-        backgroundPlayback = state.playbackSettings.backgroundPlayback,
-        autoPip = misc.autoPip,
-        defaultAspect = state.playbackSettings.defaultAspect,
-        defaultChannel = misc.defaultChannel,
-        filterShortAudio = state.playbackSettings.filterShortAudio,
-        autoFetchSongMeta = misc.autoFetchSongMeta,
-        searchQueueMode = misc.searchQueueMode,
-        netMusicQuality = misc.netMusicQuality,
-        netMusicCacheMb = misc.netMusicCacheMb,
-        netMusicCacheSongs = null,
-        spiderPopupMode = misc.spiderPopupMode,
-        customDnsChoice = misc.customDnsChoice,
-        customDnsUrl = misc.customDnsUrl,
-        privateHideMode = misc.privateHideMode,
+        resumePlayback = playback.resumePlayback,
+        backgroundPlayback = playback.backgroundPlayback,
+        filterShortAudio = playback.filterShortAudio,
         media3Enabled = misc.media3Enabled,
         debugEnabled = misc.debugEnabled,
     )
-    val actions = object : SettingsUiActions {
+    val actions = object : SharedSettingsActions(misc.proUnlocked, state.layout, state::updateLayout, choices, saveChoices) {
+        override fun onProLocked() {
+            notice = IosSettingsNotice(proTitle, proLocked)
+        }
         override fun onOpenPro() = onOpenPro()
-        override fun onPickAppHome(kind: LibraryKind?) {
-            if (misc.proUnlocked) state.pickHomePage(kind) else notice = IosSettingsNotice(proTitle, proLocked)
-        }
-        override fun onHomePullPrivateChange(enabled: Boolean) {
-            if (misc.proUnlocked) state.updateLayout(state.layout.copy(homePullPrivate = enabled)) else notice = IosSettingsNotice(proTitle, proLocked)
-        }
+        override fun onPickAppHome(kind: LibraryKind?) = requirePro { state.pickHomePage(kind) }
         override fun onRenderModeChange(index: Int) {
             explain(
                 renderTitle,
@@ -150,50 +170,16 @@ fun IosSettingsPage(
                 "手势设置页目前仅 Android 版提供。iOS 当前支持单击显示/隐藏控制栏、双击左右区域快退/快进 10 秒。",
             )
         }
-        override fun onOpenSubtitleStyle() {
-            if (misc.proUnlocked) {
-                explain(
-                    subtitleTitle,
-                    "Custom subtitle styling is Android-only in this build. iOS shows external LRC/SRT/VTT subtitles with the default style.",
-                    "自定义字幕样式目前仅 Android 版提供。iOS 使用默认样式显示外挂 LRC / SRT / VTT 字幕。",
-                )
-            } else {
-                notice = IosSettingsNotice(proTitle, proLocked)
-            }
-        }
-        override fun onDefaultAspectChange(index: Int) {
-            state.updatePlaybackSettings(state.playbackSettings.copy(defaultAspect = index.coerceIn(0, 2)))
-        }
-        override fun onDefaultChannelChange(index: Int) {
-            updateMisc(misc.copy(defaultChannel = index.coerceIn(0, 2)))
+        override fun onOpenSubtitleStyle() = requirePro {
+            explain(
+                subtitleTitle,
+                "Custom subtitle styling is Android-only in this build. iOS shows external LRC/SRT/VTT subtitles with the default style.",
+                "自定义字幕样式目前仅 Android 版提供。iOS 使用默认样式显示外挂 LRC / SRT / VTT 字幕。",
+            )
         }
         override fun onOpenSkipSettings() { showSkip = true }
         override fun onFilterShortAudioChange(enabled: Boolean) {
             state.updatePlaybackSettings(state.playbackSettings.copy(filterShortAudio = enabled))
-        }
-        override fun onMusicFlowChange(enabled: Boolean) {
-            state.updateLayout(state.layout.copy(musicFlowBackground = enabled))
-        }
-        override fun onMusicLyricsBlurChange(enabled: Boolean) {
-            if (misc.proUnlocked) state.updateLayout(state.layout.copy(musicLyricsBlur = enabled)) else notice = IosSettingsNotice(proTitle, proLocked)
-        }
-        override fun onAutoFetchSongMetaChange(enabled: Boolean) {
-            updateMisc(misc.copy(autoFetchSongMeta = enabled))
-        }
-        override fun onMusicMiniLyricsChange(enabled: Boolean) {
-            state.updateLayout(state.layout.copy(musicMiniLyrics = enabled))
-        }
-        override fun onSearchQueueModeChange(index: Int) {
-            updateMisc(misc.copy(searchQueueMode = index.coerceIn(0, 2)))
-        }
-        override fun onNetMusicQualityChange(index: Int) {
-            updateMisc(misc.copy(netMusicQuality = index.coerceIn(0, 4)))
-        }
-        override fun onNetMusicCacheChange(index: Int, megabytes: Int) {
-            updateMisc(misc.copy(netMusicCacheMb = megabytes))
-        }
-        override fun onClearNetMusicCache() {
-            updateMisc(misc.copy(netMusicCacheMb = misc.netMusicCacheMb))
         }
         override fun onOpenCacheDownloads() {
             explain(
@@ -201,20 +187,6 @@ fun IosSettingsPage(
                 "Video downloads and the network music cache are not implemented in the iOS build.",
                 "iOS 版尚未实现视频下载和网络音乐缓存。",
             )
-        }
-        override fun onSpiderPopupModeChange(index: Int) {
-            updateMisc(misc.copy(spiderPopupMode = index.coerceIn(0, 2)))
-        }
-        override fun onCustomDnsChange(choice: Int, customUrl: String?) {
-            updateMisc(
-                misc.copy(
-                    customDnsChoice = choice.coerceIn(0, 6),
-                    customDnsUrl = if (choice == 6 && customUrl != null) customUrl else misc.customDnsUrl,
-                ),
-            )
-        }
-        override fun onPrivateHideModeChange(index: Int) {
-            updateMisc(misc.copy(privateHideMode = index.coerceIn(0, 1)))
         }
         override fun onOpenAudioOutput() {
             explain(
