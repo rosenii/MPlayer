@@ -14,11 +14,6 @@ import java.util.concurrent.TimeUnit
  * Returned from [createRemoteProvider].
  */
 interface RemoteProvider : RemoteBrowser {
-    /** Throws a [RemoteException] when the source can't be reached or rejects the credentials. Cheap: no listing. */
-    suspend fun checkConnection() {
-        list("")
-    }
-
     /**
      * Uploads one file into the directory [directory] (relative to the source root, "" for the root) under
      * [name], replacing a file of the same name. [sizeBytes] is the exact length. [open] may be called more than

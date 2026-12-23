@@ -2,16 +2,7 @@
 
 package com.rosenii.player
 
-import com.rosenii.player.resources.Res
-import com.rosenii.player.resources.item_type_series
-import com.rosenii.player.resources.item_type_season
-import com.rosenii.player.resources.item_type_episode
-import com.rosenii.player.resources.item_type_movie
-import com.rosenii.player.resources.item_type_album
-import com.rosenii.player.resources.item_type_song
-import com.rosenii.player.resources.item_type_library
-import com.rosenii.player.resources.item_type_folder
-import org.jetbrains.compose.resources.getString
+import com.rosenii.player.network.OpenListBrowser
 import com.rosenii.player.network.OpenListClient
 import com.rosenii.player.network.OpenListHttp
 import com.rosenii.player.network.OpenListHttpResponse
@@ -19,7 +10,9 @@ import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.SkipMarkers
 import com.rosenii.player.network.normalizeOpenListAddress
 import com.rosenii.player.network.WebDavListing
-import com.rosenii.player.network.WebDavResource
+import com.rosenii.player.network.WebDavBrowser
+import com.rosenii.player.network.WebDavHttp
+import com.rosenii.player.network.WebDavResponse
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -46,12 +39,6 @@ data class IosRemoteEntry(
     val isVideo: Boolean = true,
     val modifiedMs: Long = 0L,
     val mimeType: String? = null,
-    /** Emby overview / production year shown under the title, like Android's Emby cards. */
-    val summary: String? = null,
-    /** Emby Continue Watching row: the UI prefixes the localized "Continue watching" label. */
-    val resume: Boolean = false,
-    /** Emby playback position (ms) used to resume the item. */
-    val resumePositionMs: Long = 0L,
 )
 
 @Stable
@@ -297,100 +284,46 @@ private fun encodePath(path: String): String = path.split('/').joinToString("/")
 
 private fun originOf(address: String): String = Regex("^(https?://[^/]+)", RegexOption.IGNORE_CASE).find(address)?.groupValues?.get(1) ?: address.trimEnd('/')
 
-private suspend fun listWebDav(source: IosNetworkSource, url: String): List<IosRemoteEntry> {
-    val auth = if (source.username.isNotEmpty() || source.password.isNotEmpty()) mapOf("Authorization" to basicAuth(source.username, source.password)) else emptyMap()
-    val response = iosHttp(
-        url = url,
-        method = "PROPFIND",
-        headers = auth + mapOf("Depth" to "1", "Content-Type" to "application/xml; charset=utf-8"),
-        body = WebDavListing.PROPFIND_BODY,
-    )
-    WebDavListing.propfindError(response.status)?.let { throw it }
-    val origin = originOf(source.address)
-    val requestUrl = url.trimEnd('/')
-    val selfPath = WebDavResource(requestUrl, "", 0L, 0L, null, true).path
-    return WebDavListing.children(response.text, selfPath).mapNotNull { (segment, item) ->
-        val href = item.href.ifEmpty { return@mapNotNull null }
-        val fullUrl = if (href.startsWith("http://", ignoreCase = true) || href.startsWith("https://", ignoreCase = true)) {
-            href
-        } else if (href.startsWith("/")) {
-            origin + href
-        } else {
-            "$requestUrl/$href"
-        }
-        if (!originOf(fullUrl).equals(origin, ignoreCase = true)) return@mapNotNull null
-        val rawName = item.displayName.ifEmpty { segment }
-        val isDir = item.isCollection || href.endsWith("/")
-        val size = item.sizeBytes
-        IosRemoteEntry(
-            name = rawName,
-            path = fullUrl,
-            isDir = isDir,
-            sizeBytes = size,
-            url = if (isDir) "" else fullUrl,
-            isVideo = LocalMediaTypes.isVideo(rawName) != false,
-            modifiedMs = item.modifiedMs,
-            mimeType = item.contentType,
-        )
-    }.sortedWith(compareBy<IosRemoteEntry> { if (it.isDir) 0 else 1 }.thenBy { it.name.lowercase() })
-}
-
-private suspend fun listEmby(source: IosNetworkSource, path: String): List<IosRemoteEntry> {
-    val backend = embyBackend(source)
-    val resume = if (path.isEmpty()) {
-        try {
-            backend.resume()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            emptyList()
-        }
+/** WebDAV for [IosRemoteProvider]: the listing is shared, URLs and HTTP calls are made here. */
+internal fun webDavBrowser(source: IosNetworkSource): WebDavBrowser {
+    val auth = if (source.username.isNotEmpty() || source.password.isNotEmpty()) {
+        mapOf("Authorization" to basicAuth(source.username, source.password))
     } else {
-        emptyList()
+        emptyMap()
     }
-    val items = when {
-        // The Emby home: Continue Watching first (directly playable), then the user's libraries.
-        path.isEmpty() -> (resume + backend.views()).distinctBy { it.id }
-        else -> backend.children(path)
-    }
-    val session = backend.session()
-    val resumeIds = resume.mapTo(HashSet()) { it.id }
-    return items.map { item ->
-        val isAudio = item.type == "Audio" || item.type == "AudioBook"
-        val playable = item.isPlayable
-        val typeLabel = when (item.type) {
-            "Series" -> Res.string.item_type_series
-            "Season" -> Res.string.item_type_season
-            "Episode" -> Res.string.item_type_episode
-            "Movie" -> Res.string.item_type_movie
-            "MusicAlbum" -> Res.string.item_type_album
-            "Audio" -> Res.string.item_type_song
-            "CollectionFolder" -> Res.string.item_type_library
-            "Folder" -> Res.string.item_type_folder
-            else -> null
-        }?.let { getString(it) }
-        val summary = listOfNotNull(
-            item.playedPercentage.takeIf { it > 0f && it < 100f }?.let { "${it.toInt()}%" },
-            typeLabel,
-            item.productionYear.takeIf { it > 0 }?.toString(),
-            item.overview?.take(120),
-        ).joinToString(" · ").takeIf { it.isNotBlank() }
-        IosRemoteEntry(
-            name = item.name,
-            path = item.id,
-            isDir = !playable,
-            url = if (playable) backend.authorizedStreamUrl(item.id, isAudio, session) else "",
-            isVideo = !isAudio,
-            summary = summary,
-            resume = item.id in resumeIds,
-            resumePositionMs = item.resumeMs,
-        )
-    }
+    val root = (listOf(source.address.trimEnd('/')) + source.rootPath.split('/').filter { it.isNotEmpty() }.map(::percentEncode))
+        .joinToString("/")
+    val origin = originOf(source.address)
+    return WebDavBrowser(object : WebDavHttp {
+        override fun directoryUrl(path: String): String =
+            if (path.isEmpty()) "$root/" else "$root/${encodePath(path)}/"
+
+        // The server's own href, as before, so saved history and resume positions keep matching.
+        override fun fileUrl(directoryUrl: String, path: String, href: String): String? {
+            if (href.isEmpty()) return null
+            val url = when {
+                href.startsWith("http://", ignoreCase = true) || href.startsWith("https://", ignoreCase = true) -> href
+                href.startsWith("/") -> origin + href
+                else -> directoryUrl + href
+            }
+            return url.takeIf { originOf(it).equals(origin, ignoreCase = true) }
+        }
+
+        override suspend fun propfind(url: String, depth: String): WebDavResponse {
+            val response = iosHttp(
+                url = url,
+                method = "PROPFIND",
+                headers = auth + mapOf("Depth" to depth, "Content-Type" to "application/xml; charset=utf-8"),
+                body = WebDavListing.PROPFIND_BODY,
+            )
+            return WebDavResponse(response.status, response.text)
+        }
+    })
 }
 
 private fun openListBase(source: IosNetworkSource) = normalizeOpenListAddress(source.address).trimEnd('/')
 
-internal fun openListClient(source: IosNetworkSource): OpenListClient {
+private fun openListClient(source: IosNetworkSource): OpenListClient {
     val base = openListBase(source)
     return OpenListClient(
         base = base,
@@ -415,39 +348,19 @@ internal fun openListClient(source: IosNetworkSource): OpenListClient {
     )
 }
 
-/** [path] is relative to the source root, as on Android. [client] keeps the folder passwords the user typed. */
-internal suspend fun listOpenList(source: IosNetworkSource, client: OpenListClient, path: String): List<IosRemoteEntry> {
+/** OpenList for [IosRemoteProvider]. One per page, so a folder password typed there is used by the retry. */
+internal fun openListBrowser(source: IosNetworkSource): OpenListBrowser {
     val base = openListBase(source)
-    val folder = client.absolutePath(path)
-    return client.list(folder).map { item ->
-        val childPath = folder.trimEnd('/') + "/" + item.name
-        val sign = if (item.sign.isEmpty()) "" else "?sign=${percentEncode(item.sign)}"
-        IosRemoteEntry(
-            name = item.name,
-            path = if (path.isEmpty()) item.name else "$path/${item.name}",
-            isDir = item.isDirectory,
-            sizeBytes = item.sizeBytes,
-            url = if (item.isDirectory) "" else "$base/d${encodePath(childPath)}$sign",
-            isVideo = LocalMediaTypes.isVideo(item.name) != false,
-            modifiedMs = item.modifiedMs,
-        )
-    }.sortedWith(compareBy<IosRemoteEntry> { if (it.isDir) 0 else 1 }.thenBy { it.name.lowercase() })
+    return OpenListBrowser(openListClient(source)) { path, sign ->
+        val query = if (sign.isNullOrEmpty()) "" else "?sign=${percentEncode(sign)}"
+        "$base/d${encodePath(path)}$query"
+    }
 }
 
-/** Lists the folder addressed by [path]: empty for the source root, a URL for WebDAV, an item id for Emby, a relative path for OpenList. */
+/** SMB and FTP listings. WebDAV and OpenList use the shared browsers, Emby the shared [com.rosenii.player.network.EmbyClient]. */
 suspend fun listNetworkDirectory(source: IosNetworkSource, path: String): List<IosRemoteEntry> = when (source.type) {
-    IosNetworkType.WebDav -> listWebDav(
-        source,
-        if (path.isEmpty()) {
-            val rootPart = if (source.rootPath == "/") "" else encodePath(source.rootPath).let { if (it.startsWith('/')) it else "/$it" }
-            source.address.trimEnd('/') + rootPart
-        } else {
-            path
-        },
-    )
     IosNetworkType.Smb, IosNetworkType.Ftp -> listLan(source, path)
-    IosNetworkType.Emby -> listEmby(source, path)
-    IosNetworkType.OpenList -> listOpenList(source, openListClient(source), path)
+    IosNetworkType.WebDav, IosNetworkType.OpenList, IosNetworkType.Emby -> error("Not a LAN source")
 }
 
 suspend fun embySkipMarkers(source: IosNetworkSource, itemId: String): SkipMarkers? =

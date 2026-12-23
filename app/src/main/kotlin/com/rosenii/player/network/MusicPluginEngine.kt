@@ -24,7 +24,6 @@ import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.security.MessageDigest
@@ -66,24 +65,6 @@ data class PluginSheet(
     /** An album ([raw] is the plugin's album item, handed to `getAlbumInfo`). */
     val isAlbum: Boolean = false,
 )
-
-/** A tag of the recommended playlists (`getRecommendSheetTags`); [raw] is the plugin's own item. */
-data class PluginTag(val id: String, val title: String, val raw: String)
-
-/** One comment of a song (a MusicFree `IComment`); [createAt] is epoch milliseconds, 0 when unknown. */
-data class PluginComment(
-    val id: String,
-    val nickName: String,
-    val avatar: String?,
-    val text: String,
-    val likes: Long,
-    val createAt: Long,
-    val location: String?,
-    val replies: List<PluginComment>,
-)
-
-/** One page of a song's comments; [isEnd] is the plugin saying there is no further page. */
-data class CommentPage(val comments: List<PluginComment>, val isEnd: Boolean)
 
 /**
  * Runs MusicFree plugin scripts in QuickJS. A plugin is a CommonJS module (`module.exports = { platform, search,
@@ -170,106 +151,53 @@ object MusicPluginEngine {
         return SearchPage(found.songs.mapNotNull { songFrom(source, JSONObject(it.raw.toString())) }, found.end)
     }
 
-    /** Calls the plugin's [method] with [args] (JavaScript source); null when the plugin does not have it. */
-    private suspend fun invoke(source: AudioSource, method: String, args: String, timeoutMs: Long = SEARCH_TIMEOUT_MS): String? {
-        val job = currentCoroutineContext()[Job]
-        return withContext(Dispatchers.IO) {
-            val script = scriptOf(source)
-            val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                "if (typeof p." + method + " !== 'function') { return done('" + UNSUPPORTED + "'); } " +
-                "Promise.resolve(p." + method + "(" + args + ")).then(done, fail); } catch (e) { fail(e); } })();"
-            val payload = runGuarded(script, call, timeoutMs) { job?.isActive != false }
-            payload.takeUnless { it == "\"" + UNSUPPORTED + "\"" }
+    /** Runs a browsing call of the catalog shared with iOS on the plugin of [source]. */
+    private suspend fun <T> catalog(
+        source: AudioSource,
+        timeoutMs: Long = SEARCH_TIMEOUT_MS,
+        block: suspend (MusicFreeCatalog) -> T,
+    ): T {
+        val script = withContext(Dispatchers.IO) { scriptOf(source) }
+        return try {
+            withContext(Dispatchers.Default) { block(MusicFreeCatalog(runtime(timeoutMs, null), script)) }
+        } catch (e: IllegalStateException) {
+            if (e is CancellationException) throw e
+            throw MusicPluginException(e.message ?: "插件执行失败")
+        } catch (e: IllegalArgumentException) {
+            throw MusicPluginException("插件返回的数据无效")
         }
     }
 
     /** The plugin's charts (`getTopLists`), group after group; null when it has none. */
-    suspend fun topLists(source: AudioSource): List<PluginSheet>? {
-        val payload = invoke(source, "getTopLists", "") ?: return null
-        if (!payload.trimStart().startsWith("[")) return emptyList()
-        val groups = JSONArray(payload)
-        val out = ArrayList<PluginSheet>()
-        for (i in 0 until groups.length()) {
-            val group = groups.optJSONObject(i) ?: continue
-            val items = group.optJSONArray("data") ?: continue
-            for (j in 0 until items.length()) {
-                val item = items.optJSONObject(j) ?: continue
-                sheetFrom(source, item, group.optString("title"), isTopList = true)?.let(out::add)
-            }
-        }
-        return out.distinctBy { it.id }
-    }
+    suspend fun topLists(source: AudioSource): List<PluginSheet>? =
+        catalog(source) { it.topLists() }?.map { sheetOf(source, it, isTopList = true) }
 
     /** The first page of recommended playlists under the default tag (as MusicFree asks); null when unsupported. */
-    suspend fun recommendSheets(source: AudioSource): List<PluginSheet>? {
-        val payload = invoke(source, "getRecommendSheetsByTag", "{ id: '', title: '默认' }, 1") ?: return null
-        if (payload == "null") return emptyList()
-        val items = if (payload.trimStart().startsWith("[")) JSONArray(payload) else JSONObject(payload).optJSONArray("data")
-        if (items == null) return emptyList()
-        return (0 until items.length())
-            .mapNotNull { i -> items.optJSONObject(i)?.let { sheetFrom(source, it, "", isTopList = false) } }
-            .distinctBy { it.id }
-    }
+    suspend fun recommendSheets(source: AudioSource): List<PluginSheet>? =
+        catalog(source) { it.recommendSheets() }?.map { sheetOf(source, it) }
 
     /**
      * The songs of a shared playlist link, read by the plugin's `importMusicSheet` (MusicFree's own way to import a
      * playlist from its platform). Null when the plugin cannot import playlists; empty when the link is not one of its
      * platform's or the playlist has no songs.
      */
-    suspend fun importSheet(source: AudioSource, urlLike: String): List<AudioSong>? {
-        val payload = invoke(source, "importMusicSheet", JSONObject.quote(urlLike), IMPORT_TIMEOUT_MS) ?: return null
-        if (payload == "null" || payload == "undefined") return emptyList()
-        if (!payload.trimStart().startsWith("[") && !payload.trimStart().startsWith("{")) return emptyList()
-        return parseSongs(source, payload)
-    }
+    suspend fun importSheet(source: AudioSource, urlLike: String): List<AudioSong>? =
+        catalog(source, IMPORT_TIMEOUT_MS) { it.importSheet(urlLike) }?.let { songsOf(source, it) }
 
     /** The tags the plugin sorts its recommended playlists by (pinned ones first, then each group); null when it has none. */
-    suspend fun recommendTags(source: AudioSource): List<PluginTag>? {
-        val payload = invoke(source, "getRecommendSheetTags", "") ?: return null
-        if (!payload.trimStart().startsWith("{")) return emptyList()
-        val answer = JSONObject(payload)
-        val out = ArrayList<PluginTag>()
-        fun add(items: JSONArray?) {
-            if (items == null) return
-            for (i in 0 until items.length()) {
-                val item = items.optJSONObject(i) ?: continue
-                val id = item.opt("id")?.toString()?.takeIf { it.isNotBlank() && it != "null" } ?: continue
-                val title = item.optString("title").trim().ifEmpty { item.optString("name").trim() }
-                if (title.isEmpty()) continue
-                out += PluginTag(id, title, item.toString())
-            }
-        }
-        add(answer.optJSONArray("pinned"))
-        val groups = answer.optJSONArray("data")
-        if (groups != null) for (i in 0 until groups.length()) add(groups.optJSONObject(i)?.optJSONArray("data"))
-        return out.distinctBy { it.id }
-    }
+    suspend fun recommendTags(source: AudioSource): List<PluginTag>? = catalog(source) { it.recommendTags() }
 
     /** The first page of the recommended playlists under [tag]. */
-    suspend fun recommendSheetsByTag(source: AudioSource, tag: PluginTag): List<PluginSheet>? {
-        val payload = invoke(source, "getRecommendSheetsByTag", tag.raw + ", 1") ?: return null
-        if (payload == "null") return emptyList()
-        val items = if (payload.trimStart().startsWith("[")) JSONArray(payload) else JSONObject(payload).optJSONArray("data")
-        if (items == null) return emptyList()
-        return (0 until items.length())
-            .mapNotNull { i -> items.optJSONObject(i)?.let { sheetFrom(source, it, "", isTopList = false) } }
-            .distinctBy { it.id }
-    }
+    suspend fun recommendSheetsByTag(source: AudioSource, tag: PluginTag): List<PluginSheet>? =
+        catalog(source) { it.recommendSheets(tag.raw) }?.map { sheetOf(source, it) }
 
     /** Page [page] (1-based) of the songs of a chart or playlist. */
     suspend fun sheetSongs(sheet: PluginSheet, page: Int): SearchPage {
         if (sheet.isArtist) return artistSongs(sheet, page)
         if (sheet.isAlbum) return albumSongs(sheet, page)
-        val method = if (sheet.isTopList) "getTopListDetail" else "getMusicSheetInfo"
-        val payload = invoke(sheet.source, method, sheet.raw + ", " + page)
+        val found = catalog(sheet.source) { it.sheetSongs(sheet.raw, sheet.isTopList, page) }
             ?: throw MusicPluginException("插件不支持查看歌曲列表")
-        if (payload == "null") return SearchPage(emptyList(), true)
-        val answer = JSONObject(payload)
-        val items = answer.optJSONArray("musicList") ?: return SearchPage(emptyList(), true)
-        val songs = (0 until items.length())
-            .mapNotNull { i -> items.optJSONObject(i)?.let { songFrom(sheet.source, it) } }
-            .distinctBy { it.id }
-        return SearchPage(songs, answer.optBoolean("isEnd", true))
+        return SearchPage(songsOf(sheet.source, found.items), found.isEnd)
     }
 
 
@@ -309,9 +237,7 @@ object MusicPluginEngine {
     /** Every artist name of a song's artist text. */
     fun artistNamesOf(artist: String?): List<String> = artistNames(artist)
 
-    private fun artistNames(artist: String?): List<String> =
-        artist.orEmpty().split(Regex("[、/&,，;；+]|\\s+feat\\.?\\s+", RegexOption.IGNORE_CASE))
-            .map { it.trim() }.filter { it.isNotEmpty() && it != "null" }
+    private fun artistNames(artist: String?): List<String> = pluginArtistNames(artist)
 
     /** A name-only artist page, available at once; the page itself looks up the plugin's own artist afterwards ([artistSheet]). */
     fun namedArtistSheet(source: AudioSource, name: String): PluginSheet = namedArtist(source, name)
@@ -323,57 +249,14 @@ object MusicPluginEngine {
 
     /** The plugin's artist search for [name]; the matching artist, else the first artist item; a name-only artist when none. */
     private suspend fun findArtist(source: AudioSource, name: String): PluginSheet {
-        val payload = try {
-            invoke(source, "search", JSONObject.quote(name) + ", 1, 'artist'")
+        val found = try {
+            catalog(source) { it.findArtist(name) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         } ?: return namedArtist(source, name)
-        val array = try {
-            if (payload.trimStart().startsWith("[")) JSONArray(payload) else JSONObject(payload).optJSONArray("data")
-        } catch (_: Exception) {
-            null
-        } ?: return namedArtist(source, name)
-        // A plugin without artist search may answer with songs; those carry a title, an artist has only a name.
-        val artists = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-            .filter { !it.has("title") && it.optString("name").isNotBlank() && it.opt("id") != null }
-        val hit = artists.firstOrNull { it.optString("name").trim().equals(name, ignoreCase = true) }
-            ?: artists.firstOrNull() ?: return namedArtist(source, name)
-        fun text(key: String) = hit.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" }
-        val avatar = (text("avatar") ?: text("artwork") ?: text("coverImg"))
-            ?.let { if (it.startsWith("//")) "https:$it" else it }
-            ?.takeIf { it.startsWith("http", ignoreCase = true) }
-        return PluginSheet(
-            source = source,
-            id = hit.opt("id").toString(),
-            title = text("name") ?: name,
-            group = "",
-            author = null,
-            coverUrl = avatar,
-            playCount = 0L,
-            isTopList = false,
-            raw = hit.toString(),
-            isArtist = true,
-            worksNum = hit.optLong("worksNum", 0L),
-        )
-    }
-
-    /** The plugin's search types (`supportedSearchType`); null when it does not say. */
-    private suspend fun searchTypes(source: AudioSource): List<String>? {
-        val job = currentCoroutineContext()[Job]
-        return withContext(Dispatchers.IO) {
-            val script = scriptOf(source)
-            val call = "(function(){ " + RESULT_HELPERS + " try { var p = __plugin.default || __plugin; " +
-                "done(p.supportedSearchType === undefined ? null : p.supportedSearchType); } catch (e) { fail(e); } })();"
-            val payload = runGuarded(script, call, SEARCH_TIMEOUT_MS) { job?.isActive != false }
-            if (!payload.trimStart().startsWith("[")) {
-                null
-            } else {
-                val array = JSONArray(payload)
-                (0 until array.length()).map { array.optString(it) }
-            }
-        }
+        return sheetOf(source, found).copy(isArtist = true)
     }
 
     /**
@@ -382,78 +265,42 @@ object MusicPluginEngine {
      */
     suspend fun albumSheet(source: AudioSource, title: String, artist: String?): PluginSheet? =
         kotlinx.coroutines.withTimeoutOrNull(ARTIST_LOOKUP_TIMEOUT_MS) {
-            val types = try {
-                searchTypes(source)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            if (types != null && "album" !in types) return@withTimeoutOrNull null
-            val payload = invoke(source, "search", JSONObject.quote(title) + ", 1, 'album'") ?: return@withTimeoutOrNull null
-            val array = try {
-                if (payload.trimStart().startsWith("[")) JSONArray(payload) else JSONObject(payload).optJSONArray("data")
-            } catch (_: Exception) {
-                null
-            } ?: return@withTimeoutOrNull null
-            val items = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-                .filter { it.opt("id") != null && (it.optString("title").isNotBlank() || it.optString("name").isNotBlank()) }
-            fun nameOf(o: JSONObject) = o.optString("title").ifBlank { o.optString("name") }.trim()
-            val sameTitle = items.filter { nameOf(it).equals(title, ignoreCase = true) }
-            val hit = sameTitle.firstOrNull { o -> artist != null && artistNames(artist).any { o.optString("artist").contains(it, ignoreCase = true) } }
-                ?: sameTitle.firstOrNull()
-                ?: items.firstOrNull { nameOf(it).contains(title, ignoreCase = true) }
-                ?: return@withTimeoutOrNull null
-            sheetFrom(source, hit, "", isTopList = false)?.copy(isAlbum = true)
+            catalog(source) { it.findAlbum(title, artist) }?.let { sheetOf(source, it).copy(isAlbum = true) }
         }
 
     /** One page of an album's songs (`getAlbumInfo`). */
     private suspend fun albumSongs(sheet: PluginSheet, page: Int): SearchPage {
-        val payload = invoke(sheet.source, "getAlbumInfo", sheet.raw + ", " + page)
+        val found = catalog(sheet.source) { it.albumSongs(sheet.raw, page) }
             ?: throw MusicPluginException("插件不支持查看专辑")
-        if (payload == "null") return SearchPage(emptyList(), true)
-        val answer = JSONObject(payload)
-        val items = answer.optJSONArray("musicList") ?: return SearchPage(emptyList(), true)
-        val songs = (0 until items.length())
-            .mapNotNull { i -> items.optJSONObject(i)?.let { songFrom(sheet.source, it) } }
-            .distinctBy { it.id }
-        return SearchPage(songs, answer.optBoolean("isEnd", true))
+        return SearchPage(songsOf(sheet.source, found.items), found.isEnd)
     }
 
     /** One page of an artist's songs: `getArtistWorks` when the plugin has it and knows the artist, else a song search of the name. */
     private suspend fun artistSongs(sheet: PluginSheet, page: Int): SearchPage {
         if (sheet.raw.isNotBlank()) {
-            val payload = invoke(sheet.source, "getArtistWorks", sheet.raw + ", " + page + ", 'music'")
-            if (payload != null) {
-                if (payload == "null") return SearchPage(emptyList(), true)
-                val isEnd = payload.trimStart().startsWith("{") && JSONObject(payload).optBoolean("isEnd", false)
-                return SearchPage(parseSongs(sheet.source, payload), isEnd)
-            }
+            val works = catalog(sheet.source) { it.artistWorks(sheet.raw, page) }
+            if (works != null) return SearchPage(songsOf(sheet.source, works.items), works.isEnd)
         }
         val found = search(sheet.source, sheet.title, page)
         val own = found.songs.filter { song -> artistNames(song.artist).any { it.equals(sheet.title, ignoreCase = true) } }
         return SearchPage(own.ifEmpty { found.songs }, found.isEnd)
     }
 
-    private fun sheetFrom(source: AudioSource, o: JSONObject, group: String, isTopList: Boolean): PluginSheet? {
-        fun text(key: String) = o.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" }
-        val id = o.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: return null
-        val title = text("title") ?: text("name") ?: return null
-        val cover = (text("coverImg") ?: text("artwork") ?: text("cover"))
-            ?.let { if (it.startsWith("//")) "https:$it" else it }
-            ?.takeIf { it.startsWith("http", ignoreCase = true) }
-        return PluginSheet(
-            source = source,
-            id = id,
-            title = title,
-            group = group,
-            author = text("artist"),
-            coverUrl = cover,
-            playCount = o.optLong("playCount", 0L),
-            isTopList = isTopList,
-            raw = o.toString(),
-        )
-    }
+    private fun sheetOf(source: AudioSource, item: PluginSheetItem, isTopList: Boolean = false) = PluginSheet(
+        source = source,
+        id = item.id,
+        title = item.title,
+        group = item.group,
+        author = item.author,
+        coverUrl = item.coverUrl,
+        playCount = item.playCount,
+        isTopList = isTopList,
+        raw = item.raw,
+        worksNum = item.worksNum,
+    )
+
+    private fun songsOf(source: AudioSource, items: List<kotlinx.serialization.json.JsonObject>): List<AudioSong> =
+        items.mapNotNull { songFrom(source, JSONObject(it.toString())) }.distinctBy { it.id }
 
     /** Quality levels a MusicFree plugin understands, lowest to highest. */
     val QUALITY_LEVELS = listOf("low", "standard", "high", "super", "lossless")
@@ -561,36 +408,8 @@ object MusicPluginEngine {
      * One page (1-based) of the comments of the song whose own item is [raw] (the plugin's `getMusicComments`);
      * null when the plugin has no comments feature. A failing plugin throws [MusicPluginException]-style errors to the caller.
      */
-    suspend fun comments(source: AudioSource, raw: String, page: Int): CommentPage? {
-        val payload = invoke(source, "getMusicComments", raw.ifBlank { "{}" } + ", " + page) ?: return null
-        if (payload == "null") return CommentPage(emptyList(), true)
-        val answer = runCatching { JSONObject(payload) }.getOrNull() ?: return CommentPage(emptyList(), true)
-        val items = answer.optJSONArray("data") ?: return CommentPage(emptyList(), true)
-        val list = (0 until items.length()).mapNotNull { i -> items.optJSONObject(i)?.let(::commentFrom) }
-        return CommentPage(list, answer.optBoolean("isEnd", false) || list.isEmpty())
-    }
-
-    private fun commentFrom(o: JSONObject): PluginComment? {
-        fun text(key: String) = o.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" }
-        val body = text("comment") ?: return null
-        val avatar = text("avatar")?.let { if (it.startsWith("//")) "https:$it" else it }
-            ?.takeIf { it.startsWith("http", ignoreCase = true) }
-        // `createAt` is milliseconds in MusicFree, but some plugins give seconds.
-        val at = o.optLong("createAt", 0L).let { if (it in 1..99_999_999_999L) it * 1000 else it }
-        val replies = o.optJSONArray("replies")?.let { arr ->
-            (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::commentFrom) }
-        }.orEmpty()
-        return PluginComment(
-            id = o.opt("id")?.toString().orEmpty(),
-            nickName = text("nickName") ?: "",
-            avatar = avatar,
-            text = body,
-            likes = o.optLong("like", 0L),
-            createAt = at,
-            location = text("location"),
-            replies = replies,
-        )
-    }
+    suspend fun comments(source: AudioSource, raw: String, page: Int): CommentPage? =
+        catalog(source) { it.comments(raw, page) }
 
     /**
      * The cover address a plugin knows for the song whose own item is [raw] (its `getMusicInfo`), for songs whose
@@ -622,20 +441,6 @@ object MusicPluginEngine {
                 coverUrl?.let { o.put("artwork", it) }
             }
         return songFrom(source, item) ?: songFrom(source, JSONObject().put("id", id).put("title", title))!!
-    }
-
-    private fun parseSongs(source: AudioSource, payload: String): List<AudioSong> {
-        if (payload == "null") return emptyList()
-        val array = if (payload.trimStart().startsWith("[")) JSONArray(payload) else JSONObject(payload).optJSONArray("data")
-        if (array == null) return emptyList()
-        val out = ArrayList<AudioSong>()
-        val seen = HashSet<String>()
-        for (i in 0 until array.length()) {
-            val song = array.optJSONObject(i)?.let { songFrom(source, it) } ?: continue
-            if (!seen.add(song.id)) continue
-            out += song
-        }
-        return out
     }
 
     /** One plugin item as a song; null when it has no id. */
@@ -988,9 +793,5 @@ object MusicPluginEngine {
         }
     }
 
-    /** `done` / `fail` for a call: they hand the answer (as JSON) or the error text to the app. */
-    private const val UNSUPPORTED = "__unsupported__"
-
-    private const val RESULT_HELPERS = MusicFreeBridge.RESULT_HELPERS
     private val PRELUDE = MusicFreeBridge.PRELUDE
 }

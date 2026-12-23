@@ -11,7 +11,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.io.InputStream
 import java.net.URLEncoder
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * A parsed OpenList (AList-compatible) address plus its credentials. Shared by the browser
@@ -95,43 +94,21 @@ class OpenListProvider(private val endpoint: OpenListEndpoint) : RemoteProvider 
         http = OpenListHttp(::post),
     )
 
+    private val browser = OpenListBrowser(api) { path, sign -> endpoint.downloadUrl(path, sign).toString() }
+
     override suspend fun inspectCertificate(): ServerCertificate? {
         if (!endpoint.base.isHttps) return null
         return fetchServerCertificate(endpoint.base.host, endpoint.base.port)
     }
 
-    override suspend fun checkConnection() = api.checkConnection()
+    override suspend fun checkConnection() = browser.checkConnection()
 
     override fun submitSecret(reason: RemoteException.Reason, secret: String, path: String) =
-        api.submitSecret(reason, secret, path)
+        browser.submitSecret(reason, secret, path)
 
-    override suspend fun list(path: String): List<RemoteEntry> = api.list(endpoint.absolutePath(path)).map { item ->
-        val childPath = if (path.isEmpty()) item.name else "$path/${item.name}"
-        RemoteEntry(
-            name = item.name,
-            path = childPath,
-            isDirectory = item.isDirectory,
-            sizeBytes = item.sizeBytes,
-            modifiedMs = item.modifiedMs,
-            url = if (item.isDirectory) null else endpoint.downloadUrl(endpoint.absolutePath(childPath), item.sign).toString(),
-        )
-    }
+    override suspend fun list(path: String): List<RemoteEntry> = browser.list(path)
 
-    /**
-     * Asks the server for a fresh signature, because the one from the (possibly cached) listing may have
-     * expired. Falls back to the listing's URL when the lookup fails.
-     */
-    override suspend fun playbackUrl(entry: RemoteEntry): String {
-        val absolute = endpoint.absolutePath(entry.path)
-        val fresh = try {
-            endpoint.downloadUrl(absolute, api.sign(absolute)).toString()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
-        return fresh ?: entry.url ?: endpoint.downloadUrl(absolute, null).toString()
-    }
+    override suspend fun playbackUrl(entry: RemoteEntry): String = browser.playbackUrl(entry)
 
     override val supportsUpload: Boolean get() = true
 

@@ -10,7 +10,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import java.io.IOException
 import java.io.InputStream
 import kotlin.coroutines.resume
@@ -66,15 +65,24 @@ class WebDavEndpoint private constructor(
 class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
     private val client = HttpClients.forPin(endpoint.certSha256)
 
+    /** Listing and response handling are shared with iOS; only URLs and HTTP calls are made here. */
+    private val browser = WebDavBrowser(object : WebDavHttp {
+        override fun directoryUrl(path: String) = endpoint.urlFor(path, directory = true).toString()
+
+        override fun fileUrl(directoryUrl: String, path: String, href: String) =
+            endpoint.urlFor(path, directory = false).toString()
+
+        override suspend fun propfind(url: String, depth: String) = this@WebDavProvider.propfind(url, depth)
+    })
+
     override suspend fun inspectCertificate(): ServerCertificate? {
         if (!endpoint.base.isHttps) return null
         return fetchServerCertificate(endpoint.base.host, endpoint.base.port)
     }
 
-    /** PROPFIND on the root only (Depth: 0), without reading the listing. */
-    override suspend fun checkConnection() {
-        propfind(endpoint.urlFor("", directory = true), depth = "0") { r -> requireSuccess(r.code) }
-    }
+    override suspend fun checkConnection() = browser.checkConnection()
+
+    override suspend fun list(path: String): List<RemoteEntry> = browser.list(path)
 
     override val supportsUpload: Boolean get() = true
 
@@ -129,47 +137,19 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
         }
     }
 
-    private suspend fun <T> propfind(url: HttpUrl, depth: String, read: (Response) -> T): T {
+    private suspend fun propfind(url: String, depth: String): WebDavResponse {
         val request = Request.Builder()
             .url(url)
             .method("PROPFIND", WebDavListing.PROPFIND_BODY.toRequestBody(XML))
             .header("Depth", depth)
             .build()
         return try {
-            client.newCall(request).fetch(read)
+            client.newCall(request).fetch { r ->
+                WebDavResponse(r.code, if (r.isSuccessful) r.body?.string() else null)
+            }
         } catch (e: IOException) {
             if (e.isCertificateProblem()) throw RemoteException(RemoteException.Reason.Certificate, e.message, e)
             throw RemoteException(RemoteException.Reason.Network, e.message, e)
-        }
-    }
-
-    private fun requireSuccess(code: Int) {
-        WebDavListing.propfindError(code)?.let { throw it }
-    }
-
-    override suspend fun list(path: String): List<RemoteEntry> {
-        val url = endpoint.urlFor(path, directory = true)
-        return propfind(url, depth = "1") { r ->
-            requireSuccess(r.code)
-            val body = r.body?.string()
-                ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
-            parseMultiStatus(body, url, path)
-        }
-    }
-
-    private fun parseMultiStatus(body: String, requestUrl: HttpUrl, parentPath: String): List<RemoteEntry> {
-        val selfPath = decodeUriText(requestUrl.encodedPath).trim('/')
-        return WebDavListing.children(body, selfPath).map { (name, item) ->
-            val childPath = if (parentPath.isEmpty()) name else "$parentPath/$name"
-            RemoteEntry(
-                name = name,
-                path = childPath,
-                isDirectory = item.isCollection,
-                sizeBytes = item.sizeBytes,
-                modifiedMs = item.modifiedMs,
-                mimeType = item.contentType?.substringBefore(';')?.trim(),
-                url = if (item.isCollection) null else endpoint.urlFor(childPath, directory = false).toString(),
-            )
         }
     }
 

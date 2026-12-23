@@ -60,6 +60,11 @@ interface RemoteBrowser {
     /** Lists the direct children of [path] (relative to the source root, "" for the root). */
     suspend fun list(path: String): List<RemoteEntry>
 
+    /** Throws a [RemoteException] when the source can't be reached or rejects the credentials. */
+    suspend fun checkConnection() {
+        list("")
+    }
+
     /** URL handed to the player for [entry]. Protocols that need an API call to get it override this. */
     suspend fun playbackUrl(entry: RemoteEntry): String =
         entry.url ?: throw RemoteException(RemoteException.Reason.InvalidResponse, "No playable URL")

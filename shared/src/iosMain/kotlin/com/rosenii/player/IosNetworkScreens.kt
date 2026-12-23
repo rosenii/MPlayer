@@ -69,7 +69,7 @@ fun BoxScope.IosNetworkPage(
         try {
             if (model.tab == 0) {
                 com.rosenii.player.ui.pages.checkSourceConnections(savedSources, statuses, { it.id }) { source ->
-                    listNetworkDirectory(source, "")
+                    IosRemoteProvider(source).checkConnection()
                     true
                 }
             }

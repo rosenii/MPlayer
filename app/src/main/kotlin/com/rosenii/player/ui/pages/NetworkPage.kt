@@ -153,15 +153,23 @@ class NetworkPageState(
     /** The menus' content, kept here by the page for [NetworkPageOverlays] (which has no private-item set of its own). */
     var aggregateSiteGroups by mutableStateOf<List<AggregateGroup>>(emptyList())
     var aggregateLiveGroups by mutableStateOf<List<AggregateGroup>>(emptyList())
-    /** Every edit of the subscriptions goes through the book, which is shared with iOS. */
-    private val book = SubscriptionBook(
-        object : SubscriptionRepository {
-            override fun load() = subscriptionStore.load()
-            override fun save(list: List<Subscription>) = subscriptionStore.save(list)
+    /** The subscription list, its dialog and its loading are shared with iOS; toasts and health checks are here. */
+    private val manager: SubscriptionManager = SubscriptionManager(
+        subscriptionStore, VodConfigParser.loader,
+        onCollection = { added, skipped ->
+            subTab = SUBTAB_SUBSCRIPTIONS
+            Toast.makeText(
+                appContext,
+                appContext.getString(R.string.subscription_collection_added, added, skipped),
+                Toast.LENGTH_SHORT,
+            ).show()
         },
+        // A new or changed subscription: check the sites / IPTV lists it brought in (others keep their result).
+        onLoaded = { SourceHealth.checkMissing(appContext, subscriptions) },
     )
-    val subscriptions: List<Subscription> get() = book.entries
-    override val entries: List<Subscription> get() = book.entries
+    private val book get() = manager.book
+    val subscriptions: List<Subscription> get() = manager.entries
+    override val entries: List<Subscription> get() = manager.entries
     /** What a 站点 card shows: green / red dot, or "暂不支持" for site types this app cannot run. */
     override fun siteStatus(entry: VodSiteEntry): VodSiteStatus = SourceHealth.siteStatus(entry)
 
@@ -202,42 +210,28 @@ class NetworkPageState(
         viewPrefs.edit().putBoolean("group_sites", groupSites).apply()
     }
 
-    /** Subscription ids whose group is opened in the 站点 tab; every group starts folded. */
-    var expandedSiteGroups by mutableStateOf<Set<Long>>(emptySet())
-        private set
+    override fun isSiteGroupOpen(id: Long): Boolean = id in manager.openSiteGroups
 
-    override fun isSiteGroupOpen(id: Long): Boolean = id in expandedSiteGroups
+    override fun toggleSiteGroup(id: Long) = manager.toggleSiteGroup(id)
 
-    override fun toggleSiteGroup(id: Long) {
-        expandedSiteGroups = if (id in expandedSiteGroups) expandedSiteGroups - id else expandedSiteGroups + id
-    }
+    override fun isKindFolded(ordinal: Int): Boolean = ordinal in manager.foldedKinds
 
-    /** Ordinals of the [SubscriptionKind] groups folded in the 订阅 tab; every group starts expanded. */
-    var collapsedSubscriptionKinds by mutableStateOf<Set<Int>>(emptySet())
-        private set
-
-    override fun isKindFolded(ordinal: Int): Boolean = ordinal in collapsedSubscriptionKinds
-
-    override fun toggleSubscriptionKind(ordinal: Int) {
-        collapsedSubscriptionKinds =
-            if (ordinal in collapsedSubscriptionKinds) collapsedSubscriptionKinds - ordinal else collapsedSubscriptionKinds + ordinal
-    }
+    override fun toggleSubscriptionKind(ordinal: Int) = manager.toggleKind(ordinal)
 
     /** Moves subscription [id] to where [targetId] is in the saved order, which is the 站点 tab's group order. */
-    override fun moveSubscription(id: Long, targetId: Long) = book.move(id, targetId)
+    override fun moveSubscription(id: Long, targetId: Long) = manager.move(id, targetId)
 
-    override var showSubscriptionDialog by mutableStateOf(false)
-        private set
-    /** Id of the subscription open in the dialog; null while adding a new one. */
-    override var editingSubscriptionId by mutableStateOf<Long?>(null)
-        private set
-    override var subscriptionName by mutableStateOf("")
-    override var subscriptionAddress by mutableStateOf("")
-    var deletingSubscription by mutableStateOf<Subscription?>(null)
-        private set
-    /** What is being downloaded / parsed right now and why a last load failed (shared with iOS). */
-    val subscriptionLoads = SubscriptionLoads<VodConfigException.Kind>()
-    override val loads get() = subscriptionLoads
+    override val showSubscriptionDialog: Boolean get() = manager.showSubscriptionDialog
+    override val editingSubscriptionId: Long? get() = manager.editingSubscriptionId
+    override var subscriptionName: String
+        get() = manager.subscriptionName
+        set(value) { manager.subscriptionName = value }
+    override var subscriptionAddress: String
+        get() = manager.subscriptionAddress
+        set(value) { manager.subscriptionAddress = value }
+    val deletingSubscription: Subscription? get() = manager.pendingDelete
+    /** What is being downloaded / parsed right now and why a last load failed. */
+    override val loads get() = manager.loads
     var showAddMenu by mutableStateOf(false)
     var showMoreMenu by mutableStateOf(false)
     /**
@@ -329,41 +323,17 @@ class NetworkPageState(
 
     /** The top bar's "+" on the subscription tab: straight to the add-subscription dialog. */
     override fun openSubscriptionAdd() {
-        subscriptionName = ""
-        subscriptionAddress = ""
         showAddMenu = false
-        showSubscriptionDialog = true
+        manager.openDialog()
     }
 
     /** Long press on a subscription: the same dialog as adding, filled in, with Delete and Save. */
     override fun openSubscriptionEdit(subscription: Subscription) {
-        editingSubscriptionId = subscription.id
-        subscriptionName = subscription.name
-        subscriptionAddress = subscription.address
         showAddMenu = false
-        showSubscriptionDialog = true
+        manager.openDialog(subscription)
     }
 
-    override fun closeSubscriptionDialog() {
-        showSubscriptionDialog = false
-        editingSubscriptionId = null
-        subscriptionName = ""
-        subscriptionAddress = ""
-    }
-
-    private val sync = SubscriptionSync(
-        book, subscriptionLoads, VodConfigParser.loader,
-        onCollection = { added, skipped, _ ->
-            subTab = SUBTAB_SUBSCRIPTIONS
-            Toast.makeText(
-                appContext,
-                appContext.getString(R.string.subscription_collection_added, added, skipped),
-                Toast.LENGTH_SHORT,
-            ).show()
-        },
-        // A new or changed subscription: check the sites / IPTV lists it brought in (others keep their result).
-        onLoaded = { SourceHealth.checkMissing(appContext, subscriptions) },
-    )
+    override fun closeSubscriptionDialog() = manager.closeSubscriptionDialog()
 
     /**
      * Adds the subscription; a blank name falls back to the URL's host, or [jsonName] / [iptvName] / [audioName] for
@@ -377,8 +347,8 @@ class NetworkPageState(
         audio: Boolean = false,
         notify: Boolean = false,
     ) {
-        val saved = sync.save(
-            scope, this, jsonName, iptvName, audioName, audio,
+        val saved = manager.save(
+            scope, jsonName, iptvName, audioName, audio,
             onUpdated = { if (notify) updatedToast(it.name) },
             onFailed = { if (notify) failedToast(it.name) },
         )
@@ -390,7 +360,7 @@ class NetworkPageState(
 
     /** Reads the subscription's URL / JSON again: `lives` and `sites` replace what it had before. */
     fun loadSubscription(id: Long, toastResult: Boolean = false) {
-        sync.reload(
+        manager.reload(
             scope, id,
             onUpdated = { if (toastResult) updatedToast(it.name) },
             onFailed = { if (toastResult) failedToast(it.name) },
@@ -408,52 +378,39 @@ class NetworkPageState(
     }
 
     /** Subscription cards currently expanded to show their sites / IPTV lists. */
-    override var expandedSubscriptions by mutableStateOf<Set<Long>>(emptySet())
-        private set
+    override val expandedSubscriptions: Set<Long> get() = manager.expanded
 
-    override fun toggleSubscriptionExpanded(id: Long) {
-        expandedSubscriptions = if (id in expandedSubscriptions) expandedSubscriptions - id else expandedSubscriptions + id
-    }
+    override fun toggleSubscriptionExpanded(id: Long) = manager.toggleExpanded(id)
 
     /** The card's top-left switch. Turning one on loads it again; turning one off drops its sites / lists. */
     override fun setSubscriptionEnabled(id: Long, on: Boolean) {
-        book.setEnabled(setOf(id), on)
-        loadSubscription(id)
+        manager.setEnabled(scope, id, on)
         SourceHealth.checkMissing(appContext, subscriptions)
     }
 
     override fun setSiteEnabled(id: Long, site: VodSite, on: Boolean) {
-        book.setSiteEnabled(id, site, on)
+        manager.setSiteEnabled(id, site, on)
         SourceHealth.checkMissing(appContext, subscriptions)
     }
 
     override fun setLiveEnabled(id: Long, live: VodLive, on: Boolean) {
-        book.setLiveEnabled(id, live, on)
+        manager.setLiveEnabled(id, live, on)
         SourceHealth.checkMissing(appContext, subscriptions)
     }
 
     override fun setPluginEnabled(id: Long, plugin: MusicPlugin, on: Boolean) {
-        book.setPluginEnabled(id, plugin, on)
+        manager.setPluginEnabled(id, plugin, on)
     }
 
 
     /** Closes the edit dialog and asks the user to confirm deleting the subscription being edited. */
-    override fun requestDeleteSubscription() {
-        val id = editingSubscriptionId ?: return
-        deletingSubscription = subscriptions.firstOrNull { it.id == id }
-        closeSubscriptionDialog()
-    }
+    override fun requestDeleteSubscription() = manager.requestDeleteSubscription()
 
     fun cancelDeleteSubscription() {
-        deletingSubscription = null
+        manager.pendingDelete = null
     }
 
-    fun confirmDeleteSubscription() {
-        val target = deletingSubscription ?: return
-        subscriptionLoads.cancel(target.id)
-        book.remove(setOf(target.id))
-        deletingSubscription = null
-    }
+    fun confirmDeleteSubscription() = manager.confirmDelete()
 
     fun toggleSelectionMode() = selection.toggleMode()
 
@@ -483,7 +440,7 @@ class NetworkPageState(
         val ids = selectedSubscriptionIds
         if (ids.isEmpty()) return
         book.setEnabled(ids, false)
-        ids.forEach { subscriptionLoads.clearFailure(it) }
+        ids.forEach { loads.clearFailure(it) }
         SourceHealth.checkMissing(appContext, subscriptions)
         Toast.makeText(appContext, appContext.getString(R.string.selection_disabled_toast, ids.size), Toast.LENGTH_SHORT).show()
         selection.cancel()
@@ -583,8 +540,7 @@ class NetworkPageState(
         if (selectionKind == SelectionKind.Subscriptions) {
             val ids = selectedSubscriptionIds
             if (ids.isNotEmpty()) {
-                ids.forEach { subscriptionLoads.cancel(it) }
-                book.remove(ids)
+                manager.delete(ids)
             }
         } else {
             val ids = selectedIds

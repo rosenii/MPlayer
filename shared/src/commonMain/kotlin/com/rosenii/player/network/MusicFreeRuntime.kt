@@ -14,8 +14,11 @@ object MusicFreeInvocation {
     /** Not a plugin method: `getMediaSource` with a list of qualities tried in order, args = [item, qualities]. */
     const val RESOLVE_MEDIA = "resolveMedia"
 
+    /** Not a plugin method: reads the plugin's `supportedSearchType` property. */
+    const val SEARCH_TYPES = "supportedSearchType"
+
     private val METHODS = setOf(
-        "search", RESOLVE_MEDIA, "getLyric", "getMusicInfo", "getTopLists", "getTopListDetail",
+        SEARCH_TYPES, "search", RESOLVE_MEDIA, "getLyric", "getMusicInfo", "getTopLists", "getTopListDetail",
         "getRecommendSheetTags", "getRecommendSheetsByTag", "getMusicSheetInfo", "getArtistWorks", "getAlbumInfo",
         "getMusicComments", "importMusicSheet",
     )
@@ -59,7 +62,9 @@ object MusicFreeInvocation {
         } else {
             ""
         }
-        val body = if (method == RESOLVE_MEDIA) {
+        val body = if (method == SEARCH_TYPES) {
+            "return JSON.stringify(p.supportedSearchType === undefined ? null : p.supportedSearchType);"
+        } else if (method == RESOLVE_MEDIA) {
             RESOLVE
         } else {
             """
