@@ -1,6 +1,6 @@
 package com.rosenii.player.player
 
-import android.content.SharedPreferences
+import com.rosenii.player.KeyValueStore
 
 /**
  * State of "M Pro": whether the user ticked "I donated in good faith". Stored in the shared "settings" prefs.
@@ -8,11 +8,11 @@ import android.content.SharedPreferences
  */
 data class ProSettings(val unlocked: Boolean = false) {
     companion object {
-        private const val KEY_UNLOCKED = "pro_unlocked"
+        const val KEY_UNLOCKED = "pro_unlocked"
 
-        fun read(prefs: SharedPreferences) = ProSettings(prefs.getBoolean(KEY_UNLOCKED, false))
+        fun read(prefs: KeyValueStore) = ProSettings(prefs.getBoolean(KEY_UNLOCKED, false))
 
-        fun write(prefs: SharedPreferences, value: ProSettings) {
+        fun write(prefs: KeyValueStore, value: ProSettings) {
             prefs.edit().putBoolean(KEY_UNLOCKED, value.unlocked).apply()
         }
     }

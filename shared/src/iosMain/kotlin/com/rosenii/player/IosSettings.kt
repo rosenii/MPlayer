@@ -1,5 +1,10 @@
 package com.rosenii.player
 
+import com.rosenii.player.player.SkipSettings
+import com.rosenii.player.player.ProSettings
+import com.rosenii.player.player.PREF_CHANNEL_MODE
+import com.rosenii.player.player.PREF_AUTO_PIP
+import com.rosenii.player.player.PREF_ASPECT_MODE
 import androidx.compose.runtime.Immutable
 import com.rosenii.player.player.PlayerSettings
 
@@ -22,8 +27,8 @@ data class IosPlaybackSettings(
     override val loopVideo: Boolean = false,
     val keepScreenOn: Boolean = true,
     /** Seconds skipped by the intro/outro buttons of the video player; 0 hides the button. */
-    val skipIntroSec: Int = 0,
-    val skipOutroSec: Int = 0,
+    val skipIntroSec: Int = SkipSettings.DEFAULT_SECONDS,
+    val skipOutroSec: Int = SkipSettings.DEFAULT_SECONDS,
     /** Prefer skip times marked by the network source (Emby chapters), as on Android. */
     val skipPreferSource: Boolean = true,
 ) : PlayerSettings {
@@ -32,13 +37,13 @@ data class IosPlaybackSettings(
         const val KEY_BACKGROUND = "background_playback"
         const val KEY_FILTER_SHORT = "filter_short_audio"
         const val KEY_SPEED = SettingsKeys.DEFAULT_SPEED
-        const val KEY_ASPECT = "default_aspect_mode"
+        const val KEY_ASPECT = PREF_ASPECT_MODE
         const val KEY_AUTO_NEXT = SettingsKeys.AUTO_PLAY_NEXT
         const val KEY_LOOP_VIDEO = SettingsKeys.LOOP_VIDEO
         const val KEY_KEEP_SCREEN = SettingsKeys.KEEP_SCREEN_ON
         const val KEY_SKIP_INTRO = SettingsKeys.SKIP_INTRO
         const val KEY_SKIP_OUTRO = SettingsKeys.SKIP_OUTRO
-        const val KEY_SKIP_PREFER_SOURCE = "skip_prefer_source"
+        const val KEY_SKIP_PREFER_SOURCE = SkipSettings.K_PREFER_SOURCE
 
         fun read(store: KeyValueStore): IosPlaybackSettings = IosPlaybackSettings(
             resumePlayback = store.getBoolean(KEY_RESUME, true),
@@ -49,8 +54,8 @@ data class IosPlaybackSettings(
             autoPlayNext = store.getBoolean(KEY_AUTO_NEXT, true),
             loopVideo = store.getBoolean(KEY_LOOP_VIDEO, false),
             keepScreenOn = store.getBoolean(KEY_KEEP_SCREEN, true),
-            skipIntroSec = store.getInt(KEY_SKIP_INTRO, 0).coerceIn(0, 300),
-            skipOutroSec = store.getInt(KEY_SKIP_OUTRO, 0).coerceIn(0, 300),
+            skipIntroSec = store.getInt(KEY_SKIP_INTRO, SkipSettings.DEFAULT_SECONDS).coerceIn(0, SkipSettings.MAX_SECONDS),
+            skipOutroSec = store.getInt(KEY_SKIP_OUTRO, SkipSettings.DEFAULT_SECONDS).coerceIn(0, SkipSettings.MAX_SECONDS),
             skipPreferSource = store.getBoolean(KEY_SKIP_PREFER_SOURCE, true),
         )
 
@@ -97,10 +102,10 @@ data class IosMiscSettings(
     val homePage: String = "",
 ) {
     companion object {
-        private const val KEY_PRO = "pro_unlocked"
+        private const val KEY_PRO = ProSettings.KEY_UNLOCKED
         private const val KEY_RENDER = SettingsKeys.RENDER_MODE
-        private const val KEY_AUTO_PIP = "auto_pip"
-        private const val KEY_CHANNEL = "audio_channel_mode"
+        private const val KEY_AUTO_PIP = PREF_AUTO_PIP
+        private const val KEY_CHANNEL = PREF_CHANNEL_MODE
         private const val KEY_AUTO_META = SettingsKeys.AUTO_FETCH_SONG_META
         private const val KEY_SEARCH_QUEUE = "search_queue_mode"
         private const val KEY_QUALITY = SettingsKeys.NET_MUSIC_QUALITY

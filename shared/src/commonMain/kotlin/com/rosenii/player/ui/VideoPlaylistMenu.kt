@@ -25,7 +25,7 @@ fun BoxScope.VideoPlaylistMenu(
     onDismissRequest: () -> Unit,
     onSelect: (PlaylistEntry) -> Unit,
     anchor: GlassPopupAnchor,
-    backdrop: Backdrop,
+    backdrop: Backdrop?,
     visuals: GlassPopupVisuals,
 ) {
     GlassIconDropdownMenu(

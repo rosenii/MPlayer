@@ -1,6 +1,5 @@
 package com.rosenii.player.network
 
-import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -159,7 +158,7 @@ class WebDavProvider(private val endpoint: WebDavEndpoint) : RemoteProvider {
     }
 
     private fun parseMultiStatus(body: String, requestUrl: HttpUrl, parentPath: String): List<RemoteEntry> {
-        val selfPath = Uri.decode(requestUrl.encodedPath).trim('/')
+        val selfPath = decodeUriText(requestUrl.encodedPath).trim('/')
         return WebDavListing.children(body, selfPath).map { (name, item) ->
             val childPath = if (parentPath.isEmpty()) name else "$parentPath/$name"
             RemoteEntry(

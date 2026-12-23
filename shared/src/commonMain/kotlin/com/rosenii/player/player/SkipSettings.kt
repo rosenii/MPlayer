@@ -1,6 +1,7 @@
 package com.rosenii.player.player
 
-import android.content.SharedPreferences
+import com.rosenii.player.KeyValueStore
+import com.rosenii.player.SettingsKeys
 
 /**
  * Skip intro / outro configuration (Settings > Playback). The on/off switch lives in the player's more menu;
@@ -15,7 +16,7 @@ data class SkipSettings(
     val outroSeconds: Int = DEFAULT_SECONDS,
     val preferSource: Boolean = true,
 ) {
-    fun save(prefs: SharedPreferences) {
+    fun save(prefs: KeyValueStore) {
         prefs.edit()
             .putInt(K_INTRO, introSeconds)
             .putInt(K_OUTRO, outroSeconds)
@@ -27,17 +28,23 @@ data class SkipSettings(
         const val DEFAULT_SECONDS = 90
         const val MAX_SECONDS = 300
 
-        private const val K_INTRO = "skip_intro_seconds"
-        private const val K_OUTRO = "skip_outro_seconds"
-        private const val K_PREFER_SOURCE = "skip_prefer_source"
+        /** The fixed durations leave shorter videos (clips, music videos) alone. */
+        const val MIN_DURATION_MS = 10 * 60_000L
 
-        fun read(prefs: SharedPreferences) = SkipSettings(
+        private const val K_INTRO = SettingsKeys.SKIP_INTRO
+        private const val K_OUTRO = SettingsKeys.SKIP_OUTRO
+        const val K_PREFER_SOURCE = "skip_prefer_source"
+
+        fun read(prefs: KeyValueStore) = SkipSettings(
             introSeconds = prefs.getInt(K_INTRO, DEFAULT_SECONDS).coerceIn(0, MAX_SECONDS),
             outroSeconds = prefs.getInt(K_OUTRO, DEFAULT_SECONDS).coerceIn(0, MAX_SECONDS),
             preferSource = prefs.getBoolean(K_PREFER_SOURCE, true),
         )
     }
 }
+
+/** The "Skip intro & outro" switch of the video player's more menu; off until the user turns it on. */
+const val PREF_SKIP_INTRO_OUTRO = "skip_intro_outro"
 
 /** Shared preference key of the channel mode ([ChannelMode]); the player and Settings > Playback both use it. */
 const val PREF_CHANNEL_MODE = "audio_channel_mode"

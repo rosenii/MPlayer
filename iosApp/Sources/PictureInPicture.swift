@@ -195,7 +195,8 @@ final class PictureInPictureSession: NSObject, AVPictureInPictureControllerDeleg
     }
 
     private func seek(_ seconds: Double) {
-        var args: [UnsafePointer<CChar>?] = ["seek", String(seconds), "relative+exact"].map { UnsafePointer(strdup($0)) }
+        let words: [String] = ["seek", String(seconds), "relative+exact"]
+        var args: [UnsafePointer<CChar>?] = words.map { UnsafePointer(strdup($0)) }
         args.append(nil)
         args.withUnsafeMutableBufferPointer { _ = mpv_command(mpv, $0.baseAddress) }
         args.forEach { free(UnsafeMutablePointer(mutating: $0)) }

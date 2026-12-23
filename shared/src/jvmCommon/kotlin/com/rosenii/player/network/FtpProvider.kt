@@ -1,6 +1,5 @@
 package com.rosenii.player.network
 
-import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.net.ftp.FTP
@@ -53,11 +52,9 @@ class FtpEndpoint private constructor(
     /** `ftp://host[:port]/dir/…` for [relative]; credentials are looked up again at playback, never put in the URL. */
     fun urlFor(relative: String): String {
         val authorityHost = if (':' in host) "[$host]" else host
-        val builder = Uri.Builder()
-            .scheme(scheme)
-            .encodedAuthority(if (port == defaultPort(scheme)) authorityHost else "$authorityHost:$port")
-        remotePath(relative).split('/').filter { it.isNotEmpty() }.forEach { builder.appendPath(it) }
-        return builder.build().toString()
+        val authority = if (port == defaultPort(scheme)) authorityHost else "$authorityHost:$port"
+        val segments = remotePath(relative).split('/').filter { it.isNotEmpty() }
+        return "$scheme://$authority" + segments.joinToString("") { "/" + encodeUriSegment(it) }
     }
 
     companion object {
@@ -108,8 +105,8 @@ class FtpEndpoint private constructor(
             if (at >= 0) {
                 val userInfo = authority.substring(0, at)
                 authority = authority.substring(at + 1)
-                addressUser = Uri.decode(userInfo.substringBefore(':'))
-                addressPassword = Uri.decode(userInfo.substringAfter(':', ""))
+                addressUser = decodeUriText(userInfo.substringBefore(':'))
+                addressPassword = decodeUriText(userInfo.substringAfter(':', ""))
             }
 
             // host[:port] or [ipv6][:port]
@@ -133,7 +130,7 @@ class FtpEndpoint private constructor(
             if (host.isBlank()) throw RemoteException(RemoteException.Reason.InvalidAddress, address)
 
             val segments = (pathText.split('/') + rootPath.replace('\\', '/').split('/'))
-                .map { Uri.decode(it) }
+                .map { decodeUriText(it) }
                 .filter { it.isNotEmpty() }
 
             val user = username.ifBlank { addressUser }
@@ -311,7 +308,7 @@ object FtpConnections {
 }
 
 /** The failure the last reply of this connection stands for, in the terms the shared browser page shows. */
-internal fun FTPClient.failure(): RemoteException {
+fun FTPClient.failure(): RemoteException {
     val code = replyCode
     val text = replyString.orEmpty().trim()
     val reason = when (code) {

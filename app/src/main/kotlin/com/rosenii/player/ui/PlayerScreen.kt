@@ -1,5 +1,7 @@
 package com.rosenii.player.ui
 
+import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
+import com.rosenii.player.SharedPreferencesStore
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -765,7 +767,7 @@ private fun PlayerContent(
     // fixed durations only cover videos without markers.
     LaunchedEffect(skipIntroOutro, mediaUri, musicMode) {
         if (!skipIntroOutro || musicMode) return@LaunchedEffect
-        val skip = SkipSettings.read(settingsPrefs)
+        val skip = SkipSettings.read(SharedPreferencesStore(settingsPrefs))
         val markers = if (skip.preferSource) mediaUri?.let { EmbySkipMarkers.fetch(it.toString()) } else null
         val introEnd = markers?.introEndMs
         val introStart = markers?.introStartMs ?: 0L
@@ -791,7 +793,7 @@ private fun PlayerContent(
                     }
                 } else {
                     introHandled = true
-                    if (total >= SKIP_MIN_DURATION_MS && fixedIntroMs > 0 && now < fixedIntroMs) {
+                    if (total >= SkipSettings.MIN_DURATION_MS && fixedIntroMs > 0 && now < fixedIntroMs) {
                         player.seekTo(fixedIntroMs)
                         continue
                     }
@@ -799,7 +801,7 @@ private fun PlayerContent(
             }
             val outroAt = when {
                 creditsStart != null -> creditsStart
-                total >= SKIP_MIN_DURATION_MS && fixedOutroMs > 0 -> total - fixedOutroMs
+                total >= SkipSettings.MIN_DURATION_MS && fixedOutroMs > 0 -> total - fixedOutroMs
                 else -> null
             }
             if (!outroHandled && outroAt != null && now >= outroAt) {
@@ -2581,13 +2583,10 @@ private fun Context.findActivity(): Activity? {
 }
 
 
-private const val PREF_SKIP_INTRO_OUTRO = "skip_intro_outro"
 private const val PREF_VIDEO_PLAY_MODE = "video_play_mode"
 
 /** What happens when a video ends. The list modes use the playlist (the folder's / season's videos). */
 private enum class VideoPlayMode { RepeatOne, RepeatAll, Shuffle, Stop }
-/** Shorter videos (clips, music videos) are never trimmed. */
-private const val SKIP_MIN_DURATION_MS = 10 * 60_000L
 
 /** The two dialogs behind the music "more" menu: song info and the lyrics offset. */
 @Composable

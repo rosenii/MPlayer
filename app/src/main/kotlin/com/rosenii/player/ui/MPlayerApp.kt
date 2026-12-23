@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import com.rosenii.player.SharedPreferencesStore
 import com.rosenii.player.ui.LocalDiscoverBarHost
 import com.rosenii.player.ui.DiscoverBarHost
 import android.Manifest
@@ -308,7 +309,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
     var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
     var audioOutput by remember { mutableStateOf(AudioOutputSettings.read(prefs)) }
-    var proSettings by remember { mutableStateOf(ProSettings.read(prefs)) }
+    var proSettings by remember { mutableStateOf(ProSettings.read(SharedPreferencesStore(prefs))) }
     // Pages set as the app's Home from their More menu; long-pressing Home in the bottom bar switches between them.
     var homePages by remember { mutableStateOf(HomePages.read(prefs)) }
     // The Emby source whose home page is the Home tab while LibraryKind.Emby is the app's Home.
@@ -2212,10 +2213,11 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 // The player may have been closed while the URL was being resolved.
                 if (videoPlaylist !== current) return@launch
                 val embySource = current.embySourceId
-                embyPlayback = if (embySource != null && target.embyItemId != null) {
+                val embyItemId = target.embyItemId
+                embyPlayback = if (embySource != null && embyItemId != null) {
                     EmbyPlaybackTarget(
                         sourceId = embySource,
-                        itemId = target.embyItemId,
+                        itemId = embyItemId,
                         url = target.url,
                         playSessionId = UUID.randomUUID().toString(),
                     )
@@ -3202,7 +3204,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         settings = proSettings,
                         onChange = {
                             proSettings = it
-                            ProSettings.write(prefs, it)
+                            ProSettings.write(SharedPreferencesStore(prefs), it)
                         },
                         onBack = popRoute,
                     )

@@ -6,7 +6,7 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /** What the samples looked like before they were quantised (see [PcmConverter.measure]). */
-internal class PcmMeter {
+class PcmMeter {
     /** Largest |sample| after gain, 1.0 = full scale. */
     var peak = 0f
 
@@ -28,7 +28,7 @@ internal class PcmMeter {
  * (volume and headroom) and optional TPDF dither on the way, and can measure the samples before they are quantised.
  * One instance serves one output; it is used from the audio thread only.
  */
-internal class PcmConverter(
+class PcmConverter(
     private val isFloat: Boolean,
     /** Bytes per output sample: 2, 3 or 4. */
     val targetBytes: Int,

@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import com.rosenii.player.SharedPreferencesStore
 import com.rosenii.player.ui.save
 import com.rosenii.player.ui.read
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,7 +79,7 @@ fun SettingsPage(
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
-    var skipSettings by remember { mutableStateOf(SkipSettings.read(prefs)) }
+    var skipSettings by remember { mutableStateOf(SkipSettings.read(SharedPreferencesStore(prefs))) }
     var showSubtitleStyle by remember { mutableStateOf(false) }
     var showSkipSettings by remember { mutableStateOf(false) }
     var netMusicCacheSongs by remember { mutableStateOf<Int?>(null) }
@@ -202,7 +203,7 @@ fun SettingsPage(
                 settings = skipSettings,
                 onSettingsChange = {
                     skipSettings = it
-                    it.save(prefs)
+                    it.save(SharedPreferencesStore(prefs))
                 },
             )
         },

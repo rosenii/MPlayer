@@ -13,7 +13,7 @@ import kotlin.coroutines.resumeWithException
  * returns, so nothing of it may be kept. What the request or [read] throws is thrown here, for each protocol
  * to turn into its own errors.
  */
-internal suspend fun <T> Call.fetch(read: (Response) -> T): T = suspendCancellableCoroutine { cont ->
+suspend fun <T> Call.fetch(read: (Response) -> T): T = suspendCancellableCoroutine { cont ->
     cont.invokeOnCancellation { cancel() }
     enqueue(
         object : Callback {

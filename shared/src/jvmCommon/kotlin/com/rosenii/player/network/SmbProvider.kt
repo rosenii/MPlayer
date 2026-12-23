@@ -1,6 +1,5 @@
 package com.rosenii.player.network
 
-import android.net.Uri
 import com.hierynomus.mserref.NtStatus
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
@@ -52,12 +51,9 @@ class SmbEndpoint private constructor(
     /** `smb://host[:port]/share/dir/…` for [relative]; credentials are looked up again at playback, never put in the URL. */
     fun urlFor(relative: String): String {
         val authorityHost = if (':' in host) "[$host]" else host
-        val builder = Uri.Builder()
-            .scheme("smb")
-            .encodedAuthority(if (port == DEFAULT_PORT) authorityHost else "$authorityHost:$port")
-            .appendPath(share)
-        sharePath(relative).split('/').filter { it.isNotEmpty() }.forEach { builder.appendPath(it) }
-        return builder.build().toString()
+        val authority = if (port == DEFAULT_PORT) authorityHost else "$authorityHost:$port"
+        val segments = listOf(share) + sharePath(relative).split('/').filter { it.isNotEmpty() }
+        return "smb://$authority" + segments.joinToString("") { "/" + encodeUriSegment(it) }
     }
 
     companion object {
@@ -89,8 +85,8 @@ class SmbEndpoint private constructor(
             if (at >= 0) {
                 val userInfo = authority.substring(0, at)
                 authority = authority.substring(at + 1)
-                addressUser = Uri.decode(userInfo.substringBefore(':'))
-                addressPassword = Uri.decode(userInfo.substringAfter(':', ""))
+                addressUser = decodeUriText(userInfo.substringBefore(':'))
+                addressPassword = decodeUriText(userInfo.substringAfter(':', ""))
             }
 
             // host[:port] or [ipv6][:port]
@@ -114,7 +110,7 @@ class SmbEndpoint private constructor(
             if (host.isBlank()) throw RemoteException(RemoteException.Reason.InvalidAddress, address)
 
             val segments = (pathText.split('/') + rootPath.replace('\\', '/').split('/'))
-                .map { Uri.decode(it).trim() }
+                .map { decodeUriText(it).trim() }
                 .filter { it.isNotEmpty() }
             if (segments.isEmpty()) {
                 // Listing a server's shares needs DCE/RPC, which is not supported: the share must be named. The detail is the expected form.
@@ -323,7 +319,7 @@ object SmbConnections {
 }
 
 /** Maps SMBJ and socket failures onto the errors the shared browser page knows how to show. */
-internal fun Throwable.toRemoteException(): RemoteException = when (this) {
+fun Throwable.toRemoteException(): RemoteException = when (this) {
     is RemoteException -> this
     is SMBApiException -> when (status) {
         NtStatus.STATUS_LOGON_FAILURE,

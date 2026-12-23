@@ -64,8 +64,16 @@ kotlin {
         iosTest.dependencies {
             implementation(kotlin("test"))
         }
-        androidMain.dependencies {
-            implementation(libs.androidx.media3.exoplayer)
+        androidMain {
+            // JVM code with no Android dependency. A source directory for now; a future desktop target adds the same one.
+            kotlin.srcDir("src/jvmCommon/kotlin")
+            dependencies {
+                implementation(libs.androidx.media3.exoplayer)
+                implementation(libs.okhttp)
+                implementation(libs.okhttp.dnsoverhttps)
+                implementation(libs.smbj)
+                implementation(libs.commons.net)
+            }
         }
         iosMain.dependencies {
             implementation("io.github.dokar3:quickjs-kt:1.1.4")

@@ -1,5 +1,8 @@
 package com.rosenii.player
 
+import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
+import com.rosenii.player.player.SkipSettings
+import com.rosenii.player.player.PREF_CHANNEL_MODE
 import androidx.compose.foundation.layout.width
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.icon.symbol.ScreenCasting
@@ -238,6 +241,7 @@ fun IosPlayerScreen(
     var videoColor by remember { mutableStateOf(VideoColor.read(state.store)) }
     var subtitleStyle by remember { mutableStateOf(SubtitleStyle.read(state.store)) }
     var channelMode by remember { mutableStateOf(state.store.getInt(PREF_CHANNEL_MODE, ChannelMode.AUTO).coerceIn(0, 2)) }
+    var skipIntroOutro by remember { mutableStateOf(state.store.getBoolean(PREF_SKIP_INTRO_OUTRO, false)) }
     var audioDelayMs by remember(track?.id) { mutableStateOf(0L) }
     var showColor by remember { mutableStateOf(false) }
     var showSubtitleStyle by remember { mutableStateOf(false) }
@@ -354,6 +358,7 @@ fun IosPlayerScreen(
                 gestureState = gestureState,
                 subtitleStyle = subtitleStyle,
                 videoColor = videoColor,
+                skipIntroOutro = skipIntroOutro,
             )
         }
     }
@@ -489,6 +494,14 @@ fun IosPlayerScreen(
                         state.updatePlaybackSettings(state.playbackSettings.copy(keepScreenOn = !state.playbackSettings.keepScreenOn))
                     },
                     listenOnly = listenOnly,
+                    skipIntroOutro = if (track.live != null) {
+                        null
+                    } else {
+                        MenuToggle(skipIntroOutro) {
+                            skipIntroOutro = !skipIntroOutro
+                            state.store.edit().putBoolean(PREF_SKIP_INTRO_OUTRO, skipIntroOutro).apply()
+                        }
+                    },
                     loopVideo = MenuToggle(state.playbackSettings.loopVideo) {
                         state.updatePlaybackSettings(state.playbackSettings.copy(loopVideo = !state.playbackSettings.loopVideo))
                     },
@@ -715,7 +728,6 @@ fun IosPlayerScreen(
     )
 }
 
-private const val PREF_CHANNEL_MODE = "audio_channel_mode"
 
 private fun signedMs(ms: Long): String = if (ms < 0) "$ms ms" else "+$ms ms"
 
@@ -844,6 +856,7 @@ private fun IosVideoPlayerContent(
     gestureState: VideoGestureState,
     subtitleStyle: SubtitleStyle,
     videoColor: VideoColor,
+    skipIntroOutro: Boolean,
 ) {
     val playback = state.playback
     val gestureSettings = remember { GestureSettings.read(state.store) }
@@ -890,8 +903,9 @@ private fun IosVideoPlayerContent(
     val live = track.live
     val hasPlaylist = live == null && playback.queue.size > 1
     val videoQueue = rememberVideoQueue(playback)
-    val fixedIntroMs = state.playbackSettings.skipIntroSec * 1000L
-    val fixedOutroMs = state.playbackSettings.skipOutroSec * 1000L
+    val trimmable = playback.durationMs >= SkipSettings.MIN_DURATION_MS
+    val fixedIntroMs = if (trimmable) state.playbackSettings.skipIntroSec * 1000L else 0L
+    val fixedOutroMs = if (trimmable) state.playbackSettings.skipOutroSec * 1000L else 0L
     val introStartMs = track.skipIntroStartMs ?: 0L
     val introEndMs = track.skipIntroEndMs ?: fixedIntroMs
     val outroStartMs = track.creditsStartMs ?: if (fixedOutroMs > 0L) playback.durationMs - fixedOutroMs else 0L
@@ -909,35 +923,47 @@ private fun IosVideoPlayerContent(
     } else {
         stringResource(Res.string.skip_outro) + " -${state.playbackSettings.skipOutroSec}s"
     }
-    // Emby chapter markers are applied automatically when the setting prefers the source markers, like Android.
-    // The fixed-seconds setting stays voluntary on iOS (its skip buttons appear at the bottom).
-    LaunchedEffect(track.id) {
-        if (!state.playbackSettings.skipPreferSource) return@LaunchedEffect
-        val introEnd = track.skipIntroEndMs
-        val introStart = track.skipIntroStartMs ?: 0L
-        val credits = track.creditsStartMs
-        if (introEnd == null && credits == null) return@LaunchedEffect
+    // Automatic skipping, only while the more menu's switch is on, with the same rules as Android: the source's own
+    // markers when preferred and present, otherwise the fixed durations on long enough videos.
+    LaunchedEffect(skipIntroOutro, track.id) {
+        if (!skipIntroOutro || track.live != null) return@LaunchedEffect
+        val skip = state.playbackSettings
+        val introEnd = if (skip.skipPreferSource) track.skipIntroEndMs else null
+        val introStart = if (skip.skipPreferSource) track.skipIntroStartMs ?: 0L else 0L
+        val creditsStart = if (skip.skipPreferSource) track.creditsStartMs else null
+        val introMs = skip.skipIntroSec * 1000L
+        val outroMs = skip.skipOutroSec * 1000L
         var introHandled = false
-        var creditsHandled = false
+        var outroHandled = false
         while (true) {
             delay(500L)
             if (playback.currentTrack?.id != track.id) break
             val total = playback.durationMs
-            if (total <= 0L) continue
             val now = playback.positionMs
-            if (introEnd != null && !introHandled) {
-                if (now >= introEnd) {
+            // A position of 0 also means "not reported yet": acting on it would override a resume position.
+            if (total <= 0L || now <= 0L || playback.status != PlayStatus.Playing) continue
+            val longEnough = total >= SkipSettings.MIN_DURATION_MS
+            if (!introHandled) {
+                if (introEnd != null) {
+                    if (now >= introEnd) {
+                        introHandled = true
+                    } else if (now >= introStart) {
+                        introHandled = true
+                        playback.seekToMs(introEnd)
+                        continue
+                    }
+                } else {
                     introHandled = true
-                } else if (now >= introStart) {
-                    introHandled = true
-                    playback.seekToMs(introEnd)
-                    continue
+                    if (longEnough && introMs > 0L && now < introMs) {
+                        playback.seekToMs(introMs)
+                        continue
+                    }
                 }
             }
-            if (credits != null && !creditsHandled && now >= credits) {
-                creditsHandled = true
+            val outroAt = creditsStart ?: if (longEnough && outroMs > 0L) total - outroMs else null
+            if (!outroHandled && outroAt != null && now >= outroAt) {
+                outroHandled = true
                 playback.seekToMs(total)
-                break
             }
         }
     }
