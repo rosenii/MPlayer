@@ -1339,4 +1339,5 @@
     <string name="ios_browse_empty">No media in this section</string>
     <string name="ios_rename_failed">Could not rename this file. The name may already be taken.</string>
     <string name="ios_network_type">Type</string>
+    <string name="private_hidden_remove">Unhide</string>
 </resources>

@@ -1,5 +1,9 @@
 package com.rosenii.player
 
+import com.rosenii.player.ui.pages.HiddenRow
+import com.rosenii.player.ui.pages.HiddenPrivatePage
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.mediaPath
 import com.rosenii.player.ui.ShellPager
 import com.rosenii.player.ui.rememberShellTabs
 import com.rosenii.player.ui.rememberShellMusicBar
@@ -281,6 +285,38 @@ fun IosApp() {
             openPlayer = { openRoute(Route.Player) },
         )
 
+        val authReason = stringResource(Res.string.private_auth_subtitle)
+        val authUnavailable = stringResource(Res.string.private_auth_unavailable)
+        var authenticating by remember { mutableStateOf(false) }
+        val openPrivate: () -> Unit = {
+            if (!authenticating && Route.Private() !in backStack) {
+                authenticating = true
+                authenticateOwner(authReason) { result ->
+                    authenticating = false
+                    when (result) {
+                        IosAuthResult.Success -> openRoute(Route.Private())
+                        IosAuthResult.Cancelled -> Unit
+                        IosAuthResult.Unavailable -> state.toast = IosToast(authUnavailable)
+                    }
+                }
+            }
+        }
+        // The private space locks again whenever the app leaves the foreground.
+        DisposableEffect(backStack) {
+            val center = NSNotificationCenter.defaultCenter
+            val lock = center.addObserverForName(
+                UIApplicationDidEnterBackgroundNotification,
+                null,
+                NSOperationQueue.mainQueue,
+            ) { _ ->
+                val index = backStack.indexOfFirst { it is Route.Private }
+                if (index >= 0) {
+                    while (backStack.size > index) backStack.removeAt(backStack.lastIndex)
+                }
+            }
+            onDispose { center.removeObserver(lock) }
+        }
+
         // Overflow sheets of a media row are hosted above the whole navigation stack, so they also work on pushed pages.
         var actionTarget by remember { mutableStateOf<LocalMedia?>(null) }
         var playlistTarget by remember { mutableStateOf<LocalMedia?>(null) }
@@ -326,6 +362,37 @@ fun IosApp() {
                             },
                             onOpenLive = { live -> openRoute(Route.Iptv("${live.name}|${live.url}", "")) },
                             onMore = { actionTarget = it },
+                            onOpenPrivate = openPrivate,
+                        )
+                    }
+                    entry<Route.Private>(transition = NavTransitions.Expansion) {
+                        val folders = state.hidden.folders.sorted().map { folder ->
+                            HiddenRow(folder, folder.substringAfterLast('/'), folder, isFolder = true)
+                        }
+                        // Files inside a hidden folder are reached through the folder's row.
+                        val files = state.privateMedia.mapNotNull { media ->
+                            val path = mediaPath(media.folder, media.fileName)
+                            if (path in state.hidden.files) HiddenRow(path, media.title, media.fileName, isFolder = false) else null
+                        }
+                        HiddenPrivatePage(
+                            rows = folders + files,
+                            onOpen = { row ->
+                                val queue = state.privateMedia.filter { media ->
+                                    if (row.isFolder) {
+                                        media.folder == row.key || media.folder.startsWith("${row.key}/")
+                                    } else {
+                                        mediaPath(media.folder, media.fileName) == row.key
+                                    }
+                                }
+                                queue.firstOrNull()?.let {
+                                    state.play(it, queue)
+                                    openRoute(Route.Player)
+                                }
+                            },
+                            onRestore = { row ->
+                                if (row.isFolder) state.unhideFolder(row.key) else state.unhideFile(row.key)
+                            },
+                            onBack = popRoute,
                         )
                     }
                     entry<Route.Player>(transition = NavTransitions.Expansion) {
@@ -518,6 +585,7 @@ private fun IosMainShell(
     aggregateHome: @Composable (bottomPadding: Dp) -> Unit,
     onOpenVodTitle: (site: String, itemId: String) -> Unit,
     onOpenEmbyTitle: (sourceId: Long, itemId: String) -> Unit,
+    onOpenPrivate: () -> Unit,
 ) {
     var showImport by remember { mutableStateOf(false) }
     var showSort by remember { mutableStateOf(false) }
@@ -797,6 +865,7 @@ private fun IosMainShell(
                                 },
                                 onOpenAllFavorites = onOpenFavorites,
                                 onOpenPlayHistory = onOpenHistory,
+                                onPullDown = if (state.layout.homePullPrivate && proUnlocked) onOpenPrivate else null,
                             )
                             Destination.Browse -> BrowsePage(
                                 state = listStates[page.ordinal],
@@ -809,6 +878,7 @@ private fun IosMainShell(
                                 onRefreshLibrary = { state.reloadLibrary() },
                                 onOpenLibrary = onOpenLibrary,
                                 onOpenImages = {},
+                                onPullDown = if (state.layout.homePullPrivate && proUnlocked) onOpenPrivate else null,
                                 onOpenFile = { showImport = true },
                                 onPlayStream = { url ->
                                     val name = url.substringBefore('?').substringAfterLast('/').ifBlank { "Stream" }
@@ -992,6 +1062,20 @@ private fun IosLibraryContent(
         null
     }
     val renameFailed = stringResource(Res.string.ios_rename_failed)
+    val proLocked = stringResource(Res.string.pro_locked_toast)
+    val addToPrivate: (List<FavoriteItem>) -> Unit = { items ->
+        if (!state.proUnlocked) {
+            state.toast = IosToast(proLocked)
+        } else {
+            items.forEach { item ->
+                if (item.kind == FavoriteKind.LocalFolder) {
+                    state.hideFolder(item.target)
+                } else {
+                    state.library.firstOrNull { it.path == item.target }?.let(state::hideMedia)
+                }
+            }
+        }
+    }
     LibraryScreenCore(
         kind = kind,
         initialFolderPath = folderPath,
@@ -1067,9 +1151,10 @@ private fun IosLibraryContent(
                 if (isFavorite != makeFavorite) state.collections.toggleFavorite(media.fileName)
             }
         },
+        // Hidden items are not in the library at all, so no row here is ever marked private.
         privateKeys = emptySet(),
-        onSetPrivate = { _, _ -> },
-        onSetPrivateMany = {},
+        onSetPrivate = { favorite, private -> if (private) addToPrivate(listOf(favorite)) },
+        onSetPrivateMany = addToPrivate,
         favoriteMusicCount = state.library.count { !it.isVideo && state.collections.isFavorite(it.fileName) },
         onOpenFavoriteMusic = onOpenFavorites,
         listenHistoryCount = state.recents.size,

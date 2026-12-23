@@ -241,6 +241,7 @@ fun IosMediaManageDialog(
     onDelete: (LocalMedia) -> Unit,
 ) {
     val renameFailed = stringResource(Res.string.ios_rename_failed)
+    val proLocked = stringResource(Res.string.pro_locked_toast)
     MediaManageDialog(
         fileName = target?.fileName,
         onDismissRequest = onDismiss,
@@ -253,6 +254,16 @@ fun IosMediaManageDialog(
             if (target != null && state.renameMedia(target, newName) == null) state.toast = IosToast(renameFailed)
         },
         onDelete = { target?.let(onDelete) },
+        onPrivateChange = { checked ->
+            if (checked && target != null) {
+                if (state.proUnlocked) {
+                    state.hideMedia(target)
+                    onDismiss()
+                } else {
+                    state.toast = IosToast(proLocked)
+                }
+            }
+        },
         actions = {
             Card(modifier = Modifier.padding(bottom = 8.dp)) {
                 BasicComponent(

@@ -57,6 +57,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         # iOS prompts before an app may talk to servers on the local network (WebDAV / Emby / OpenList).
+        NSFaceIDUsageDescription: "MPlayer verifies it is you before opening the private space."
         NSLocalNetworkUsageDescription: "MPlayer connects to WebDAV, Emby, OpenList, SMB and FTP servers on your local network."
     settings:
       base:
@@ -91,6 +92,8 @@ targets:
           - PhotosUI
           - -framework
           - UniformTypeIdentifiers
+          - -framework
+          - LocalAuthentication
     preBuildScripts:
       - name: Build Kotlin framework
         basedOnDependencyAnalysis: false

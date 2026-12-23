@@ -824,4 +824,5 @@
     <string name="glass_preview_item_b">Item two</string>
     <string name="glass_preview_dialog">Dialog</string>
     <string name="glass_footer">Applies to popups, buttons, menus and the bottom bar.</string>
+    <string name="private_hidden_remove">Einblenden</string>
 </resources>

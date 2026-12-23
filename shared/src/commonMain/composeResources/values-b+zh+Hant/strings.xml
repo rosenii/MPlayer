@@ -1158,4 +1158,5 @@
     <string name="ios_browse_empty">這個分類中還沒有媒體</string>
     <string name="ios_rename_failed">重新命名失敗，目標名稱可能已存在。</string>
     <string name="ios_network_type">類型</string>
+    <string name="private_hidden_remove">移出</string>
 </resources>

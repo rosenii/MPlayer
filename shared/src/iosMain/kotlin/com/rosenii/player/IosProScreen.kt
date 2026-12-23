@@ -19,6 +19,8 @@ import com.rosenii.player.resources.pro_feature_home_summary
 import com.rosenii.player.resources.pro_feature_home_title
 import com.rosenii.player.resources.pro_feature_listen_summary
 import com.rosenii.player.resources.pro_feature_subscriptions_summary
+import com.rosenii.player.resources.private_title
+import com.rosenii.player.resources.pro_feature_private_summary
 import com.rosenii.player.ui.pages.ProPage
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Text
@@ -35,6 +37,7 @@ fun IosProScreen(
         stringResource(Res.string.player_audio_only) to stringResource(Res.string.pro_feature_listen_summary),
         stringResource(Res.string.network_tab_subscriptions) to stringResource(Res.string.pro_feature_subscriptions_summary),
         stringResource(Res.string.pro_feature_home_title) to stringResource(Res.string.pro_feature_home_summary),
+        stringResource(Res.string.private_title) to stringResource(Res.string.pro_feature_private_summary),
     )
     ProPage(
         unlocked = settings.proUnlocked,

@@ -101,6 +101,8 @@ data class SettingsCapabilities(
     val spiderPopup: Boolean = true,
     val customDns: Boolean = true,
     val privateSpace: Boolean = true,
+    /** Whether the private space can also really move and encrypt files, so the user chooses how to hide. */
+    val privateHideMode: Boolean = true,
     val audioOutput: Boolean = true,
     val media3: Boolean = true,
     val debug: Boolean = true,
@@ -480,7 +482,7 @@ fun SharedSettingsPage(
                 }
             }
             val hasAdvanced = capabilities.cacheDownloads || capabilities.spiderPopup || capabilities.customDns ||
-                capabilities.privateSpace || capabilities.audioOutput || capabilities.media3 || capabilities.debug
+                capabilities.privateHideMode || capabilities.audioOutput || capabilities.media3 || capabilities.debug
             if (hasAdvanced) {
                 item(key = "advanced-title") { SmallTitle(text = stringResource(Res.string.settings_advanced)) }
                 item(key = "advanced") {
@@ -519,7 +521,7 @@ fun SharedSettingsPage(
                             backdrop = backdrop,
                         )
                     }
-                    if (capabilities.privateSpace) {
+                    if (capabilities.privateHideMode) {
                         GlassDropdownPreference(
                             title = stringResource(Res.string.settings_private_hide),
                             summary = privateHideSummary,

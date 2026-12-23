@@ -194,14 +194,11 @@ fun Player.playInQueue(item: QueueItem): Boolean {
  */
 fun Player.playNext(item: QueueItem): Boolean {
     if (mediaItemCount == 0 || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) return false
-    val current = currentMediaItemIndex
-    val target = songIdentity(item.uri.toString())
-    if (getMediaItemAt(current).identity() == target) return true
-    val existing = (0 until mediaItemCount).firstOrNull { it != current && getMediaItemAt(it).identity() == target }
-    if (existing != null) {
-        moveMediaItem(existing, if (existing < current) current else current + 1)
-    } else {
-        addMediaItem(current + 1, item.toMediaItem())
+    val ids = (0 until mediaItemCount).map { getMediaItemAt(it).identity().orEmpty() }
+    when (val step = QueueRules.playNext(ids, currentMediaItemIndex, songIdentity(item.uri.toString()))) {
+        PlayNextStep.Keep -> Unit
+        is PlayNextStep.Move -> moveMediaItem(step.from, step.to)
+        is PlayNextStep.Insert -> addMediaItem(step.at, item.toMediaItem())
     }
     return true
 }
@@ -229,8 +226,8 @@ fun Player.playNextAll(items: List<QueueItem>): Boolean {
  */
 fun Player.appendAll(items: List<QueueItem>): Boolean {
     if (mediaItemCount == 0 || playbackState == Player.STATE_IDLE) return false
-    val existing = (0 until mediaItemCount).mapNotNullTo(HashSet()) { getMediaItemAt(it).identity() }
-    val fresh = items.filter { existing.add(songIdentity(it.uri.toString())) }
+    val ids = (0 until mediaItemCount).map { getMediaItemAt(it).identity().orEmpty() }
+    val fresh = QueueRules.freshIndices(ids, items.map { songIdentity(it.uri.toString()) }).map { items[it] }
     if (fresh.isNotEmpty()) addMediaItems(fresh.map { it.toMediaItem() })
     return true
 }

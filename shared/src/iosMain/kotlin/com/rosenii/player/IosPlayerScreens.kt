@@ -259,8 +259,8 @@ fun IosPlayerScreen(
         return
     }
 
-    val local = remember(track.localFileName, state.library) {
-        track.localFileName?.let { name -> state.library.firstOrNull { it.fileName == name } }
+    val local = remember(track.localFileName, state.library, state.privateMedia) {
+        track.localFileName?.let { name -> (state.library + state.privateMedia).firstOrNull { it.fileName == name } }
     }
     val artwork = remember(local?.path, local?.sizeBytes) {
         local?.path?.let { MediaStorage.artwork(it) }

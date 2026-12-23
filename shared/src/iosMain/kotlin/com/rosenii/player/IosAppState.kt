@@ -4,6 +4,7 @@ import com.rosenii.player.ui.folderSiblings
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import kotlin.time.TimeSource
@@ -13,6 +14,8 @@ import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.LocalMedia
 import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.HiddenMedia
+import com.rosenii.player.library.PrivateHideStore
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaFolder
@@ -73,8 +76,41 @@ class IosAppState(
     var playbackSettings by mutableStateOf(IosPlaybackSettings.read(store))
         private set
 
-    var library by mutableStateOf(MediaStorage.scan(store, playbackSettings.filterShortAudio))
+    private val privateHide = PrivateHideStore(store)
+    var hidden by mutableStateOf(privateHide.read())
         private set
+
+    private var scanned by mutableStateOf(MediaStorage.scan(store, playbackSettings.filterShortAudio))
+
+    /** What the app lists: everything imported except what the private space hides. */
+    val library: List<LocalMedia> by derivedStateOf { scanned.filterNot { hidden.contains(it.folder, it.fileName) } }
+
+    /** The hidden files, for the private space page. */
+    val privateMedia: List<LocalMedia> by derivedStateOf { scanned.filter { hidden.contains(it.folder, it.fileName) } }
+
+    fun hideMedia(media: LocalMedia) = updateHidden(hidden.hideFile(media.folder, media.fileName))
+
+    fun hideFolder(folder: String) {
+        if (folder.isEmpty()) {
+            // The root holds later imports too, so only what is in it now is hidden.
+            updateHidden(library.filter { it.folder.isEmpty() }.fold(hidden) { all, media -> all.hideFile("", media.fileName) })
+        } else {
+            updateHidden(hidden.hideFolder(folder))
+        }
+    }
+
+    fun unhideFile(path: String) = updateHidden(hidden.unhideFile(path))
+
+    fun unhideFolder(folder: String) = updateHidden(hidden.unhideFolder(folder))
+
+    private fun updateHidden(next: HiddenMedia) {
+        privateHide.write(next)
+        hidden = next
+        // A hidden item also leaves the queue, so the player and the lock screen stop showing it.
+        val paths = privateMedia.mapTo(HashSet()) { it.path }
+        val queued = playback.queue.indices.filter { playback.queue[it].localPath in paths }.toSet()
+        if (queued.isNotEmpty()) playback.removeTracks(queued)
+    }
 
     internal val localRecents = LocalRecents(store)
     /** Where VOD videos stopped; kept apart from [localRecents], which lists imported files only. */
@@ -216,7 +252,7 @@ class IosAppState(
     }
 
     fun reloadLibrary() {
-        library = MediaStorage.scan(store, playbackSettings.filterShortAudio)
+        scanned = MediaStorage.scan(store, playbackSettings.filterShortAudio)
     }
 
     fun updateRecents() {
@@ -403,7 +439,9 @@ fun IosAppState.sharedRecent(): List<RecentPlay> {
 
 fun IosAppState.sharedFavorites(): List<FavoriteItem> {
     val byName = library.associateBy { it.fileName }
-    return collections.titles + collections.favorites.map { favorite ->
+    val hiddenNames = privateMedia.mapTo(HashSet()) { it.fileName }
+    val shown = collections.favorites.filter { it.fileName in byName || it.fileName !in hiddenNames }
+    return collections.titles + shown.map { favorite ->
         val media = byName[favorite.fileName]
         FavoriteItem(
             kind = FavoriteKind.LocalMedia,

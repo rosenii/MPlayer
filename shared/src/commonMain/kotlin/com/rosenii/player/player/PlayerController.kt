@@ -176,25 +176,32 @@ class PlayerController(
         }
     }
 
-    /** Inserts [tracks] right after the current item (or starts them when nothing is loaded). */
+    /** Puts [tracks] right after the current item, in order (or starts them when nothing is playing). */
     fun playNext(tracks: List<PlayerItem>) {
         val clean = tracks.filter { it.url.isNotBlank() }
         if (clean.isEmpty()) return
-        if (currentIndex < 0 || queue.isEmpty()) {
+        if (currentIndex !in queue.indices || status == PlayStatus.Idle || status == PlayStatus.Ended) {
             playQueue(clean)
             return
         }
-        val insertAt = (currentIndex + 1).coerceAtMost(queue.size)
-        queue = queue.toMutableList().apply { addAll(insertAt, clean) }
+        // Last first: each one lands right after the playing item.
+        clean.asReversed().forEach { track ->
+            when (val step = QueueRules.playNext(queue.map { it.id }, currentIndex, track.id)) {
+                PlayNextStep.Keep -> Unit
+                is PlayNextStep.Move -> moveTrack(step.from, step.to)
+                is PlayNextStep.Insert -> queue = queue.toMutableList().apply { add(step.at, track) }
+            }
+        }
     }
 
+    /** Adds [tracks] to the end; those already queued are skipped. */
     fun append(tracks: List<PlayerItem>) {
         val clean = tracks.filter { it.url.isNotBlank() }
         if (clean.isEmpty()) return
         if (queue.isEmpty()) {
             playQueue(clean)
         } else {
-            queue = queue + clean
+            queue = queue + QueueRules.freshIndices(queue.map { it.id }, clean.map { it.id }).map { clean[it] }
         }
     }
 
