@@ -58,6 +58,11 @@ class IosAppState(
     var layout by mutableStateOf(LayoutSettings.read(store))
         private set
 
+    // Before anything below reads a setting.
+    init {
+        migrateIosSettingsKeys(store)
+    }
+
     /** The rest of the Settings rows (M Pro, search/music choices, home page …), persisted like Android's. */
     var misc by mutableStateOf(IosMiscSettings.read(store))
         private set

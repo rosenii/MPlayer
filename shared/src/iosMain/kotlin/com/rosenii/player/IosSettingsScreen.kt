@@ -77,18 +77,8 @@ fun IosSettingsPage(
     var showSubtitleStyle by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<IosSettingsNotice?>(null) }
-    val zh = state.language == AppLanguage.SimplifiedChinese || state.language == AppLanguage.TraditionalChinese
-    fun explain(title: String, english: String, chinese: String) {
-        notice = IosSettingsNotice(title, if (zh) chinese else english)
-    }
-    val renderTitle = stringResource(Res.string.settings_render)
-    val autoPipTitle = stringResource(Res.string.settings_auto_pip)
     val gestureTitle = stringResource(Res.string.gesture_title)
     val subtitleTitle = stringResource(Res.string.subtitle_style)
-    val cacheTitle = stringResource(Res.string.cache_downloads_title)
-    val audioOutputTitle = stringResource(Res.string.audio_output_title)
-    val media3Title = stringResource(Res.string.media3_title)
-    val debugTitle = stringResource(Res.string.debug_title)
     val proTitle = stringResource(Res.string.pro_title)
     val proLocked = stringResource(Res.string.pro_locked_toast)
 
@@ -145,60 +135,30 @@ fun IosSettingsPage(
         }
         override fun onOpenPro() = onOpenPro()
         override fun onPickAppHome(kind: LibraryKind?) = requirePro { state.pickHomePage(kind) }
-        override fun onRenderModeChange(index: Int) {
-            explain(
-                renderTitle,
-                "iOS always renders video through libmpv on Metal. SurfaceView/TextureView are Android-only.",
-                "iOS 端统一使用 libmpv（Metal）渲染视频，SurfaceView / TextureView 仅适用于 Android。",
-            )
-        }
+        // Not rendered on iOS (see IosSettingsCapabilities).
+        override fun onRenderModeChange(index: Int) = Unit
         override fun onResumePlaybackChange(enabled: Boolean) {
             state.updatePlaybackSettings(state.playbackSettings.copy(resumePlayback = enabled))
         }
         override fun onBackgroundPlaybackChange(enabled: Boolean) {
             state.updatePlaybackSettings(state.playbackSettings.copy(backgroundPlayback = enabled))
         }
-        override fun onAutoPipChange(enabled: Boolean) {
-            explain(
-                autoPipTitle,
-                "Picture-in-picture is not implemented in the iOS build yet. Video stops when the app goes to the background unless background playback is on.",
-                "iOS 版尚未实现画中画；未开启后台播放时，应用进入后台会暂停视频。",
-            )
-        }
+        // Not rendered on iOS (see IosSettingsCapabilities).
+        override fun onAutoPipChange(enabled: Boolean) = Unit
         override fun onOpenGestureSettings() = onOpenGestureSettings.invoke()
         override fun onOpenSubtitleStyle() = requirePro { showSubtitleStyle = true }
         override fun onOpenSkipSettings() { showSkip = true }
         override fun onFilterShortAudioChange(enabled: Boolean) {
             state.updatePlaybackSettings(state.playbackSettings.copy(filterShortAudio = enabled))
         }
-        override fun onOpenCacheDownloads() {
-            explain(
-                cacheTitle,
-                "Video downloads and the network music cache are not implemented in the iOS build.",
-                "iOS 版尚未实现视频下载和网络音乐缓存。",
-            )
-        }
-        override fun onOpenAudioOutput() {
-            explain(
-                audioOutputTitle,
-                "Audio focus, volume balance, equalizer, effects and output sampling are Android-only in this build; iOS plays through AVAudioSession.",
-                "音频焦点、音量平衡、均衡器、音效和输出采样率目前仅 Android 版提供；iOS 通过 AVAudioSession 播放。",
-            )
-        }
-        override fun onOpenMedia3Settings() {
-            explain(
-                media3Title,
-                "iOS uses libmpv instead of Media3/ExoPlayer, so the Media3 options do not apply.",
-                "iOS 使用 libmpv 而不是 Media3 / ExoPlayer，因此 Media3 选项不适用。",
-            )
-        }
-        override fun onOpenDebug() {
-            explain(
-                debugTitle,
-                "The on-device debug log viewer is Android-only in this build.",
-                "本机调试日志页面目前仅 Android 版提供。",
-            )
-        }
+        // Not rendered on iOS (see IosSettingsCapabilities).
+        override fun onOpenCacheDownloads() = Unit
+        // Not rendered on iOS (see IosSettingsCapabilities).
+        override fun onOpenAudioOutput() = Unit
+        // Not rendered on iOS (see IosSettingsCapabilities).
+        override fun onOpenMedia3Settings() = Unit
+        // Not rendered on iOS (see IosSettingsCapabilities).
+        override fun onOpenDebug() = Unit
     }
 
     SharedSettingsPage(

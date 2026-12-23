@@ -31,13 +31,13 @@ data class IosPlaybackSettings(
         const val KEY_RESUME = "resume_playback"
         const val KEY_BACKGROUND = "background_playback"
         const val KEY_FILTER_SHORT = "filter_short_audio"
-        const val KEY_SPEED = "ios_default_speed"
+        const val KEY_SPEED = SettingsKeys.DEFAULT_SPEED
         const val KEY_ASPECT = "default_aspect_mode"
-        const val KEY_AUTO_NEXT = "ios_auto_play_next"
-        const val KEY_LOOP_VIDEO = "ios_loop_video"
-        const val KEY_KEEP_SCREEN = "ios_keep_screen_on"
-        const val KEY_SKIP_INTRO = "ios_skip_intro"
-        const val KEY_SKIP_OUTRO = "ios_skip_outro"
+        const val KEY_AUTO_NEXT = SettingsKeys.AUTO_PLAY_NEXT
+        const val KEY_LOOP_VIDEO = SettingsKeys.LOOP_VIDEO
+        const val KEY_KEEP_SCREEN = SettingsKeys.KEEP_SCREEN_ON
+        const val KEY_SKIP_INTRO = SettingsKeys.SKIP_INTRO
+        const val KEY_SKIP_OUTRO = SettingsKeys.SKIP_OUTRO
         const val KEY_SKIP_PREFER_SOURCE = "skip_prefer_source"
 
         fun read(store: KeyValueStore): IosPlaybackSettings = IosPlaybackSettings(
@@ -85,7 +85,7 @@ data class IosMiscSettings(
     val defaultChannel: Int = 0,
     val autoFetchSongMeta: Boolean = true,
     val searchQueueMode: Int = 0,
-    val netMusicQuality: Int = 0,
+    val netMusicQuality: Int = 1,
     val netMusicCacheMb: Int = 0,
     val spiderPopupMode: Int = 1,
     val customDnsChoice: Int = 0,
@@ -98,20 +98,20 @@ data class IosMiscSettings(
 ) {
     companion object {
         private const val KEY_PRO = "pro_unlocked"
-        private const val KEY_RENDER = "ios_render_mode"
+        private const val KEY_RENDER = SettingsKeys.RENDER_MODE
         private const val KEY_AUTO_PIP = "auto_pip"
         private const val KEY_CHANNEL = "audio_channel_mode"
-        private const val KEY_AUTO_META = "ios_auto_fetch_song_meta"
+        private const val KEY_AUTO_META = SettingsKeys.AUTO_FETCH_SONG_META
         private const val KEY_SEARCH_QUEUE = "search_queue_mode"
-        private const val KEY_QUALITY = "ios_net_music_quality"
-        private const val KEY_CACHE_MB = "ios_net_music_cache_mb"
+        private const val KEY_QUALITY = SettingsKeys.NET_MUSIC_QUALITY
+        private const val KEY_CACHE_MB = SettingsKeys.NET_MUSIC_CACHE_MB
         private const val KEY_SPIDER = "spider_popup_mode"
         private const val KEY_DNS_CHOICE = "custom_dns_choice"
         private const val KEY_DNS_URL = "custom_dns_url"
         private const val KEY_PRIVATE_HIDE = "private_hide_mode"
-        private const val KEY_MEDIA3 = "ios_media3_enabled"
+        private const val KEY_MEDIA3 = SettingsKeys.MEDIA3_ENABLED
         private const val KEY_DEBUG = "debug_log_enabled"
-        private const val KEY_HOME_PAGE = "ios_home_page"
+        private const val KEY_HOME_PAGE = SettingsKeys.HOME_PAGE
 
         fun read(store: KeyValueStore): IosMiscSettings = IosMiscSettings(
             proUnlocked = store.getBoolean(KEY_PRO, false),
@@ -120,7 +120,9 @@ data class IosMiscSettings(
             defaultChannel = store.getInt(KEY_CHANNEL, 0).coerceIn(0, 2),
             autoFetchSongMeta = store.getBoolean(KEY_AUTO_META, true),
             searchQueueMode = store.getInt(KEY_SEARCH_QUEUE, 0).coerceIn(0, 2),
-            netMusicQuality = store.getInt(KEY_QUALITY, 0).coerceIn(0, 4),
+            netMusicQuality = SettingsKeys.QUALITY_LEVELS
+                .indexOf(store.getString(KEY_QUALITY, SettingsKeys.DEFAULT_QUALITY))
+                .let { if (it < 0) 1 else it },
             netMusicCacheMb = store.getInt(KEY_CACHE_MB, 0).coerceIn(0, 1000),
             spiderPopupMode = store.getInt(KEY_SPIDER, 1).coerceIn(0, 2),
             customDnsChoice = store.getInt(KEY_DNS_CHOICE, 0).coerceIn(0, 6),
@@ -139,7 +141,7 @@ data class IosMiscSettings(
                 .putInt(KEY_CHANNEL, settings.defaultChannel)
                 .putBoolean(KEY_AUTO_META, settings.autoFetchSongMeta)
                 .putInt(KEY_SEARCH_QUEUE, settings.searchQueueMode)
-                .putInt(KEY_QUALITY, settings.netMusicQuality)
+                .putString(KEY_QUALITY, SettingsKeys.QUALITY_LEVELS[settings.netMusicQuality.coerceIn(0, 4)])
                 .putInt(KEY_CACHE_MB, settings.netMusicCacheMb)
                 .putInt(KEY_SPIDER, settings.spiderPopupMode)
                 .putInt(KEY_DNS_CHOICE, settings.customDnsChoice)

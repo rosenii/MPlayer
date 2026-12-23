@@ -819,4 +819,12 @@
     <string name="glass_preview_dialog">Dialog</string>
     <string name="glass_footer">Applies to popups, buttons, menus and the bottom bar.</string>
     <string name="private_hidden_remove">解除</string>
+    <string name="item_type_series">シリーズ</string>
+    <string name="item_type_season">シーズン</string>
+    <string name="item_type_episode">エピソード</string>
+    <string name="item_type_movie">映画</string>
+    <string name="item_type_album">アルバム</string>
+    <string name="item_type_song">曲</string>
+    <string name="item_type_library">ライブラリ</string>
+    <string name="item_type_folder">フォルダー</string>
 </resources>

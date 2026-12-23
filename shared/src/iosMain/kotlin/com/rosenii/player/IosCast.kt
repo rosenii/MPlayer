@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.network.CastDevice
+import com.rosenii.player.network.CastRules
 import com.rosenii.player.network.DlnaClient
 import com.rosenii.player.network.DlnaHttp
 import com.rosenii.player.player.PlayStatus
@@ -77,16 +78,7 @@ private suspend fun discoverDevices(onFound: suspend (CastDevice) -> Unit) {
     }
 }
 
-private fun castMime(address: String): String = when (address.substringBefore('?').substringAfterLast('.').lowercase()) {
-    "m3u8" -> "application/vnd.apple.mpegurl"
-    "mkv" -> "video/x-matroska"
-    "webm" -> "video/webm"
-    "avi" -> "video/x-msvideo"
-    "mov" -> "video/quicktime"
-    "ts" -> "video/mp2t"
-    "flv" -> "video/x-flv"
-    else -> "video/mp4"
-}
+private fun castMime(address: String): String = CastRules.mimeForUrl(address, audio = false)
 
 private enum class CastResult { Started, Unsupported, Failed }
 
@@ -106,8 +98,7 @@ private suspend fun cast(device: CastDevice, track: PlayerItem, address: String)
     if (!address.startsWith("http://") && !address.startsWith("https://")) return CastResult.Unsupported
     val mime = castMime(address)
     val headers = track.headers + IosPlayHeaders.forUrl(address)
-    val host = address.substringAfter("://").substringBefore('/')
-    val needsRelay = headers.isNotEmpty() || host.startsWith("127.") || host.startsWith("localhost")
+    val needsRelay = CastRules.needsRelay(CastRules.hostOf(address).orEmpty(), needsHeaders = headers.isNotEmpty())
     if (!needsRelay && dlna.play(device, address, track.title, mime) && dlna.awaitStarted(device)) {
         IosCastSession.end()
         return CastResult.Started

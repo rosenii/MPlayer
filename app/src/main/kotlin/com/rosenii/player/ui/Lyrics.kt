@@ -26,8 +26,6 @@ import java.nio.charset.Charset
 // Lyrics are read from a sibling .lrc file first and from the audio tags second. Everything here is
 // deliberately forgiving: a damaged tag must never cost the user the player, it just shows "no lyrics".
 
-private const val MAX_LYRICS_FILE_BYTES = 2L * 1024L * 1024L
-
 private val LyricsCache = LruCache<String, LyricsState.Ready>(12)
 
 /**
@@ -89,12 +87,7 @@ private fun sidecarLyrics(context: Context, uri: Uri): String? {
     if (!file.isFile) return null
     val directory = file.parentFile ?: return null
     val stem = file.nameWithoutExtension
-    val candidates = listOf(
-        File(directory, "$stem.lrc"),
-        File(directory, "$stem.LRC"),
-        File(directory, "$stem.Lrc"),
-    )
-    val lrc = candidates.firstOrNull { it.isFile } ?: return null
+    val lrc = lrcFileNames(stem).map { File(directory, it) }.firstOrNull { it.isFile } ?: return null
     return readTextFile(lrc)
 }
 

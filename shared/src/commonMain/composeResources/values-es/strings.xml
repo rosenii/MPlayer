@@ -830,4 +830,12 @@
     <string name="glass_preview_dialog">Dialog</string>
     <string name="glass_footer">Applies to popups, buttons, menus and the bottom bar.</string>
     <string name="private_hidden_remove">Mostrar</string>
+    <string name="item_type_series">Serie</string>
+    <string name="item_type_season">Temporada</string>
+    <string name="item_type_episode">Episodio</string>
+    <string name="item_type_movie">Película</string>
+    <string name="item_type_album">Álbum</string>
+    <string name="item_type_song">Canción</string>
+    <string name="item_type_library">Biblioteca</string>
+    <string name="item_type_folder">Carpeta</string>
 </resources>

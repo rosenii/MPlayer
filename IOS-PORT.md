@@ -6,7 +6,7 @@
 
 - `shared/src/commonMain`：首页、浏览、媒体库主体、本地搜索结果、外观与设置主体、排序菜单、媒体卡片、字母索引、播放进度条、播放队列、跳过片头片尾弹窗。平台负责文件访问、播放引擎和部分入口回调。
 - 网络页复用两级标签、来源卡片、添加和更多菜单、编辑与删除弹窗、选择操作栏、订阅编辑器、分组卡片、网格行布局和分项开关。Android 的站点聚合、媒体详情、搜索、健康检测与 iOS 的实现仍有差异。
-- `shared/src/iosMain`：AVPlayer、文件与相册导入、来源存储、WebDAV、Emby、OpenList 和 QuickJS-KT。`iosApp/Sources`：Swift 桥接、AMSMB2、FTP / 隐式 FTPS 和 AVAsset 分段读取。
+- `shared/src/iosMain`：mpv 播放引擎（AVPlayer 仅用于 AirPlay）、文件与相册导入、来源存储、WebDAV、Emby、OpenList 和 QuickJS-KT。`iosApp/Sources`：Swift 桥接、AMSMB2、FTP / 隐式 FTPS 和 AVAsset 分段读取。
 - 订阅导入支持 HTTP(S)、粘贴和本地文件；支持部分 JSON CMS、仓库、M3U、TXT、内嵌频道与 MusicFree 插件。iOS 不加载 TVBox 蜘蛛 JAR。MusicFree 的脚本模块直接取自 Android 原资源目录，XcodeGen 打包时需要保留该目录。
 
 ## 验证边界
@@ -92,7 +92,7 @@
 ## 尚未对齐
 
 - 显式 FTPES、完整 Emby 详情与标记、部分来源认证播放、证书交互、XML CMS、网页解析、聚合搜索与复杂插件仍需补齐或验证。QuickJS 运行时已写入源码，不等同于真实音源兼容性验证。
-- 播放器整体、歌单/历史、远端目录、部分设置仍有平台独立界面。画中画、手势配置、字幕样式、音效、隐私空间、投屏、下载缓存等未完全接通。AVPlayer 格式支持与 Media3 不同。
+- 播放器整体、歌单/历史、远端目录、部分设置仍有平台独立界面。画中画、手势配置、字幕样式、音效、隐私空间、投屏、下载缓存等未完全接通。主播放器是 mpv，格式支持与 Media3 不同。
 - 账号信息目前随来源保存在设备偏好，导出或共享配置前应清理；后续应将敏感凭据迁移至 Keychain。普通 FTP 明文传输，只建议在可信测试网络使用。
 
 ## 资料库播放与长按对齐（2026-12-23，未编译、未真机验证）
@@ -130,3 +130,12 @@
 - 只支持 AVPlayer 能打开的格式（MP4、MOV、HLS）。MKV、FLV、SMB、FTP、带请求头的 HLS 不支持。
 - 外挂字幕、调色、字幕样式在系统播放器里不生效；队列不会自动接下一个。
 - 带请求头的直链经手机中继，需保持 App 在前台亮屏。
+
+## 双端合并阶段 0 / 1（2026-12-23，应用未编译、未真机验证）
+
+- D11 封面取色：`commonMain/ui/ArtworkPalette.kt`。安卓仍先缩放位图，iOS 仍取样，之后的算法相同。
+- D12 歌词：两端共用 `.lrc` 文件名顺序；iOS 现在也认 `.LRC`、`.Lrc`，并限制 2 MB。
+- D15 投屏：直连 / 中继判断和 MIME 表在 `commonMain/network/CastRules.kt`。
+- D13 设置键名：`commonMain/platform/SettingsKeys.kt`，iOS 启动时迁移旧 `ios_` 键。音质改存与安卓相同的字符串。
+- iOS 硬编码文案：Emby 类型名改为字符串资源；删除了永远不会弹出的设置说明。
+- 仍为各端独有的键（内部缓存与一次性标记）：`ios_media_meta_v1`、`ios_network_sources_v1`、`ios_music_bound_sites_v1`、`ios_home_current_reset_v1`。

@@ -837,4 +837,12 @@
     <string name="glass_preview_dialog">Dialog</string>
     <string name="glass_footer">Applies to popups, buttons, menus and the bottom bar.</string>
     <string name="private_hidden_remove">Показать</string>
+    <string name="item_type_series">Сериал</string>
+    <string name="item_type_season">Сезон</string>
+    <string name="item_type_episode">Эпизод</string>
+    <string name="item_type_movie">Фильм</string>
+    <string name="item_type_album">Альбом</string>
+    <string name="item_type_song">Песня</string>
+    <string name="item_type_library">Медиатека</string>
+    <string name="item_type_folder">Папка</string>
 </resources>

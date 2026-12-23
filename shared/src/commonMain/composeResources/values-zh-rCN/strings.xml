@@ -1331,4 +1331,12 @@
     <string name="ios_rename_failed">重命名失败，目标名称可能已存在。</string>
     <string name="ios_network_type">类型</string>
     <string name="private_hidden_remove">移出</string>
+    <string name="item_type_series">剧集</string>
+    <string name="item_type_season">季</string>
+    <string name="item_type_episode">单集</string>
+    <string name="item_type_movie">电影</string>
+    <string name="item_type_album">专辑</string>
+    <string name="item_type_song">歌曲</string>
+    <string name="item_type_library">媒体库</string>
+    <string name="item_type_folder">文件夹</string>
 </resources>

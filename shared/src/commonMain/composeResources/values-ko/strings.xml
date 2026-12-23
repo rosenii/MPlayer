@@ -819,4 +819,12 @@
     <string name="glass_preview_dialog">Dialog</string>
     <string name="glass_footer">Applies to popups, buttons, menus and the bottom bar.</string>
     <string name="private_hidden_remove">해제</string>
+    <string name="item_type_series">시리즈</string>
+    <string name="item_type_season">시즌</string>
+    <string name="item_type_episode">에피소드</string>
+    <string name="item_type_movie">영화</string>
+    <string name="item_type_album">앨범</string>
+    <string name="item_type_song">노래</string>
+    <string name="item_type_library">라이브러리</string>
+    <string name="item_type_folder">폴더</string>
 </resources>

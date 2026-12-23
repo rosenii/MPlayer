@@ -1340,4 +1340,12 @@
     <string name="ios_rename_failed">Could not rename this file. The name may already be taken.</string>
     <string name="ios_network_type">Type</string>
     <string name="private_hidden_remove">Unhide</string>
+    <string name="item_type_series">Series</string>
+    <string name="item_type_season">Season</string>
+    <string name="item_type_episode">Episode</string>
+    <string name="item_type_movie">Movie</string>
+    <string name="item_type_album">Album</string>
+    <string name="item_type_song">Song</string>
+    <string name="item_type_library">Library</string>
+    <string name="item_type_folder">Folder</string>
 </resources>

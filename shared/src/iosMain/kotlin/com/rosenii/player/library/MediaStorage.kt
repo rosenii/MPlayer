@@ -2,6 +2,7 @@
 
 package com.rosenii.player.library
 
+import com.rosenii.player.ui.lrcFileNames
 import com.rosenii.player.KeyValueStore
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -83,8 +84,7 @@ object MediaStorage {
             if (!isVideo && filterShortAudio && probe.durationMs in 1..SHORT_AUDIO_LIMIT_MS) return@mapNotNull null
             val dir = path.substringBeforeLast('/', "")
             val base = name.substringBeforeLast('.', name)
-            val lrc = "$dir/$base.lrc"
-            val lyrics = lrc.takeIf { fm.fileExistsAtPath(it) }
+            val lyrics = lrcFileNames(base).map { "$dir/$it" }.firstOrNull { fm.fileExistsAtPath(it) }
             val srt = "$dir/$base.srt".takeIf { fm.fileExistsAtPath(it) }
             val vtt = "$dir/$base.vtt".takeIf { fm.fileExistsAtPath(it) }
             LocalMedia(
@@ -144,8 +144,9 @@ object MediaStorage {
         return item?.dataValue ?: (item?.value() as? NSData)
     }
 
-    fun readText(path: String): String? {
+    fun readText(path: String, maxBytes: Long = Long.MAX_VALUE): String? {
         val data = NSData.dataWithContentsOfFile(path) ?: return null
+        if (data.length.toLong() > maxBytes) return null
         return com.rosenii.player.decodeIosText(data)
     }
 

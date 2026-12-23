@@ -207,32 +207,16 @@ private fun loadTrackInfo(context: Context, uri: Uri, remote: SearchSongInfo? = 
     return TrackInfo(artist, album, bitmap?.asImageBitmap(), base, palette, bottomEdge, rightEdge, albumArtist, composer, lyricist, date, genre)
 }
 
-/** Plain average of the outer quarter of one edge in three parts: bottom → left / middle / right, right → top / middle / bottom. */
-private fun edgeColors(source: Bitmap, bottom: Boolean): List<Color> = runCatching {
+/** [source] scaled to n x n, its pixels row by row, for [ArtworkPalette]. */
+private fun grid(source: Bitmap, n: Int): IntArray {
     val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
-    val n = 24
-    val small = Bitmap.createScaledBitmap(soft, n, n, true)
-    val strip = n / 4
-    List(3) { part ->
-        val from = part * n / 3
-        val to = (part + 1) * n / 3
-        var r = 0L
-        var g = 0L
-        var b = 0L
-        var count = 0
-        for (along in from until to) {
-            for (depth in 0 until strip) {
-                val x = if (bottom) along else n - 1 - depth
-                val y = if (bottom) n - 1 - depth else along
-                val pixel = small.getPixel(x, y)
-                r += android.graphics.Color.red(pixel)
-                g += android.graphics.Color.green(pixel)
-                b += android.graphics.Color.blue(pixel)
-                count++
-            }
-        }
-        Color(android.graphics.Color.rgb((r / count).toInt(), (g / count).toInt(), (b / count).toInt()))
-    }
+    val pixels = IntArray(n * n)
+    Bitmap.createScaledBitmap(soft, n, n, true).getPixels(pixels, 0, n, 0, 0, n, n)
+    return pixels
+}
+
+private fun edgeColors(source: Bitmap, bottom: Boolean): List<Color> = runCatching {
+    ArtworkPalette.edge(grid(source, ArtworkPalette.EDGE_GRID), bottom).map { Color(it) }
 }.getOrElse { listOf(DefaultBase, DefaultBase, DefaultBase) }
 
 private fun decodeSampled(bytes: ByteArray): Bitmap? {
@@ -243,64 +227,16 @@ private fun decodeSampled(bytes: ByteArray): Bitmap? {
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
 }
 
-/** The saturation-weighted average colour of the artwork (grey pixels count for little). */
 private fun averageOf(source: Bitmap): Color = runCatching {
-    val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
-    val small = Bitmap.createScaledBitmap(soft, 24, 24, true)
-    val hsv = FloatArray(3)
-    var r = 0.0
-    var g = 0.0
-    var b = 0.0
-    var total = 0.0
-    for (y in 0 until small.height) {
-        for (x in 0 until small.width) {
-            val pixel = small.getPixel(x, y)
-            android.graphics.Color.colorToHSV(pixel, hsv)
-            val weight = 0.15 + hsv[1] * hsv[2]
-            r += android.graphics.Color.red(pixel) * weight
-            g += android.graphics.Color.green(pixel) * weight
-            b += android.graphics.Color.blue(pixel) * weight
-            total += weight
-        }
-    }
-    Color(android.graphics.Color.rgb((r / total).toInt(), (g / total).toInt(), (b / total).toInt()))
+    Color(ArtworkPalette.average(grid(source, ArtworkPalette.AVERAGE_GRID)))
 }.getOrDefault(DefaultBase)
 
-/** Up to four dominant, distinct hues of the artwork (12 hue buckets weighted by saturation and brightness). */
+/** Dominant hues of the artwork, filled up with relatives of the first so there are always four blobs. */
 private fun paletteOf(source: Bitmap, base: Color): List<Color> = runCatching {
-    val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
-    val small = Bitmap.createScaledBitmap(soft, 32, 32, true)
-    val hsv = FloatArray(3)
-    val weight = DoubleArray(12)
-    val sums = Array(12) { DoubleArray(3) }
-    for (y in 0 until small.height) {
-        for (x in 0 until small.width) {
-            val pixel = small.getPixel(x, y)
-            android.graphics.Color.colorToHSV(pixel, hsv)
-            if (hsv[1] < 0.18f || hsv[2] < 0.18f) continue
-            val bucket = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
-            val w = (hsv[1] * hsv[2]).toDouble()
-            weight[bucket] += w
-            sums[bucket][0] += android.graphics.Color.red(pixel) * w
-            sums[bucket][1] += android.graphics.Color.green(pixel) * w
-            sums[bucket][2] += android.graphics.Color.blue(pixel) * w
-        }
-    }
-    val top = weight.indices.sortedByDescending { weight[it] }.filter { weight[it] > 0.0 }
-    val best = top.firstOrNull()?.let { weight[it] } ?: 0.0
-    val picked = top.filter { weight[it] >= best * 0.12 }.take(4).map { i ->
-        Color(
-            android.graphics.Color.rgb(
-                (sums[i][0] / weight[i]).toInt(),
-                (sums[i][1] / weight[i]).toInt(),
-                (sums[i][2] / weight[i]).toInt(),
-            ),
-        )
-    }
+    val picked = ArtworkPalette.dominant(grid(source, ArtworkPalette.PALETTE_GRID)).map { Color(it) }
     if (picked.size >= 4) {
         picked
     } else {
-        // Fill up with relatives of the first colour so there are always four blobs.
         picked + variantsOf(picked.firstOrNull() ?: base).drop(picked.size.coerceAtLeast(1)).take(4 - picked.size)
     }
 }.getOrElse { variantsOf(base) }

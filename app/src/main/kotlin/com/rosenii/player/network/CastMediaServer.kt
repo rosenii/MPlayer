@@ -38,7 +38,7 @@ class CastSource(val url: String, val mime: String, val relayed: Boolean)
  */
 object CastMediaServer {
     private const val TAG = "CastMediaServer"
-    private const val HLS_MIME = "application/vnd.apple.mpegurl"
+    private const val HLS_MIME = CastRules.HLS_MIME
     private const val MAX_PLAYLIST_BYTES = 8L * 1024 * 1024
     private const val BROWSER_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
@@ -137,16 +137,14 @@ object CastMediaServer {
     fun needsRelay(url: String): Boolean {
         val http = url.toHttpUrlOrNull() ?: return false
         val host = http.host
-        return isLoopback(host) ||
-            PlayHeaders.hasFor(host) ||
-            WebRules.mirrorOf(host) != null ||
-            NetworkAuthRegistry.credentialsFor(http) != null ||
-            NetworkAuthRegistry.embyTokenFor(http) != null ||
-            (isHlsUrl(url) && (WebRules.playlistRegexFor(host).isNotEmpty() || AdHosts.isActive()))
+        return CastRules.needsRelay(
+            host,
+            needsHeaders = PlayHeaders.hasFor(host),
+            mirrored = WebRules.mirrorOf(host) != null,
+            authenticated = NetworkAuthRegistry.credentialsFor(http) != null || NetworkAuthRegistry.embyTokenFor(http) != null,
+            filteredPlaylist = isHlsUrl(url) && (WebRules.playlistRegexFor(host).isNotEmpty() || AdHosts.isActive()),
+        )
     }
-
-    private fun isLoopback(host: String): Boolean =
-        host == "localhost" || host == "0.0.0.0" || host == "::1" || host.startsWith("127.")
 
     private fun isHlsUrl(url: String): Boolean =
         url.substringBefore('?').lowercase().endsWith(".m3u8") || PlayMime.of(url) != null
@@ -425,34 +423,11 @@ object CastMediaServer {
     // ---- MIME types ------------------------------------------------------------------------
 
     /** The MIME type for a file extension, null when unknown. */
-    internal fun mimeByExtension(extension: String): String? = when (extension.lowercase(Locale.ROOT)) {
-        "mp3" -> "audio/mpeg"
-        "flac" -> "audio/flac"
-        "m4a" -> "audio/mp4"
-        "aac" -> "audio/aac"
-        "wav" -> "audio/wav"
-        "ogg", "oga", "opus" -> "audio/ogg"
-        "wma" -> "audio/x-ms-wma"
-        "ape" -> "audio/x-ape"
-        "mp4", "m4v", "m4s" -> "video/mp4"
-        "mkv" -> "video/x-matroska"
-        "webm" -> "video/webm"
-        "avi" -> "video/x-msvideo"
-        "mov" -> "video/quicktime"
-        "ts" -> "video/mp2t"
-        "flv" -> "video/x-flv"
-        "mpg", "mpeg" -> "video/mpeg"
-        "wmv" -> "video/x-ms-wmv"
-        "3gp" -> "video/3gpp"
-        "m3u8" -> HLS_MIME
-        else -> null
-    }
+    internal fun mimeByExtension(extension: String): String? = CastRules.mimeByExtension(extension)
 
     /** The MIME type to announce for a network link: from its extension, else a generic video / audio one. */
     internal fun mimeForUrl(url: String, audio: Boolean): String {
-        if (isHlsUrl(url)) return HLS_MIME
-        val ext = url.substringBefore('?').substringBefore('#').substringAfterLast('/').substringAfterLast('.', "")
-        return mimeByExtension(ext) ?: if (audio) "audio/mpeg" else "video/mp4"
+        return if (isHlsUrl(url)) HLS_MIME else CastRules.mimeForUrl(url, audio)
     }
 
     private fun extensionFor(mime: String): String = when (mime) {

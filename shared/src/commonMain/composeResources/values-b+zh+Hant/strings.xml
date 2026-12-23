@@ -1159,4 +1159,12 @@
     <string name="ios_rename_failed">重新命名失敗，目標名稱可能已存在。</string>
     <string name="ios_network_type">類型</string>
     <string name="private_hidden_remove">移出</string>
+    <string name="item_type_series">劇集</string>
+    <string name="item_type_season">季</string>
+    <string name="item_type_episode">單集</string>
+    <string name="item_type_movie">電影</string>
+    <string name="item_type_album">專輯</string>
+    <string name="item_type_song">歌曲</string>
+    <string name="item_type_library">媒體庫</string>
+    <string name="item_type_folder">資料夾</string>
 </resources>

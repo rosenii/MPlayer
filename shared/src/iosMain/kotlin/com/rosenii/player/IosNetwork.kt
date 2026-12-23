@@ -2,6 +2,16 @@
 
 package com.rosenii.player
 
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.item_type_series
+import com.rosenii.player.resources.item_type_season
+import com.rosenii.player.resources.item_type_episode
+import com.rosenii.player.resources.item_type_movie
+import com.rosenii.player.resources.item_type_album
+import com.rosenii.player.resources.item_type_song
+import com.rosenii.player.resources.item_type_library
+import com.rosenii.player.resources.item_type_folder
+import org.jetbrains.compose.resources.getString
 import com.rosenii.player.network.OpenListClient
 import com.rosenii.player.network.OpenListHttp
 import com.rosenii.player.network.OpenListHttpResponse
@@ -329,16 +339,16 @@ private suspend fun listEmby(source: IosNetworkSource, path: String): List<IosRe
         val isAudio = item.type == "Audio" || item.type == "AudioBook"
         val playable = item.isPlayable
         val typeLabel = when (item.type) {
-            "Series" -> "剧集"
-            "Season" -> "季"
-            "Episode" -> "单集"
-            "Movie" -> "电影"
-            "MusicAlbum" -> "专辑"
-            "Audio" -> "歌曲"
-            "CollectionFolder" -> "媒体库"
-            "Folder" -> "文件夹"
+            "Series" -> Res.string.item_type_series
+            "Season" -> Res.string.item_type_season
+            "Episode" -> Res.string.item_type_episode
+            "Movie" -> Res.string.item_type_movie
+            "MusicAlbum" -> Res.string.item_type_album
+            "Audio" -> Res.string.item_type_song
+            "CollectionFolder" -> Res.string.item_type_library
+            "Folder" -> Res.string.item_type_folder
             else -> null
-        }
+        }?.let { getString(it) }
         val summary = listOfNotNull(
             item.playedPercentage.takeIf { it > 0f && it < 100f }?.let { "${it.toInt()}%" },
             typeLabel,

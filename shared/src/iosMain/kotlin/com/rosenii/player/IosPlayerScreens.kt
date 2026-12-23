@@ -3,6 +3,7 @@ package com.rosenii.player
 import androidx.compose.foundation.layout.width
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.icon.symbol.ScreenCasting
+import com.rosenii.player.ui.MAX_LYRICS_FILE_BYTES
 import com.rosenii.player.ui.ControlButton
 import com.rosenii.player.ui.VideoTitleRow
 import com.rosenii.player.ui.VideoTopActions
@@ -277,7 +278,7 @@ fun IosPlayerScreen(
         val file = local ?: return@produceState
         value = withContext(Dispatchers.Default) {
             firstLyrics(
-                { file.lyricsPath?.takeIf { it.endsWith(".lrc", ignoreCase = true) }?.let { MediaStorage.readText(it) } },
+                { file.lyricsPath?.takeIf { it.endsWith(".lrc", ignoreCase = true) }?.let { MediaStorage.readText(it, MAX_LYRICS_FILE_BYTES) } },
                 { readIosEmbeddedLyrics(file.path) },
             )
         }

@@ -1,0 +1,138 @@
+name: Check
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  miuix:
+    name: Resolve latest Miuix main
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.main.outputs.sha }}
+      version: ${{ steps.main.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: compose-miuix-ui/miuix
+          ref: main
+          persist-credentials: false
+          sparse-checkout: build-logic/src/main/kotlin
+      - name: Resolve upstream revision and publication version
+        id: main
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          base=$(sed -nE 's/^[[:space:]]*const val LIBRARY_VERSION = "([^"]+)".*/\1/p' build-logic/src/main/kotlin/BuildConfig.kt)
+          [[ "$base" =~ ^[0-9]+(\.[0-9]+)+[a-zA-Z0-9.-]*$ ]] || { echo '::error::Cannot resolve Miuix main version'; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=${base}-alpha-main" >> "$GITHUB_OUTPUT"
+          echo "Miuix main: $sha (${base}-alpha-main)"
+
+  android:
+    needs: miuix
+    env:
+      MIUIX_REF: ${{ needs.miuix.outputs.sha }}
+      MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
+    name: Compile Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate shared source layout
+        run: python3 scripts/check-shared.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Cache Miuix publications
+        id: miuix-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/top/yukonga
+          # Cache per published Miuix version, not per upstream commit: main moves often while the version string
+          # stays the same, and invalidating ~/.m2 on every commit rebuilt nine Miuix modules for each run.
+          key: miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-
+
+      - name: Publish Miuix for Android
+        if: steps.miuix-cache.outputs.cache-hit != 'true'
+        run: bash scripts/publish-miuix-main.sh "$RUNNER_TEMP/miuix-src"
+
+      - name: Cache Media3 FFmpeg decoder
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/androidx/media3/media3-decoder-ffmpeg
+          key: media3-ffmpeg-${{ hashFiles('scripts/publish-media3-ffmpeg.sh', 'gradle/libs.versions.toml') }}
+
+      - name: Build Media3 FFmpeg audio decoder
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null || true
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          chmod +x scripts/publish-media3-ffmpeg.sh
+          scripts/publish-media3-ffmpeg.sh "$RUNNER_TEMP/media3-src"
+
+      - name: Compile shared and app
+        run: bash gradlew :shared:compileAndroidMain :app:compileDebugKotlin --no-daemon
+
+  ios:
+    needs: miuix
+    env:
+      MIUIX_REF: ${{ needs.miuix.outputs.sha }}
+      MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
+    name: Compile iOS shared
+    # Repository variable IOS_RUNNER overrides the image without editing this file.
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate shared source layout
+        run: python3 scripts/check-shared.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Cache Miuix publications
+        id: miuix-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/top/yukonga
+          key: miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-
+
+      - name: Restore or rebuild device and simulator libraries
+        run: |
+          if ! python3 scripts/check-miuix-ios.py; then
+            bash scripts/publish-miuix-main.sh "$RUNNER_TEMP/miuix-src"
+            python3 scripts/check-miuix-ios.py
+          fi
+
+      - name: Compile shared for the simulator
+        run: bash gradlew :shared:compileKotlinIosSimulatorArm64 --no-daemon
