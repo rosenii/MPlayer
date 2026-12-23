@@ -16,13 +16,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * How a 站点 card is marked in the 订阅源 list. The order of the entries is the order of the list:
- * usable sites first, then the ones still being checked, then the broken ones, and last the sites whose
- * type this app cannot run at all.
- */
-enum class VodSiteStatus { Available, Pending, Unavailable, Unsupported }
-
 /** Result of one finished check; [signature] ties it to the site as it was configured when checked. */
 class VodSiteHealth(val signature: String, val available: Boolean)
 

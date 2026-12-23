@@ -19,7 +19,6 @@ import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.bindKey
 import com.rosenii.player.ui.FileLayout
-import com.rosenii.player.ui.MoreResults
 import com.rosenii.player.ui.MusicNetworkSearch
 import com.rosenii.player.ui.NetworkSong
 import com.rosenii.player.ui.audioArtwork
@@ -56,47 +55,30 @@ fun SearchResults(
 /** The Android side of the shared music search: the bound sites and the music sources of the 音源订阅. */
 private class AndroidMusicSearchData(
     private val network: MusicNetworkSearch,
-    private val sites: List<VodSiteEntry>?,
-    private val audio: List<AudioSource>?,
-) : MusicSearchData {
-    override val siteSources = sites?.map { SearchSourceItem(it.bindKey, it.name) }
-    override val audioSources = audio?.map { SearchSourceItem(it.key, it.name) }
-
-    override suspend fun searchSite(source: SearchSourceItem, query: String, page: Int): SearchPageResult {
-        val site = sites?.firstOrNull { it.bindKey == source.key } ?: return SearchPageResult.Failed()
+    sites: List<VodSiteEntry>?,
+    audio: List<AudioSource>?,
+) : PlatformMusicSearchData<VodSiteEntry, AudioSource, NetworkSong, AudioSong>(
+    sites = sites,
+    sources = audio,
+    siteItem = { SearchSourceItem(it.bindKey, it.name) },
+    sourceItem = { SearchSourceItem(it.key, it.name) },
+) {
+    override suspend fun searchSitePage(site: VodSiteEntry, query: String, page: Int): MusicSearchHits {
         val songs = siteSongs(network, site, query, page)
-        return SearchPageResult.Done(
-            songs.map { SearchResultSong(it.entry, it.coverUrl, it) },
-            if (songs.isEmpty()) MoreResults.End else MoreResults.Idle,
-        )
+        return MusicSearchHits(songs.map { SearchResultSong(it.entry, it.coverUrl, it) }, hasMore = true)
     }
 
-    override suspend fun searchAudio(source: SearchSourceItem, query: String, page: Int): SearchPageResult {
-        val picked = audio?.firstOrNull { it.key == source.key } ?: return SearchPageResult.Failed()
-        val result = MusicPluginEngine.search(picked, query, page)
-        return SearchPageResult.Done(
-            result.songs.map { SearchResultSong(it.entry, it.coverUrl, it) },
-            if (result.isEnd) MoreResults.End else MoreResults.Idle,
-        )
+    override suspend fun searchSourcePage(source: AudioSource, query: String, page: Int): MusicSearchHits {
+        val result = MusicPluginEngine.search(source, query, page)
+        return MusicSearchHits(result.songs.map { SearchResultSong(it.entry, it.coverUrl, it) }, hasMore = !result.isEnd)
     }
 
-    override fun playSite(song: SearchResultSong, siblings: List<SearchResultSong>) {
-        val picked = song.payload as? NetworkSong ?: return
-        network.play(picked, siblings.mapNotNull { it.payload as? NetworkSong })
-    }
-
-    override fun playAudio(song: SearchResultSong, siblings: List<SearchResultSong>) {
-        val picked = song.payload as? AudioSong ?: return
-        network.playAudio(picked, siblings.mapNotNull { it.payload as? AudioSong })
-    }
-
-    override fun playNextSite(song: SearchResultSong) {
-        (song.payload as? NetworkSong)?.let(network.playNext)
-    }
-
-    override fun playNextAudio(song: SearchResultSong) {
-        (song.payload as? AudioSong)?.let(network.playNextAudio)
-    }
+    override fun siteSong(payload: Any?) = payload as? NetworkSong
+    override fun audioSong(payload: Any?) = payload as? AudioSong
+    override fun startSite(song: NetworkSong, siblings: List<NetworkSong>) = network.play(song, siblings)
+    override fun startAudio(song: AudioSong, siblings: List<AudioSong>) = network.playAudio(song, siblings)
+    override fun queueSite(song: NetworkSong) = network.playNext(song)
+    override fun queueAudio(song: AudioSong) = network.playNextAudio(song)
 
     @Composable
     override fun Artwork(source: SearchSourceItem, song: SearchResultSong, modifier: Modifier, cornerRadius: Dp, iconSize: Dp) {

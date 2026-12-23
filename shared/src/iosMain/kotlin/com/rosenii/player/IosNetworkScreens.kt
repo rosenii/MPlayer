@@ -47,6 +47,12 @@ import com.rosenii.player.ui.pages.SharedNetworkPage
 import com.rosenii.player.ui.ViewPage
 import com.rosenii.player.ui.pages.hasHttpHost
 import com.rosenii.player.ui.pages.subscriptionList
+import com.rosenii.player.ui.pages.ControllerListState
+import com.rosenii.player.ui.pages.rememberSiteGroupDrag
+import com.rosenii.player.ui.sortedFor
+import com.rosenii.player.network.VodAggregate
+import com.rosenii.player.network.VodSiteStatus
+import com.rosenii.player.network.toggleId
 import com.rosenii.player.ui.pages.NetworkTextField
 import com.rosenii.player.ui.pages.SubscriptionOverlays
 import com.rosenii.player.library.pickSubscriptionFile
@@ -116,6 +122,18 @@ fun BoxScope.IosNetworkPage(
     val aggregateAnchor = top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor()
     var aggregateMenu by remember { mutableStateOf(false) }
     val live = model.subTab == 1
+    val listModel = remember(model, subscriptionScope) { ControllerListState(model, subscriptionScope) }
+    val groupDrag = rememberSiteGroupDrag(listModel, listState)
+    val view = state.layout.view(ViewPage.Network)
+    // Usable first, then not yet checked, then failed, as on Android; the top bar's sort orders each group.
+    val shownSites = VodAggregate.sites(model.entries)
+        .filter { model.visible(NetworkKey(it.subscriptionId, it.site.toggleId), live = false) }
+        .sortedFor(view, added = { it.order }, name = { it.name })
+        .sortedBy { (listModel.siteStatus(it) ?: VodSiteStatus.Pending).ordinal }
+    val shownLives = VodAggregate.lives(model.entries)
+        .filter { model.visible(NetworkKey(it.subscriptionId, it.live.toggleId), live = true) }
+        .sortedFor(view, added = { it.order }, name = { it.name })
+        .sortedBy { (listModel.liveStatus(it) ?: VodSiteStatus.Pending).ordinal }
     SharedNetworkPage(listState, scrollBehavior, contentPadding, model.tab, savedSources,
         state.layout.view(ViewPage.Network), state.layout.layoutFor(ViewPage.Network),
         openSource = { item ->
@@ -127,16 +145,41 @@ fun BoxScope.IosNetworkPage(
         selectedIds = model.selection.keys.mapTo(mutableSetOf()) { it.id },
         toggleSelection = { model.selection.toggle(NetworkKey(it)) },
     ) {
+            if (model.tab == 1) {
+                item(key = "subscription-title") {
+                    SmallTitle(
+                        text = stringResource(
+                            when (model.subTab) {
+                                0 -> Res.string.network_subtab_sites
+                                1 -> Res.string.network_subtab_iptv
+                                else -> Res.string.network_subtab_subscriptions
+                            },
+                        ),
+                    )
+                }
+                val result = model.collectionResult
+                if (model.subTab == 2 && result != null) {
+                    item(key = "collection-result") {
+                        SmallTitle(text = stringResource(Res.string.subscription_collection_added, result.first, result.second))
+                    }
+                }
+            }
             if (model.tab == 1 && model.subTab != 2 && !model.selection.active) {
                 item(key = "aggregate-${model.subTab}") {
                     IosAggregateCard(state, live, aggregateAnchor, { aggregateMenu = true }, onOpenVodSite, onOpenLive)
                 }
             }
-            subscriptionList(model, subscriptionScope, state.layout.view(ViewPage.Network),
-                state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid, columns,
-                onOpenSite = onOpenVodSite,
-                onOpenLive = onOpenLive,
-            )
+            if (model.tab == 1) {
+                subscriptionList(
+                    listModel, groupDrag, shownSites, shownLives, view,
+                    grid = state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid,
+                    columns = columns,
+                    onOpenSite = { onOpenVodSite(it.site) },
+                    onOpenLive = { onOpenLive(it.live) },
+                    onLongPressSite = { entry -> model.entries.firstOrNull { it.id == entry.subscriptionId }?.let(model::open) },
+                    onLongPressLive = { entry -> model.entries.firstOrNull { it.id == entry.subscriptionId }?.let(model::open) },
+                )
+            }
     }
     val kind = if (live) AggregateKind.Iptv else AggregateKind.Site
     val groups = iosAggregateGroups(model, live)

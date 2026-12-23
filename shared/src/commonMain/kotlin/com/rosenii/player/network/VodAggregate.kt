@@ -3,6 +3,13 @@ package com.rosenii.player.network
 /** Key under which a site's raw JSON carries the configuration's `parses` array. */
 const val VOD_PARSES_KEY = "__parses"
 
+/**
+ * How a 站点 / IPTV card is marked in the 订阅源 list. The order of the entries is the order of the list:
+ * usable ones first, then the ones still being checked, then the broken ones, and last the sites whose
+ * type this app cannot run at all.
+ */
+enum class VodSiteStatus { Available, Pending, Unavailable, Unsupported }
+
 /** A site as listed in the 站点 tab: [name] is unique across all subscriptions. */
 data class VodSiteEntry(
     val name: String,

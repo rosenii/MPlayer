@@ -12,7 +12,8 @@ import com.rosenii.player.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import com.rosenii.player.resources.remote_play_failed
 import com.rosenii.player.network.SongNameMatch
-import com.rosenii.player.ui.pages.MusicSearchData
+import com.rosenii.player.ui.pages.MusicSearchHits
+import com.rosenii.player.ui.pages.PlatformMusicSearchData
 import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,10 +45,8 @@ import com.rosenii.player.network.VodSite
 import com.rosenii.player.network.pluginKey
 import com.rosenii.player.network.toggleId
 import com.rosenii.player.ui.FileLayout
-import com.rosenii.player.ui.MoreResults
 import com.rosenii.player.ui.pages.BindSiteGroup
 import com.rosenii.player.ui.pages.BindSiteItem
-import com.rosenii.player.ui.pages.SearchPageResult
 import com.rosenii.player.ui.pages.SearchResultSong
 import com.rosenii.player.ui.pages.SearchSourceItem
 import com.rosenii.player.ui.pages.SharedMusicSearchResults
@@ -111,10 +110,6 @@ fun IosMusicSearchResults(
 ) {
     val sites = remember(state.boundSiteKeys, state.network.subscriptions.entries) { state.boundSites() }
     val plugins = remember(state.network.subscriptions.entries) { state.audioPlugins() }
-    val siteSources = remember(sites) { sites.map { SearchSourceItem(it.key, it.name) } }
-    val audioSources = remember(plugins) {
-        plugins.map { (subscription, plugin) -> SearchSourceItem("${subscription.id}:${plugin.pluginKey}", plugin.name) }
-    }
     val scope = rememberCoroutineScope()
     val failed = stringResource(Res.string.remote_play_failed)
     // Lyrics of a site song come from the music sources (as Android's "get cover & lyrics automatically").
@@ -161,100 +156,86 @@ fun IosMusicSearchResults(
         null
     }
     // The other loaded results: the ones after the tapped one first, then those before it.
-    fun others(song: SearchResultSong, siblings: List<SearchResultSong>): List<SearchResultSong> {
-        val at = siblings.indexOfFirst { it.entry.uri == song.entry.uri }.coerceAtLeast(0)
+    fun <T : Any> others(song: T, siblings: List<T>): List<T> {
+        val at = siblings.indexOfFirst { it === song }.coerceAtLeast(0)
         return siblings.drop(at + 1) + siblings.take(at)
     }
     val data = remember(sites, plugins, scope, failed, lyricPlugins.size) {
-        val siteList = siteSources
-        val audioList = audioSources
-        object : MusicSearchData {
-            override val siteSources = siteList
-            override val audioSources = audioList
-            override suspend fun searchSite(source: SearchSourceItem, keyword: String, page: Int): SearchPageResult = run {
-                    val bound = sites.firstOrNull { it.key == source.key }
-                    if (bound == null) {
-                        SearchPageResult.Failed()
-                    } else {
-                        runCatching<SearchPageResult> {
-                            val url = CmsCatalog.url(bound.site.api, page, query = keyword)
-                            val raw = state.network.fetchText(url)
-                            val parsed = CmsCatalog.parse(raw, page)
-                            val songs = parsed.videos.map { video ->
-                                SearchResultSong(
-                                    entry = MediaEntry(
-                                        id = video.id.hashCode().toLong(),
-                                        uri = "netsearch:${source.key}:${video.id}",
-                                        fileName = video.title,
-                                        title = video.title,
-                                        artist = siteArtist(video),
-                                        album = null,
-                                        durationMs = 0L,
-                                        dateAddedMs = 0L,
-                                        sizeBytes = 0L,
-                                        mimeType = null,
-                                        folderPath = source.name,
-                                        folderName = source.name,
-                                        isVideo = false,
-                                    ),
-                                    coverUrl = coverAddress(video.poster),
-                                    payload = video,
-                                )
-                            }
-                            SearchPageResult.Done(
-                                songs,
-                                if (parsed.more && songs.isNotEmpty()) MoreResults.Idle else MoreResults.End,
-                            )
-                        }.getOrElse { if (it is CancellationException) throw it; SearchPageResult.Failed(it.message.orEmpty()) }
-                    }
-            }
-            override suspend fun searchAudio(source: SearchSourceItem, keyword: String, page: Int): SearchPageResult = run {
-                    val pair = plugins.firstOrNull { (subscription, plugin) ->
-                        "${subscription.id}:${plugin.pluginKey}" == source.key
-                    }
-                    if (pair == null) {
-                        SearchPageResult.Failed()
-                    } else {
-                        runCatching<SearchPageResult> {
-                            val loaded = state.network.musicClient.load(pair.first, pair.second)
-                            val result = state.network.musicClient.search(loaded, keyword, page)
-                            val songs = result.songs.map { song ->
-                                SearchResultSong(song.entry, coverAddress(song.entry.artwork), IosAudioPayload(loaded, song))
-                            }
-                            SearchPageResult.Done(
-                                songs,
-                                if (result.end || songs.isEmpty()) MoreResults.End else MoreResults.Idle,
-                            )
-                        }.getOrElse { if (it is CancellationException) throw it; SearchPageResult.Failed(it.message.orEmpty()) }
-                    }
+        object : PlatformMusicSearchData<IosBoundSite, Pair<Subscription, MusicPlugin>, CmsVideo, IosAudioPayload>(
+            sites = sites,
+            sources = plugins,
+            siteItem = { SearchSourceItem(it.key, it.name) },
+            sourceItem = { (subscription, plugin) ->
+                SearchSourceItem("${subscription.id}:${plugin.pluginKey}", plugin.name)
+            },
+        ) {
+            override suspend fun searchSitePage(site: IosBoundSite, query: String, page: Int): MusicSearchHits {
+                val url = CmsCatalog.url(site.site.api, page, query = query)
+                val parsed = CmsCatalog.parse(state.network.fetchText(url), page)
+                val songs = parsed.videos.map { video ->
+                    SearchResultSong(
+                        entry = MediaEntry(
+                            id = video.id.hashCode().toLong(),
+                            uri = "netsearch:${site.key}:${video.id}",
+                            fileName = video.title,
+                            title = video.title,
+                            artist = siteArtist(video),
+                            album = null,
+                            durationMs = 0L,
+                            dateAddedMs = 0L,
+                            sizeBytes = 0L,
+                            mimeType = null,
+                            folderPath = site.name,
+                            folderName = site.name,
+                            isVideo = false,
+                        ),
+                        coverUrl = coverAddress(video.poster),
+                        payload = video,
+                    )
+                }
+                return MusicSearchHits(songs, hasMore = parsed.more)
             }
 
-            override fun playSite(song: SearchResultSong, siblings: List<SearchResultSong>) {
+            override suspend fun searchSourcePage(
+                source: Pair<Subscription, MusicPlugin>,
+                query: String,
+                page: Int,
+            ): MusicSearchHits {
+                val loaded = state.network.musicClient.load(source.first, source.second)
+                val result = state.network.musicClient.search(loaded, query, page)
+                val songs = result.songs.map { song ->
+                    SearchResultSong(song.entry, coverAddress(song.entry.artwork), IosAudioPayload(loaded, song))
+                }
+                return MusicSearchHits(songs, hasMore = !result.end)
+            }
+
+            override fun siteSong(payload: Any?) = payload as? CmsVideo
+            override fun audioSong(payload: Any?) = payload as? IosAudioPayload
+
+            override fun startSite(song: CmsVideo, siblings: List<CmsVideo>) {
                 state.searchPlayJob?.cancel()
-                val track = (song.payload as? CmsVideo)?.let(::siteTrack) ?: return report()
-                state.playSearchResult(track, others(song, siblings).mapNotNull { (it.payload as? CmsVideo)?.let(::siteTrack) })
+                val track = siteTrack(song) ?: return report()
+                state.playSearchResult(track, others(song, siblings).mapNotNull(::siteTrack))
                 onOpenPlayer()
             }
 
-            override fun playAudio(song: SearchResultSong, siblings: List<SearchResultSong>) {
-                val payload = song.payload as? IosAudioPayload ?: return
-                val followers = others(song, siblings).mapNotNull { (it.payload as? IosAudioPayload)?.let(::audioTrack) }
+            override fun startAudio(song: IosAudioPayload, siblings: List<IosAudioPayload>) {
+                val followers = others(song, siblings).map(::audioTrack)
                 state.searchPlayJob?.cancel()
                 state.searchPlayJob = scope.launch {
-                    val track = resolved(audioTrack(payload)) ?: return@launch
+                    val track = resolved(audioTrack(song)) ?: return@launch
                     state.playSearchResult(track, followers)
                     onOpenPlayer()
                 }
             }
 
-            override fun playNextSite(song: SearchResultSong) {
-                val track = (song.payload as? CmsVideo)?.let(::siteTrack) ?: return report()
+            override fun queueSite(song: CmsVideo) {
+                val track = siteTrack(song) ?: return report()
                 state.playback.playNext(listOf(track))
             }
 
-            override fun playNextAudio(song: SearchResultSong) {
-                val payload = song.payload as? IosAudioPayload ?: return
-                scope.launch { resolved(audioTrack(payload))?.let { state.playback.playNext(listOf(it)) } }
+            override fun queueAudio(song: IosAudioPayload) {
+                scope.launch { resolved(audioTrack(song))?.let { state.playback.playNext(listOf(it)) } }
             }
 
             @Composable

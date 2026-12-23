@@ -21,24 +21,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 import com.rosenii.player.resources.*
 import org.jetbrains.compose.resources.stringResource
-import com.rosenii.player.network.Subscription
-
-interface SubscriptionFields {
-    val showSubscriptionDialog: Boolean
-    val editingSubscriptionId: Long?
-    var subscriptionName: String
-    var subscriptionAddress: String
-    fun closeSubscriptionDialog()
-    fun requestDeleteSubscription()
-}
-
-/** Editing preserves the last successful parse and the user's per-entry switches. */
-fun SubscriptionFields.entryForSave(previous: List<Subscription>, name: String, audio: Boolean): Subscription? {
-    val address = subscriptionAddress.trim().ifEmpty { return null }
-    val editing = editingSubscriptionId
-    if (editing != null) return previous.firstOrNull { it.id == editing }?.copy(name = name, address = address)
-    return Subscription((previous.maxOfOrNull { it.id } ?: 0L) + 1L, name, address, audio = audio)
-}
 
 @Composable
 fun SubscriptionEditor(

@@ -10,24 +10,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -37,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,25 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.height
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -70,7 +44,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 import com.rosenii.player.R
@@ -97,13 +70,11 @@ import com.rosenii.player.network.VodLiveEntry
 import com.rosenii.player.network.VodSiteStatus
 import com.rosenii.player.network.MusicPlugin
 import com.rosenii.player.network.SubscriptionStore
-import com.rosenii.player.network.isAudio
 import com.rosenii.player.network.pluginKey
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.ui.FileLayout
 import com.rosenii.player.ui.PageView
 import com.rosenii.player.ui.sortedFor
-import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.SelectionDeleteDialog
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.PageList
@@ -116,9 +87,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -145,9 +114,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.ShortVideo
 import top.yukonga.miuix.kmp.icon.symbol.Tv
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Router
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
@@ -156,6 +123,10 @@ import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+
+private const val KEY_SUBSCRIPTION = "subscription"
+private const val KEY_SITE = "site"
+private const val KEY_LIVE = "live"
 
 /**
  * UI state for the Network destination. Sources are persisted by [NetworkSourceStore]; types that
@@ -170,25 +141,32 @@ class NetworkPageState(
     private val subscriptionStore: SubscriptionStore,
     private val scope: CoroutineScope,
     private val appContext: Context,
-) : NetworkSourceEditor(), SubscriptionFields {
+) : NetworkSourceEditor(), SubscriptionFields, SubscriptionListState {
     var sources by mutableStateOf<List<NetworkSource>>(emptyList())
         private set
     /** 0 = 网络源 (the configured servers), 1 = 订阅源 (subscriptions). */
     var tab by mutableIntStateOf(0)
     /** Under 订阅源: 0 = 站点, 1 = IPTV, 2 = 订阅 (where imported subscriptions live). */
-    var subTab by mutableIntStateOf(SUBTAB_SITES)
+    override var subTab by mutableIntStateOf(SUBTAB_SITES)
     /** The「聚合」card's picker menu: which section's menu is open (null = closed); the capsule it unfolds from is [aggregateAnchor]. */
     var aggregateMenu by mutableStateOf<AggregateKind?>(null)
     /** The menus' content, kept here by the page for [NetworkPageOverlays] (which has no private-item set of its own). */
     var aggregateSiteGroups by mutableStateOf<List<AggregateGroup>>(emptyList())
     var aggregateLiveGroups by mutableStateOf<List<AggregateGroup>>(emptyList())
-    var subscriptions by mutableStateOf<List<Subscription>>(emptyList())
-        private set
+    /** Every edit of the subscriptions goes through the book, which is shared with iOS. */
+    private val book = SubscriptionBook(
+        object : SubscriptionRepository {
+            override fun load() = subscriptionStore.load()
+            override fun save(list: List<Subscription>) = subscriptionStore.save(list)
+        },
+    )
+    val subscriptions: List<Subscription> get() = book.entries
+    override val entries: List<Subscription> get() = book.entries
     /** What a 站点 card shows: green / red dot, or "暂不支持" for site types this app cannot run. */
-    fun siteStatus(entry: VodSiteEntry): VodSiteStatus = SourceHealth.siteStatus(entry)
+    override fun siteStatus(entry: VodSiteEntry): VodSiteStatus = SourceHealth.siteStatus(entry)
 
     /** What an IPTV card shows; same marks as [siteStatus]. */
-    fun liveStatus(entry: VodLiveEntry): VodSiteStatus = SourceHealth.liveStatus(entry)
+    override fun liveStatus(entry: VodLiveEntry): VodSiteStatus = SourceHealth.liveStatus(entry)
 
     /** Switches the top tab; entering 订阅源 always lands on its 站点 section. */
     fun selectTab(index: Int) {
@@ -212,7 +190,7 @@ class NetworkPageState(
     val hideInvalid: Boolean get() = HideInvalidSources.get(appContext)
 
     /** 订阅源 → 站点分组: the 站点 tab is grouped by subscription. Off by default. */
-    var groupSites by mutableStateOf(viewPrefs.getBoolean("group_sites", false))
+    override var groupSites by mutableStateOf(viewPrefs.getBoolean("group_sites", false))
         private set
 
     fun toggleHideInvalid() {
@@ -228,7 +206,9 @@ class NetworkPageState(
     var expandedSiteGroups by mutableStateOf<Set<Long>>(emptySet())
         private set
 
-    fun toggleSiteGroup(id: Long) {
+    override fun isSiteGroupOpen(id: Long): Boolean = id in expandedSiteGroups
+
+    override fun toggleSiteGroup(id: Long) {
         expandedSiteGroups = if (id in expandedSiteGroups) expandedSiteGroups - id else expandedSiteGroups + id
     }
 
@@ -236,21 +216,15 @@ class NetworkPageState(
     var collapsedSubscriptionKinds by mutableStateOf<Set<Int>>(emptySet())
         private set
 
-    fun toggleSubscriptionKind(ordinal: Int) {
+    override fun isKindFolded(ordinal: Int): Boolean = ordinal in collapsedSubscriptionKinds
+
+    override fun toggleSubscriptionKind(ordinal: Int) {
         collapsedSubscriptionKinds =
             if (ordinal in collapsedSubscriptionKinds) collapsedSubscriptionKinds - ordinal else collapsedSubscriptionKinds + ordinal
     }
 
     /** Moves subscription [id] to where [targetId] is in the saved order, which is the 站点 tab's group order. */
-    fun moveSubscription(id: Long, targetId: Long) {
-        val list = subscriptions.toMutableList()
-        val from = list.indexOfFirst { it.id == id }
-        val to = list.indexOfFirst { it.id == targetId }
-        if (from < 0 || to < 0 || from == to) return
-        list.add(to, list.removeAt(from))
-        subscriptions = list
-        subscriptionStore.save(list)
-    }
+    override fun moveSubscription(id: Long, targetId: Long) = book.move(id, targetId)
 
     override var showSubscriptionDialog by mutableStateOf(false)
         private set
@@ -261,23 +235,27 @@ class NetworkPageState(
     override var subscriptionAddress by mutableStateOf("")
     var deletingSubscription by mutableStateOf<Subscription?>(null)
         private set
-    /** Subscriptions being downloaded / parsed right now. */
-    var loadingSubscriptions by mutableStateOf<Set<Long>>(emptySet())
-        private set
-    /** Why the last load of a subscription failed (absent when it succeeded). */
-    val subscriptionIssues = mutableStateMapOf<Long, VodConfigException.Kind>()
+    /** What is being downloaded / parsed right now and why a last load failed (shared with iOS). */
+    val subscriptionLoads = SubscriptionLoads<VodConfigException.Kind>()
+    override val loads get() = subscriptionLoads
     var showAddMenu by mutableStateOf(false)
     var showMoreMenu by mutableStateOf(false)
-    var selectionMode by mutableStateOf(false)
-        private set
-    var selectedIds by mutableStateOf<Set<Long>>(emptySet())
-        private set
+    /**
+     * The select mode, shared with iOS. One key set holds all four kinds of card, told apart by [NetworkKey.child],
+     * so a selection made on one list survives a look at another.
+     */
+    private val selection = NetworkSelection()
+    override val selectionMode: Boolean get() = selection.active
+    private fun chosen(kind: String?): Set<Long> =
+        selection.keys.mapNotNullTo(HashSet()) { if (it.child == kind) it.id else null }
+    val selectedIds: Set<Long> by derivedStateOf { chosen(null) }
     /** Selected subscriptions (the 订阅源 tab's 订阅 list). */
-    var selectedSubscriptionIds by mutableStateOf<Set<Long>>(emptySet())
-        private set
+    val selectedSubscriptionIds: Set<Long> by derivedStateOf { chosen(KEY_SUBSCRIPTION) }
+    /** Selected 站点 / IPTV cards, by their stable order number. */
+    val selectedSiteOrders: Set<Long> by derivedStateOf { chosen(KEY_SITE) }
+    val selectedLiveOrders: Set<Long> by derivedStateOf { chosen(KEY_LIVE) }
     /** True while the 全部删除 confirmation of the selected network sources is up. */
-    var confirmingDeleteSelected by mutableStateOf(false)
-        private set
+    val confirmingDeleteSelected: Boolean get() = selection.confirmation.isNotEmpty()
     var deletingSource by mutableStateOf<NetworkSource?>(null)
         private set
     var refreshing by mutableStateOf(false)
@@ -306,7 +284,7 @@ class NetworkPageState(
         loaded = true
         // Whatever was changed on this page in the meantime (it takes a tap) is newer than what was read.
         if (sources.isEmpty()) sources = stored.first
-        if (subscriptions.isEmpty()) subscriptions = stored.second
+        if (subscriptions.isEmpty()) book.adopt(stored.second)
         seenRevision = sourceRevision
         seenSubscriptionRevision = subscriptionRevision
         NetworkAuthRegistry.update(sources)
@@ -329,7 +307,7 @@ class NetworkPageState(
         if (revision == seenSubscriptionRevision) return
         seenSubscriptionRevision = revision
         val stored = subscriptionStore.load()
-        if (stored != subscriptions) subscriptions = stored
+        if (stored != subscriptions) book.adopt(stored)
     }
 
     fun syncWithStore() {
@@ -350,7 +328,7 @@ class NetworkPageState(
     }
 
     /** The top bar's "+" on the subscription tab: straight to the add-subscription dialog. */
-    fun openSubscriptionAdd() {
+    override fun openSubscriptionAdd() {
         subscriptionName = ""
         subscriptionAddress = ""
         showAddMenu = false
@@ -358,7 +336,7 @@ class NetworkPageState(
     }
 
     /** Long press on a subscription: the same dialog as adding, filled in, with Delete and Save. */
-    fun openSubscriptionEdit(subscription: Subscription) {
+    override fun openSubscriptionEdit(subscription: Subscription) {
         editingSubscriptionId = subscription.id
         subscriptionName = subscription.name
         subscriptionAddress = subscription.address
@@ -373,6 +351,20 @@ class NetworkPageState(
         subscriptionAddress = ""
     }
 
+    private val sync = SubscriptionSync(
+        book, subscriptionLoads, VodConfigParser.loader,
+        onCollection = { added, skipped, _ ->
+            subTab = SUBTAB_SUBSCRIPTIONS
+            Toast.makeText(
+                appContext,
+                appContext.getString(R.string.subscription_collection_added, added, skipped),
+                Toast.LENGTH_SHORT,
+            ).show()
+        },
+        // A new or changed subscription: check the sites / IPTV lists it brought in (others keep their result).
+        onLoaded = { SourceHealth.checkMissing(appContext, subscriptions) },
+    )
+
     /**
      * Adds the subscription; a blank name falls back to the URL's host, or [jsonName] / [iptvName] / [audioName] for
      * pasted content. [audio]: the dialog was opened from the music page, so the entry is listed under 音源订阅 at
@@ -385,114 +377,30 @@ class NetworkPageState(
         audio: Boolean = false,
         notify: Boolean = false,
     ) {
-        val address = subscriptionAddress.trim()
-        if (address.isEmpty()) return
-        // A pasted / file collection ({"urls": [{"name", "url"}, …]}) becomes one subscription per entry, named after it.
-        if (editingSubscriptionId == null) {
-            val entries = VodConfigParser.collectionEntries(address)
-            if (entries != null) {
-                addCollection(entries, audio)
-                closeSubscriptionDialog()
-                return
-            }
-        }
-        val name = subscriptionName.trim().ifEmpty {
-            when {
-                VodConfigParser.looksLikeMusicPlugins(address) -> audioName
-                VodConfigParser.looksLikeJson(address) -> jsonName
-                VodConfigParser.looksLikeIptv(address) -> iptvName
-                else -> address.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { address }
-            }
-        }
-        val editing = editingSubscriptionId
-        val entry = entryForSave(subscriptions, name, audio) ?: return
-        val id = entry.id
-        subscriptions = if (editing != null) subscriptions.map { if (it.id == id) entry else it } else subscriptions + entry
-        subscriptionStore.save(subscriptions)
-        if (editing == null && VodConfigParser.isRemote(address)) {
-            // A URL may turn out to be a collection: then it is replaced by one subscription per entry.
-            loadingSubscriptions = loadingSubscriptions + id
-            scope.launch {
-                val entries = try {
-                    VodConfigParser.fetchCollection(address)
-                } finally {
-                    loadingSubscriptions = loadingSubscriptions - id
-                }
-                if (entries != null) {
-                    subscriptions = subscriptions.filterNot { it.id == id }
-                    addCollection(entries, audio)
-                } else {
-                    loadSubscription(id, toastResult = notify)
-                }
-            }
-        } else {
-            loadSubscription(id, toastResult = notify)
-        }
+        val saved = sync.save(
+            scope, this, jsonName, iptvName, audioName, audio,
+            onUpdated = { if (notify) updatedToast(it.name) },
+            onFailed = { if (notify) failedToast(it.name) },
+        )
+        if (!saved) return
         // Imported subscriptions are listed under 订阅, so show them there.
         subTab = SUBTAB_SUBSCRIPTIONS
         closeSubscriptionDialog()
     }
 
-    /** Adds every entry of a collection as its own subscription; addresses that are already subscribed are skipped. */
-    private fun addCollection(entries: List<VodConfigParser.CollectionEntry>, audio: Boolean = false) {
-        val known = subscriptions.map { it.address.trim() }.toMutableSet()
-        var nextId = (subscriptions.maxOfOrNull { it.id } ?: 0L) + 1L
-        val added = ArrayList<Subscription>()
-        for (entry in entries) {
-            if (!known.add(entry.url)) continue
-            val name = entry.name.ifEmpty {
-                entry.url.substringAfter("://").substringBefore('/').substringBefore('?').ifBlank { entry.url }
-            }
-            added += Subscription(nextId++, name, entry.url, audio = audio)
-        }
-        if (added.isNotEmpty()) {
-            subscriptions = subscriptions + added
-            subscriptionStore.save(subscriptions)
-            added.forEach { loadSubscription(it.id) }
-        }
-        subTab = SUBTAB_SUBSCRIPTIONS
-        Toast.makeText(
-            appContext,
-            appContext.getString(R.string.subscription_collection_added, added.size, entries.size - added.size),
-            Toast.LENGTH_SHORT,
-        ).show()
+    /** Reads the subscription's URL / JSON again: `lives` and `sites` replace what it had before. */
+    fun loadSubscription(id: Long, toastResult: Boolean = false) {
+        sync.reload(
+            scope, id,
+            onUpdated = { if (toastResult) updatedToast(it.name) },
+            onFailed = { if (toastResult) failedToast(it.name) },
+        )
     }
 
-    /**
-     * Reads the subscription's URL / JSON: `lives` and `sites` replace what it had before. Pasted or file
-     * JSON is parsed at once, a URL is downloaded in the background.
-     */
-    fun loadSubscription(id: Long, toastResult: Boolean = false) {
-        val subscription = subscriptions.firstOrNull { it.id == id } ?: return
-        // A switched-off subscription is neither downloaded nor parsed.
-        if (!subscription.enabled) return
-        if (id in loadingSubscriptions) return
-        loadingSubscriptions = loadingSubscriptions + id
-        subscriptionIssues.remove(id)
-        scope.launch {
-            try {
-                val config = VodConfigParser.load(subscription.address)
-                updateSubscription(id) {
-                    // Plugins found: a music-source subscription; otherwise whatever hint the entry was added with is dropped.
-                    it.withConfig(config)
-                }
-                // A new or changed subscription: check the sites / IPTV lists it brought in (others keep their result).
-                SourceHealth.checkMissing(appContext, subscriptions)
-                if (toastResult) {
-                    Toast.makeText(appContext, appContext.getString(R.string.subscription_updated, subscription.name), Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: VodConfigException) {
-                subscriptionIssues[id] = e.kind
-                if (toastResult) failedToast(subscription.name)
-            } catch (_: Exception) {
-                subscriptionIssues[id] = VodConfigException.Kind.Parse
-                if (toastResult) failedToast(subscription.name)
-            } finally {
-                loadingSubscriptions = loadingSubscriptions - id
-            }
-        }
+    override fun updateSubscription(id: Long) = loadSubscription(id, toastResult = true)
+
+    private fun updatedToast(name: String) {
+        Toast.makeText(appContext, appContext.getString(R.string.subscription_updated, name), Toast.LENGTH_SHORT).show()
     }
 
     private fun failedToast(name: String) {
@@ -500,38 +408,34 @@ class NetworkPageState(
     }
 
     /** Subscription cards currently expanded to show their sites / IPTV lists. */
-    var expandedSubscriptions by mutableStateOf<Set<Long>>(emptySet())
+    override var expandedSubscriptions by mutableStateOf<Set<Long>>(emptySet())
         private set
 
-    fun toggleSubscriptionExpanded(id: Long) {
+    override fun toggleSubscriptionExpanded(id: Long) {
         expandedSubscriptions = if (id in expandedSubscriptions) expandedSubscriptions - id else expandedSubscriptions + id
     }
 
     /** The card's top-left switch. Turning one on loads it again; turning one off drops its sites / lists. */
-    fun setSubscriptionEnabled(id: Long, on: Boolean) {
-        updateSubscription(id) { it.copy(enabled = on) }
-        if (on) loadSubscription(id) else subscriptionIssues.remove(id)
+    override fun setSubscriptionEnabled(id: Long, on: Boolean) {
+        book.setEnabled(setOf(id), on)
+        loadSubscription(id)
         SourceHealth.checkMissing(appContext, subscriptions)
     }
 
-    fun setSiteEnabled(id: Long, site: VodSite, on: Boolean) {
-        updateSubscription(id) { it.withSite(site, on) }
+    override fun setSiteEnabled(id: Long, site: VodSite, on: Boolean) {
+        book.setSiteEnabled(id, site, on)
         SourceHealth.checkMissing(appContext, subscriptions)
     }
 
-    fun setLiveEnabled(id: Long, live: VodLive, on: Boolean) {
-        updateSubscription(id) { it.withLive(live, on) }
+    override fun setLiveEnabled(id: Long, live: VodLive, on: Boolean) {
+        book.setLiveEnabled(id, live, on)
         SourceHealth.checkMissing(appContext, subscriptions)
     }
 
-    fun setPluginEnabled(id: Long, plugin: MusicPlugin, on: Boolean) {
-        updateSubscription(id) { it.withPlugin(plugin, on) }
+    override fun setPluginEnabled(id: Long, plugin: MusicPlugin, on: Boolean) {
+        book.setPluginEnabled(id, plugin, on)
     }
 
-    private fun updateSubscription(id: Long, transform: (Subscription) -> Subscription) {
-        subscriptions = subscriptions.map { if (it.id == id) transform(it) else it }
-        subscriptionStore.save(subscriptions)
-    }
 
     /** Closes the edit dialog and asks the user to confirm deleting the subscription being edited. */
     override fun requestDeleteSubscription() {
@@ -546,24 +450,14 @@ class NetworkPageState(
 
     fun confirmDeleteSubscription() {
         val target = deletingSubscription ?: return
-        subscriptions = subscriptions.filterNot { it.id == target.id }
-        subscriptionStore.save(subscriptions)
+        subscriptionLoads.cancel(target.id)
+        book.remove(setOf(target.id))
         deletingSubscription = null
     }
 
-    fun toggleSelectionMode() {
-        selectionMode = !selectionMode
-        if (!selectionMode) {
-            selectedIds = emptySet()
-            selectedSubscriptionIds = emptySet()
-            selectedSiteOrders = emptySet()
-            selectedLiveOrders = emptySet()
-        }
-    }
+    fun toggleSelectionMode() = selection.toggleMode()
 
-    fun toggleSelection(id: Long) {
-        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
-    }
+    fun toggleSelection(id: Long) = selection.toggle(NetworkKey(id))
 
     /** The cards the select bar acts on, by what the page shows: 网络源 / 站点 / IPTV / 订阅. */
     private enum class SelectionKind { Sources, Sites, Lives, Subscriptions }
@@ -588,12 +482,11 @@ class NetworkPageState(
     fun disableSelectedSubscriptions() {
         val ids = selectedSubscriptionIds
         if (ids.isEmpty()) return
-        subscriptions = subscriptions.map { if (it.id in ids) it.copy(enabled = false) else it }
-        ids.forEach { subscriptionIssues.remove(it) }
-        subscriptionStore.save(subscriptions)
+        book.setEnabled(ids, false)
+        ids.forEach { subscriptionLoads.clearFailure(it) }
         SourceHealth.checkMissing(appContext, subscriptions)
         Toast.makeText(appContext, appContext.getString(R.string.selection_disabled_toast, ids.size), Toast.LENGTH_SHORT).show()
-        clearSelection()
+        selection.cancel()
     }
 
     /** Whether the 管理 dialog of [item] offers the 停用 switch: only 站点 and IPTV cards do. */
@@ -612,12 +505,6 @@ class NetworkPageState(
         }
     }
 
-    /** Selected 站点 / IPTV cards, by their stable order number. */
-    var selectedSiteOrders by mutableStateOf<Set<Long>>(emptySet())
-        private set
-    var selectedLiveOrders by mutableStateOf<Set<Long>>(emptySet())
-        private set
-
     /** The 站点 / IPTV cards on screen (after filtering); set by the page so 全选 / 反选 act on exactly these. */
     var selectableSites: List<VodSiteEntry> = emptyList()
     var selectableLives: List<VodLiveEntry> = emptyList()
@@ -631,85 +518,73 @@ class NetworkPageState(
             SelectionKind.Subscriptions -> selectedSubscriptionIds.size
         }
 
-    fun toggleSubscriptionSelection(id: Long) {
-        selectedSubscriptionIds =
-            if (id in selectedSubscriptionIds) selectedSubscriptionIds - id else selectedSubscriptionIds + id
+    override fun isSubscriptionSelected(id: Long): Boolean = id in selectedSubscriptionIds
+
+    override fun toggleSubscriptionSelection(id: Long) = selection.toggle(NetworkKey(id, KEY_SUBSCRIPTION))
+
+    override fun isSiteSelected(entry: VodSiteEntry): Boolean = entry.order in selectedSiteOrders
+
+    override fun toggleSiteSelection(entry: VodSiteEntry) = selection.toggle(NetworkKey(entry.order, KEY_SITE))
+
+    override fun isLiveSelected(entry: VodLiveEntry): Boolean = entry.order in selectedLiveOrders
+
+    override fun toggleLiveSelection(entry: VodLiveEntry) = selection.toggle(NetworkKey(entry.order, KEY_LIVE))
+
+    /** Every card of the list on screen, as selection keys. */
+    private fun shownKeys(): Set<NetworkKey> = when (selectionKind) {
+        SelectionKind.Sources -> sources.mapTo(HashSet()) { NetworkKey(it.id) }
+        SelectionKind.Sites -> selectableSites.mapTo(HashSet()) { NetworkKey(it.order, KEY_SITE) }
+        SelectionKind.Lives -> selectableLives.mapTo(HashSet()) { NetworkKey(it.order, KEY_LIVE) }
+        SelectionKind.Subscriptions -> subscriptions.mapTo(HashSet()) { NetworkKey(it.id, KEY_SUBSCRIPTION) }
     }
 
-    fun toggleSiteSelection(order: Long) {
-        selectedSiteOrders = if (order in selectedSiteOrders) selectedSiteOrders - order else selectedSiteOrders + order
-    }
-
-    fun toggleLiveSelection(order: Long) {
-        selectedLiveOrders = if (order in selectedLiveOrders) selectedLiveOrders - order else selectedLiveOrders + order
-    }
-
-    fun selectAll() {
-        when (selectionKind) {
-            SelectionKind.Sources -> selectedIds = sources.mapTo(HashSet()) { it.id }
-            SelectionKind.Sites -> selectedSiteOrders = selectableSites.mapTo(HashSet()) { it.order }
-            SelectionKind.Lives -> selectedLiveOrders = selectableLives.mapTo(HashSet()) { it.order }
-            SelectionKind.Subscriptions -> selectedSubscriptionIds = subscriptions.mapTo(HashSet()) { it.id }
+    /** The selection made on the other lists, which 全选 / 反选 leave alone. */
+    private fun keysElsewhere(): Set<NetworkKey> {
+        val kind = when (selectionKind) {
+            SelectionKind.Sources -> null
+            SelectionKind.Sites -> KEY_SITE
+            SelectionKind.Lives -> KEY_LIVE
+            SelectionKind.Subscriptions -> KEY_SUBSCRIPTION
         }
+        return selection.keys.filterTo(HashSet()) { it.child != kind }
     }
 
-    fun invertSelection() {
-        when (selectionKind) {
-            SelectionKind.Sources -> selectedIds = sources.mapTo(HashSet()) { it.id } - selectedIds
-            SelectionKind.Sites -> selectedSiteOrders = selectableSites.mapTo(HashSet()) { it.order } - selectedSiteOrders
-            SelectionKind.Lives -> selectedLiveOrders = selectableLives.mapTo(HashSet()) { it.order } - selectedLiveOrders
-            SelectionKind.Subscriptions -> selectedSubscriptionIds = subscriptions.mapTo(HashSet()) { it.id } - selectedSubscriptionIds
-        }
-    }
+    fun selectAll() = selection.select(keysElsewhere() + shownKeys(), invert = false)
+
+    fun invertSelection() = selection.select(keysElsewhere() + (shownKeys() - selection.keys), invert = false)
 
     /** The select bar's last button: switches 站点 / IPTV cards off at once, asks before deleting anything else. */
     fun requestDeleteSelected() {
         if (selectedCount == 0) return
-        if (selectionDisables) disableSelected() else confirmingDeleteSelected = true
+        if (selectionDisables) disableSelected() else selection.request(selection.keys)
     }
 
-    fun cancelDeleteSelected() {
-        confirmingDeleteSelected = false
-    }
+    fun cancelDeleteSelected() = selection.dismiss()
 
     /** Same as turning each selected card's switch off in its subscription, then leaves selection mode. */
     private fun disableSelected() {
         val count = selectedCount
         if (selectionKind == SelectionKind.Sites) {
-            val chosen = selectableSites.filter { it.order in selectedSiteOrders }.groupBy { it.subscriptionId }
-            subscriptions = subscriptions.map { sub ->
-                val ids = chosen[sub.id]?.map { it.site.toggleId } ?: return@map sub
-                sub.copy(disabledSites = sub.disabledSites + ids)
-            }
+            val chosen = selectableSites.filter { it.order in selectedSiteOrders }
+                .groupBy({ it.subscriptionId }, { it.site.toggleId })
+            book.disableChildren(chosen, live = false)
         } else {
-            val chosen = selectableLives.filter { it.order in selectedLiveOrders }.groupBy { it.subscriptionId }
-            subscriptions = subscriptions.map { sub ->
-                val ids = chosen[sub.id]?.map { it.live.toggleId } ?: return@map sub
-                sub.copy(disabledLives = sub.disabledLives + ids)
-            }
+            val chosen = selectableLives.filter { it.order in selectedLiveOrders }
+                .groupBy({ it.subscriptionId }, { it.live.toggleId })
+            book.disableChildren(chosen, live = true)
         }
-        subscriptionStore.save(subscriptions)
         SourceHealth.checkMissing(appContext, subscriptions)
         Toast.makeText(appContext, appContext.getString(R.string.selection_disabled_toast, count), Toast.LENGTH_SHORT).show()
-        clearSelection()
-    }
-
-    private fun clearSelection() {
-        selectedIds = emptySet()
-        selectedSubscriptionIds = emptySet()
-        selectedSiteOrders = emptySet()
-        selectedLiveOrders = emptySet()
-        selectionMode = false
+        selection.cancel()
     }
 
     /** Removes every selected source (or subscription, on the 订阅 list) and leaves selection mode. */
     fun confirmDeleteSelected() {
-        confirmingDeleteSelected = false
         if (selectionKind == SelectionKind.Subscriptions) {
             val ids = selectedSubscriptionIds
             if (ids.isNotEmpty()) {
-                subscriptions = subscriptions.filterNot { it.id in ids }
-                subscriptionStore.save(subscriptions)
+                ids.forEach { subscriptionLoads.cancel(it) }
+                book.remove(ids)
             }
         } else {
             val ids = selectedIds
@@ -718,7 +593,7 @@ class NetworkPageState(
                 ids.forEach { statuses.remove(it) }
             }
         }
-        clearSelection()
+        selection.cancel()
     }
 
     override fun openConfig(type: NetworkSourceType) {
@@ -745,7 +620,7 @@ class NetworkPageState(
     fun confirmDelete() {
         val target = deletingSource ?: return
         commit(sources.filterNot { it.id == target.id })
-        selectedIds = selectedIds - target.id
+        if (target.id in selectedIds) selection.toggle(NetworkKey(target.id))
         deletingSource = null
     }
 
@@ -900,37 +775,13 @@ fun NetworkPage(
         .filter { !state.hideInvalid || state.siteStatus(it) == VodSiteStatus.Available }
     val shownLives = sortedLives.sortedBy { state.liveStatus(it).ordinal }
         .filter { !state.hideInvalid || state.liveStatus(it) == VodSiteStatus.Available }
-    // The top bar's sort menu orders the subscriptions too (ids grow with each add, so id = added order).
-    val shownSubscriptions = remember(state.subscriptions, view) {
-        state.subscriptions.sortedFor(view, added = { it.id }, name = { it.name })
-    }
-
     // 全选 / 反选 of the select bar act on the 站点 / IPTV cards that are on screen.
     SideEffect {
         state.selectableSites = shownSites
         state.selectableLives = shownLives
     }
 
-    // 站点 tab: the visible sites grouped by subscription, groups in the saved subscription order.
-    val siteGroups = if (!state.groupSites) emptyList() else run {
-        val bySubscription = shownSites.groupBy { it.subscriptionId }
-        state.subscriptions.mapNotNull { sub -> bySubscription[sub.id]?.let { SiteGroup(sub.id, sub.name, it) } }
-    }
-    val latestGroupIds by rememberUpdatedState(siteGroups.map { it.id })
-    var draggingGroup by remember { mutableStateOf<Long?>(null) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    var dragStartTop by remember { mutableStateOf<Int?>(null) }
-    val groupPitchPx = with(LocalDensity.current) { SiteGroupHeaderHeight.toPx() }
-    val haptic = LocalHapticFeedback.current
-    // Folding every group at drag start moves the dragged header; shift the drag so it stays under the finger.
-    LaunchedEffect(draggingGroup) {
-        val id = draggingGroup ?: return@LaunchedEffect
-        val before = dragStartTop ?: return@LaunchedEffect
-        withFrameNanos { }
-        withFrameNanos { }
-        val after = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "site-group-$id" }?.offset
-        if (after != null) dragOffset += (before - after).toFloat()
-    }
+    val groupDrag = rememberSiteGroupDrag(state, listState)
 
     // 聚合: the usable sites / IPTV lists by subscription, for the card's menu.
     val aggregateSites = if (state.tab == 1 && state.subTab == SUBTAB_SITES) siteAggregateGroups(state.subscriptions, privateKeys, state.hideInvalid) else emptyList()
@@ -993,337 +844,27 @@ fun NetworkPage(
                     )
                 }
             }
-            if (state.subTab == 0) {
-                // 站点: the `sites` of every subscription; repeated names get _1, _2, …
-                if (shownSites.isEmpty()) {
-                    item(key = "subscription-sites-empty") { SubscriptionEmptyCard() }
-                } else {
-                    if (!state.groupSites) {
-                        subscriptionItems(columns = gridColumns,
-                            entries = shownSites,
-                            grid = layout == FileLayout.Grid,
-                            keyOf = { "site-${it.order}" },
-                            title = { it.name },
-                            summary = { it.source },
-                            onClick = onOpenSite,
-                            onLongPress = { onManage(siteFavorite(it)) },
-                            sourceOf = { vodSiteModifier(it) },
-                            overlay = { SiteStatusBadge(state.siteStatus(it)) },
-                            titleReserve = { if (state.siteStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
-                            selectionMode = state.selectionMode,
-                            isSelected = { it.order in state.selectedSiteOrders },
-                            onToggle = { state.toggleSiteSelection(it.order) },
-                        )
-                    }
-                    // Grouped by subscription, in the saved subscription order (long-press the handle to reorder).
-                    siteGroups.forEach { group ->
-                        val sid = group.id
-                        // While a group is being dragged every group is folded, so all headers have the same height.
-                        val folded = draggingGroup != null || sid !in state.expandedSiteGroups
-                        item(key = "site-group-$sid") {
-                            val dragging = draggingGroup == sid
-                            SiteGroupHeader(
-                                name = group.name,
-                                count = group.entries.size,
-                                dot = siteGroupColor(group.entries.map { state.siteStatus(it) }),
-                                folded = folded,
-                                onToggle = { state.toggleSiteGroup(sid) },
-                                onLongClick = {
-                                    state.subscriptions.firstOrNull { it.id == sid }?.let { state.openSubscriptionEdit(it) }
-                                },
-                                handle = Modifier.pointerInput(sid) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            dragStartTop = listState.layoutInfo.visibleItemsInfo
-                                                .firstOrNull { it.key == "site-group-$sid" }?.offset
-                                            draggingGroup = sid
-                                            dragOffset = 0f
-                                        },
-                                        onDragEnd = {
-                                            draggingGroup = null
-                                            dragOffset = 0f
-                                        },
-                                        onDragCancel = {
-                                            draggingGroup = null
-                                            dragOffset = 0f
-                                        },
-                                    ) { change, amount ->
-                                        change.consume()
-                                        dragOffset += amount.y
-                                        val ids = latestGroupIds
-                                        val from = ids.indexOf(sid)
-                                        if (from >= 0) {
-                                            if (dragOffset > groupPitchPx / 2 && from < ids.size - 1) {
-                                                state.moveSubscription(sid, ids[from + 1])
-                                                dragOffset -= groupPitchPx
-                                            } else if (dragOffset < -groupPitchPx / 2 && from > 0) {
-                                                state.moveSubscription(sid, ids[from - 1])
-                                                dragOffset += groupPitchPx
-                                            }
-                                        }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .then(if (dragging) Modifier else Modifier.animateItem())
-                                    .zIndex(if (dragging) 1f else 0f)
-                                    .graphicsLayer { translationY = if (dragging) dragOffset else 0f },
-                            )
-                        }
-                        if (!folded) {
-                            subscriptionItems(columns = gridColumns,
-                                entries = group.entries,
-                                grid = layout == FileLayout.Grid,
-                                keyOf = { "site-${it.order}" },
-                                title = { it.name },
-                                summary = { it.source },
-                                onClick = onOpenSite,
-                                onLongPress = { onManage(siteFavorite(it)) },
-                                sourceOf = { vodSiteModifier(it) },
-                                overlay = { SiteStatusBadge(state.siteStatus(it)) },
-                                titleReserve = { if (state.siteStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
-                                selectionMode = state.selectionMode,
-                                isSelected = { it.order in state.selectedSiteOrders },
-                                onToggle = { state.toggleSiteSelection(it.order) },
-                            )
-                        }
-                    }
-                }
-            } else if (state.subTab == 1) {
-                // IPTV: the `lives` of every subscription.
-                if (shownLives.isEmpty()) {
-                    item(key = "subscription-lives-empty") { SubscriptionEmptyCard() }
-                } else {
-                    subscriptionItems(columns = gridColumns,
-                        entries = shownLives,
-                        grid = layout == FileLayout.Grid,
-                        keyOf = { "live-${it.order}" },
-                        title = { it.name },
-                        summary = { it.source },
-                        onClick = { entry ->
-                            if (state.liveStatus(entry) == VodSiteStatus.Unsupported) {
-                                Toast.makeText(context, unsupportedMessage, Toast.LENGTH_SHORT).show()
-                            } else {
-                                onOpenLive(entry)
-                            }
-                        },
-                        onLongPress = { onManage(liveFavorite(it)) },
-                        sourceOf = { iptvListModifier(it) },
-                        overlay = { SiteStatusBadge(state.liveStatus(it)) },
-                        titleReserve = { if (state.liveStatus(it) == VodSiteStatus.Unsupported) 60.dp else 14.dp },
-                        selectionMode = state.selectionMode,
-                        isSelected = { it.order in state.selectedLiveOrders },
-                        onToggle = { state.toggleLiveSelection(it.order) },
-                    )
-                }
-            } else if (state.subscriptions.isEmpty()) {
-                item(key = "subscription-empty") {
-                    Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
-                        BasicComponent(
-                            title = stringResource(R.string.subscription_empty),
-                            summary = stringResource(R.string.subscription_empty_summary),
-                        )
-                    }
-                }
-            } else {
-                // Grouped by type (VOD / IPTV / 音源), folded the same way as the 站点 tab's groups.
-                // Same list / grid choice as everywhere else. In grid layout an expanded card takes a whole row
-                // (its site rows need the width); the collapsed ones keep pairing up around it.
-                val expandedIds = state.expandedSubscriptions
-                val grid = layout == FileLayout.Grid
-                val byKind = shownSubscriptions.groupBy { it.kind() }
-                SubscriptionKind.entries.forEach { kind ->
-                    val list = byKind[kind].orEmpty()
-                    val folded = kind.ordinal in state.collapsedSubscriptionKinds
-                    item(key = "subscription-kind-${kind.name}") {
-                        SiteGroupHeader(
-                            name = stringResource(kind.label),
-                            count = list.size,
-                            dot = when (kind) {
-                                SubscriptionKind.Vod ->
-                                    siteGroupColor(VodAggregate.sites(list).map { state.siteStatus(it) })
-                                SubscriptionKind.Iptv ->
-                                    siteGroupColor(VodAggregate.lives(list).map { state.liveStatus(it) })
-                                SubscriptionKind.Audio -> siteGroupColor(emptyList())
-                            },
-                            folded = folded,
-                            onToggle = { state.toggleSubscriptionKind(kind.ordinal) },
-                            handle = Modifier,
-                            showHandle = false,
-                            modifier = Modifier.animateItem(),
-                        )
-                    }
-                    if (!folded) {
-                        items(subscriptionRows(list, grid, expandedIds, gridColumns), key = { row -> "subscription-${row.joinToString("|") { it.id.toString() }}" }) { row ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = PageHorizontalPadding)
-                                    .padding(bottom = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                row.forEach { subscription ->
-                                    SubscriptionCard(
-                                        state = state,
-                                        subscription = subscription,
-                                        compact = grid && subscription.id !in expandedIds,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                if (grid && row.first().id !in expandedIds) repeat(gridColumns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-    }
-}
-
-
-private class SiteGroup(val id: Long, val name: String, val entries: List<VodSiteEntry>)
-
-/** The groups of the 订阅 tab. 音源订阅 holds the MusicFree plugin subscriptions (see [Subscription.isAudio]). */
-private enum class SubscriptionKind(val label: Int) {
-    Vod(R.string.subscription_group_vod),
-    Iptv(R.string.subscription_group_iptv),
-    Audio(R.string.subscription_group_audio),
-}
-
-private fun Subscription.kind(): SubscriptionKind = when {
-    isAudio -> SubscriptionKind.Audio
-    VodConfigParser.looksLikeIptv(address) || (sites.isEmpty() && lives.isNotEmpty()) -> SubscriptionKind.Iptv
-    else -> SubscriptionKind.Vod
-}
-
-private val SiteGroupHeaderHeight: Dp = 56.dp
-
-/** Green: every runnable site works; red: none does; yellow: some work or are still being checked; grey: nothing runnable. */
-private fun siteGroupColor(statuses: List<VodSiteStatus>): Color {
-    val usable = statuses.filter { it != VodSiteStatus.Unsupported }
-    val available = usable.count { it == VodSiteStatus.Available }
-    return when {
-        usable.isEmpty() -> Color(0xFF9E9E9E)
-        available == usable.size -> Color(0xFF34C759)
-        available == 0 && usable.none { it == VodSiteStatus.Pending } -> Color(0xFFFF3B30)
-        else -> Color(0xFFFFCC33)
-    }
-}
-
-/**
- * Header of one subscription's group in the 站点 tab: drag handle (long press, then drag to reorder), status dot,
- * name, site count, and a round button with a chevron. The whole row folds / unfolds the group.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SiteGroupHeader(
-    name: String,
-    count: Int,
-    dot: Color,
-    folded: Boolean,
-    onToggle: () -> Unit,
-    handle: Modifier,
-    modifier: Modifier = Modifier,
-    /** The 订阅 tab's type groups have a fixed order, so they show no drag handle. */
-    showHandle: Boolean = true,
-    /** Long press on the title row; null = none. The 站点 tab's groups open the subscription's edit dialog with it. */
-    onLongClick: (() -> Unit)? = null,
-) {
-    val dotColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val haptic = LocalHapticFeedback.current
-    val rotation by animateFloatAsState(if (folded) 0f else 90f, label = "siteGroupChevron")
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(SiteGroupHeaderHeight)
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onLongClick = onLongClick?.let { action ->
-                    {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        action()
+            subscriptionList(
+                state, groupDrag, shownSites, shownLives, view,
+                grid = layout == FileLayout.Grid, columns = gridColumns,
+                onOpenSite = onOpenSite,
+                onOpenLive = { entry ->
+                    if (state.liveStatus(entry) == VodSiteStatus.Unsupported) {
+                        Toast.makeText(context, unsupportedMessage, Toast.LENGTH_SHORT).show()
+                    } else {
+                        onOpenLive(entry)
                     }
                 },
-                onClick = onToggle,
-            )
-            .padding(horizontal = PageHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (showHandle) {
-            Canvas(modifier = handle.size(40.dp)) {
-                val radius = 2.dp.toPx()
-                val gap = 7.dp.toPx()
-                val cx = size.width / 2
-                val cy = size.height / 2
-                for (dx in listOf(-gap / 2, gap / 2)) for (dy in listOf(-gap, 0f, gap)) {
-                    drawCircle(dotColor, radius, Offset(cx + dx, cy + dy))
-                }
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-        }
-        Box(modifier = Modifier.size(18.dp).clip(CircleShape).background(dot))
-        Spacer(modifier = Modifier.width(10.dp))
-        // Name and count take the free width, so the round button always sits at the far right.
-        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = name,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = count.toString(),
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                onLongPressSite = { onManage(siteFavorite(it)) },
+                onLongPressLive = { onManage(liveFavorite(it)) },
+                siteModifier = { vodSiteModifier(it) },
+                liveModifier = { iptvListModifier(it) },
             )
         }
-        Box(
-            modifier = Modifier.size(42.dp).clip(CircleShape).background(MiuixTheme.colorScheme.surface),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(modifier = Modifier.size(14.dp).rotate(rotation)) {
-                val stroke = 2.dp.toPx()
-                val w = size.width
-                val h = size.height
-                drawLine(dotColor, Offset(w * 0.3f, h * 0.1f), Offset(w * 0.75f, h * 0.5f), stroke, StrokeCap.Round)
-                drawLine(dotColor, Offset(w * 0.75f, h * 0.5f), Offset(w * 0.3f, h * 0.9f), stroke, StrokeCap.Round)
-            }
-        }
+
     }
 }
 
-
-
-/** "48 sites · 4 live lists", or that the subscription is loading / could not be read. */
-@Composable
-private fun subscriptionSummary(state: NetworkPageState, subscription: Subscription): String {
-    val found = if (subscription.plugins.isNotEmpty()) {
-        stringResource(R.string.subscription_summary_plugins, subscription.plugins.size)
-    } else if (subscription.sites.isNotEmpty() || subscription.lives.isNotEmpty()) {
-        stringResource(R.string.subscription_summary, subscription.sites.size, subscription.lives.size)
-    } else {
-        null
-    }
-    val issue = state.subscriptionIssues[subscription.id]?.let {
-        stringResource(if (it == VodConfigException.Kind.Fetch) R.string.subscription_fetch_failed else R.string.subscription_parse_failed)
-    }
-    return when {
-        subscription.id in state.loadingSubscriptions -> stringResource(R.string.subscription_loading)
-        issue != null -> if (found != null) "$issue · $found" else issue
-        found != null -> found
-        else -> subscription.address.lines().first().take(120)
-    }
-}
-
-/**
- * Type icon: OpenList and Emby show their own logo drawable (full colour, not tinted); the generic
- * protocols use Miuix symbols tinted with [tint].
- */
 
 internal fun siteFavorite(entry: VodSiteEntry): FavoriteItem =
     FavoriteItem(kind = FavoriteKind.VodSite, name = entry.name, target = entry.name)
@@ -1342,71 +883,6 @@ fun subscriptionSearchGroups(state: NetworkPageState, privateKeys: Set<String>):
 
 internal fun liveFavorite(entry: VodLiveEntry): FavoriteItem =
     FavoriteItem(kind = FavoriteKind.VodLive, name = entry.name, target = entry.live.url)
-
-/**
- * Top-right mark of a 站点 card: a green dot when the site answers, red when it does not (unreachable,
- * invalid address, bad response, …), grey while it is being checked, and "暂不支持" for site types
- * this app cannot run (script sites).
- */
-@Composable
-private fun SubscriptionCard(
-    state: NetworkPageState,
-    subscription: Subscription,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val id = subscription.id
-    SharedSubscriptionCard(
-        subscription = subscription, compact = compact, modifier = modifier,
-        description = subscriptionSummary(state, subscription),
-        expanded = id in state.expandedSubscriptions,
-        remote = VodConfigParser.isRemote(subscription.address),
-        playlist = VodConfigParser.looksLikeIptv(subscription.address),
-        loading = id in state.loadingSubscriptions,
-        selecting = state.selectionMode, selected = id in state.selectedSubscriptionIds,
-        onSelect = { state.toggleSubscriptionSelection(id) },
-        onExpand = { state.toggleSubscriptionExpanded(id) },
-        onEdit = { state.openSubscriptionEdit(subscription) },
-        onUpdate = { state.loadSubscription(id, toastResult = true) },
-        onEnabled = { state.setSubscriptionEnabled(id, it) },
-        onSite = { site, on -> state.setSiteEnabled(id, site, on) },
-        onLive = { live, on -> state.setLiveEnabled(id, live, on) },
-        onPlugin = { plugin, on -> state.setPluginEnabled(id, plugin, on) },
-    )
-}
-
-@Composable
-private fun BoxScope.SiteStatusBadge(status: VodSiteStatus) {
-    if (status == VodSiteStatus.Unsupported) {
-        Text(
-            text = stringResource(R.string.network_status_unsupported),
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontSize = MiuixTheme.textStyles.footnote1.fontSize,
-            maxLines = 1,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 14.dp),
-        )
-        return
-    }
-    val description = when (status) {
-        VodSiteStatus.Available -> stringResource(R.string.network_status_connected)
-        VodSiteStatus.Unavailable -> stringResource(R.string.network_status_failed)
-        else -> null
-    }
-    val color = when (status) {
-        VodSiteStatus.Available -> Color(0xFF34C759)
-        VodSiteStatus.Unavailable -> Color(0xFFFF3B30)
-        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
-    }
-    Box(
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(top = 12.dp, end = 14.dp)
-            .size(8.dp)
-            .clip(CircleShape)
-            .background(color)
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
-    )
-}
 
 /** Lets a 站点 card expand into its VOD page (and collapse back into the card) like a network source. */
 @Composable

@@ -4,8 +4,6 @@ import androidx.compose.runtime.*
 import com.rosenii.player.KeyValueStore
 import com.rosenii.player.network.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 class SubscriptionController(
     private val store: KeyValueStore,
@@ -18,18 +16,15 @@ class SubscriptionController(
     fun disableSelected(keys: Set<NetworkKey>) {
         if (keys.isEmpty()) return
         val groups = keys.groupBy { it.id }
-        commit(entries.map { entry ->
-            val children = groups[entry.id]?.mapNotNull { it.child } ?: return@map entry
-            if (subTab == 0) entry.copy(disabledSites = entry.disabledSites + children)
-            else entry.copy(disabledLives = entry.disabledLives + children)
-        })
+        val children = keys.filter { it.child != null }.groupBy({ it.id }, { it.child!! })
+        book.disableChildren(children, live = subTab != 0)
     }
     fun deleteEntries(ids: Set<Long>) {
         ids.forEach { id ->
-            loading.remove(id)?.cancel()
-            expanded.remove(id); failures.remove(id)
+            loads.cancel(id)
+            expanded.remove(id)
         }
-        commit(entries.filterNot { it.id in ids })
+        book.remove(ids)
     }
     var tab by mutableIntStateOf(0)
     var subTab by mutableIntStateOf(0)
@@ -39,6 +34,8 @@ class SubscriptionController(
     /** Site / channel groups the user has unfolded; every group starts folded, as on Android. */
     val expandedSiteGroups = androidx.compose.runtime.mutableStateMapOf<Long, Boolean>()
     var groupSites by mutableStateOf(store.getBoolean("group_sites", false))
+    /** Type groups of the 订阅 tab that are folded; every group starts unfolded. */
+    var collapsedKinds by mutableStateOf<Set<Int>>(emptySet())
     var hideNonMedia by mutableStateOf(store.getBoolean("hide_non_media", false))
     fun persistView() {
         store.edit().putBoolean("hide_invalid", hideInvalid).putBoolean("group_sites", groupSites)
@@ -46,25 +43,25 @@ class SubscriptionController(
     }
     var chooseSource by mutableStateOf(false)
     private val key = "network_subscriptions_v1"
-    var entries by mutableStateOf(restore())
-        private set
+    private val book = SubscriptionBook(
+        object : SubscriptionRepository {
+            override fun load() = restore()
+            override fun save(list: List<Subscription>) = store.edit().putString(key, SubscriptionJson.encode(list)).apply()
+        },
+        restore(),
+    )
+    val entries: List<Subscription> get() = book.entries
     var pendingDelete by mutableStateOf<Subscription?>(null)
     var fileError by mutableStateOf(false)
     override var showSubscriptionDialog by mutableStateOf(false)
     override var editingSubscriptionId by mutableStateOf<Long?>(null)
     override var subscriptionName by mutableStateOf("")
     override var subscriptionAddress by mutableStateOf("")
-    val loading = mutableStateMapOf<Long, Job>()
-    val failures = mutableStateMapOf<Long, Boolean>()
+    val loads = SubscriptionLoads<VodConfigException.Kind>()
     val expanded = mutableStateMapOf<Long, Boolean>()
     private fun restore() = runCatching { SubscriptionJson.decode(store.getString(key, null) ?: "[]") }.getOrDefault(emptyList())
-    private fun commit(next: List<Subscription>) {
-        store.edit().putString(key, SubscriptionJson.encode(next)).apply()
-        entries = next
-    }
-    fun change(id: Long, transform: (Subscription) -> Subscription) {
-        commit(entries.map { if (it.id == id) transform(it) else it })
-    }
+    fun change(id: Long, transform: (Subscription) -> Subscription) = book.change(id, transform)
+    fun move(id: Long, targetId: Long) = book.move(id, targetId)
     fun open(entry: Subscription? = null) {
         editingSubscriptionId = entry?.id
         subscriptionName = entry?.name.orEmpty()
@@ -88,50 +85,21 @@ class SubscriptionController(
         deleteEntries(setOf(id))
         pendingDelete = null
     }
-    private val downloads = Semaphore(4)
     var collectionResult by mutableStateOf<Pair<Int, Int>?>(null)
         private set
-
-    private fun addCollection(scope: CoroutineScope, items: List<SubscriptionContent.CollectionItem>, replace: Long? = null) {
-        val existing = entries.filterNot { it.id == replace }
-        val known = existing.mapTo(hashSetOf()) { it.address }
-        var lastId = entries.maxOfOrNull { it.id } ?: 0L
-        val added = items.filter { known.add(it.address) }.map { item ->
-            val name = item.name.ifBlank { item.address.substringAfter("://").substringBefore('/').substringAfterLast('@') }
-            Subscription(++lastId, name, item.address)
-        }
-        commit(existing + added)
-        collectionResult = added.size to (items.size - added.size)
-        if (replace != null) { expanded.remove(replace); failures.remove(replace) }
-        added.forEach { reload(scope, it) }
-    }
+    private val sync = SubscriptionSync(
+        book, loads, SubscriptionLoader(fetch, resolve),
+        onCollection = { added, skipped, replaced ->
+            collectionResult = added to skipped
+            if (replaced != null) expanded.remove(replaced)
+        },
+    )
 
     fun save(scope: CoroutineScope, json: String, iptv: String, music: String) {
-        val input = subscriptionAddress.trim()
         collectionResult = null
-        val adding = editingSubscriptionId == null
-        if (adding && !SubscriptionContent.remote(input)) {
-            val items = SubscriptionContent.collection(input, null, resolve)
-            if (items.isNotEmpty()) {
-                addCollection(scope, items)
-                closeSubscriptionDialog()
-                subTab = 2
-                return
-            }
-        }
-        val name = subscriptionName.trim().ifEmpty {
-            when {
-                SubscriptionContent.remote(input) -> input.substringAfter("://").substringBefore('/').substringBefore('?').substringAfterLast('@')
-                SubscriptionContent.script(input) || "\"plugins\"" in input -> music
-                SubscriptionContent.playlist(input) -> iptv
-                else -> json
-            }
-        }
-        val entry = entryForSave(entries, name, false) ?: return
-        if (editingSubscriptionId == null) commit(entries + entry) else change(entry.id) { entry }
+        if (!sync.save(scope, this, json, iptv, music)) return
         closeSubscriptionDialog()
         subTab = 2
-        reload(scope, entry, expand = adding)
     }
     suspend fun readChannels(live: VodLive): List<LiveChannel> {
         val raw = live.raw.trim()
@@ -174,37 +142,58 @@ class SubscriptionController(
         }
     }
 
-    fun reload(scope: CoroutineScope, entry: Subscription, expand: Boolean = false) {
-        val id = entry.id
-        loading.remove(id)?.cancel()
-        failures.remove(id)
-        if (!entry.enabled) return
-        val task = scope.launch(start = CoroutineStart.LAZY) {
-            val base = entry.address.takeIf(SubscriptionContent::remote)
-            var downloading = base != null
-            try {
-                val text = if (base != null) downloads.withPermit { fetch(base) } else entry.address
-                downloading = false
-                if (expand && base != null) {
-                    val items = withContext(Dispatchers.Default) { SubscriptionContent.collection(text, base, resolve) }
-                    ensureActive()
-                    if (items.isNotEmpty()) {
-                        addCollection(scope, items, replace = id)
-                        return@launch
-                    }
-                }
-                val config = withContext(Dispatchers.Default) { SubscriptionContent.parse(text, base, resolve) }
-                ensureActive()
-                change(id) { it.withConfig(config) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                failures[id] = downloading
-            } finally {
-                if (loading[id] === coroutineContext[Job]) loading.remove(id)
-            }
-        }
-        loading[id] = task
-        task.start()
+    fun reload(scope: CoroutineScope, entry: Subscription) = sync.reload(scope, entry.id)
+    fun reload(scope: CoroutineScope, id: Long) = sync.reload(scope, id)
+}
+
+/**
+ * [SubscriptionController] behind the shared 订阅源 list. Only what a check has answered is marked: sites are not
+ * probed unless asked for.
+ */
+class ControllerListState(
+    private val model: SubscriptionController,
+    private val scope: CoroutineScope,
+) : SubscriptionListState {
+    override val subTab get() = model.subTab
+    override val entries get() = model.entries
+    override val loads get() = model.loads
+    override val selectionMode get() = model.selection.active
+    override val groupSites get() = model.groupSites
+    override fun isSiteGroupOpen(id: Long) = model.expandedSiteGroups[id] == true
+    override fun toggleSiteGroup(id: Long) { model.expandedSiteGroups[id] = !isSiteGroupOpen(id) }
+    override fun moveSubscription(id: Long, targetId: Long) = model.move(id, targetId)
+    override fun isKindFolded(ordinal: Int) = ordinal in model.collapsedKinds
+    override fun toggleSubscriptionKind(ordinal: Int) {
+        model.collapsedKinds = if (isKindFolded(ordinal)) model.collapsedKinds - ordinal else model.collapsedKinds + ordinal
     }
+    override val expandedSubscriptions: Set<Long> get() = model.expanded.filterValues { it }.keys
+    override fun toggleSubscriptionExpanded(id: Long) { model.expanded[id] = model.expanded[id] != true }
+
+    private fun key(entry: VodSiteEntry) = NetworkKey(entry.subscriptionId, entry.site.toggleId)
+    private fun key(entry: VodLiveEntry) = NetworkKey(entry.subscriptionId, entry.live.toggleId)
+    private fun SourceStatus?.mark() = when (this) {
+        SourceStatus.Connected -> VodSiteStatus.Available
+        SourceStatus.Failed -> VodSiteStatus.Unavailable
+        null -> null
+    }
+
+    override fun siteStatus(entry: VodSiteEntry) = model.siteHealth[key(entry)].mark()
+    override fun liveStatus(entry: VodLiveEntry) = model.liveHealth[key(entry)].mark()
+    override fun isSiteSelected(entry: VodSiteEntry) = key(entry) in model.selection.keys
+    override fun toggleSiteSelection(entry: VodSiteEntry) = model.selection.toggle(key(entry))
+    override fun isLiveSelected(entry: VodLiveEntry) = key(entry) in model.selection.keys
+    override fun toggleLiveSelection(entry: VodLiveEntry) = model.selection.toggle(key(entry))
+    override fun isSubscriptionSelected(id: Long) = NetworkKey(id) in model.selection.keys
+    override fun toggleSubscriptionSelection(id: Long) = model.selection.toggle(NetworkKey(id))
+
+    override fun openSubscriptionAdd() = model.open()
+    override fun openSubscriptionEdit(subscription: Subscription) = model.open(subscription)
+    override fun updateSubscription(id: Long) = model.reload(scope, id)
+    override fun setSubscriptionEnabled(id: Long, on: Boolean) {
+        model.change(id) { it.copy(enabled = on) }
+        model.reload(scope, id)
+    }
+    override fun setSiteEnabled(id: Long, site: VodSite, on: Boolean) = model.change(id) { it.withSite(site, on) }
+    override fun setLiveEnabled(id: Long, live: VodLive, on: Boolean) = model.change(id) { it.withLive(live, on) }
+    override fun setPluginEnabled(id: Long, plugin: MusicPlugin, on: Boolean) = model.change(id) { it.withPlugin(plugin, on) }
 }
