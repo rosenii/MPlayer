@@ -366,6 +366,8 @@ internal fun IosEmbyPage(state: IosAppState, source: IosNetworkSource, path: Str
         title = source.name,
         provider = provider,
         sourceId = source.id,
+        certificateTrusted = source.trustedCertSha256.isNotEmpty(),
+        onTrustCertificate = { state.network.trustCertificate(source.id, it) },
         onBack = navigation.pop,
         onOpenFolder = { itemId -> navigation.openOrReturn(Route.Remote(source.id, itemId)) },
         onPlay = { itemId, url, title, startMs, queue ->

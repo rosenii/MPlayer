@@ -1157,7 +1157,7 @@ private fun IosLibraryContent(
         onSetPrivateMany = addToPrivate,
         favoriteMusicCount = state.library.count { !it.isVideo && state.collections.isFavorite(it.fileName) },
         onOpenFavoriteMusic = onOpenFavorites,
-        listenHistoryCount = state.recents.size,
+        listenHistoryCount = state.recents.size + state.streamHistory.entries.size,
         onOpenListenHistory = onOpenHistory,
         onOpenPlaylists = onOpenPlaylists,
         embedded = embedded,

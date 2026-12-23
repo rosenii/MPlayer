@@ -139,3 +139,16 @@
 - D13 设置键名：`commonMain/platform/SettingsKeys.kt`，iOS 启动时迁移旧 `ios_` 键。音质改存与安卓相同的字符串。
 - iOS 硬编码文案：Emby 类型名改为字符串资源；删除了永远不会弹出的设置说明。
 - 仍为各端独有的键（内部缓存与一次性标记）：`ios_media_meta_v1`、`ios_network_sources_v1`、`ios_music_bound_sites_v1`、`ios_home_current_reset_v1`。
+
+## 网络播放历史（2026-12-23，未编译、未真机验证）
+
+- http(s) 网络播放写入 `stream_history`，在播放历史页显示、重播、删除；视频按“续播”设置接着播。
+- WebDAV 账号在重播时按来源地址重新查找，不写进历史。Emby 等地址自带的令牌会随地址保存（安卓同样保存完整地址）。
+- 不记录：直播、SMB / FTP、在线歌曲。站点视频的地址可能过期。首页“最近播放”仍只有本地文件。
+
+## 证书信任（2026-12-23，应用未编译、未真机验证）
+
+- WebDAV、OpenList、Emby 的 https 自签名证书可在浏览页查看并信任，指纹与安卓存在同一字段。原生部分在 `NativeTrust.swift`，证书字段解析在 `commonMain/network/CertificateDer.kt`。
+- 播放：mpv 不能按指纹放行，所以受信任服务器的链接经 `PinnedRelay.swift`（只监听 127.0.0.1，路径带随机令牌）转发，指纹仍由 `NativeTrust` 校验；其他链接 mpv 照常直连并校验。
+- 投屏中继也按指纹放行。AirPlay 直连和 FTPS 未支持；外挂字幕若另行加载，不经中继。
+- 真机重点：播放、拖动进度、暂停几分钟后继续、切后台、大文件内存占用、指纹不匹配时应播放失败。

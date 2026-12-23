@@ -90,6 +90,16 @@ class IosNetworkStore(private val store: KeyValueStore) {
     var sources by mutableStateOf(loadSources())
         private set
 
+    init {
+        applyCertificatePins(sources)
+    }
+
+    /** The user accepted this certificate for the source. */
+    fun trustCertificate(id: Long, sha256: String) {
+        sources = sources.map { if (it.id == id) it.copy(trustedCertSha256 = sha256) else it }
+        write()
+    }
+
     fun save(draft: com.rosenii.player.network.NetworkSource, editingId: Long?) {
         val id = editingId ?: generateSequence(nowMs()) { it + 1 }.first { candidate -> sources.none { it.id == candidate } }
         val source = draft.copy(id = id, address = normalizeAddress(draft.type, draft.address))
@@ -129,7 +139,10 @@ class IosNetworkStore(private val store: KeyValueStore) {
         return old
     }
 
-    private fun write() = repository.save(sources)
+    private fun write() {
+        repository.save(sources)
+        applyCertificatePins(sources)
+    }
 
     private fun readOld(): List<IosNetworkSource> =
         (store.getString(OLD_KEY, null) ?: "").lines().mapNotNull { line ->
@@ -216,9 +229,16 @@ internal suspend fun iosHttp(
     if (body != null) {
         request.setHTTPBody(body.asNsString().dataUsingEncoding(NSUTF8StringEncoding))
     }
-    val task = NSURLSession.sharedSession.dataTaskWithRequest(request) { data, response, error ->
+    val session = PlayerEngineBridge.trust?.session ?: NSURLSession.sharedSession
+    val task = session.dataTaskWithRequest(request) { data, response, error ->
         if (error != null) {
-            continuation.resumeWith(Result.failure(RuntimeException(error.localizedDescription)))
+            // -1201…-1204: the certificate is expired, untrusted, of an unknown root or not yet valid.
+            val failure = if (error.domain == NSURLErrorDomain && error.code.toInt() in -1204..-1201) {
+                RemoteException(RemoteException.Reason.Certificate, error.localizedDescription)
+            } else {
+                RuntimeException(error.localizedDescription)
+            }
+            continuation.resumeWith(Result.failure(failure))
         } else {
             val status = (response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
             // Some TVBox configurations are hidden as Base64 at the end of an image file; reading those bytes as
@@ -384,6 +404,8 @@ internal fun openListClient(source: IosNetworkSource): OpenListClient {
             val response = try {
                 iosHttp(url, "POST", headers, json)
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: RemoteException) {
                 throw e
             } catch (e: Exception) {
                 throw RemoteException(RemoteException.Reason.Network, e.message, e)

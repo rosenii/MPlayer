@@ -58,4 +58,5 @@ object PlayerEngineBridge {
     var engine: PlayerEngine? = null
     var video: PlayerVideoOutput? = null
     var cast: CastBridge? = null
+    var trust: TlsBridge? = null
 }

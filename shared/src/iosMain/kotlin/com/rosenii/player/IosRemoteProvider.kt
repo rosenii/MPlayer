@@ -7,8 +7,8 @@ import com.rosenii.player.network.WebDavResource
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * WebDAV, OpenList, SMB and FTP sources for the shared remote browser. Emby has its own pages. Uploading, new
- * folders and certificate trust are not available on iOS, so those capabilities keep their defaults.
+ * WebDAV, OpenList, SMB and FTP sources for the shared remote browser. Emby has its own pages. Uploading and new
+ * folders are not available on iOS, so those capabilities keep their defaults.
  */
 internal class IosRemoteProvider(private val source: IosNetworkSource) : RemoteBrowser {
     // One client per page, so a folder password typed here is used by the retry.
@@ -36,6 +36,8 @@ internal class IosRemoteProvider(private val source: IosNetworkSource) : RemoteB
             )
         }
     }
+
+    override suspend fun inspectCertificate() = inspectIosCertificate(source.address)
 
     override fun immediatePlaybackUrl(entry: RemoteEntry): String? = entry.url
 

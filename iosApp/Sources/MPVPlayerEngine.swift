@@ -176,6 +176,8 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
             guard let lan = LANStreams.register(request) else { listener?.onError(error: PlayerError(kind: .network, message: "Network media unavailable")); return }
             url = lan
         }
+        // A certificate the user accepted: mpv cannot check it, the relay does (tls-verify stays on for all else).
+        if media.lanRequest == nil, let relayed = PinnedRelay.shared.localURL(for: url) { url = relayed }
         // Appended one by one: setting the list as a single string would split values that contain commas
         // (browser User-Agents do).
         command(["change-list", "http-header-fields", "clr", ""])

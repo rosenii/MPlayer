@@ -228,6 +228,7 @@ fun IosRemoteBrowserScreen(
         formatSize = ::formatFileSize,
         formatDate = { dateFormat.stringFromDate(NSDate.dateWithTimeIntervalSince1970(it / 1000.0)) },
         initialPath = path,
+        onTrustCertificate = { state.network.trustCertificate(source.id, it) },
         hideNonMedia = state.network.subscriptions.hideNonMedia,
         view = state.layout.view(ViewPage.Remote),
         onViewChange = { state.updateLayout(state.layout.withView(ViewPage.Remote, it)) },

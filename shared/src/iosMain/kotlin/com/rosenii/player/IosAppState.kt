@@ -1,5 +1,7 @@
 package com.rosenii.player
 
+import com.rosenii.player.library.urlOrigin
+import com.rosenii.player.library.isReplayableStream
 import com.rosenii.player.ui.folderSiblings
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
@@ -125,6 +127,24 @@ class IosAppState(
     var recents by mutableStateOf(localRecents.read())
         private set
 
+    /** Played network addresses, for the Play history page. Imported files stay in [localRecents]. */
+    internal val streamHistory = PlaybackHistory(store, storeKey = "stream_history")
+
+    private fun PlayerItem.streamAddress(): String? = url.takeIf {
+        localFileName == null &&
+            isReplayableStream(it, live != null, lanRequest != null, metaKey != null || pluginLyric != null || resolve != null)
+    }
+
+    /** A queue item for an address from [streamHistory]; a WebDAV account is looked up again, never stored there. */
+    internal fun historyTrack(url: String, title: String, isVideo: Boolean, artist: String?): PlayerItem {
+        val track = remoteIosTrack(url, title, isVideo, artist)
+        val source = network.sources.firstOrNull {
+            it.type == IosNetworkType.WebDav && (it.username.isNotEmpty() || it.password.isNotEmpty()) &&
+                urlOrigin(it.address) == urlOrigin(url)
+        } ?: return track
+        return track.copy(headers = listOf("Authorization: " + basicAuth(source.username, source.password)))
+    }
+
     /** Which list the Media tab shows. */
     var browseKind by mutableStateOf(LibraryKind.Videos)
 
@@ -174,6 +194,22 @@ class IosAppState(
                 localRecents.record(name, positionMs, durationMs, nowMs(), LocalMediaTypes.isVideo(name) == true)
                 recents = localRecents.read()
             }
+            val address = track.streamAddress()
+            // As above: 0 comes before the saved position has been sought.
+            if (address != null && positionMs > 0L) {
+                val finished = durationMs > 0L && positionMs >= durationMs - 3_000L
+                streamHistory.record(
+                    RecentPlay(
+                        uri = address,
+                        title = track.title,
+                        isVideo = track.isVideo,
+                        durationMs = durationMs.coerceAtLeast(0L),
+                        positionMs = if (finished) 0L else positionMs,
+                        updatedAt = nowMs(),
+                        artist = track.artist,
+                    ),
+                )
+            }
         }
         playback.onListen = { track, durationMs ->
             val name = track.localFileName
@@ -181,6 +217,7 @@ class IosAppState(
                 localRecents.addListen(name, nowMs())
                 recents = localRecents.read()
             }
+            track.streamAddress()?.let { streamHistory.addValidListen(it, track.title, track.artist, nowMs()) }
         }
     }
 

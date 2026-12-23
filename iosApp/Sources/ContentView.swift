@@ -7,6 +7,7 @@ struct ComposeView: UIViewControllerRepresentable {
         PlayerEngineBridge.shared.engine = MPVPlayerEngine.sharedInstance
         PlayerEngineBridge.shared.video = MPVPlayerEngine.sharedInstance
         PlayerEngineBridge.shared.cast = NativeCast.shared
+        PlayerEngineBridge.shared.trust = NativeTrust.shared
         return MainViewControllerKt.MainViewController()
     }
 

@@ -1,5 +1,7 @@
 package com.rosenii.player
 
+import com.rosenii.player.player.PlayerItem
+import com.rosenii.player.library.toListenRecord
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -79,7 +81,7 @@ fun IosFavoritesScreen(
     )
 }
 
-/** The shared play history page. iOS records imported files only, so streams are not listed. */
+/** The shared play history page: imported files and the network addresses that can be opened again. */
 @Composable
 fun IosHistoryScreen(
     state: IosAppState,
@@ -88,7 +90,9 @@ fun IosHistoryScreen(
 ) {
     val byPath = state.library.associateBy { it.path }
     val byName = state.library.associateBy { it.fileName }
-    val records = state.recents.mapNotNull { recent ->
+    val streams = state.streamHistory.entries
+    val streamByUrl = streams.associateBy { it.uri }
+    val localRecords = state.recents.mapNotNull { recent ->
         val media = byName[recent.fileName] ?: return@mapNotNull null
         ListenRecord(
             uri = media.path,
@@ -100,10 +104,31 @@ fun IosHistoryScreen(
         )
     }
 
+    val records = localRecords + streams.map { it.toListenRecord() }
+
+    fun queueItem(entry: MediaEntry): PlayerItem? =
+        byPath[entry.uri]?.toIosTrack()
+            ?: streamByUrl[entry.uri]?.let { state.historyTrack(it.uri, it.title, it.isVideo, it.artist) }
+
     fun play(start: MediaEntry, queue: List<MediaEntry>) {
-        val media = byPath[start.uri] ?: return
-        val position = state.recents.firstOrNull { it.fileName == media.fileName }?.positionMs ?: 0L
-        state.open(media, queue.mapNotNull { byPath[it.uri] }, explicitStartMs = position)
+        val media = byPath[start.uri]
+        // A queue of files only keeps the library's own handling (folder siblings for videos, start speed).
+        if (media != null && queue.all { it.uri in byPath }) {
+            val position = state.recents.firstOrNull { it.fileName == media.fileName }?.positionMs ?: 0L
+            state.open(media, queue.mapNotNull { byPath[it.uri] }, explicitStartMs = position)
+        } else {
+            val items = queue.ifEmpty { listOf(start) }.mapNotNull { entry -> queueItem(entry)?.let { entry.uri to it } }
+            val index = items.indexOfFirst { it.first == start.uri }
+            if (index < 0) return
+            val position = if (media != null) {
+                state.recents.firstOrNull { it.fileName == media.fileName }?.positionMs ?: 0L
+            } else {
+                streamByUrl[start.uri]?.positionMs ?: 0L
+            }
+            // Only videos resume; music starts from the beginning.
+            val resume = items[index].second.isVideo && state.playbackSettings.resumePlayback
+            state.playQueue(items.map { it.second }, index, if (resume) position else 0L)
+        }
         onOpenPlayer()
     }
 
@@ -117,12 +142,14 @@ fun IosHistoryScreen(
         onPlay = { entry -> play(entry, emptyList()) },
         onPlayMusicQueue = { queue, start -> play(start, queue) },
         onRemove = { uri ->
+            state.streamHistory.remove(uri)
             byPath[uri]?.let {
                 state.localRecents.remove(it.fileName)
                 state.updateRecents()
             }
         },
         onClear = { video ->
+            state.streamHistory.clear(video)
             state.localRecents.clearWhere { recent ->
                 val isVideo = byName[recent.fileName]?.isVideo ?: (LocalMediaTypes.isVideo(recent.fileName) == true)
                 isVideo == video

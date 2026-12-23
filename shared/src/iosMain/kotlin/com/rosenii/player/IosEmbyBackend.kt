@@ -31,6 +31,8 @@ private val IosEmbyHttp = EmbyHttp { url, json, headers ->
         }
     } catch (e: CancellationException) {
         throw e
+    } catch (e: RemoteException) {
+        throw e
     } catch (e: Exception) {
         throw RemoteException(RemoteException.Reason.Network, e.message, e)
     }
@@ -38,7 +40,7 @@ private val IosEmbyHttp = EmbyHttp { url, json, headers ->
 }
 
 /** The iOS side of [EmbyClient]: NSURLSession, an image cache on disk, and the token in the stream URL. */
-class IosEmbyBackend(source: IosNetworkSource) : EmbyClient(
+class IosEmbyBackend(private val source: IosNetworkSource) : EmbyClient(
     base = normalizeEmbyAddress(source.address),
     username = source.username,
     password = source.password,
@@ -48,7 +50,7 @@ class IosEmbyBackend(source: IosNetworkSource) : EmbyClient(
     deviceId = "mplayer-ios",
     http = IosEmbyHttp,
 ) {
-    override suspend fun inspectCertificate(): ServerCertificate? = null
+    override suspend fun inspectCertificate(): ServerCertificate? = inspectIosCertificate(source.address)
 
     override val pagedChildren: Boolean get() = true
 
