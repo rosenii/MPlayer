@@ -1,5 +1,6 @@
 package com.rosenii.player
 
+import com.rosenii.player.ui.folderSiblings
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
 import androidx.compose.runtime.Stable
@@ -238,9 +239,24 @@ class IosAppState(
             playbackSettings.resumePlayback -> saved
             else -> 0L
         }
+        val isVideo = queueClean.getOrNull(index)?.toIosTrack()?.isVideo == true
         audioOnly = false
-        playback.setSpeed(startSpeed(queueClean.getOrNull(index)?.toIosTrack()?.isVideo == true))
-        playback.playQueue(queueClean.map { it.toIosTrack() }, index, startMs)
+        playback.setSpeed(startSpeed(isVideo))
+        // Remembered positions are for video only: music always starts from the beginning, as on Android.
+        playback.playQueue(queueClean.map { it.toIosTrack() }, index, if (isVideo) startMs else 0L)
+    }
+
+    /**
+     * A tapped library item: a video plays among the videos of its folder (Android's localVideoPlaylist), whatever
+     * list it was tapped in; a song plays in [musicQueue]. "Play all" and playlists keep their own queue via [play].
+     */
+    fun open(media: LocalMedia, musicQueue: List<LocalMedia> = emptyList(), explicitStartMs: Long? = null) {
+        val queue = if (media.isVideo) {
+            folderSiblings(library.filter { it.isVideo }, media, { it.folder }, { it.fileName })
+        } else {
+            musicQueue
+        }
+        play(media, queue, explicitStartMs)
     }
 
     private fun startSpeed(isVideo: Boolean): Float =

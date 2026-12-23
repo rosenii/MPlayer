@@ -156,12 +156,12 @@ private fun createIosPlayer(): PlayerController {
         center.previousTrackCommand to player::previous,
     ).forEach { (command, action) ->
         command.addTargetWithHandler { _ ->
-            action()
+            if (!IosCastSession.airPlaying) action()
             MPRemoteCommandHandlerStatusSuccess
         }
     }
     center.changePlaybackPositionCommand.addTargetWithHandler { event ->
-        (event as? MPChangePlaybackPositionCommandEvent)?.let { player.seekToMs((it.positionTime * 1000.0).toLong()) }
+        (event as? MPChangePlaybackPositionCommandEvent)?.takeUnless { IosCastSession.airPlaying }?.let { player.seekToMs((it.positionTime * 1000.0).toLong()) }
         MPRemoteCommandHandlerStatusSuccess
     }
     return player

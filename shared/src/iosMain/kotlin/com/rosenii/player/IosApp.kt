@@ -388,7 +388,6 @@ fun IosApp() {
                             state = state,
                             onBack = popRoute,
                             onOpenPlayer = { openRoute(Route.Player) },
-                            onMore = { actionTarget = it },
                             onOpenEmby = { sourceId, itemId -> openRoute(Route.EmbyDetail(sourceId, itemId)) },
                             onOpenVod = { site, itemId -> openRoute(Route.Vod(site, itemId)) },
                         )
@@ -398,7 +397,6 @@ fun IosApp() {
                             state = state,
                             onBack = popRoute,
                             onOpenPlayer = { openRoute(Route.Player) },
-                            onMore = { actionTarget = it },
                         )
                     }
                     entry<Route.Playlists>(transition = NavTransitions.Expansion) {
@@ -767,7 +765,7 @@ private fun IosMainShell(
                                 onOpenLibrary = onOpenLibrary,
                                 onPlayRecent = { recent ->
                                     state.library.firstOrNull { it.path == recent.uri }?.let { media ->
-                                        state.play(media, explicitStartMs = recent.positionMs)
+                                        state.open(media, explicitStartMs = recent.positionMs)
                                         onOpenPlayer()
                                     }
                                 },
@@ -779,7 +777,7 @@ private fun IosMainShell(
                                 },
                                 onPlayMedia = { entry ->
                                     state.library.firstOrNull { it.path == entry.uri }?.let { media ->
-                                        state.play(media)
+                                        state.open(media)
                                         onOpenPlayer()
                                     }
                                 },
@@ -790,7 +788,7 @@ private fun IosMainShell(
                                     } else if (favorite.kind == FavoriteKind.EmbyTitle) {
                                         onOpenEmbyTitle(favorite.sourceId, favorite.target)
                                     } else state.library.firstOrNull { it.path == favorite.target }?.let { media ->
-                                        state.play(media)
+                                        state.open(media)
                                         onOpenPlayer()
                                     } ?: if (favorite.isFolder) onOpenLibrary(LibraryKind.Folders) else Unit
                                 },
@@ -936,7 +934,7 @@ private fun IosMainShell(
                 state.library.firstOrNull { it.path == entry.uri }?.let { media ->
                     focusManager.clearFocus()
                     keyboardController?.hide()
-                    state.play(media, searchLibrary.search(query).mapNotNull { found -> state.library.firstOrNull { it.path == found.uri } })
+                    state.open(media, searchLibrary.search(query).mapNotNull { found -> state.library.firstOrNull { it.path == found.uri } })
                     onOpenPlayer()
                 }
             }
@@ -1013,7 +1011,7 @@ private fun IosLibraryContent(
                     onPlayLocal = { entry ->
                         mediaOf(entry)?.let { local ->
                             close()
-                            state.play(local, scoped.search(query).mapNotNull(mediaOf))
+                            state.open(local, scoped.search(query).mapNotNull(mediaOf))
                             onOpenPlayer()
                         }
                     },
@@ -1023,7 +1021,7 @@ private fun IosLibraryContent(
                 LocalSearchResults(query, resultsState, state.layout.layoutFor(viewPage), scoped, true) { entry ->
                     mediaOf(entry)?.let { local ->
                         close()
-                        state.play(local, scoped.search(query).mapNotNull(mediaOf))
+                        state.open(local, scoped.search(query).mapNotNull(mediaOf))
                         onOpenPlayer()
                     }
                 }
@@ -1051,7 +1049,7 @@ private fun IosLibraryContent(
         onOpenFolder = onOpenFolder,
         onPlay = { entry ->
             mediaOf(entry)?.let { media ->
-                state.play(media)
+                state.open(media)
                 onOpenPlayer()
             }
         },

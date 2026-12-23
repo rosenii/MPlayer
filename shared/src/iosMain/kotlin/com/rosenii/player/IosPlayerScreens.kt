@@ -1,5 +1,9 @@
 package com.rosenii.player
 
+import androidx.compose.foundation.layout.width
+import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
+import top.yukonga.miuix.kmp.icon.symbol.ScreenCasting
+import com.rosenii.player.ui.ControlButton
 import com.rosenii.player.ui.VideoTitleRow
 import com.rosenii.player.ui.VideoTopActions
 import com.rosenii.player.ui.PlaylistSideButton
@@ -295,10 +299,11 @@ fun IosPlayerScreen(
         }
     }
 
-    DisposableEffect(track.id, state.playbackSettings.keepScreenOn, state.audioOnly) {
-        val keepOn = track.isVideo && !state.audioOnly && state.playbackSettings.keepScreenOn
+    DisposableEffect(track.id, state.playbackSettings.keepScreenOn, state.audioOnly, IosCastSession.relaying) {
+        // A renderer fetching from this phone needs it awake: a locked phone suspends the app.
+        val keepOn = IosCastSession.relaying || (track.isVideo && !state.audioOnly && state.playbackSettings.keepScreenOn)
         UIApplication.sharedApplication.idleTimerDisabled = keepOn
-        onDispose { UIApplication.sharedApplication.idleTimerDisabled = false }
+        onDispose { UIApplication.sharedApplication.idleTimerDisabled = IosCastSession.relaying }
     }
 
     val musicLayout = !track.isVideo || state.audioOnly
@@ -844,11 +849,15 @@ private fun IosVideoPlayerContent(
     var controlsVisible by remember { mutableStateOf(true) }
     LaunchedEffect(track.id) { controlsVisible = true }
     var showVolume by remember(track.id) { mutableStateOf(false) }
+    var showCast by remember { mutableStateOf(false) }
+    val castLabel = stringResource(Res.string.cast_title)
+    val pipLabel = stringResource(Res.string.player_pip)
+    val pipFailed = stringResource(Res.string.ios_pip_failed)
     // Bumped by every touch on a control, to restart the auto-hide timer.
     var interaction by remember { mutableStateOf(0) }
     val isPlaying = playback.status == PlayStatus.Playing
-    LaunchedEffect(controlsVisible, isPlaying, interaction, menuOpen, showVolume, scrubbing) {
-        if (controlsVisible && isPlaying && !menuOpen && !showVolume && scrubbing == null) {
+    LaunchedEffect(controlsVisible, isPlaying, interaction, menuOpen, showVolume, scrubbing, showCast) {
+        if (controlsVisible && isPlaying && !menuOpen && !showCast && !showVolume && scrubbing == null) {
             delay(4_000L)
             controlsVisible = false
         }
@@ -1008,6 +1017,17 @@ private fun IosVideoPlayerContent(
                 }
             },
             actions = {
+                ControlButton(
+                    solid = false,
+                    icon = MiuixIcons.Symbol.ScreenCasting,
+                    description = castLabel,
+                    backdrop = null,
+                    onClick = {
+                        interaction++
+                        showCast = true
+                    },
+                )
+                Spacer(Modifier.width(8.dp))
                 VideoTopActions(
                     backdrop = null,
                     solid = false,
@@ -1065,6 +1085,28 @@ private fun IosVideoPlayerContent(
                         rotated = !landscape
                         PlayerEngineBridge.video?.setLandscape(!landscape)
                     },
+                    trailing = {
+                        val video = PlayerEngineBridge.video
+                        if (video != null && video.pictureInPictureSupported()) {
+                            Spacer(Modifier.width(8.dp))
+                            ControlButton(
+                                solid = false,
+                                icon = MiuixIcons.Symbol.SmallWindow,
+                                description = pipLabel,
+                                backdrop = null,
+                                onClick = {
+                                    interaction++
+                                    video.startPictureInPicture(
+                                        object : PictureInPictureListener {
+                                            override fun onFailed() {
+                                                state.toast = IosToast(pipFailed)
+                                            }
+                                        },
+                                    )
+                                },
+                            )
+                        }
+                    },
                 )
             },
             overlay = {
@@ -1078,6 +1120,7 @@ private fun IosVideoPlayerContent(
             skipOutroLabel = if (canSkipOutro) skipOutroLabel else null,
             onSkipOutro = if (canSkipOutro) ({ playback.seekToMs(playback.durationMs) }) else null,
         )
+        IosCastSheet(state, track, playback, showCast) { showCast = false }
         gestureState.hud?.let { current ->
             GestureHudPill(
                 hud = current,

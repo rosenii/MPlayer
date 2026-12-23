@@ -16,9 +16,46 @@ interface PlayerVideoOutput {
     fun setProperties(properties: Map<String, String>)
     /** Runs [source] as the only user shader over the picture, or none when null. */
     fun setShader(source: String?)
+    fun pictureInPictureSupported(): Boolean
+    /** Moves the picture into the system's floating window; [listener] hears if that is not possible. */
+    fun startPictureInPicture(listener: PictureInPictureListener)
+}
+
+interface PictureInPictureListener {
+    fun onFailed()
+}
+
+interface CastSearchListener {
+    /** The description address of a device that answered. */
+    fun onLocation(location: String)
+    fun onDone()
+}
+
+/** The parts of casting that need sockets or UIKit; the DLNA protocol itself is shared. */
+interface CastBridge {
+    fun search(listener: CastSearchListener)
+    fun cancelSearch()
+    /** Serves a file, or relays a link with [headers], on the local network; returns the address or null. */
+    fun publishFile(path: String, mime: String): String?
+    fun publishRemote(url: String, headers: List<String>, mime: String): String?
+    fun stopServing()
+    /** The system share sheet for [address] (a link or a file path). */
+    fun share(address: String)
+    /**
+     * Plays [address] (a link or a file path) in the system player, whose AirPlay button sends it to a TV. mpv's
+     * picture cannot be sent that way, so only what AVPlayer can open works (MP4, MOV, HLS).
+     */
+    fun airPlay(address: String, positionMs: Long, listener: AirPlayListener)
+}
+
+interface AirPlayListener {
+    /** The system player was closed at [positionMs]. */
+    fun onClosed(positionMs: Long)
+    fun onUnsupported()
 }
 
 object PlayerEngineBridge {
     var engine: PlayerEngine? = null
     var video: PlayerVideoOutput? = null
+    var cast: CastBridge? = null
 }

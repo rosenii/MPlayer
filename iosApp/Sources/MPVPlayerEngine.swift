@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import Libmpv
 import UIKit
 import shared
@@ -39,6 +40,7 @@ private final class MPVVideoView: UIView {
         // Bounds and position rather than frame: the layer may carry a zoom transform.
         metalLayer.bounds = CGRect(origin: .zero, size: bounds.size)
         metalLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        layer.sublayers?.filter { $0 is AVSampleBufferDisplayLayer }.forEach { $0.frame = bounds }
         CATransaction.commit()
     }
 }
@@ -58,6 +60,7 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
     private var lastPositionMs: Int64 = -1000     // events queue only
     private var lastBufferedMs: Int64 = -1        // events queue only
     private var videoSuspended = false
+    private var pip: PictureInPictureSession?
 
     private override init() {
         super.init()
@@ -138,6 +141,31 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
         if let previous { try? FileManager.default.removeItem(at: previous) }
     }
 
+    // MARK: - Picture in picture
+
+    func pictureInPictureSupported() -> Bool { AVPictureInPictureController.isPictureInPictureSupported() }
+
+    func startPictureInPicture(listener: PictureInPictureListener) {
+        guard pip == nil else { return }
+        guard let mpv, let width = int("video-params/dw"), let height = int("video-params/dh"), width > 0, height > 0 else {
+            listener.onFailed()
+            return
+        }
+        let session = PictureInPictureSession(mpv: mpv, host: view, videoWidth: Int(width), videoHeight: Int(height))
+        session.onEnd = { [weak self] failed in
+            guard let self else { return }
+            self.pip = nil
+            if failed { listener.onFailed() }
+            // Closed while the app was away: the GPU output must not render there.
+            if UIApplication.shared.applicationState == .background { self.enteredBackground() }
+        }
+        pip = session
+        if !session.start() {
+            pip = nil
+            listener.onFailed()
+        }
+    }
+
     // MARK: - PlayerEngine
 
     func load(media: PlayerMedia) {
@@ -164,6 +192,7 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
 
     func stop() {
         currentEntry = -1
+        pip?.end()
         LANStreams.clear()
         if mpv != nil { command(["stop"]) }
     }
@@ -343,7 +372,8 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
 
     // Metal must not render in the background: drop the video track there and keep the audio.
     @objc private func enteredBackground() {
-        guard mpv != nil, string("vid") != "no" else { return }
+        // Picture in picture renders on the CPU and keeps its video track.
+        guard mpv != nil, pip == nil, string("vid") != "no" else { return }
         videoSuspended = true
         set("vid", "no")
     }

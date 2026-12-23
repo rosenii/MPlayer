@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import com.rosenii.player.network.NaturalNameComparator
 import androidx.compose.runtime.Immutable
 
 /** One row of the video player's playlist. [key] is unique inside its list (a URI, a path or an item id). */
@@ -53,3 +54,7 @@ fun VideoPlaylist.randomOther(): PlaylistEntry? {
     val index = currentIndex
     return entries.filterIndexed { i, _ -> i != index }.randomOrNull()
 }
+
+/** The videos sharing [current]'s folder, in natural file-name order: what a tapped library video plays among. */
+fun <T> folderSiblings(videos: List<T>, current: T, folder: (T) -> String, fileName: (T) -> String): List<T> =
+    videos.filter { folder(it) == folder(current) }.sortedWith(compareBy(NaturalNameComparator) { fileName(it) })

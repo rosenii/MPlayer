@@ -36,16 +36,16 @@ fun IosFavoritesScreen(
     state: IosAppState,
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
-    onMore: (LocalMedia) -> Unit,
     onOpenEmby: (sourceId: Long, itemId: String) -> Unit,
     onOpenVod: (site: String, itemId: String) -> Unit,
 ) {
     val byPath = state.library.associateBy { it.path }
     val favorites = state.sharedFavorites().filter { it.kind != FavoriteKind.LocalMedia || it.target in byPath }
 
-    fun play(start: FavoriteItem, queue: List<FavoriteItem>) {
+    // As on Android: a video brings the other videos of its folder, a song of the Music tab the favorites' queue.
+    fun play(start: FavoriteItem, queue: List<FavoriteItem> = emptyList()) {
         val media = byPath[start.target] ?: return
-        state.play(media, queue.mapNotNull { byPath[it.target] })
+        state.open(media, queue.mapNotNull { byPath[it.target] })
         onOpenPlayer()
     }
 
@@ -61,7 +61,7 @@ fun IosFavoritesScreen(
             } else if (item.kind == FavoriteKind.VodTitle) {
                 onOpenVod(item.siteKey, item.target)
             } else {
-                play(item, favorites.filter { it.kind == FavoriteKind.LocalMedia && it.isVideo == item.isVideo })
+                play(item)
             }
         },
         onPlayMusicQueue = { queue, start -> play(start, queue) },
@@ -76,11 +76,6 @@ fun IosFavoritesScreen(
         },
         showFolders = false,
         showMusicSubTabs = false,
-        onManage = { item ->
-            val media = if (item.kind == FavoriteKind.LocalMedia) byPath[item.target] else null
-            media?.let(onMore)
-            media != null
-        },
     )
 }
 
@@ -90,7 +85,6 @@ fun IosHistoryScreen(
     state: IosAppState,
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
-    onMore: (LocalMedia) -> Unit,
 ) {
     val byPath = state.library.associateBy { it.path }
     val byName = state.library.associateBy { it.fileName }
@@ -109,23 +103,18 @@ fun IosHistoryScreen(
     fun play(start: MediaEntry, queue: List<MediaEntry>) {
         val media = byPath[start.uri] ?: return
         val position = state.recents.firstOrNull { it.fileName == media.fileName }?.positionMs ?: 0L
-        state.play(media, queue.mapNotNull { byPath[it.uri] }, explicitStartMs = position)
+        state.open(media, queue.mapNotNull { byPath[it.uri] }, explicitStartMs = position)
         onOpenPlayer()
     }
 
-    val library = state.toSharedLibrary()
     ListenHistoryScreen(
         records = records,
-        library = library,
+        library = state.toSharedLibrary(),
         fileLayout = state.layout.layoutFor(ViewPage.ListenHistory),
         view = state.layout.listenHistoryView,
         onViewChange = { state.updateLayout(state.layout.withView(ViewPage.ListenHistory, it)) },
         onBack = onBack,
-        onPlay = { entry ->
-            val videos = records.filter { it.isVideo }.sortedByDescending { it.lastOpenedAt }
-                .mapNotNull { record -> library.videos.firstOrNull { it.uri == record.uri } }
-            play(entry, videos)
-        },
+        onPlay = { entry -> play(entry, emptyList()) },
         onPlayMusicQueue = { queue, start -> play(start, queue) },
         onRemove = { uri ->
             byPath[uri]?.let {
@@ -139,11 +128,6 @@ fun IosHistoryScreen(
                 isVideo == video
             }
             state.updateRecents()
-        },
-        onManage = { entry ->
-            val media = byPath[entry.uri]
-            media?.let(onMore)
-            media != null
         },
     )
 }

@@ -82,6 +82,10 @@ class PlayerController(
 
     val currentTrack: PlayerItem? get() = queue.getOrNull(currentIndex)
 
+    /** The address last handed to the engine: a lazy item's own [PlayerItem.url] is only a placeholder. */
+    var loadedAddress: String? = null
+        private set
+
     /** Audio and subtitle tracks of the open file. */
     var tracks by mutableStateOf<List<PlayerTrack>>(emptyList())
         private set
@@ -245,6 +249,7 @@ class PlayerController(
         engine.setSpeed(speed)
         engine.setVolume(volume)
         val address = resolvedUrl ?: track.url
+        loadedAddress = address
         engine.load(
             PlayerMedia(
                 url = track.localPath ?: address,

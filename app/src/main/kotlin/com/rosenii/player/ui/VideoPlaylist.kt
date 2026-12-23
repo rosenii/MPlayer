@@ -5,7 +5,6 @@ import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.network.EmbyBackend
 import com.rosenii.player.network.EmbyItem
 import com.rosenii.player.network.EmbyProvider
-import com.rosenii.player.network.NaturalNameComparator
 import com.rosenii.player.network.RemoteEntry
 import com.rosenii.player.network.RemoteMediaKind
 import com.rosenii.player.network.RemoteProvider
@@ -14,9 +13,7 @@ import com.rosenii.player.network.mediaKind
 /** The other videos of the folder a library video lives in; null when it is alone there. */
 fun localVideoPlaylist(library: MediaLibrary, uri: String, history: PlaybackHistory): VideoPlaylist? {
     val current = library.videos.firstOrNull { it.uri == uri } ?: return null
-    val siblings = library.videos
-        .filter { it.folderPath == current.folderPath }
-        .sortedWith(compareBy(NaturalNameComparator) { it.fileName })
+    val siblings = folderSiblings(library.videos, current, { it.folderPath }, { it.fileName })
     if (siblings.size < 2) return null
     val byUri = siblings.associateBy { it.uri }
     return VideoPlaylist(
