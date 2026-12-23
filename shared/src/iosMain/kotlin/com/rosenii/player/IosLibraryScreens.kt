@@ -38,11 +38,12 @@ fun IosFavoritesScreen(
     onOpenPlayer: () -> Unit,
     onMore: (LocalMedia) -> Unit,
     onOpenEmby: (sourceId: Long, itemId: String) -> Unit,
+    onOpenVod: (site: String, itemId: String) -> Unit,
 ) {
     val byPath = state.library.associateBy { it.path }
     val favorites = IosEmbyFavorites.items.map {
         FavoriteItem(kind = FavoriteKind.EmbyTitle, name = it.name, target = it.itemId, sourceId = it.sourceId, isVideo = true)
-    } + state.sharedFavorites().filter { it.target in byPath }
+    } + state.sharedFavorites().filter { it.kind == FavoriteKind.VodTitle || it.target in byPath }
 
     fun play(start: FavoriteItem, queue: List<FavoriteItem>) {
         val media = byPath[start.target] ?: return
@@ -59,13 +60,17 @@ fun IosFavoritesScreen(
         onOpenFavorite = { item ->
             if (item.kind == FavoriteKind.EmbyTitle) {
                 onOpenEmby(item.sourceId, item.target)
+            } else if (item.kind == FavoriteKind.VodTitle) {
+                onOpenVod(item.siteKey, item.target)
             } else {
                 play(item, favorites.filter { it.kind == FavoriteKind.LocalMedia && it.isVideo == item.isVideo })
             }
         },
         onPlayMusicQueue = { queue, start -> play(start, queue) },
         onSetFavorite = { item, favorite ->
-            if (item.kind == FavoriteKind.EmbyTitle) {
+            if (item.kind == FavoriteKind.VodTitle) {
+                state.collections.setItem(item, favorite)
+            } else if (item.kind == FavoriteKind.EmbyTitle) {
                 if (IosEmbyFavorites.contains(item.sourceId, item.target) != favorite) {
                     IosEmbyFavorites.toggle(item.sourceId, item.target, item.name)
                 }

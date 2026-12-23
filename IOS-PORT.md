@@ -23,10 +23,25 @@
 - 视频/音乐页：iOS 媒体页绑定共享库页的排序/视图菜单、搜索、更多菜单、设为首页、音乐悬浮栏和歌单入口。
 - 设置：`SharedSettingsPage` 增加 `SettingsCapabilities`，iOS 不再显示 Media3、渲染器、画中画、手势、字幕样式、音频输出、调试日志、缓存下载、蜘蛛弹窗、自定义 DNS、隐私空间等 Android-only 行；M Pro 改为独立路由，避免与主壳“设置”标题双顶栏重叠；Pro 功能列表同步裁剪。
 - 网络与订阅：网络源“添加/更多”弹出菜单提升到 `ShellHost` 根层，避免被页面内容背景遮挡；完整订阅解析（注释/尾逗号、隐藏 Base64、仓库、单站点、插件数组/脚本、IPTV 判定）放入共享 `SubscriptionContent`，iOS 下载补 User-Agent、8 MB 限制和二进制响应的 Latin-1 兜底。
-- Emby/VOD/IPTV：VOD 站点和 IPTV 列表改为独立路由页；IPTV 按分组列出频道并带线路信息，VOD 复用共享 `CmsBrowser`；Emby 首页增加“继续观看”（带观看进度），条目补充类型/年份/简介展示，Emby 页面支持按关键字搜索；新增 Emby 独立详情页（概览、进度、播放、季/集列表），并接通章节片头片尾标记与播放进度回传。
+- Emby/VOD/IPTV：VOD 站点和 IPTV 列表改为独立路由页；IPTV 按分组列出频道并带线路信息，VOD 复用共享 `CmsBrowser`（这两项已被下文「VOD / IPTV 对齐」替换）；Emby 首页增加“继续观看”（带观看进度），条目补充类型/年份/简介展示，Emby 页面支持按关键字搜索；新增 Emby 独立详情页（概览、进度、播放、季/集列表），并接通章节片头片尾标记与播放进度回传。
 - 音乐页网络搜索：iOS 音乐页重新显示“绑定音乐站点”“添加音源订阅”菜单；新增共享 `MusicSiteBindSheet`，iOS 音乐搜索在本地结果下合并已绑定站点的 VOD 搜索与已启用 MusicFree 插件的音源搜索，点击即解析播放。
 - 音乐播放器：新增共享 `SharedMusicPlayerContent`（封面 + 歌词、进度条、共享传输按钮，以及队列/睡眠/播放模式/信息底部按钮），iOS 音乐页已改用该共享布局；Android 独有的系统音量、音质切换等仍只保留在 Android。
 - 当前仅剩编译/真机验证：按要求未在本地执行构建，iOS 需要在 macOS 或 CI 上编译并跑真机回归。
+
+### VOD / IPTV 对齐（未编译验证）
+
+- `VodProvider`、`IptvProvider` 移入 `shared/commonMain`，平台差异经 `SourcePlatform` 注入（`AndroidSourcePlatform` / `IosSourcePlatform`）。
+- `EmbyBrowseScreen` 移入 `shared`，两端的 VOD、IPTV 页面共用（Android 的 Emby 页面也走它）；删除 `CmsBrowser`、`IosVodScreen`、`IosIptvScreen`。
+- iOS 差异：不支持 TVBox JAR（type 3）；请求头经 `PlayerItem.headers` / `PlayerController.urlHeaders` 交给 MPV，逐条 `change-list` 追加；浏览缓存只在内存。
+- iOS 尚缺：状态栏图标深浅色。
+- iOS 旧订阅需要刷新一次，才能带上配置里的 `parses` 解析接口。
+
+### 网页嗅探、VOD 收藏、续播、聚合首页（未编译验证）
+
+- 嗅探规则（`WebRules`、`AdHosts`、`SniffRules`）和聚合卡片移入 `commonMain`；iOS 用 `IosWebSniffer`（WKWebView 注入脚本上报请求），不能像安卓那样拦截请求，也不向播放器传 Cookie。
+- VOD 收藏与安卓共用 `vodFavorite` 和 `FavoritesStore`；iOS 收藏项暂无海报。
+- VOD 续播用共享 `PlaybackHistory`（独立存储键 `vod_resume`），按站点和条目 id 记忆。
+- 聚合：订阅源页的聚合卡片、站点首页「设为应用首页」、聚合首页。内嵌首页此前闪退过，需重点真机验证。
 
 ### 启动闪退修复
 

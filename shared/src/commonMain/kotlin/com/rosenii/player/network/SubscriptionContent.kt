@@ -218,18 +218,26 @@ object SubscriptionContent {
         defaultType: Int,
         base: String?,
         resolve: (String, String) -> String,
+        parses: JsonArray? = null,
     ): VodSite? {
         val apiRaw = o.field("api")
         if (apiRaw.isBlank()) return null
         val type = o.int("type", defaultType)
         val api = if (type == 3) apiRaw else absoluteUrl(apiRaw, base, resolve)
         val name = o.field("name").ifBlank { o.field("key") }.ifBlank { hostOf(api) ?: return null }
+        // As on Android: relative `ext` files are made absolute, and the configuration's `parses` travel with each
+        // site so that it can resolve web-page play links.
+        val extra = HashMap<String, kotlinx.serialization.json.JsonElement>(o)
+        (o["ext"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?.takeIf { it.startsWith("./") || it.startsWith("../") }
+            ?.let { extra["ext"] = JsonPrimitive(absoluteUrl(it, base, resolve)) }
+        if (parses != null && VOD_PARSES_KEY !in extra) extra[VOD_PARSES_KEY] = parses
         return VodSite(
             key = o.field("key").ifBlank { name },
             name = name,
             type = type,
             api = api,
-            raw = o.toString(),
+            raw = JsonObject(extra).toString(),
         )
     }
 
@@ -246,10 +254,10 @@ object SubscriptionContent {
         }
         val sites = ArrayList<VodSite>()
         sitesArray?.filterIsInstance<JsonObject>()?.forEach { o ->
-            siteFrom(o, 0, base, resolve)?.let(sites::add)
+            siteFrom(o, 0, base, resolve, this["parses"] as? JsonArray)?.let(sites::add)
         }
         if (sites.isEmpty() && livesArray == null && this["api"] != null) {
-            siteFrom(this, 1, base, resolve)?.let(sites::add)
+            siteFrom(this, 1, base, resolve, this["parses"] as? JsonArray)?.let(sites::add)
         }
         val lives = ArrayList<VodLive>()
         livesArray?.filterIsInstance<JsonObject>()?.forEach { o ->

@@ -19,6 +19,8 @@ import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.LocalRecent
 import com.rosenii.player.library.LocalRecents
+import com.rosenii.player.library.PlaybackHistory
+import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.ui.LayoutSettings
@@ -75,6 +77,10 @@ class IosAppState(
         private set
 
     internal val localRecents = LocalRecents(store)
+    /** Where VOD videos stopped; kept apart from [localRecents], which lists imported files only. */
+    private val vodHistory = PlaybackHistory(store, storeKey = "vod_resume")
+
+    fun vodPosition(key: String): Long = if (playbackSettings.resumePlayback) vodHistory.positionFor(key) else 0L
     var recents by mutableStateOf(localRecents.read())
         private set
 
@@ -114,6 +120,14 @@ class IosAppState(
         }
         playback.settings = playbackSettings
         playback.onPosition = { track, positionMs, durationMs ->
+            val resumeKey = track.resumeKey
+            // 0 is reported before the saved position has been sought, and must not erase it.
+            if (resumeKey != null && positionMs > 0L && durationMs > 0L) {
+                val finished = positionMs >= durationMs - 3_000L
+                vodHistory.record(
+                    RecentPlay(resumeKey, track.title, true, durationMs, if (finished) 0L else positionMs, nowMs()),
+                )
+            }
             val name = track.localFileName
             if (name != null) {
                 localRecents.record(name, positionMs, durationMs, nowMs(), LocalMediaTypes.isVideo(name) == true)
@@ -371,7 +385,7 @@ fun IosAppState.sharedRecent(): List<RecentPlay> {
 
 fun IosAppState.sharedFavorites(): List<FavoriteItem> {
     val byName = library.associateBy { it.fileName }
-    return collections.favorites.map { favorite ->
+    return collections.titles + collections.favorites.map { favorite ->
         val media = byName[favorite.fileName]
         FavoriteItem(
             kind = FavoriteKind.LocalMedia,

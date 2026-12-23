@@ -1,5 +1,7 @@
 package com.rosenii.player
 
+import com.rosenii.player.network.applySniffSettings
+import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayStatus
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -42,6 +44,7 @@ import com.rosenii.player.library.pickMediaFiles
 import com.rosenii.player.library.pickPhotoVideos
 import com.rosenii.player.library.pickSubscriptionFile
 import com.rosenii.player.network.NetworkSourceType
+import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodLive
 import com.rosenii.player.network.VodSite
 import com.rosenii.player.resources.Res
@@ -257,6 +260,8 @@ fun IosApp() {
         LocalProUnlocked provides state.proUnlocked,
     ) {
     MiuixTheme(controller = controller) {
+        // Sniffing rules and ad hosts of the subscriptions.
+        LaunchedEffect(state.network.subscriptions.entries) { applySniffSettings(state.network.subscriptions.entries) }
         val backStack = remember { navBackStackOf(Route.Main) }
         val openRoute: (Route) -> Unit = { route -> if (route !in backStack) backStack.add(route) }
         val popRoute: () -> Unit = {
@@ -268,6 +273,19 @@ fun IosApp() {
             }
             if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
         }
+        val browseNavigation = IosBrowseNavigation(
+            open = openRoute,
+            pop = popRoute,
+            openOrReturn = { route ->
+                val index = backStack.indexOf(route)
+                if (index >= 0) {
+                    while (backStack.size - 1 > index) popRoute()
+                } else {
+                    openRoute(route)
+                }
+            },
+            openPlayer = { openRoute(Route.Player) },
+        )
 
         // Overflow sheets of a media row are hosted above the whole navigation stack, so they also work on pushed pages.
         var actionTarget by remember { mutableStateOf<LocalMedia?>(null) }
@@ -296,14 +314,21 @@ fun IosApp() {
                             onOpenGlassAppearance = { openRoute(Route.GlassAppearance) },
                             onOpenAbout = { openRoute(Route.About) },
                             onOpenPlayer = { openRoute(Route.Player) },
+                            aggregateHome = { bottomPadding -> IosAggregateHome(state, browseNavigation, bottomPadding) },
+                            onOpenVodTitle = { site, itemId -> openRoute(Route.Vod(site, itemId)) },
                             onOpenFavorites = { openRoute(Route.Favorites(0)) },
                             onOpenHistory = { openRoute(Route.ListenHistory(0)) },
                             onOpenPlaylists = { openRoute(Route.Playlists) },
                             onOpenLibrary = { kind -> openRoute(Route.Library(kind)) },
                             onOpenLibraryFolder = { kind, folder -> openRoute(Route.Library(kind, folder)) },
                             onOpenRemote = { source -> openRoute(Route.Remote(source.id, "")) },
-                            onOpenVodSite = { site -> openRoute(Route.Vod(site.name, "")) },
-                            onOpenLive = { live -> openRoute(Route.Iptv(live.url.ifBlank { live.name }, "")) },
+                            onOpenVodSite = { site ->
+                                // Sites of the same name in two subscriptions are told apart by a suffix.
+                                val name = VodAggregate.sites(state.network.subscriptions.entries)
+                                    .firstOrNull { it.site == site }?.name ?: site.name
+                                openRoute(Route.Vod(name, ""))
+                            },
+                            onOpenLive = { live -> openRoute(Route.Iptv("${live.name}|${live.url}", "")) },
                             onMore = { actionTarget = it },
                         )
                     }
@@ -358,6 +383,7 @@ fun IosApp() {
                             onOpenPlayer = { openRoute(Route.Player) },
                             onMore = { actionTarget = it },
                             onOpenEmby = { sourceId, itemId -> openRoute(Route.EmbyDetail(sourceId, itemId)) },
+                            onOpenVod = { site, itemId -> openRoute(Route.Vod(site, itemId)) },
                         )
                     }
                     entry<Route.ListenHistory>(transition = NavTransitions.Expansion) {
@@ -448,52 +474,10 @@ fun IosApp() {
                         }
                     }
                     entry<Route.Vod>(transition = NavTransitions.Expansion) { route ->
-                        val site = state.network.subscriptions.entries
-                            .filter { it.enabled }
-                            .flatMap { it.sites }
-                            .firstOrNull { it.name == route.site }
-                        if (site == null) {
-                            IosSubPage(title = route.site, onBack = popRoute) { padding, _, listState, scrollBehavior ->
-                                PageList(listState, scrollBehavior, padding) {
-                                    item(key = "missing-site") {
-                                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
-                                            BasicComponent(title = stringResource(Res.string.favorite_source_missing))
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            IosVodScreen(
-                                state = state,
-                                site = site,
-                                onBack = popRoute,
-                                onOpenPlayer = { openRoute(Route.Player) },
-                            )
-                        }
+                        IosVodPage(state, route, browseNavigation)
                     }
                     entry<Route.Iptv>(transition = NavTransitions.Expansion) { route ->
-                        val live = state.network.subscriptions.entries
-                            .filter { it.enabled }
-                            .flatMap { it.lives }
-                            .firstOrNull { it.url.ifBlank { it.name } == route.key }
-                        if (live == null) {
-                            IosSubPage(title = stringResource(Res.string.network_tab_subscriptions), onBack = popRoute) { padding, _, listState, scrollBehavior ->
-                                PageList(listState, scrollBehavior, padding) {
-                                    item(key = "missing-live") {
-                                        Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(top = 12.dp)) {
-                                            BasicComponent(title = stringResource(Res.string.favorite_source_missing))
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            IosIptvScreen(
-                                state = state,
-                                live = live,
-                                onBack = popRoute,
-                                onOpenPlayer = { openRoute(Route.Player) },
-                            )
-                        }
+                        IosIptvPage(state, route, browseNavigation)
                     }
                 }
             }
@@ -545,6 +529,8 @@ private fun IosMainShell(
     onOpenVodSite: (VodSite) -> Unit,
     onOpenLive: (VodLive) -> Unit,
     onMore: (LocalMedia) -> Unit,
+    aggregateHome: @Composable (bottomPadding: Dp) -> Unit,
+    onOpenVodTitle: (site: String, itemId: String) -> Unit,
 ) {
     var showImport by remember { mutableStateOf(false) }
     var showSort by remember { mutableStateOf(false) }
@@ -625,7 +611,9 @@ private fun IosMainShell(
         )
     }
     val musicHomeBar = homeTabIsPage && homeKind == LibraryKind.Music && nowPlaying != null
-    val searchAvailable = destination == Destination.Home || destination == Destination.Browse
+    // The 聚合 page has its own search button.
+    val searchAvailable = destination == Destination.Home && !(homeTabIsPage && homeKind == LibraryKind.Aggregate) ||
+        destination == Destination.Browse
     val coverMode = searchAvailable && nowPlaying != null && !musicHomeBar
     val coverInNavBar = !musicHomeBar
     val openSearch: () -> Unit = {
@@ -824,7 +812,9 @@ private fun IosMainShell(
         ) { innerPadding ->
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
-                    if (homeTabIsPage && homeKind != null) {
+                    if (homeTabIsPage && homeKind == LibraryKind.Aggregate) {
+                        aggregateHome(innerPadding.calculateBottomPadding())
+                    } else if (homeTabIsPage && homeKind != null) {
                         CompositionLocalProvider(LocalMusicHomeBar provides musicHomeBar) {
                             IosLibraryContent(
                                 state = state,
@@ -877,7 +867,9 @@ private fun IosMainShell(
                             },
                             favorites = homeFavorites,
                             onOpenFavorite = { favorite ->
-                                state.library.firstOrNull { it.path == favorite.target }?.let { media ->
+                                if (favorite.kind == FavoriteKind.VodTitle) {
+                                    onOpenVodTitle(favorite.siteKey, favorite.target)
+                                } else state.library.firstOrNull { it.path == favorite.target }?.let { media ->
                                     state.play(media)
                                     onOpenPlayer()
                                 } ?: if (favorite.isFolder) onOpenLibrary(LibraryKind.Folders) else Unit
@@ -946,7 +938,7 @@ private fun IosMainShell(
                 { model.groupSites = !model.groupSites; model.persistView() },
                 { model.hideNonMedia = !model.hideNonMedia; model.persistView() },
                 toggleSelectionMode = model.selection::toggleMode,
-                allowSelect = model.tab == 0 || model.subTab != 0 || model.cms.site == null,
+                allowSelect = true,
                 refresh = {
                     model.showMore = false
                     if (model.tab == 0 || model.subTab != 2) model.refreshVersion++

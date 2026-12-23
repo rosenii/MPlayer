@@ -6,6 +6,7 @@ import com.rosenii.player.network.OpenListClient
 import com.rosenii.player.network.OpenListHttp
 import com.rosenii.player.network.OpenListHttpResponse
 import com.rosenii.player.network.RemoteException
+import com.rosenii.player.network.SkipMarkers
 import com.rosenii.player.network.normalizeOpenListAddress
 import com.rosenii.player.network.WebDavListing
 import com.rosenii.player.network.WebDavResource
@@ -67,6 +68,11 @@ class IosNetworkStore(private val store: KeyValueStore) {
         fetch = ::fetchText,
         resolve = { base, relative ->
             NSURL(string = relative, relativeToURL = NSURL.URLWithString(base))?.absoluteString ?: relative
+        },
+        probeSite = { site ->
+            com.rosenii.player.network.VodProvider(IosSourcePlatform, site, null, com.rosenii.player.network.VodLabels("", "", "", ""))
+                .probe()
+            true
         },
     )
     var sources by mutableStateOf(loadSources())
@@ -153,22 +159,47 @@ private fun netUnescape(value: String): String {
     return out.toString()
 }
 
-internal class IosHttpResponse(val status: Int, val data: NSData?, val text: String)
+internal class IosHttpResponse(val status: Int, val data: NSData?, val text: String, val contentType: String = "")
+
+/** [url] as an NSURL; spaces and non-ASCII characters (common in TVBox lists) are percent-encoded first. */
+internal fun iosUrl(url: String): NSURL? {
+    val encoded = if (url.none { it == ' ' || it.code > 127 }) {
+        url
+    } else {
+        buildString {
+            var i = 0
+            while (i < url.length) {
+                val c = url[i]
+                if (c != ' ' && c.code <= 127) {
+                    append(c)
+                    i++
+                } else {
+                    // Surrogate pairs are encoded as one character.
+                    val end = if (c.isHighSurrogate() && i + 1 < url.length) i + 2 else i + 1
+                    append(percentEncode(url.substring(i, end)))
+                    i = end
+                }
+            }
+        }
+    }
+    return NSURL.URLWithString(encoded)
+}
 
 internal suspend fun iosHttp(
     url: String,
     method: String = "GET",
     headers: Map<String, String> = emptyMap(),
     body: String? = null,
+    timeoutSeconds: Double = 20.0,
 ): IosHttpResponse = suspendCancellableCoroutine { continuation ->
-    val nsUrl = NSURL.URLWithString(url)
+    val nsUrl = iosUrl(url)
     if (nsUrl == null) {
         continuation.resumeWith(Result.failure(IllegalArgumentException("Invalid URL: $url")))
         return@suspendCancellableCoroutine
     }
     val request = NSMutableURLRequest.requestWithURL(nsUrl)
     request.setHTTPMethod(method)
-    request.setTimeoutInterval(20.0)
+    request.setTimeoutInterval(timeoutSeconds)
     headers.forEach { (key, value) -> request.setValue(value, key) }
     if (body != null) {
         request.setHTTPBody(body.asNsString().dataUsingEncoding(NSUTF8StringEncoding))
@@ -185,7 +216,7 @@ internal suspend fun iosHttp(
                 NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString()
                     ?: NSString.create(data = it, encoding = NSISOLatin1StringEncoding)?.toString()
             } ?: ""
-            continuation.resumeWith(Result.success(IosHttpResponse(status, data, text)))
+            continuation.resumeWith(Result.success(IosHttpResponse(status, data, text, response?.MIMEType.orEmpty())))
         }
     }
     continuation.invokeOnCancellation { task.cancel() }
@@ -270,125 +301,31 @@ private suspend fun listWebDav(source: IosNetworkSource, url: String): List<IosR
     }.sortedWith(compareBy<IosRemoteEntry> { if (it.isDir) 0 else 1 }.thenBy { it.name.lowercase() })
 }
 
-internal class EmbySession(val token: String, val userId: String)
-
-internal suspend fun embyLogin(source: IosNetworkSource): EmbySession {
-    val header = "MediaBrowser Client=\"MPlayer\", Device=\"iOS\", DeviceId=\"mplayer-ios\", Version=\"0.1.0\""
-    val response = iosHttp(
-        url = source.address.trimEnd('/') + "/Users/AuthenticateByName",
-        method = "POST",
-        headers = mapOf("Content-Type" to "application/json", "X-Emby-Authorization" to header),
-        body = """{"Username":${jsonString(source.username)},"Pw":${jsonString(source.password)}}""",
-    )
-    if (response.status !in 200..299) throw RuntimeException("Emby ${response.status}")
-    val root = parseJson(response.data) as? Map<*, *> ?: throw RuntimeException("Emby: empty response")
-    val token = root["AccessToken"] as? String ?: throw RuntimeException("Emby: no token")
-    val user = root["User"] as? Map<*, *>
-    val userId = user?.get("Id") as? String ?: throw RuntimeException("Emby: no user")
-    return EmbySession(token, userId)
-}
-
-data class IosEmbyDetail(
-    val id: String,
-    val name: String,
-    val type: String,
-    val typeLabel: String?,
-    val overview: String?,
-    val year: Int?,
-    val runtimeMs: Long,
-    val genres: List<String>,
-    val positionMs: Long,
-    val playedPercentage: Double,
-    val playUrl: String,
-    val playable: Boolean,
-    val isAudio: Boolean,
-    val seriesName: String?,
-    val seasonName: String?,
-    val episodeLabel: String?,
-)
-
-/** Reads one Emby item's detail page data (metadata, overview, progress and direct-play URL). */
-suspend fun embyDetail(source: IosNetworkSource, itemId: String): IosEmbyDetail? {
-    val session = embyLogin(source)
-    val base = source.address.trimEnd('/')
-    val url = "$base/Users/${percentEncode(session.userId)}/Items/${percentEncode(itemId)}" +
-        "?Fields=Overview,ProductionYear,Genres,RunTimeTicks,UserData,SeriesName,SeasonName,IndexNumber,ParentIndexNumber" +
-        "&api_key=${percentEncode(session.token)}"
-    val response = iosHttp(url)
-    if (response.status !in 200..299) return null
-    val item = parseJson(response.data) as? Map<*, *> ?: return null
-    val id = item["Id"] as? String ?: itemId
-    val type = item["Type"] as? String ?: ""
-    val isAudio = type == "Audio"
-    val playable = type in setOf("Movie", "Episode", "Video", "Audio", "MusicVideo", "Trailer")
-    val overview = (item["Overview"] as? String)?.takeIf { it.isNotBlank() }
-    val year = (item["ProductionYear"] as? NSNumber)?.intValue?.takeIf { it > 0 }
-    val runtimeMs = ((item["RunTimeTicks"] as? NSNumber)?.longLongValue ?: 0L).let { (it / 10_000L).coerceAtLeast(0L) }
-    val genres = (item["Genres"] as? List<*>)?.filterIsInstance<String>().orEmpty()
-    val userData = item["UserData"] as? Map<*, *>
-    val positionMs = ((userData?.get("PlaybackPositionTicks") as? NSNumber)?.longLongValue ?: 0L).let {
-        (it / 10_000L).coerceAtLeast(0L)
-    }
-    val playedPercentage = (userData?.get("PlayedPercentage") as? NSNumber)?.doubleValue ?: 0.0
-    val seriesName = (item["SeriesName"] as? String)?.takeIf { it.isNotBlank() }
-    val seasonName = (item["SeasonName"] as? String)?.takeIf { it.isNotBlank() }
-    val seasonNumber = (item["ParentIndexNumber"] as? NSNumber)?.intValue
-    val episodeNumber = (item["IndexNumber"] as? NSNumber)?.intValue
-    val episodeLabel = if (type == "Episode" && episodeNumber != null) {
-        (seasonNumber?.let { "S$it" } ?: "") + "E$episodeNumber"
-    } else {
-        null
-    }
-    val typeLabel = when (type) {
-        "Series" -> "剧集"
-        "Season" -> "季"
-        "Episode" -> "单集"
-        "Movie" -> "电影"
-        "MusicAlbum" -> "专辑"
-        "Audio" -> "歌曲"
-        "CollectionFolder" -> "媒体库"
-        "Folder" -> "文件夹"
-        else -> null
-    }
-    val playUrl = if (!playable) {
-        ""
-    } else if (isAudio) {
-        "$base/Audio/${percentEncode(id)}/stream?static=true&api_key=${percentEncode(session.token)}"
-    } else {
-        "$base/Videos/${percentEncode(id)}/stream?static=true&api_key=${percentEncode(session.token)}"
-    }
-    return IosEmbyDetail(
-        id = id,
-        name = item["Name"] as? String ?: id,
-        type = type,
-        typeLabel = typeLabel,
-        overview = overview,
-        year = year,
-        runtimeMs = runtimeMs,
-        genres = genres,
-        positionMs = positionMs,
-        playedPercentage = playedPercentage,
-        playUrl = playUrl,
-        playable = playable,
-        isAudio = isAudio,
-        seriesName = seriesName,
-        seasonName = seasonName,
-        episodeLabel = episodeLabel,
-    )
-}
-
 private suspend fun listEmby(source: IosNetworkSource, path: String, search: String? = null): List<IosRemoteEntry> {
-    val session = embyLogin(source)
-    val base = source.address.trimEnd('/')
-    fun parse(items: List<Map<*, *>>, resume: Boolean = false): List<IosRemoteEntry> = items.mapNotNull { item ->
-        val id = item["Id"] as? String ?: return@mapNotNull null
-        val name = item["Name"] as? String ?: id
-        val type = item["Type"] as? String ?: ""
-        val isAudio = type == "Audio"
-        val playable = type in setOf("Movie", "Episode", "Video", "Audio", "MusicVideo", "Trailer")
-        val overview = (item["Overview"] as? String)?.takeIf { it.isNotBlank() }
-        val year = (item["ProductionYear"] as? NSNumber)?.intValue?.takeIf { it > 0 }
-        val typeLabel = when (type) {
+    val backend = embyBackend(source)
+    val resume = if (search == null && path.isEmpty()) {
+        try {
+            backend.resume()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    } else {
+        emptyList()
+    }
+    val items = when {
+        search != null -> backend.search(search)
+        // The Emby home: Continue Watching first (directly playable), then the user's libraries.
+        path.isEmpty() -> (resume + backend.views()).distinctBy { it.id }
+        else -> backend.children(path)
+    }
+    val session = backend.session()
+    val resumeIds = resume.mapTo(HashSet()) { it.id }
+    return items.map { item ->
+        val isAudio = item.type == "Audio" || item.type == "AudioBook"
+        val playable = item.isPlayable
+        val typeLabel = when (item.type) {
             "Series" -> "剧集"
             "Season" -> "季"
             "Episode" -> "单集"
@@ -399,72 +336,23 @@ private suspend fun listEmby(source: IosNetworkSource, path: String, search: Str
             "Folder" -> "文件夹"
             else -> null
         }
-        val userData = item["UserData"] as? Map<*, *>
-        val positionTicks = (userData?.get("PlaybackPositionTicks") as? NSNumber)?.longLongValue ?: 0L
-        val resumePositionMs = (positionTicks / 10_000L).coerceAtLeast(0L)
-        val played = (userData?.get("PlayedPercentage") as? NSNumber)?.doubleValue ?: 0.0
-        val progressLabel = when {
-            played > 0.0 && played < 100.0 -> "${played.toInt()}%"
-            positionTicks > 0L && !playable -> null
-            else -> null
-        }
         val summary = listOfNotNull(
-            progressLabel,
+            item.playedPercentage.takeIf { it > 0f && it < 100f }?.let { "${it.toInt()}%" },
             typeLabel,
-            year?.toString(),
-            overview?.take(120),
-        )
-            .joinToString(" · ").takeIf { it.isNotBlank() }
-        val url = if (!playable) "" else if (isAudio) {
-            "$base/Audio/${percentEncode(id)}/stream?static=true&api_key=${percentEncode(session.token)}"
-        } else {
-            "$base/Videos/${percentEncode(id)}/stream?static=true&api_key=${percentEncode(session.token)}"
-        }
+            item.productionYear.takeIf { it > 0 }?.toString(),
+            item.overview?.take(120),
+        ).joinToString(" · ").takeIf { it.isNotBlank() }
         IosRemoteEntry(
-            name = name,
-            path = if (playable) id else id,
+            name = item.name,
+            path = item.id,
             isDir = !playable,
-            url = url,
+            url = if (playable) backend.authorizedStreamUrl(item.id, isAudio, session) else "",
             isVideo = !isAudio,
             summary = summary,
-            resume = resume,
-            resumePositionMs = resumePositionMs,
+            resume = item.id in resumeIds,
+            resumePositionMs = item.resumeMs,
         )
     }
-    if (search != null) {
-        val queryUrl = "$base/Users/${percentEncode(session.userId)}/Items" +
-            "?SearchTerm=${percentEncode(search)}&Recursive=true" +
-            "&IncludeItemTypes=Movie,Series,Episode,Video,Audio,MusicAlbum,MusicVideo&" +
-            "Fields=Overview,ProductionYear,UserData,Path,MediaSources&ImageTypeLimit=0" +
-            "&api_key=${percentEncode(session.token)}"
-        val response = iosHttp(queryUrl)
-        if (response.status !in 200..299) throw RuntimeException("Emby ${response.status}")
-        val root = parseJson(response.data) as? Map<*, *> ?: error("Invalid Emby response")
-        val items = (root["Items"] as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
-        return parse(items)
-    }
-    if (path.isEmpty()) {
-        // The Emby home: Continue Watching first (directly playable), then the user's libraries.
-        val viewsUrl = "$base/Users/${percentEncode(session.userId)}/Views?api_key=${percentEncode(session.token)}"
-        suspend fun load(url: String): List<Map<*, *>> {
-            val response = iosHttp(url)
-            if (response.status !in 200..299) throw RuntimeException("Emby ${response.status}")
-            val root = parseJson(response.data) as? Map<*, *> ?: error("Invalid Emby response")
-            return (root["Items"] as? List<*>)?.filterIsInstance<Map<*, *>>() ?: emptyList()
-        }
-        val resumeItems = runCatching {
-            load("$base/Users/${percentEncode(session.userId)}/Items/Resume?MediaTypes=Video&Limit=12&Fields=Overview,ProductionYear,UserData&ImageTypeLimit=0&api_key=${percentEncode(session.token)}")
-        }.getOrDefault(emptyList())
-        val viewItems = load(viewsUrl)
-        return (parse(resumeItems, resume = true) + parse(viewItems)).distinctBy { it.path }
-    }
-    val queryUrl = "$base/Users/${percentEncode(session.userId)}/Items?ParentId=${percentEncode(path)}" +
-        "&Fields=Overview,ProductionYear,UserData,Path,MediaSources&ImageTypeLimit=0&api_key=${percentEncode(session.token)}"
-    val response = iosHttp(queryUrl)
-    if (response.status !in 200..299) throw RuntimeException("Emby ${response.status}")
-    val root = parseJson(response.data) as? Map<*, *> ?: error("Invalid Emby response")
-    val items = (root["Items"] as? List<*>)?.filterIsInstance<Map<*, *>>() ?: error("Missing Emby items")
-    return parse(items)
 }
 
 private suspend fun listOpenList(source: IosNetworkSource, path: String): List<IosRemoteEntry> {
@@ -509,26 +397,6 @@ private suspend fun listOpenList(source: IosNetworkSource, path: String): List<I
     }.sortedWith(compareBy<IosRemoteEntry> { if (it.isDir) 0 else 1 }.thenBy { it.name.lowercase() })
 }
 
-internal fun parseJson(data: NSData?): Any? {
-    if (data == null) return null
-    return NSJSONSerialization.JSONObjectWithData(data, options = NSJSONReadingMutableContainers, error = null)
-}
-
-private fun jsonString(value: String): String = buildString(value.length + 2) {
-    append('"')
-    for (ch in value) {
-        when (ch) {
-            '"' -> append("\\\"")
-            '\\' -> append("\\\\")
-            '\n' -> append("\\n")
-            '\r' -> append("\\r")
-            '\t' -> append("\\t")
-            else -> if (ch.code < 0x20) append("\\u").append(ch.code.toString(16).padStart(4, '0')) else append(ch)
-        }
-    }
-    append('"')
-}
-
 /** Lists the folder addressed by [path]: empty for the source root, a URL for WebDAV, an item id for Emby, a path for OpenList. */
 suspend fun listNetworkDirectory(source: IosNetworkSource, path: String): List<IosRemoteEntry> = when (source.type) {
     IosNetworkType.WebDav -> listWebDav(
@@ -549,63 +417,14 @@ suspend fun listNetworkDirectory(source: IosNetworkSource, path: String): List<I
 suspend fun searchNetworkDirectory(source: IosNetworkSource, query: String): List<IosRemoteEntry> =
     if (source.type == IosNetworkType.Emby && query.isNotBlank()) listEmby(source, "", query) else emptyList()
 
-/** Intro / credits chapter markers an Emby server exposes for a video, in milliseconds. */
-data class IosSkipMarkers(
-    val introStartMs: Long? = null,
-    val introEndMs: Long? = null,
-    val creditsStartMs: Long? = null,
-)
-
-suspend fun embySkipMarkers(source: IosNetworkSource, itemId: String): IosSkipMarkers? {
-    val session = embyLogin(source)
-    val base = source.address.trimEnd('/')
-    val url = "$base/Users/${percentEncode(session.userId)}/Items?Ids=${percentEncode(itemId)}&Fields=Chapters&api_key=${percentEncode(session.token)}"
-    val response = iosHttp(url)
-    if (response.status !in 200..299) return null
-    val root = parseJson(response.data) as? Map<*, *> ?: return null
-    val item = (root["Items"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.firstOrNull() ?: return null
-    val chapters = item["Chapters"] as? List<*> ?: return null
-    var introStart: Long? = null
-    var introEnd: Long? = null
-    var credits: Long? = null
-    for (chapter in chapters.filterIsInstance<Map<*, *>>()) {
-        val ticks = (chapter["StartPositionTicks"] as? NSNumber)?.longLongValue ?: continue
-        val ms = (ticks / 10_000L).coerceAtLeast(0L)
-        when (chapter["MarkerType"] as? String) {
-            "IntroStart" -> introStart = ms
-            "IntroEnd" -> introEnd = ms
-            "CreditsStart" -> credits = ms
-        }
-    }
-    return IosSkipMarkers(introStart, introEnd, credits).takeIf {
-        it.introEndMs != null || it.creditsStartMs != null
-    }
-}
-
-private suspend fun embyReport(
-    source: IosNetworkSource,
-    endpoint: String,
-    itemId: String,
-    positionMs: Long,
-    paused: Boolean,
-    playSessionId: String,
-) {
-    val session = embyLogin(source)
-    val base = source.address.trimEnd('/')
-    val body = """{"ItemId":${jsonString(itemId)},"MediaSourceId":${jsonString(itemId)},"PositionTicks":${positionMs.coerceAtLeast(0L) * 10_000L},"IsPaused":$paused,"CanSeek":true,"PlayMethod":"DirectPlay","PlaySessionId":${jsonString(playSessionId)}}"""
-    iosHttp(
-        "$base/Sessions/Playing$endpoint?api_key=${percentEncode(session.token)}",
-        method = "POST",
-        headers = mapOf("Content-Type" to "application/json", "X-Emby-Token" to session.token),
-        body = body,
-    )
-}
+suspend fun embySkipMarkers(source: IosNetworkSource, itemId: String): SkipMarkers? =
+    embyBackend(source).skipMarkers(itemId)
 
 suspend fun reportEmbyPlaying(source: IosNetworkSource, itemId: String, positionMs: Long, playSessionId: String) =
-    embyReport(source, "", itemId, positionMs, paused = false, playSessionId = playSessionId)
+    embyBackend(source).reportPlaying(itemId, positionMs, playSessionId)
 
 suspend fun reportEmbyProgress(source: IosNetworkSource, itemId: String, positionMs: Long, paused: Boolean, playSessionId: String) =
-    embyReport(source, "/Progress", itemId, positionMs, paused, playSessionId)
+    embyBackend(source).reportProgress(itemId, positionMs, paused, playSessionId)
 
 suspend fun reportEmbyStopped(source: IosNetworkSource, itemId: String, positionMs: Long, playSessionId: String) =
-    embyReport(source, "/Stopped", itemId, positionMs, paused = false, playSessionId = playSessionId)
+    embyBackend(source).reportStopped(itemId, positionMs, playSessionId)

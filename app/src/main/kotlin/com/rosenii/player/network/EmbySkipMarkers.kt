@@ -4,13 +4,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
-import org.json.JSONObject
-
-/** Intro and credits positions an Emby server marked on a video, in milliseconds. Any of them may be missing. */
-data class SkipMarkers(val introStartMs: Long?, val introEndMs: Long?, val creditsStartMs: Long?) {
-    val hasIntro: Boolean get() = introEndMs != null
-    val isEmpty: Boolean get() = introEndMs == null && creditsStartMs == null
-}
 
 /**
  * Reads Emby's chapter markers (MarkerType IntroStart / IntroEnd / CreditsStart) for a playback URL the app
@@ -18,8 +11,6 @@ data class SkipMarkers(val introStartMs: Long?, val introEndMs: Long?, val credi
  * by the shared HTTP client for the source's own address.
  */
 object EmbySkipMarkers {
-    private const val TICKS_PER_MS = 10_000L
-
     suspend fun fetch(playUrl: String): SkipMarkers? = withContext(Dispatchers.IO) {
         try {
             val url = playUrl.toHttpUrlOrNull() ?: return@withContext null
@@ -38,22 +29,7 @@ object EmbySkipMarkers {
             val client = HttpClients.forPin("")
             client.newCall(Request.Builder().url(itemsUrl).get().build()).fetch { reply ->
                 if (!reply.isSuccessful) return@fetch null
-                val item = JSONObject(reply.body?.string() ?: return@fetch null)
-                    .optJSONArray("Items")?.optJSONObject(0) ?: return@fetch null
-                val chapters = item.optJSONArray("Chapters") ?: return@fetch null
-                var introStart: Long? = null
-                var introEnd: Long? = null
-                var credits: Long? = null
-                for (i in 0 until chapters.length()) {
-                    val chapter = chapters.optJSONObject(i) ?: continue
-                    val ms = chapter.optLong("StartPositionTicks", -1L).takeIf { it >= 0 }?.div(TICKS_PER_MS) ?: continue
-                    when (chapter.optString("MarkerType")) {
-                        "IntroStart" -> introStart = ms
-                        "IntroEnd" -> introEnd = ms
-                        "CreditsStart" -> credits = ms
-                    }
-                }
-                SkipMarkers(introStart, introEnd, credits).takeUnless { it.isEmpty }
+                parseSkipMarkers(reply.body?.string() ?: return@fetch null)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

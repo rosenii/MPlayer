@@ -1,5 +1,9 @@
 package com.rosenii.player
 
+import com.rosenii.player.ui.pages.resolve
+import com.rosenii.player.ui.pages.AggregateSelection
+import com.rosenii.player.ui.pages.AggregateMenu
+import com.rosenii.player.ui.pages.AggregateKind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -103,19 +107,15 @@ fun BoxScope.IosNetworkPage(
             model.probeSubscriptions(live = model.subTab == 1)
         }
     }
-    LaunchedEffect(model.tab, model.subTab, model.cms.site, model.cms.detail) {
+    LaunchedEffect(model.tab, model.subTab) {
         listState.scrollToItem(0)
-    }
-    com.rosenii.player.ui.pages.SubscriptionChannels(model) { session ->
-        val tracks = session.channels.mapIndexed { index, channel ->
-            val live = session.copy(index = index, sourceIndex = if (index == session.index) session.sourceIndex else 0)
-            remoteIosTrack(live.url ?: channel.urls.first(), channel.name, true).copy(live = live)
-        }
-        state.playQueue(tracks, session.index)
-        onOpenPlayer()
     }
     SubscriptionOverlays(state.network.subscriptions, backdrop, subscriptionScope, ::pickSubscriptionFile)
     val columns = com.rosenii.player.ui.windowGridColumns()
+    val store = rememberSettingsStore()
+    val aggregateAnchor = top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor()
+    var aggregateMenu by remember { mutableStateOf(false) }
+    val live = model.subTab == 1
     SharedNetworkPage(listState, scrollBehavior, contentPadding, model.tab, savedSources,
         state.layout.view(ViewPage.Network), state.layout.layoutFor(ViewPage.Network),
         openSource = { item ->
@@ -127,15 +127,30 @@ fun BoxScope.IosNetworkPage(
         selectedIds = model.selection.keys.mapTo(mutableSetOf()) { it.id },
         toggleSelection = { model.selection.toggle(NetworkKey(it)) },
     ) {
+            if (model.tab == 1 && model.subTab != 2 && !model.selection.active) {
+                item(key = "aggregate-${model.subTab}") {
+                    IosAggregateCard(state, live, aggregateAnchor, { aggregateMenu = true }, onOpenVodSite, onOpenLive)
+                }
+            }
             subscriptionList(model, subscriptionScope, state.layout.view(ViewPage.Network),
                 state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid, columns,
                 onOpenSite = onOpenVodSite,
-                onOpenLive = onOpenLive
-            ) { episodes, index ->
-                state.playQueue(episodes.map { (name, url) -> remoteIosTrack(url, name, true) }, index)
-                onOpenPlayer()
-            }
+                onOpenLive = onOpenLive,
+            )
     }
+    val kind = if (live) AggregateKind.Iptv else AggregateKind.Site
+    val groups = iosAggregateGroups(model, live)
+    val chosen = groups.resolve(AggregateSelection.get(store, kind))
+    AggregateMenu(
+        show = aggregateMenu,
+        onDismissRequest = { aggregateMenu = false },
+        anchor = aggregateAnchor,
+        backdrop = backdrop,
+        groups = groups,
+        selectedKey = chosen?.key,
+        onSelect = { AggregateSelection.set(store, kind, it.key) },
+        label = chosen?.name,
+    )
     NetworkSourceDialog(editor, backdrop,
         onDelete = {
             onDeleteTargetChange(state.network.sources.firstOrNull { it.id == editor.editingId })

@@ -25,20 +25,8 @@ import kotlin.coroutines.resume
 object WebSniffer {
     class Found(val url: String, val headers: Map<String, String>)
 
-    private const val DEFAULT_TIMEOUT_MS = 15_000L
     private const val DEFAULT_UA =
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-
-    private val MEDIA = Regex("\\.(m3u8|mp4|flv|mkv|mpd|m4v|mov|webm|ts)(?=[?#&/]|$)", RegexOption.IGNORE_CASE)
-    private val NOT_MEDIA = Regex("\\.(js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|html?|json|vtt|srt)(?=[?#]|$)", RegexOption.IGNORE_CASE)
-
-    /** Segments of a stream already announced by its playlist are not the stream: only the playlist / file counts. */
-    private fun isStream(url: String): Boolean {
-        val path = url.substringBefore('?').substringBefore('#')
-        if (NOT_MEDIA.containsMatchIn(path)) return false
-        if (path.endsWith(".ts", ignoreCase = true)) return false
-        return MEDIA.containsMatchIn(url.substringBefore('#'))
-    }
 
     /**
      * The cookies the page's WebView got from the stream's host (a session cookie some hosts demand) go to the jar
@@ -58,7 +46,7 @@ object WebSniffer {
         context: Context,
         pageUrl: String,
         headers: Map<String, String> = emptyMap(),
-        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        timeoutMs: Long = SniffRules.TIMEOUT_MS,
     ): Found? = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { cont ->
             val handler = Handler(Looper.getMainLooper())
@@ -113,7 +101,7 @@ object WebSniffer {
                         if (AdHosts.blocks(request.url.host.orEmpty())) {
                             return WebResourceResponse("text/plain", "utf-8", 404, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
                         }
-                        if (isStream(url) || WebRules.isStream(url)) {
+                        if (SniffRules.isStream(url) || WebRules.isStream(url)) {
                             val sent = LinkedHashMap<String, String>()
                             request.requestHeaders?.forEach { (k, v) ->
                                 if (k.equals("User-Agent", true) || k.equals("Referer", true) || k.equals("Origin", true)) sent[k] = v

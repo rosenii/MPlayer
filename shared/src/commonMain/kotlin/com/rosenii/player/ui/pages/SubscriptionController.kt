@@ -11,6 +11,8 @@ class SubscriptionController(
     private val store: KeyValueStore,
     private val fetch: suspend (String) -> String,
     private val resolve: (String, String) -> String,
+    /** Whether a site answers; platforms with [com.rosenii.player.network.VodProvider] pass its probe. */
+    private val probeSite: (suspend (VodSite) -> Boolean)? = null,
 ) : SubscriptionFields {
     val selection = NetworkSelection()
     fun disableSelected(keys: Set<NetworkKey>) {
@@ -29,7 +31,6 @@ class SubscriptionController(
         }
         commit(entries.filterNot { it.id in ids })
     }
-    val cms = CmsBrowser(fetch)
     var tab by mutableIntStateOf(0)
     var subTab by mutableIntStateOf(0)
     var showMore by mutableStateOf(false)
@@ -132,11 +133,6 @@ class SubscriptionController(
         subTab = 2
         reload(scope, entry, expand = adding)
     }
-    var liveSession by mutableStateOf<LiveSession?>(null)
-    var liveError by mutableStateOf(false)
-    var liveLoading by mutableStateOf(false)
-    private var liveTask: Job? = null
-
     suspend fun readChannels(live: VodLive): List<LiveChannel> {
         val raw = live.raw.trim()
         return withContext(Dispatchers.Default) {
@@ -169,30 +165,10 @@ class SubscriptionController(
             val targets = enabled.flatMap { entry -> entry.sites.filterNot { it.toggleId in entry.disabledSites }
                 .map { NetworkKey(entry.id, it.toggleId) to it } }.distinctBy { it.first }
             checkSourceConnections(targets, siteHealth, { it.first }) { (_, site) ->
+                probeSite?.let { return@checkSourceConnections it(site) }
                 val body = fetch(CmsCatalog.url(site.api, 1))
                 val page = withContext(Dispatchers.Default) { CmsCatalog.parse(body, 1) }
                 page.categories.isNotEmpty() || page.videos.isNotEmpty()
-            }
-        }
-    }
-
-    fun openLive(scope: CoroutineScope, live: VodLive) {
-        liveTask?.cancel()
-        liveError = false
-        liveSession = null
-        liveLoading = true
-        liveTask = scope.launch {
-            try {
-                val channels = readChannels(live)
-                ensureActive()
-                require(channels.isNotEmpty())
-                liveSession = LiveSession(live.name, channels, -1)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                liveError = true
-            } finally {
-                if (isActive) liveLoading = false
             }
         }
     }

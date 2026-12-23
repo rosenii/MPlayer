@@ -13,42 +13,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-/**
- * The site's `timeout` (seconds, a number or a numeric string) as milliseconds, or null when it has none.
- * Limited to 1..300 s so a typo cannot make a check or a request hang for ever.
- */
-fun VodSite.timeoutMs(): Long? {
-    val value = runCatching { JSONObject(raw).opt("timeout") }.getOrNull()
-    val seconds = when (value) {
-        is Number -> value.toDouble()
-        is String -> value.trim().toDoubleOrNull()
-        else -> null
-    } ?: return null
-    return if (seconds > 0.0) (seconds.coerceIn(1.0, 300.0) * 1000).toLong() else null
-}
-
-/**
- * Headers an IPTV list asks for: `ua`, `referer`, `origin` and a `header` object (which wins). They are used to
- * download the list, to check it and to play its channels.
- */
-fun VodLive.requestHeaders(): Map<String, String> {
-    val o = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
-    val out = LinkedHashMap<String, String>()
-    fun put(name: String, key: String) {
-        if (!o.isNull(key)) o.optString(key).trim().takeIf { it.isNotEmpty() }?.let { out[name] = it }
-    }
-    put("User-Agent", "ua")
-    put("Referer", "referer")
-    put("Origin", "origin")
-    val extra = when (val h = o.opt("header")) {
-        is JSONObject -> h
-        is String -> runCatching { JSONObject(h) }.getOrNull()
-        else -> null
-    }
-    if (extra != null) for (k in extra.keys()) out[k] = extra.optString(k)
-    return PlayHeaders.clean(out)
-}
-
 class VodConfigException(val kind: Kind, cause: Throwable? = null) : Exception(cause) {
     enum class Kind { Fetch, Parse }
 }
@@ -70,7 +34,7 @@ class VodConfigException(val kind: Kind, cause: Throwable? = null) : Exception(c
  */
 object VodConfigParser {
     /** Key under which a site's raw JSON carries the configuration's `parses` array. */
-    internal const val PARSES_KEY = "__parses"
+    internal const val PARSES_KEY = VOD_PARSES_KEY
 
     /** Older versions kept the configuration's top-level `headers` in every site's raw JSON; [ConfigNetwork] still reads them. */
     internal const val HEADERS_KEY = "__headers"
@@ -542,78 +506,4 @@ object VodConfigParser {
 
     private fun JSONObject.text(key: String): String? =
         if (isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() }
-}
-
-/** A site as listed in the 站点 tab: [name] is unique across all subscriptions. */
-data class VodSiteEntry(
-    val name: String,
-    val source: String,
-    val site: VodSite,
-    val order: Long,
-    /** The owning subscription's spider jar as an absolute URL, when it has one. */
-    val spider: String? = null,
-    /** Id of the owning subscription, for grouping the 站点 tab by subscription. */
-    val subscriptionId: Long = 0L,
-)
-
-/** An IPTV list as shown in the IPTV tab. */
-data class VodLiveEntry(
-    val name: String,
-    val source: String,
-    val live: VodLive,
-    val order: Long,
-    /** Id of the owning subscription, for switching the list off from the select bar. */
-    val subscriptionId: Long = 0L,
-)
-
-object VodAggregate {
-    /** `url[;md5;…]` as the subscription's `spider`, made absolute against the subscription's own URL. */
-    private fun spiderUrl(subscription: Subscription): String? {
-        val url = subscription.spider?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (url.startsWith("http://") || url.startsWith("https://")) return url
-        if (url.startsWith("img+")) return null
-        return subscription.address.trim().toHttpUrlOrNull()?.resolve(url)?.toString()
-    }
-
-    /**
-     * Every subscription's sites in subscription order. A name that was already used (by another
-     * subscription or by an earlier site of the same one) gets "_1", "_2", … appended: 抠抠, 抠抠_1.
-     */
-    fun sites(subscriptions: List<Subscription>): List<VodSiteEntry> {
-        val used = HashSet<String>()
-        val counters = HashMap<String, Int>()
-        var order = 0L
-        return buildList {
-            for (subscription in subscriptions.sortedBy { it.id }) {
-                for (site in subscription.sites) {
-                    var name = site.name
-                    if (!used.add(name)) {
-                        var n = counters[site.name] ?: 0
-                        do {
-                            n++
-                            name = "${site.name}_$n"
-                        } while (!used.add(name))
-                        counters[site.name] = n
-                    }
-                    // Names and order are assigned before filtering, so switching one off never renames the rest.
-                    val shown = subscription.enabled && site.toggleId !in subscription.disabledSites
-                    if (shown) add(VodSiteEntry(name, subscription.name, site, order, spiderUrl(subscription), subscription.id))
-                    order++
-                }
-            }
-        }
-    }
-
-    fun lives(subscriptions: List<Subscription>): List<VodLiveEntry> {
-        var order = 0L
-        return buildList {
-            for (subscription in subscriptions.sortedBy { it.id }) {
-                for (live in subscription.lives) {
-                    val shown = subscription.enabled && live.toggleId !in subscription.disabledLives
-                    if (shown) add(VodLiveEntry(live.name, subscription.name, live, order, subscription.id))
-                    order++
-                }
-            }
-        }
-    }
 }

@@ -4,11 +4,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.IOException
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * An IPTV list shown through the Emby pages. Mapping:
@@ -17,17 +12,17 @@ import kotlin.coroutines.cancellation.CancellationException
  * Channels play directly from the list ([playsOnOpen]); the player gets the whole list as a [LiveSession].
  */
 class IptvProvider(
+    private val platform: SourcePlatform,
     private val live: VodLive,
     private val ungroupedLabel: String,
 ) : EmbyBackend {
-    private val client get() = HttpClients.forPin("")
     private val mutex = Mutex()
 
     /** The list's `ua` / `referer` / `header`; sent when the list is downloaded and when its channels play. */
     private val headers: Map<String, String> = live.requestHeaders()
 
     init {
-        PlayHeaders.register(live.url, headers)
+        platform.registerHeaders(live.url, headers)
     }
 
     @Volatile
@@ -42,60 +37,33 @@ class IptvProvider(
     suspend fun channels(reload: Boolean = false): List<LiveChannel> = mutex.withLock {
         val cached = loaded
         if (cached != null && !reload) return cached
-        val fresh = withContext(Dispatchers.IO) { read() }
+        val fresh = withContext(Dispatchers.Default) { read() }
         loaded = fresh
         fresh
     }
 
     private suspend fun read(): List<LiveChannel> {
-        val raw = runCatching { JSONObject(live.raw) }.getOrNull()
+        val raw = parseObjectOrNull(live.raw)
         val inline = raw?.let { IptvParser.parseInline(it.toString(), ungroupedLabel) }.orEmpty()
-        if (inline.isNotEmpty()) return inline.also(::registerStreams)
-        val pasted = raw?.optString("content")?.takeIf { it.isNotBlank() }
-        val text = pasted ?: download(live.url.trim())
-        val list = IptvParser.parse(text, ungroupedLabel)
+        val pasted = raw?.str("content")?.takeIf { it.isNotBlank() }
+        // Pasted text: Android keeps it in `content`, the shared subscription parser as the raw text itself.
+            ?: live.raw.takeIf { raw == null && SubscriptionContent.playlist(it) }
+        val parsed = inline.ifEmpty { IptvParser.parse(pasted ?: download(live.url.trim()), ungroupedLabel) }
+        val list = parsed.mapNotNull { channel ->
+            val urls = channel.urls.filter(platform::canPlay)
+            if (urls.isEmpty()) null else channel.copy(urls = urls)
+        }
         if (list.isEmpty()) throw RemoteException(RemoteException.Reason.InvalidResponse)
-        registerStreams(list)
+        // The player adds the list's headers per stream host.
+        if (headers.isNotEmpty()) platform.registerLiveHeaders(list.flatMap { it.urls }, headers)
         return list
-    }
-
-    /** The player reaches the streams through the shared HTTP client, which adds the list's headers per host. */
-    private fun registerStreams(list: List<LiveChannel>) {
-        if (headers.isNotEmpty()) PlayHeaders.registerLive(list.flatMap { it.urls }, headers)
     }
 
     private suspend fun download(url: String): String {
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             throw RemoteException(RemoteException.Reason.InvalidAddress)
         }
-        try {
-            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
-                .apply { headers.forEach { (name, value) -> header(name, value) } }
-                .build()
-            return client.newCall(request).fetch { response ->
-                if (!response.isSuccessful) {
-                    throw RemoteException(
-                        when (response.code) {
-                            401 -> RemoteException.Reason.Unauthorized
-                            403 -> RemoteException.Reason.Forbidden
-                            404 -> RemoteException.Reason.NotFound
-                            else -> RemoteException.Reason.Server
-                        },
-                        "HTTP ${response.code}",
-                    )
-                }
-                val source = response.body?.source() ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
-                source.request(MAX_BYTES + 1)
-                if (source.buffer.size > MAX_BYTES) throw RemoteException(RemoteException.Reason.InvalidResponse)
-                source.readUtf8()
-            }
-        } catch (e: RemoteException) {
-            throw e
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            throw RemoteException(RemoteException.Reason.Network, e.message, e)
-        }
+        return platform.http.text(url, mapOf("User-Agent" to USER_AGENT) + headers, maxBytes = MAX_BYTES)
     }
 
     /** Group names in first-seen order, each with the indexes of its channels. */
@@ -161,18 +129,8 @@ class IptvProvider(
     override fun imageUrl(item: EmbyItem, type: EmbyImageType, maxWidth: Int): String? =
         if (type == EmbyImageType.Logo) null else item.imageTag
 
-    override suspend fun imageBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
-        try {
-            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-            client.newCall(request).fetch { response ->
-                if (response.isSuccessful) response.body?.bytes() else null
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-    }
+    override suspend fun imageBytes(url: String): ByteArray? =
+        platform.http.bytes(url, mapOf("User-Agent" to USER_AGENT))
 
     override fun immediatePlaybackUrl(item: EmbyItem): String? = item.playUrl
 

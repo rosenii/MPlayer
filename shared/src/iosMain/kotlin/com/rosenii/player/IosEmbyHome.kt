@@ -6,6 +6,8 @@ import kotlinx.coroutines.Job
 import com.rosenii.player.ui.EmbySearchOverlay
 import com.rosenii.player.ui.EmbyDetailContent
 import com.rosenii.player.ui.EmbyCategoryContent
+import com.rosenii.player.network.EmbyClient
+import com.rosenii.player.network.EmbyFeaturedPick
 import com.rosenii.player.network.EmbyItem
 import com.rosenii.player.network.EmbyDetail
 import androidx.compose.ui.Alignment
@@ -55,11 +57,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-/** One backend per server, so its sign-in is reused between pages. */
-private val Backends = mutableMapOf<IosNetworkSource, IosEmbyBackend>()
-
-private fun backendOf(source: IosNetworkSource) = Backends.getOrPut(source) { IosEmbyBackend(source) }
 
 /** Pages already loaded in this run, so coming back from a detail page does not flash a spinner. */
 private val LoadedHomes = mutableMapOf<IosNetworkSource, EmbyHome>()
@@ -151,8 +148,13 @@ fun IosEmbyHomeScreen(
     onOpenDetail: (String) -> Unit,
 ) {
     var searching by rememberSaveable(source.id) { mutableStateOf(false) }
-    val backend = backendOf(source)
+    val backend = embyBackend(source)
     val loader = rememberLoader(source, LoadedHomes[source]) { backend.home().also { LoadedHomes[source] = it } }
+    // A refresh also picks the big cover again, as on Android.
+    val refresh = {
+        EmbyFeaturedPick.clear(backend.cacheKey)
+        loader.retry()
+    }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val home = loader.value
     Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
@@ -170,7 +172,7 @@ fun IosEmbyHomeScreen(
             ) { listState, background, content ->
                 EmbyHeroChrome(
                     backdrop = rememberLayerBackdrop(), listState = listState, background = background,
-                    onBack = onBack, onRefresh = loader::retry, onSearch = { searching = true }, searchExpanded = searching,
+                    onBack = onBack, onRefresh = refresh, onSearch = { searching = true }, searchExpanded = searching,
                     content = content,
                 )
             }
@@ -182,7 +184,7 @@ fun IosEmbyHomeScreen(
                     MiuixIcons.Symbol.Search.toImageVector(),
                     stringResource(Res.string.emby_search_hint),
                 )
-                RefreshButton(loader::retry)
+                RefreshButton(refresh)
             }
         }
         EmbySearchOverlay(searching, { searching = false }, backend, rememberLazyListState(), { detailSource(it, source.id) }) {
@@ -200,7 +202,7 @@ fun IosEmbyCategoryScreen(
     onOpenDetail: (String) -> Unit,
 ) {
     var searching by rememberSaveable(source.id, parentId) { mutableStateOf(false) }
-    val backend = backendOf(source)
+    val backend = embyBackend(source)
     val key = source to parentId
     var refresh by remember(key) { mutableIntStateOf(0) }
     var loadingMore by remember(key) { mutableStateOf(false) }
@@ -224,14 +226,14 @@ fun IosEmbyCategoryScreen(
                 detailSource = { detailSource(it, source.id) },
                 onBack = onBack,
                 onRefresh = { refresh++; loader.retry() },
-                hasMore = !endReached && loaded.second.size >= EMBY_PAGE_SIZE,
+                hasMore = !endReached && loaded.second.size >= EmbyClient.PAGE_SIZE,
                 loadingMore = loadingMore,
                 onLoadMore = more@{
                     if (loadingMore) return@more
                     loadingMore = true
                     scope.launch {
                         try {
-                            val page = backend.childrenPage(parentId, loaded.second.size / EMBY_PAGE_SIZE + 1)
+                            val page = backend.childrenPage(parentId, loaded.second.size / EmbyClient.PAGE_SIZE + 1)
                             val known = loaded.second.mapTo(HashSet()) { it.id }
                             val fresh = page.filter { known.add(it.id) }
                             // Drop the answer if a refresh replaced the list meanwhile.
@@ -271,7 +273,7 @@ fun IosEmbyDetailScreen(
     onOpenDetail: (String) -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
-    val backend = backendOf(source)
+    val backend = embyBackend(source)
     val scope = rememberCoroutineScope()
     val loader = rememberLoader(source to itemId) { backend.detail(itemId) ?: error("Emby detail unavailable") }
     var season by remember(loader.value) { mutableStateOf<EmbyDetail?>(null) }

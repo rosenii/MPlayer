@@ -20,6 +20,8 @@ data class PlayerItem(
     /** Extra HTTP headers ("Name: value") sent with the media request. */
     val headers: List<String> = emptyList(),
     /** Emby identity of this queue item, used to report playback progress back to the server. */
+    /** Identity under which the position of a VOD video is kept, stable while its stream address changes. */
+    val resumeKey: String? = null,
     val embySourceId: Long = 0L,
     val embyItemId: String? = null,
     /** Intro / credits markers read from the Emby server for this episode. */

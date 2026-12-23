@@ -1,14 +1,6 @@
 package com.rosenii.player.ui.pages
 
-import android.app.Activity
-import com.rosenii.player.ui.AppGlass
-import com.rosenii.player.ui.EmbyHeroChrome
-import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,172 +9,114 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.activity.compose.BackHandler
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.input.ImeAction
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
-import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
-import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.filter
-
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
-import com.rosenii.player.R
-import com.rosenii.player.network.CertFingerprint
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.network.EmbyBackend
 import com.rosenii.player.network.EmbyDetail
 import com.rosenii.player.network.EmbyHome
-import com.rosenii.player.network.EmbyImageType
 import com.rosenii.player.network.EmbyItem
-import com.rosenii.player.network.EmbyBackend
-import com.rosenii.player.network.EmbySection
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.ServerCertificate
-import com.rosenii.player.ui.EmbyImage
+import com.rosenii.player.resources.*
+import com.rosenii.player.ui.AppGlass
 import com.rosenii.player.ui.EmbyCategoryContent
 import com.rosenii.player.ui.EmbyDetailContent
-import com.rosenii.player.ui.EmbySearchOverlay
+import com.rosenii.player.ui.EmbyHeroChrome
 import com.rosenii.player.ui.EmbyHomeContent
-import com.rosenii.player.ui.EmbyTitleLogo
-import com.rosenii.player.ui.EmbyHeroMetaLine
-import com.rosenii.player.ui.EmbyCategoryCell
-import com.rosenii.player.ui.EmbyPosterCell
-import com.rosenii.player.ui.EmbyLibraryCard
-import com.rosenii.player.ui.EmbyEpisodeCard
-import com.rosenii.player.ui.typeLabel
+import com.rosenii.player.ui.EmbySearchOverlay
 import com.rosenii.player.ui.FailureView
 import com.rosenii.player.ui.LoadingView
-import com.rosenii.player.ui.PageList
-import com.rosenii.player.ui.VideoPlaylist
-import com.rosenii.player.ui.embyVideoPlaylist
-import com.rosenii.player.ui.dominantTint
-import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.ShellHost
-import com.rosenii.player.ui.formatDuration
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import com.rosenii.player.library.FavoriteItem
-import com.rosenii.player.library.MediaEntry
-import com.rosenii.player.ui.StarFillIcon
-import com.rosenii.player.ui.StarOutlineIcon
-import com.rosenii.player.network.AudioFeed
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import com.rosenii.player.network.EmbyCache
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
+import org.jetbrains.compose.resources.stringResource
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import com.rosenii.player.ui.musicGlassMaterial
-import com.rosenii.player.ui.musicGlassStyle
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.CollapseList
-import top.yukonga.miuix.kmp.icon.symbol.ExpandList
-import top.yukonga.miuix.kmp.icon.symbol.Play
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** The saved pages of the sources: what is shown at once while a page is fetched again. */
+interface BrowseCache {
+    suspend fun loadItem(source: String, id: String): EmbyItem?
+    suspend fun saveItem(source: String, item: EmbyItem)
+
+    /** Memory only and instant: called right before navigating to an item. */
+    fun rememberItem(source: String, item: EmbyItem)
+    suspend fun loadHome(source: String): EmbyHome?
+    suspend fun saveHome(source: String, home: EmbyHome)
+    suspend fun loadChildren(source: String, parentId: String): List<EmbyItem>?
+    suspend fun saveChildren(source: String, parentId: String, items: List<EmbyItem>)
+    suspend fun loadDetail(source: String, id: String): EmbyDetail?
+    suspend fun saveDetail(source: String, detail: EmbyDetail)
+
+    /** Forgets every saved page of [source] (the refresh button). */
+    suspend fun clearPages(source: String)
+}
+
+/** What [EmbyBrowseScreen] needs from the platform. */
+interface BrowseHost {
+    val cache: BrowseCache
+    fun toast(message: String)
+
+    /** Keeps the status bar icons readable over the page. */
+    @Composable
+    fun StatusBarIcons(darkBackground: Boolean)
+
+    fun logPlaybackError(title: String, error: Exception?) {}
+}
+
+/** The videos next to the one being started (episodes of a play line, or the videos of a library). */
+class BrowseQueue(
+    val title: String,
+    val items: List<EmbyItem>,
+    val current: EmbyItem,
+    /** The source that resolves them: another site than the page's own once one was picked. */
+    val provider: EmbyBackend,
+)
 
 private sealed interface EmbyPage {
     data object Home : EmbyPage
@@ -214,19 +148,21 @@ private val ActionButtonGap = 4.dp
  */
 @Composable
 fun EmbyBrowseScreen(
+    host: BrowseHost,
     title: String,
     provider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onOpenFolder: (itemId: String) -> Unit,
-    onPlay: (itemId: String, url: String, title: String, startPositionMs: Long, playlist: VideoPlaylist?) -> Unit,
+    onPlay: (itemId: String, url: String, title: String, startPositionMs: Long, queue: BrowseQueue?) -> Unit,
     initialPath: String = "",
     certificateTrusted: Boolean = false,
     onTrustCertificate: (String) -> Unit = {},
-    /** A song of a music source: start the music player on [start] (the queue's first entry). Null = songs play as videos. */
-    onPlayAudioQueue: ((queue: List<MediaEntry>, start: MediaEntry) -> Unit)? = null,
-    /** Songs that follow the one just started, resolved in the background; they join the music player's queue. */
-    onAppendAudio: ((List<MediaEntry>) -> Unit)? = null,
+    /**
+     * A song of a music source: start the music player on it; [following] are the songs after it on this page.
+     * Null = songs play as videos.
+     */
+    onPlayAudio: ((provider: EmbyBackend, item: EmbyItem, url: String, following: List<EmbyItem>, title: String) -> Unit)? = null,
     /** The route [onOpenFolder] pushes for an item; the cards expand into it. Defaults to the source's own page. */
     routeOf: ((itemId: String) -> Route)? = null,
     /** The favorite a detail page stands for; null = the page has no favorite button. */
@@ -248,14 +184,14 @@ fun EmbyBrowseScreen(
 ) {
     CompositionLocalProvider(LocalEmbyItemRoute provides (routeOf ?: { id -> Route.Remote(sourceId, id) })) {
         EmbyBrowseScreenContent(
+            host = host,
             title = title,
             baseProvider = provider,
             sourceId = sourceId,
             onBack = onBack,
             onOpenFolder = onOpenFolder,
             onPlay = onPlay,
-            onPlayAudioQueue = onPlayAudioQueue,
-            onAppendAudio = onAppendAudio,
+            onPlayAudio = onPlayAudio,
             initialPath = initialPath,
             certificateTrusted = certificateTrusted,
             onTrustCertificate = onTrustCertificate,
@@ -283,17 +219,17 @@ private val LocalEmbyItemRoute = compositionLocalOf<(String) -> Route> { { id ->
 
 @Composable
 private fun EmbyBrowseScreenContent(
+    host: BrowseHost,
     title: String,
     baseProvider: EmbyBackend,
     sourceId: Long,
     onBack: () -> Unit,
     onOpenFolder: (itemId: String) -> Unit,
-    onPlay: (itemId: String, url: String, title: String, startPositionMs: Long, playlist: VideoPlaylist?) -> Unit,
+    onPlay: (itemId: String, url: String, title: String, startPositionMs: Long, queue: BrowseQueue?) -> Unit,
     initialPath: String = "",
     certificateTrusted: Boolean = false,
     onTrustCertificate: (String) -> Unit = {},
-    onPlayAudioQueue: ((queue: List<MediaEntry>, start: MediaEntry) -> Unit)? = null,
-    onAppendAudio: ((List<MediaEntry>) -> Unit)? = null,
+    onPlayAudio: ((provider: EmbyBackend, item: EmbyItem, url: String, following: List<EmbyItem>, title: String) -> Unit)? = null,
     favoriteOf: ((EmbyItem) -> FavoriteItem)? = null,
     isFavorite: (key: String) -> Boolean = { false },
     onToggleFavorite: (FavoriteItem) -> Unit = {},
@@ -303,7 +239,6 @@ private fun EmbyBrowseScreenContent(
     appHome: AppHomeAction? = null,
     detailSites: DetailSites? = null,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf<EmbyPage>(if (initialPath.isBlank()) EmbyPage.Home else EmbyPage.Pending) }
     var openedInitialPath by remember { mutableStateOf(false) }
@@ -326,7 +261,7 @@ private fun EmbyBrowseScreenContent(
     val siteDetails = remember(page) { HashMap<String, EmbyDetail>() }
     val siteProviders = remember(page) { HashMap<String, EmbyBackend>() }
     val lineEpisodes = remember(page) { HashMap<String, List<EmbyItem>>() }
-    val switchJob = remember(page) { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    val switchJob = remember(page) { arrayOfNulls<Job>(1) }
     val originSite = detailSites?.current.orEmpty()
     var pendingCertificate by remember { mutableStateOf<ServerCertificate?>(null) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -334,8 +269,10 @@ private fun EmbyBrowseScreenContent(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var inspecting by remember { mutableStateOf(false) }
-    val certificateReadFailed = stringResource(R.string.remote_cert_read_failed)
-    val playFailed = stringResource(R.string.remote_play_failed)
+    val certificateReadFailed = stringResource(Res.string.remote_cert_read_failed)
+    val playFailed = stringResource(Res.string.remote_play_failed)
+    val switchFailed = stringResource(Res.string.vod_switch_failed)
+    val favoriteAdded = stringResource(Res.string.favorite_added)
     val inspectCertificate: () -> Unit = inspect@{
         if (inspecting) return@inspect
         scope.launch {
@@ -345,12 +282,12 @@ private fun EmbyBrowseScreenContent(
                 if (certificate != null) {
                     pendingCertificate = certificate
                 } else {
-                    Toast.makeText(context, certificateReadFailed, Toast.LENGTH_SHORT).show()
+                    host.toast(certificateReadFailed)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                Toast.makeText(context, certificateReadFailed, Toast.LENGTH_SHORT).show()
+                host.toast(certificateReadFailed)
             } finally {
                 inspecting = false
             }
@@ -361,11 +298,10 @@ private fun EmbyBrowseScreenContent(
         if (initialPath.isBlank() || openedInitialPath) return@LaunchedEffect
         val id = initialPath.substringAfterLast('/')
         val source = baseProvider.cacheKey
-        EmbyCache.init(context)
         fun pageFor(item: EmbyItem): EmbyPage =
             if (item.type in EMBY_LIBRARY_TYPES) EmbyPage.Library(item) else EmbyPage.Detail(item)
         // Item already known (just clicked, or seen before): open its page at once, no home page in between.
-        val known = withContext(Dispatchers.IO) { EmbyCache.loadItem(source, id) }
+        val known = host.cache.loadItem(source, id)
         if (known != null) {
             openedInitialPath = true
             page = pageFor(known)
@@ -374,10 +310,8 @@ private fun EmbyBrowseScreenContent(
         load = EmbyLoad.Loading
         try {
             val detail = baseProvider.detail(id) ?: throw RemoteException(RemoteException.Reason.NotFound)
-            withContext(Dispatchers.IO) {
-                EmbyCache.saveItem(source, detail.item)
-                EmbyCache.saveDetail(source, detail)
-            }
+            host.cache.saveItem(source, detail.item)
+            host.cache.saveDetail(source, detail)
             openedInitialPath = true
             page = pageFor(detail.item)
         } catch (e: CancellationException) {
@@ -392,8 +326,7 @@ private fun EmbyBrowseScreenContent(
     val skipCache = remember { booleanArrayOf(false) }
     val refresh: () -> Unit = {
         scope.launch {
-            withContext(Dispatchers.IO) { EmbyCache.clearPages(baseProvider.cacheKey) }
-            com.rosenii.player.network.EmbyFeaturedPick.clear(baseProvider.cacheKey)
+            host.cache.clearPages(baseProvider.cacheKey)
             skipCache[0] = true
             switchJob[0]?.cancel()
             overrideProvider = null
@@ -412,38 +345,33 @@ private fun EmbyBrowseScreenContent(
         val current = page
         if (current == EmbyPage.Pending) return@LaunchedEffect
         val source = baseProvider.cacheKey
-        EmbyCache.init(context)
         val forceFresh = skipCache[0]
         skipCache[0] = false
         // Show the last saved result at once (also after an app restart), then refresh in the background.
         // After the refresh button nothing is shown from the cache.
-        val cached: EmbyLoad? = if (forceFresh) null else withContext(Dispatchers.IO) {
-            when (current) {
-                EmbyPage.Pending -> null
-                EmbyPage.Home -> EmbyCache.loadHome(source)?.let { EmbyLoad.HomeData(it) }
-                is EmbyPage.Library -> EmbyCache.loadChildren(source, current.item.id)?.let { EmbyLoad.Children(it) }
-                is EmbyPage.Detail -> EmbyCache.loadDetail(source, current.item.id)?.let { EmbyLoad.DetailData(it) }
-            }
+        val cached: EmbyLoad? = if (forceFresh) null else when (current) {
+            EmbyPage.Pending -> null
+            EmbyPage.Home -> host.cache.loadHome(source)?.let { EmbyLoad.HomeData(it) }
+            is EmbyPage.Library -> host.cache.loadChildren(source, current.item.id)?.let { EmbyLoad.Children(it) }
+            is EmbyPage.Detail -> host.cache.loadDetail(source, current.item.id)?.let { EmbyLoad.DetailData(it) }
         }
         load = cached ?: EmbyLoad.Loading
         try {
             val fresh: EmbyLoad = when (current) {
                 EmbyPage.Pending -> return@LaunchedEffect
-                EmbyPage.Home -> baseProvider.home().also { h ->
-                    withContext(Dispatchers.IO) { EmbyCache.saveHome(source, h) }
-                }.let { EmbyLoad.HomeData(it) }
+                EmbyPage.Home -> baseProvider.home().also { h -> host.cache.saveHome(source, h) }.let { EmbyLoad.HomeData(it) }
 
                 is EmbyPage.Library -> baseProvider.children(current.item.id).also { list ->
                     nextPage = 2
                     endReached = false
                     moreFailures = 0
-                    withContext(Dispatchers.IO) { EmbyCache.saveChildren(source, current.item.id, list) }
+                    host.cache.saveChildren(source, current.item.id, list)
                 }.let { EmbyLoad.Children(it) }
 
                 is EmbyPage.Detail -> {
                     val detail = baseProvider.detail(current.item.id)
                         ?: throw RemoteException(RemoteException.Reason.NotFound)
-                    withContext(Dispatchers.IO) { EmbyCache.saveDetail(source, detail) }
+                    host.cache.saveDetail(source, detail)
                     EmbyLoad.DetailData(detail)
                 }
             }
@@ -491,7 +419,7 @@ private fun EmbyBrowseScreenContent(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                Toast.makeText(context, R.string.vod_switch_failed, Toast.LENGTH_SHORT).show()
+                host.toast(switchFailed)
             } finally {
                 if (isActive) switching = false
             }
@@ -531,7 +459,7 @@ private fun EmbyBrowseScreenContent(
                 val opened = sites.open!!.invoke(match)
                 if (opened == null) {
                     activeSite = previousActive
-                    Toast.makeText(context, R.string.vod_switch_failed, Toast.LENGTH_SHORT).show()
+                    host.toast(switchFailed)
                 } else {
                     val (backend, other) = opened
                     val hero = (siteDetails[originSite] ?: shown).item
@@ -548,7 +476,7 @@ private fun EmbyBrowseScreenContent(
                 throw e
             } catch (_: Exception) {
                 activeSite = previousActive
-                Toast.makeText(context, R.string.vod_switch_failed, Toast.LENGTH_SHORT).show()
+                host.toast(switchFailed)
             } finally {
                 if (isActive) {
                     switching = false
@@ -558,44 +486,37 @@ private fun EmbyBrowseScreenContent(
         }
     }
 
-    // A song of a music source joins the music player's queue: it starts alone, and the songs after it on this page
-    // are resolved in the background, a batch at a time, and queued behind it (see AudioFeed).
+    // A song of a music source joins the music player's queue: it starts alone, and the platform queues the songs
+    // after it on this page behind it.
     val playAudio: (EmbyItem, String) -> Unit = { item, url ->
-        val first = AudioFeed.entryFor(item, url, title)
-        onPlayAudioQueue?.invoke(listOf(first), first)
         val following = when (val shown = load) {
             is EmbyLoad.DetailData -> shown.detail.episodes.ifEmpty { shown.detail.children }
             is EmbyLoad.Children -> shown.items
             else -> emptyList()
         }.filter { it.isPlayable }.dropWhile { it.id != item.id }.drop(1)
-        if (onAppendAudio != null && following.isNotEmpty()) {
-            AudioFeed.begin(provider, following, title, url)
-            AudioFeed.loadNext(onAppendAudio)
-        } else {
-            AudioFeed.clear()
-        }
+        onPlayAudio?.invoke(provider, item, url, following, title)
     }
     val playItem: (EmbyItem) -> Unit = { item ->
         if (item.isPlayable) {
             val start = if (item.played) 0L else item.resumeMs
             // The player's playlist: the episodes of the season / play line this page shows, or the other
             // videos of the library list. IPTV channels have their own channel list.
-            val playlist = if (provider.playsOnOpen) null else when (val shown = load) {
-                is EmbyLoad.DetailData -> embyVideoPlaylist(
-                    provider = provider,
-                    sourceId = sourceId,
+            val queue = if (provider.playsOnOpen) null else when (val shown = load) {
+                is EmbyLoad.DetailData -> BrowseQueue(
                     title = shown.detail.selectedSeason?.name ?: shown.detail.item.name,
                     items = shown.detail.episodes.ifEmpty { shown.detail.children },
                     current = item,
+                    provider = provider,
                 )
-                is EmbyLoad.Children -> embyVideoPlaylist(provider, sourceId, title, shown.items, item)
+
+                is EmbyLoad.Children -> BrowseQueue(title, shown.items, item, provider)
                 else -> null
             }
             val deliver: (String) -> Unit = { url ->
-                if (onPlayAudioQueue != null && provider.isAudioUrl(url)) {
+                if (onPlayAudio != null && provider.isAudioUrl(url)) {
                     playAudio(item, url)
                 } else {
-                    onPlay(item.id, url, item.displayTitle, start, playlist)
+                    onPlay(item.id, url, item.displayTitle, start, queue)
                 }
             }
             val immediate = provider.immediatePlaybackUrl(item)
@@ -608,8 +529,8 @@ private fun EmbyBrowseScreenContent(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        com.rosenii.player.AppLog.playbackError("Could not play ${item.displayTitle}", e)
-                        Toast.makeText(context, playFailed, Toast.LENGTH_SHORT).show()
+                        host.logPlaybackError("Could not play ${item.displayTitle}", e)
+                        host.toast(playFailed)
                     }
                 }
             }
@@ -631,14 +552,14 @@ private fun EmbyBrowseScreenContent(
                     if (target != null) {
                         playItem(target)
                     } else {
-                        com.rosenii.player.AppLog.playback("Nothing to play in ${item.displayTitle}")
-                        Toast.makeText(context, playFailed, Toast.LENGTH_SHORT).show()
+                        host.logPlaybackError("Nothing to play in ${item.displayTitle}", null)
+                        host.toast(playFailed)
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    com.rosenii.player.AppLog.playbackError("Could not play ${item.displayTitle}", e)
-                    Toast.makeText(context, playFailed, Toast.LENGTH_SHORT).show()
+                    host.logPlaybackError("Could not play ${item.displayTitle}", e)
+                    host.toast(playFailed)
                 }
             }
         }
@@ -679,8 +600,9 @@ private fun EmbyBrowseScreenContent(
             return@open
         }
         // Tell the next page what this item is, so it opens straight on its own page instead of the home page.
-        EmbyCache.rememberItem(provider.cacheKey, item)
-        scope.launch(Dispatchers.IO) { EmbyCache.saveItem(provider.cacheKey, item) }
+        val source = provider.cacheKey
+        host.cache.rememberItem(source, item)
+        scope.launch { host.cache.saveItem(source, item) }
         onOpenFolder(item.id)
     }
 
@@ -688,6 +610,7 @@ private fun EmbyBrowseScreenContent(
         Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
             when (val current = load) {
                 EmbyLoad.Loading -> EmbyStatusPage(
+                    host = host,
                     page = page,
                     title = title,
                     contentPadding = PaddingValues(0.dp),
@@ -696,6 +619,7 @@ private fun EmbyBrowseScreenContent(
                 }
 
                 is EmbyLoad.Failed -> EmbyStatusPage(
+                    host = host,
                     page = page,
                     title = title,
                     contentPadding = PaddingValues(0.dp),
@@ -715,6 +639,7 @@ private fun EmbyBrowseScreenContent(
                 }
 
                 is EmbyLoad.HomeData -> EmbyHomeView(
+                    host = host,
                     title = title,
                     home = current.home,
                     provider = provider,
@@ -732,6 +657,7 @@ private fun EmbyBrowseScreenContent(
                 )
 
                 is EmbyLoad.Children -> EmbyCategoryScreen(
+                    host = host,
                     title = (page as? EmbyPage.Library)?.item?.name ?: title,
                     entries = current.items,
                     provider = provider,
@@ -747,6 +673,7 @@ private fun EmbyBrowseScreenContent(
                 )
 
                 is EmbyLoad.DetailData -> EmbyDetailView(
+                    host = host,
                     detail = current.detail,
                     provider = provider,
                     sourceId = sourceId,
@@ -766,7 +693,7 @@ private fun EmbyBrowseScreenContent(
                             val favorite = make(current.detail.item)
                             val wasFavorite = isFavorite(favorite.key)
                             onToggleFavorite(favorite)
-                            if (!wasFavorite) Toast.makeText(context, R.string.favorite_added, Toast.LENGTH_SHORT).show()
+                            if (!wasFavorite) host.toast(favoriteAdded)
                         }
                     },
                 )
@@ -793,20 +720,20 @@ private fun EmbyBrowseScreenContent(
             show = certificate != null,
             onDismissRequest = { pendingCertificate = null },
             backdrop = null,
-            title = stringResource(R.string.remote_cert_title),
+            title = stringResource(Res.string.remote_cert_title),
             summary = stringResource(
-                if (certificateTrusted) R.string.remote_cert_changed_summary else R.string.remote_cert_summary,
+                if (certificateTrusted) Res.string.remote_cert_changed_summary else Res.string.remote_cert_summary,
             ),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (certificate != null) {
                     Text(
-                        text = stringResource(R.string.remote_cert_fingerprint),
+                        text = stringResource(Res.string.remote_cert_fingerprint),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         fontSize = 13.sp,
                     )
                     Text(
-                        text = CertFingerprint.pretty(certificate.sha256),
+                        text = certificate.sha256.chunked(2).joinToString(":"),
                         color = MiuixTheme.colorScheme.onSurface,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
@@ -820,7 +747,7 @@ private fun EmbyBrowseScreenContent(
                         onClick = { pendingCertificate = null },
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text(text = stringResource(R.string.action_cancel))
+                        Text(text = stringResource(Res.string.action_cancel))
                     }
                     GlassDialogButton(
                         onClick = {
@@ -830,7 +757,7 @@ private fun EmbyBrowseScreenContent(
                         },
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text(text = stringResource(R.string.remote_trust_certificate))
+                        Text(text = stringResource(Res.string.remote_trust_certificate))
                     }
                 }
             }
@@ -840,34 +767,21 @@ private fun EmbyBrowseScreenContent(
 
 @Composable
 private fun EmbyStatusPage(
+    host: BrowseHost,
     page: EmbyPage,
     title: String,
     contentPadding: PaddingValues,
     content: @Composable () -> Unit,
 ) {
-    EmbyStatusBarIcons(darkBackground = false)
+    host.StatusBarIcons(darkBackground = false)
     Box(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
         content()
     }
 }
 
 @Composable
-private fun EmbyStatusBarIcons(darkBackground: Boolean) {
-    val view = LocalView.current
-    val themeDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val effectiveDark = darkBackground || themeDark
-    if (!view.isInEditMode) {
-        androidx.compose.runtime.DisposableEffect(view, effectiveDark, themeDark) {
-            val window = (view.context as? Activity)?.window
-            val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-            controller?.isAppearanceLightStatusBars = !effectiveDark
-            onDispose { controller?.isAppearanceLightStatusBars = !themeDark }
-        }
-    }
-}
-
-@Composable
 private fun EmbyHomeView(
+    host: BrowseHost,
     title: String,
     home: EmbyHome,
     provider: EmbyBackend,
@@ -883,7 +797,7 @@ private fun EmbyHomeView(
     bottomPadding: Dp = 0.dp,
     appHome: AppHomeAction? = null,
 ) {
-    EmbyStatusBarIcons(darkBackground = false)
+    host.StatusBarIcons(darkBackground = false)
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val backdrop = rememberLayerBackdrop()
     EmbyHomeContent(
@@ -913,6 +827,7 @@ private fun EmbyHomeView(
 
 @Composable
 private fun EmbyCategoryScreen(
+    host: BrowseHost,
     title: String,
     entries: List<EmbyItem>,
     provider: EmbyBackend,
@@ -926,7 +841,7 @@ private fun EmbyCategoryScreen(
     loadingMore: Boolean = false,
     onLoadMore: () -> Unit = {},
 ) {
-    EmbyStatusBarIcons(darkBackground = false)
+    host.StatusBarIcons(darkBackground = false)
     EmbyCategoryContent(
         title = title,
         entries = entries,
@@ -945,6 +860,7 @@ private fun EmbyCategoryScreen(
 
 @Composable
 private fun EmbyDetailView(
+    host: BrowseHost,
     detail: EmbyDetail,
     provider: EmbyBackend,
     sourceId: Long,
@@ -963,7 +879,7 @@ private fun EmbyDetailView(
     favorited: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
 ) {
-    EmbyStatusBarIcons(darkBackground = false)
+    host.StatusBarIcons(darkBackground = false)
     val backdrop = rememberLayerBackdrop()
     EmbyDetailContent(
         detail = detail,
@@ -1050,7 +966,7 @@ private fun EmbyHeroScaffold(
                             ) {
                                 Icon(
                                     imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                                    contentDescription = stringResource(R.string.network_more),
+                                    contentDescription = stringResource(Res.string.network_more),
                                     tint = MiuixTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(28.dp).glassPopupAnchorContent(moreAnchor),
                                 )
@@ -1058,8 +974,8 @@ private fun EmbyHeroScaffold(
         }),
         menus = {
         if (appHome != null) {
-            val refreshLabel = stringResource(R.string.network_refresh)
-            val homeLabel = stringResource(if (appHome.isAppHome) R.string.home_page_unset else R.string.home_page_set)
+            val refreshLabel = stringResource(Res.string.network_refresh)
+            val homeLabel = stringResource(if (appHome.isAppHome) Res.string.home_page_unset else Res.string.home_page_set)
             val onRefreshNow by rememberUpdatedState(onRefresh)
             val onToggleHome by rememberUpdatedState(appHome.onToggle)
             val entries = remember(refreshLabel, homeLabel) {
@@ -1106,40 +1022,6 @@ private fun EmbyHeroScaffold(
     )
 }
 
-/** Round miuix-glass icon button; samples [backdrop] (the page content) for the blur/refraction. */
-@Composable
-private fun EmbyGlassButton(
-    onClick: () -> Unit,
-    imageVector: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
-    modifier: Modifier = Modifier,
-) {
-    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    // The stock light glass re-maps the colour behind it, so text or posters passing under a floating button
-    // showed up as dark / white blotches. The calmer light style with a wide blur keeps the button even.
-    val style = remember(isDark) { musicGlassStyle(isDark) }
-    val material = remember(isDark) { musicGlassMaterial(isDark, blurRadius = 32.dp) }
-    GlassIconButton(
-        onClick = onClick,
-        backdrop = backdrop,
-        size = 42.dp,
-        style = style,
-        material = material,
-        shadow = AppGlass.shadow(GlassShadows.Float),
-        modifier = modifier,
-            stroke = AppGlass.buttonStroke(),
-            shape = AppGlass.shape((42.dp) / 2),
-        ) {
-        Icon(
-            imageVector = imageVector,
-            contentDescription = contentDescription,
-            tint = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.size(24.dp),
-        )
-    }
-}
-
 @Composable
 private fun embyCategorySource(item: EmbyItem, sourceId: Long): Modifier =
     Modifier.navTransitionSource(
@@ -1180,17 +1062,3 @@ private fun embyPlayerSource(item: EmbyItem): Modifier =
         containerColor = MiuixTheme.colorScheme.surfaceContainer,
         sourceKey = "emby-play-${item.id}",
     )
-
-
-
-private fun embyMeta(item: EmbyItem): String {
-    val parts = ArrayList<String>(5)
-    if (item.communityRating > 0f) parts += "★ %.1f".format(item.communityRating)
-    if (item.productionYear > 0) parts += item.productionYear.toString()
-    if (item.genres.isNotEmpty()) parts += item.genres.take(3).joinToString(" · ")
-    if (item.runtimeMs > 0L) parts += formatDuration(item.runtimeMs)
-    item.officialRating?.takeIf { it.isNotBlank() }?.let(parts::add)
-    item.seriesName?.takeIf { it.isNotBlank() && it != item.name }?.let { parts += it }
-    return parts.joinToString(" · ").ifBlank { typeLabel(item.type) }
-}
-

@@ -131,9 +131,12 @@ import com.rosenii.player.ui.pages.AndroidAboutScreen
 import com.rosenii.player.ui.pages.AggregateKind
 import com.rosenii.player.ui.pages.HideInvalidSources
 import com.rosenii.player.ui.pages.AppHomeAction
-import com.rosenii.player.ui.pages.DetailSiteMatch
-import com.rosenii.player.ui.pages.DetailSites
-import com.rosenii.player.ui.pages.normalizeVodTitle
+import com.rosenii.player.ui.pages.rememberAndroidBrowseHost
+import com.rosenii.player.ui.pages.videoPlaylist
+import com.rosenii.player.ui.pages.vodDetailSites
+import com.rosenii.player.ui.pages.vodFavorite
+import com.rosenii.player.ui.pages.set
+import com.rosenii.player.ui.pages.get
 import com.rosenii.player.ui.pages.resolve
 import com.rosenii.player.ui.pages.AggregateSelection
 import com.rosenii.player.ui.pages.SiteSwitcher
@@ -2367,6 +2370,21 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         )
     }
 
+    val browseHost = rememberAndroidBrowseHost()
+    // A song of a music source: it starts the music player alone, and the songs after it on its page are resolved in
+    // the background, a batch at a time, and queued behind it (see AudioFeed).
+    val playSourceAudio: (EmbyBackend, EmbyItem, String, List<EmbyItem>, String) -> Unit =
+        { provider, item, url, following, title ->
+            val first = AudioFeed.entryFor(item, url, title)
+            playRemoteQueue(listOf(first), first)
+            if (following.isNotEmpty()) {
+                AudioFeed.begin(provider, following, title, url)
+                AudioFeed.loadNext(appendToQueue)
+            } else {
+                AudioFeed.clear()
+            }
+        }
+
     // A VOD site's pages (its home, and what it opens): the Route.Vod page, and, when 聚合 was set as the app's Home
     // ([embedded]), the site's home as the Home tab above [bottomPadding] of bottom bar.
     val vodSitePage: @Composable (VodSiteEntry, String, Boolean, Dp) -> Unit = { siteEntry, path, embedded, bottomPadding ->
@@ -2403,60 +2421,34 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         // A title's detail page: the「站点」row offers the other sites of the same subscription that have the title.
         val detailSites = if (path.isNotBlank()) loadedSites?.let { loaded ->
             remember(siteName, loaded) {
-                DetailSites(
+                vodDetailSites(
                     current = siteName,
-                    find = { title, onFound ->
+                    siblings = {
                         val names = loaded.groups
                             .firstOrNull { it.id == siteEntry.subscriptionId }
-                            ?.choices?.map { it.key }.orEmpty().toSet() - siteName
-                        val others = withContext(Dispatchers.Default) { VodAggregate.sites(loaded.subs) }.filter { it.name in names }
-                        val wanted = normalizeVodTitle(title)
-                        val gate = kotlinx.coroutines.sync.Semaphore(3)
-                        kotlinx.coroutines.coroutineScope {
-                            others.map { other ->
-                                async {
-                                    gate.withPermit {
-                                        val hit = try {
-                                            kotlinx.coroutines.withTimeoutOrNull(20_000L) {
-                                                VodProvider(context, other.site, other.spider, labels).search(title)
-                                            }?.firstOrNull { normalizeVodTitle(it.displayTitle) == wanted }
-                                        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
-                                            null
-                                        }
-                                        if (hit != null) {
-                                            vodSites[other.name] = other
-                                            onFound(DetailSiteMatch(other.name, hit.id))
-                                        }
-                                    }
-                                }
-                            }.awaitAll()
-                        }
+                            ?.choices?.map { it.key }.orEmpty().toSet()
+                        withContext(Dispatchers.Default) { VodAggregate.sites(loaded.subs) }.filter { it.name in names }
                     },
+                    providerFor = { other -> VodProvider(context, other.site, other.spider, labels) },
+                    onFound = { other -> vodSites[other.name] = other },
                     onSelect = { match ->
                         // Replaces this page: the title opens on the chosen site, and back returns to where this one came from.
                         popRoute()
                         openRoute(Route.Vod(match.site, match.itemId))
-                    },
-                    // The detail page switches site in place: only its lines and episodes change.
-                    open = open@{ match ->
-                        val other = vodSites[match.site] ?: return@open null
-                        val otherProvider = VodProvider(context, other.site, other.spider, labels)
-                        val otherDetail = withContext(Dispatchers.IO) { otherProvider.detail(match.itemId) } ?: return@open null
-                        otherProvider to otherDetail
                     },
                 )
             }
         } else {
             null
         }
+        // Negative, so it never matches a configured network source's id.
+        val siteSourceId = -1L - (siteName.hashCode().toLong() and 0x7fffffffL)
         EmbyBrowseScreen(
+            host = browseHost,
             siteSwitcher = siteSwitcher,
             title = siteName,
             provider = provider,
-            // Negative, so it never matches a configured network source's id.
-            sourceId = -1L - (siteName.hashCode().toLong() and 0x7fffffffL),
+            sourceId = siteSourceId,
             onBack = popRoute,
             onOpenFolder = { itemId ->
                 // A page that is already open (a play line visited before) is returned to, not stacked again.
@@ -2468,22 +2460,16 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     openRoute(target)
                 }
             },
-            onPlay = { _, url, name, _, playlist -> startMedia(url, name, history.positionFor(url), playlist = playlist) },
+            onPlay = { _, url, name, _, queue ->
+                startMedia(url, name, history.positionFor(url), playlist = queue?.videoPlaylist(siteSourceId))
+            },
             // Songs of a music site open the music player; the songs after the tapped one join its queue.
-            onPlayAudioQueue = playRemoteQueue,
-            onAppendAudio = appendToQueue,
+            onPlayAudio = playSourceAudio,
             initialPath = path,
             // Cards expand into the Route.Vod page they push, not into a network source's page.
             routeOf = { itemId -> Route.Vod(siteName, itemId) },
             favoriteOf = { item ->
-                FavoriteItem(
-                    kind = FavoriteKind.VodTitle,
-                    name = item.displayTitle,
-                    target = item.id,
-                    siteKey = siteName,
-                    isVideo = true,
-                    thumbnailUri = provider.imageUrl(item, EmbyImageType.Primary),
-                )
+                vodFavorite(item, siteName, provider)
             },
             isFavorite = favoritesStore::isFavorite,
             onToggleFavorite = { favoritesStore.setFavorite(it, !favoritesStore.isFavorite(it.key)) },
@@ -2523,19 +2509,20 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val embySourcePage: @Composable (NetworkSource, EmbyProvider, String, Boolean, Dp) -> Unit =
         { source, emby, path, embedded, bottomPadding ->
             EmbyBrowseScreen(
+                host = browseHost,
                 title = source.name,
                 provider = emby,
                 sourceId = source.id,
                 onBack = popRoute,
                 onOpenFolder = { itemId -> openRoute(Route.Remote(source.id, itemId)) },
-                onPlay = { itemId, url, name, startMs, playlist ->
+                onPlay = { itemId, url, name, startMs, queue ->
                     embyPlayback = EmbyPlaybackTarget(
                         sourceId = source.id,
                         itemId = itemId,
                         url = url,
                         playSessionId = UUID.randomUUID().toString(),
                     )
-                    startMedia(url, name, startMs, playlist = playlist)
+                    startMedia(url, name, startMs, playlist = queue?.videoPlaylist(source.id))
                 },
                 initialPath = path,
                 favoriteOf = { item ->
@@ -3294,6 +3281,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             null
                         }
                         EmbyBrowseScreen(
+                            host = browseHost,
                             siteSwitcher = siteSwitcher,
                             title = listEntry.name,
                             provider = provider,

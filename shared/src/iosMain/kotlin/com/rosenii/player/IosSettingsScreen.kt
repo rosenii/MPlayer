@@ -320,7 +320,7 @@ fun IosSettingsPage(
  * opening an explanatory dialog.
  */
 val IosSettingsCapabilities = SettingsCapabilities(
-    homeKinds = listOf(LibraryKind.Music, LibraryKind.Videos, LibraryKind.Folders),
+    homeKinds = listOf(LibraryKind.Music, LibraryKind.Videos, LibraryKind.Folders, LibraryKind.Aggregate),
     renderMode = false,
     autoPip = false,
     gestureSettings = false,

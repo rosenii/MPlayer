@@ -22,17 +22,9 @@ private data class ChannelItem(val key: NetworkKey, val name: String, val parent
 
 fun LazyListScope.subscriptionList(state: SubscriptionController, scope: CoroutineScope,
                                    view: PageView, grid: Boolean, columns: Int,
-                                   onOpenSite: ((VodSite) -> Unit)? = null,
-                                   onOpenLive: ((VodLive) -> Unit)? = null,
-                                   play: (List<Pair<String, String>>, Int) -> Unit) {
-    if (state.subTab == 0 && state.cms.site != null) {
-        cmsList(state.cms, scope, play = play)
-        return
-    }
+                                   onOpenSite: (VodSite) -> Unit,
+                                   onOpenLive: (VodLive) -> Unit) {
     if (state.subTab != 2) {
-        if (state.subTab == 1 && (state.liveLoading || state.liveError)) item {
-            SmallTitle(text = stringResource(if (state.liveLoading) Res.string.subscription_loading else Res.string.subscription_fetch_failed))
-        }
         val liveTab = state.subTab == 1
         val shown = state.entries.filter { it.enabled }.flatMap { entry ->
             if (liveTab) entry.lives.filterNot { it.toggleId in entry.disabledLives }.map {
@@ -66,8 +58,8 @@ fun LazyListScope.subscriptionList(state: SubscriptionController, scope: Corouti
                 selectionMode = state.selection.active, isSelected = { it.key in state.selection.keys },
                 onToggle = { state.selection.toggle(it.key) }, onLongPress = { state.open(it.parent) },
                 onClick = { item ->
-                    item.live?.let { live -> if (onOpenLive != null) onOpenLive(live) else state.openLive(scope, live) }
-                    item.site?.let { site -> if (onOpenSite != null) onOpenSite(site) else state.cms.open(scope, site) }
+                    item.live?.let(onOpenLive)
+                    item.site?.let(onOpenSite)
                 })
         }
         return
@@ -136,24 +128,6 @@ fun SubscriptionEmptyCard() {
         BasicComponent(
             title = stringResource(Res.string.subscription_category_empty),
             summary = stringResource(Res.string.subscription_category_empty_summary),
-        )
-    }
-}
-
-@Composable
-fun SubscriptionChannels(state: SubscriptionController, play: (LiveSession) -> Unit) {
-    val session = state.liveSession ?: return
-    androidx.compose.ui.window.Popup(onDismissRequest = { state.liveSession = null }) {
-        com.rosenii.player.ui.LiveChannelPanel(session,
-            onSelect = { index ->
-                state.liveSession = null
-                play(session.copy(index = index, sourceIndex = 0))
-            },
-            onNextSource = {
-                val size = session.channel?.urls?.size ?: 0
-                if (size > 1) state.liveSession = session.copy(sourceIndex = (session.sourceIndex + 1) % size)
-            },
-            onDismiss = { state.liveSession = null },
         )
     }
 }

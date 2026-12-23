@@ -15,10 +15,6 @@ object PlayHeaders {
     private const val MAX_HOSTS = 64
     private const val MAX_LIVE_HOSTS = 2048
 
-    /** Headers the HTTP stack owns; a subscription must not set them. */
-    private val FORBIDDEN = setOf("host", "content-length", "transfer-encoding", "connection", "range", "accept-encoding")
-    private val NAME = Regex("[A-Za-z0-9_-]+")
-
     private val byHost: MutableMap<String, Map<String, String>> = Collections.synchronizedMap(
         object : LinkedHashMap<String, Map<String, String>>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, String>>?): Boolean =
@@ -38,17 +34,7 @@ object PlayHeaders {
     )
 
     /** Drops header names / values OkHttp would reject (it throws on them) and the ones the HTTP stack owns. */
-    fun clean(headers: Map<String, String>): Map<String, String> {
-        val out = LinkedHashMap<String, String>()
-        for ((name, value) in headers) {
-            val n = name.trim()
-            val v = value.trim()
-            if (n.isEmpty() || !NAME.matches(n) || n.lowercase() in FORBIDDEN) continue
-            if (v.any { it == '\r' || it == '\n' || it == '\u0000' }) continue
-            out[n] = v
-        }
-        return out
-    }
+    fun clean(headers: Map<String, String>): Map<String, String> = cleanHeaders(headers)
 
     /** Remembers [headers] for the host of [url]; nothing happens for a URL without a host or no headers. */
     fun register(url: String, headers: Map<String, String>) {

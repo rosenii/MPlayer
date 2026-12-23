@@ -63,6 +63,14 @@ class IosCollections(private val store: KeyValueStore) {
     val sharedPlaylists: List<Playlist>
         get() = playlistStore.playlists
 
+    /** Favorited VOD titles. */
+    val titles: List<FavoriteItem>
+        get() = favoriteStore.items.filter { it.kind == FavoriteKind.VodTitle }
+
+    fun isFavoriteKey(key: String): Boolean = favoriteStore.isFavorite(key)
+
+    fun setItem(item: FavoriteItem, favorite: Boolean) = favoriteStore.setFavorite(item, favorite)
+
     fun isFavorite(fileName: String): Boolean = favoriteStore.isFavorite(keyOf(fileName))
 
     fun toggleFavorite(fileName: String) = favoriteStore.setFavorite(itemOf(fileName), !isFavorite(fileName))

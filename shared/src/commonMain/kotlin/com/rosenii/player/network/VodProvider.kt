@@ -1,28 +1,15 @@
 package com.rosenii.player.network
 
-import android.content.Context
-import android.text.Html
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.Request
-import com.rosenii.player.AppLog
-import org.json.JSONArray
-import org.json.JSONObject
-import org.w3c.dom.Element
-import org.xml.sax.InputSource
-import java.io.IOException
-import java.io.StringReader
-import java.net.URLDecoder
-import java.net.URLEncoder
-import javax.xml.parsers.DocumentBuilderFactory
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Texts the VOD pages show that come from string resources. */
 data class VodLabels(
@@ -42,67 +29,47 @@ data class VodLabels(
  * Type 3 sites run their `csp_<Name>` spider from a jar ([SpiderRuntime]); type 3 sites that are js / py scripts
  * need runtimes this app does not have and are reported as unsupported. Types 3 and 4 hand out play ids rather
  * than URLs, so their episodes carry `vodplay:<flag>:<id>` and are resolved when played.
+ *
+ * Shared by Android and iOS; what differs (HTTP, spider jars, web sniffing) comes from [SourcePlatform].
  */
 class VodProvider(
-    private val context: Context,
+    private val platform: SourcePlatform,
     private val site: VodSite,
     /** The subscription's spider jar (absolute URL), used when the site names none of its own. */
     private val spiderJar: String?,
     private val labels: VodLabels,
 ) : EmbyBackend {
-    private val client get() = HttpClients.forPin("")
-
     override val cacheKey: String = "vod|${site.key}|${site.api}"
 
-    private val siteJson: JSONObject = runCatching { JSONObject(site.raw) }.getOrDefault(JSONObject())
+    private val siteJson: JsonObject = parseObjectOrNull(site.raw) ?: JsonObject(emptyMap())
 
     /** The site's `header` setting (Referer, User-Agent, …). It is sent to the site's own host, also by the player. */
-    private val siteHeaders: Map<String, String> = readHeaders(siteJson.opt("header"))
+    private val siteHeaders: Map<String, String> = readHeaders(siteJson["header"])
 
     /** The configuration's JSON parse services (`parses` of type 1); other types need a web view and are skipped. */
-    private val parseApis: List<ParseApi> = buildList {
-        val array = siteJson.optJSONArray(VodConfigParser.PARSES_KEY) ?: return@buildList
-        for (i in 0 until array.length()) {
-            val p = array.optJSONObject(i) ?: continue
-            if (p.optInt("type") != 1) continue
-            val url = p.optString("url").trim()
-            if (!url.startsWith("http")) continue
-            val ext = p.optJSONObject("ext")
-            val flags = ext?.optJSONArray("flag")?.let { f -> (0 until f.length()).map { f.optString(it) }.toSet() }.orEmpty()
-            add(ParseApi(url, readHeaders(ext?.opt("header")), flags))
-        }
-    }
+    private val parseApis: List<ParseApi> = parseServices(1)
 
     /** The configuration's web-sniffing parse services (`parses` of type 0): the page is loaded behind them in a WebView. */
-    private val sniffApis: List<ParseApi> = buildList {
-        val array = siteJson.optJSONArray(VodConfigParser.PARSES_KEY) ?: return@buildList
-        for (i in 0 until array.length()) {
-            val p = array.optJSONObject(i) ?: continue
-            if (p.optInt("type") != 0) continue
-            val url = p.optString("url").trim()
+    private val sniffApis: List<ParseApi> = parseServices(0)
+
+    private fun parseServices(type: Int): List<ParseApi> = buildList {
+        for (element in siteJson.array(VOD_PARSES_KEY).orEmpty()) {
+            val p = element as? JsonObject ?: continue
+            if (p.int("type") != type) continue
+            val url = p.str("url")
             if (!url.startsWith("http")) continue
-            val ext = p.optJSONObject("ext")
-            val flags = ext?.optJSONArray("flag")?.let { f -> (0 until f.length()).map { f.optString(it) }.toSet() }.orEmpty()
-            add(ParseApi(url, readHeaders(ext?.opt("header")), flags))
+            val ext = p.obj("ext")
+            val flags = ext?.array("flag")?.map { it.asText() }?.toSet().orEmpty()
+            add(ParseApi(url, readHeaders(ext?.get("header")), flags))
         }
     }
 
     /** The site's `timeout` (ms) when it has one; longer than the default it widens the site's own requests. */
     private val siteTimeoutMs: Long? = site.timeoutMs()
 
-    /** Client for the site's own API calls: the configured `timeout` raises the read limit (never lowers it). */
-    private val apiClient get() = client.let { base ->
-        val t = siteTimeoutMs
-        if (t != null && t > base.readTimeoutMillis) {
-            base.newBuilder().readTimeout(t, java.util.concurrent.TimeUnit.MILLISECONDS).build()
-        } else {
-            base
-        }
-    }
-
     init {
-        PlayHeaders.register(site.api, siteHeaders)
-        // The configuration's `rules`, `headers`, `ads` and `doh` are applied app-wide by ConfigNetwork, not per site.
+        platform.registerHeaders(site.api, siteHeaders)
+        // On Android the configuration's `rules`, `headers`, `ads` and `doh` are applied app-wide by ConfigNetwork.
     }
 
     /** A line is not a page of its own: the detail page switches line in place. */
@@ -271,18 +238,8 @@ class VodProvider(
         EmbyImageType.Logo -> null
     }
 
-    override suspend fun imageBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
-        try {
-            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-            client.newCall(request).fetch { response ->
-                if (response.isSuccessful) response.body?.bytes() else null
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-    }
+    override suspend fun imageBytes(url: String): ByteArray? =
+        platform.http.bytes(url, mapOf("User-Agent" to USER_AGENT))
 
     /** Direct URLs play at once; `vodplay:` ids need a request first (see [playbackUrl]). */
     /**
@@ -303,7 +260,7 @@ class VodProvider(
         if (!url.startsWith(LAZY)) return url
         val parts = url.removePrefix(LAZY).split(':', limit = 2)
         if (parts.size != 2) throw RemoteException(RemoteException.Reason.NotFound)
-        return resolvePlay(URLDecoder.decode(parts[0], "UTF-8"), URLDecoder.decode(parts[1], "UTF-8"))
+        return resolvePlay(formDecode(parts[0]), formDecode(parts[1]))
     }
 
     /**
@@ -317,7 +274,7 @@ class VodProvider(
             else -> id.startsWith("http") && !isDirectMedia(id)
         }
         return when {
-            lazy -> LAZY + URLEncoder.encode(flag, "UTF-8") + ":" + URLEncoder.encode(id, "UTF-8")
+            lazy -> LAZY + formEncode(flag) + ":" + formEncode(id)
             // `url|Referer=\u2026`: the headers are registered now, the player gets the bare URL.
             id.contains('|') -> withInlineHeaders(id, emptyMap())
             else -> id
@@ -334,36 +291,34 @@ class VodProvider(
             return playable(flag, id, emptyMap())
         }
         val text = if (site.type == 3) {
-            callSpider { it.playerContent(flag, id, emptyList()) }
+            callSpider(SpiderOp.Player(flag, id))
         } else {
             httpGet(buildUrl(listOf("play" to id, "flag" to flag)))
         }
         val o = try {
-            JSONObject(text.trim().trimStart('\uFEFF'))
+            parseObject(text)
         } catch (e: Exception) {
             throw RemoteException(RemoteException.Reason.InvalidResponse, e.message, e)
         }
-        val headers = readHeaders(o.opt("header"))
-        // A comment (弹幕) file the site announced for this stream; the player looks it up by the play address.
-        val danmaku = com.rosenii.player.player.DanmakuRegistry.fromAnswer(o)
-        val url = when (val value = o.opt("url")) {
-            is JSONArray -> (0 until value.length()).map { value.optString(it) }.firstOrNull { it.startsWith("http") || it.startsWith("proxy://") }
-            else -> o.optString("url").takeIf { it.isNotBlank() }
+        val headers = readHeaders(o["header"])
+        val url = when (val value = o["url"]) {
+            is JsonArray -> value.map { it.asText() }.firstOrNull { it.startsWith("http") || it.startsWith("proxy://") }
+            else -> o.str("url").takeIf { it.isNotBlank() }
         } ?: id.takeIf { it.startsWith("http") }
-        val prefix = o.optString("playUrl").trim()
+        val prefix = o.str("playUrl")
         // parse = 1: the link is a web page. It goes through the parse services of the configuration, and through
         // the answer's own `playUrl` when that is a parse service address.
-        if (o.optInt("parse") == 1 || o.optInt("jx") == 1) {
+        if (o.int("parse") == 1 || o.int("jx") == 1) {
             val own = prefix.takeIf { it.startsWith("http") }?.let { ParseApi(it, emptyMap(), emptySet()) }
             val resolved = resolvePage(flag, url ?: id, own, headers)
                 ?: throw RemoteException(RemoteException.Reason.Unsupported, "parse")
-            com.rosenii.player.player.DanmakuRegistry.register(resolved, danmaku)
+            platform.onPlayAnswer(resolved, text)
             return resolved
         }
         val direct = url ?: throw RemoteException(RemoteException.Reason.NotFound)
         // Without parse, a `playUrl` is a prefix for a link the answer gives without a scheme.
         val full = if (prefix.isNotEmpty() && !direct.startsWith("http") && !direct.startsWith("proxy://")) prefix + direct else direct
-        return playable(flag, full, headers).also { com.rosenii.player.player.DanmakuRegistry.register(it, danmaku) }
+        return playable(flag, full, headers).also { platform.onPlayAnswer(it, text) }
     }
 
     /**
@@ -375,20 +330,23 @@ class VodProvider(
         // What every service answered, kept for the debug log: a page that gives no stream is otherwise a silent failure.
         val notes = ArrayList<String>()
         parseWithApis(flag, page, extra, notes)?.let { return withInlineHeaders(it, headers) }
-        val ordered = sniffApis.sortedBy { if (it.flags.isEmpty() || flag in it.flags) 0 else 1 }.take(MAX_SNIFF_TRIES)
-        for (api in ordered) {
-            val found = WebSniffer.sniff(context, api.url + page, api.headers)
-            if (found != null && found.url != page) return withInlineHeaders(found.url, headers + found.headers)
-            notes += "sniff ${hostOf(api.url)}: " + if (found == null) "no stream found" else "the stream is the page itself"
+        val sniffer = platform.sniffer
+        if (sniffer != null) {
+            val ordered = sniffApis.sortedBy { if (it.flags.isEmpty() || flag in it.flags) 0 else 1 }.take(MAX_SNIFF_TRIES)
+            for (api in ordered) {
+                val found = sniffer.sniff(api.url + page, api.headers)
+                if (found != null && found.url != page) return withInlineHeaders(found.url, headers + found.headers)
+                notes += "sniff ${hostOf(api.url)}: " + if (found == null) "no stream found" else "the stream is the page itself"
+            }
+            val own = sniffer.sniff(page, headers.ifEmpty { siteHeaders })
+            if (own != null && own.url != page) return withInlineHeaders(own.url, headers + own.headers)
+            notes += "sniff the page itself: " + if (own == null) "no stream found" else "the stream is the page itself"
         }
-        val own = WebSniffer.sniff(context, page, headers.ifEmpty { siteHeaders })
-        if (own != null && own.url != page) return withInlineHeaders(own.url, headers + own.headers)
-        notes += "sniff the page itself: " + if (own == null) "no stream found" else "the stream is the page itself"
-        AppLog.playback(
+        platform.log(
             "VOD page gave no stream: ${site.name}",
             buildString {
                 appendLine("flag: $flag")
-                appendLine("page: ${AppLog.redact(page)}")
+                appendLine("page: ${platform.redact(page)}")
                 appendLine("parse services: ${parseApis.size}, sniff services: ${sniffApis.size}")
                 notes.forEach { appendLine(it) }
             },
@@ -396,42 +354,37 @@ class VodProvider(
         return null
     }
 
-    private fun hostOf(url: String): String = url.toHttpUrlOrNull()?.host ?: url.take(40)
+    private fun hostOf(url: String): String = urlHost(url) ?: url.take(40)
 
     private fun isLocalProxy(url: String): Boolean {
-        val host = url.toHttpUrlOrNull()?.host ?: return false
+        val host = urlHost(url) ?: return false
         return host == "127.0.0.1" || host == "localhost"
     }
 
     private enum class Kind { Page, Hls, Other }
 
     /** Looks at the first bytes of a link with no media extension: a web page, an HLS playlist or something else. */
-    private suspend fun probe(url: String): Kind = withContext(Dispatchers.IO) {
-        try {
-            withTimeoutOrNull(PROBE_TIMEOUT_MS) {
-                // A browser User-Agent like the player's: a host that turns "okhttp" away would otherwise hide that the link is a stream.
-                val request = Request.Builder().url(url).header("User-Agent", BROWSER_USER_AGENT).header("Range", "bytes=0-1023").build()
-                client.newCall(request).fetch { response ->
-                    if (!response.isSuccessful) {
-                        AppLog.playback("VOD link answered HTTP ${response.code}: ${site.name}", AppLog.redact(url))
-                        return@fetch Kind.Other
-                    }
-                    val type = response.header("Content-Type").orEmpty().lowercase()
-                    val head = ByteArray(1024)
-                    val n = response.body?.byteStream()?.read(head) ?: -1
-                    val text = if (n > 0) String(head, 0, n, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r', '\t') else ""
-                    when {
-                        text.startsWith("#EXTM3U") -> Kind.Hls
-                        type.startsWith("text/html") || text.startsWith("<!") || text.startsWith("<html", ignoreCase = true) -> Kind.Page
-                        else -> Kind.Other
-                    }
+    private suspend fun probe(url: String): Kind = try {
+        withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+            // A browser User-Agent like the player's: a host that turns "okhttp" away would otherwise hide that the link is a stream.
+            val answer = platform.http.peek(url, mapOf("User-Agent" to BROWSER_USER_AGENT), 1024)
+            if (!answer.ok) {
+                platform.log("VOD link answered HTTP ${answer.status}: ${site.name}", platform.redact(url))
+                Kind.Other
+            } else {
+                val type = answer.contentType.lowercase()
+                val text = answer.head.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+                when {
+                    text.startsWith("#EXTM3U") -> Kind.Hls
+                    type.startsWith("text/html") || text.startsWith("<!") || text.startsWith("<html", ignoreCase = true) -> Kind.Page
+                    else -> Kind.Other
                 }
-            } ?: Kind.Other
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            Kind.Other
-        }
+            }
+        } ?: Kind.Other
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        Kind.Other
     }
 
     /**
@@ -440,7 +393,7 @@ class VodProvider(
      */
     private suspend fun playable(flag: String, url: String, headers: Map<String, String>): String {
         // `proxy://do=...` is the short form of the local proxy's address.
-        val address = if (url.startsWith("proxy://")) LocalProxyServer.url() + "?" + url.removePrefix("proxy://") else url
+        val address = if (url.startsWith("proxy://")) platform.expandProxyUrl(url) else url
         val clean = withInlineHeaders(address, headers)
         if (!clean.startsWith("http") || isDirectMedia(clean)) return clean
         if (isLocalProxy(clean)) {
@@ -448,14 +401,14 @@ class VodProvider(
             // serves has no `.m3u8` in its address, and without the type the player reads the playlist text as a
             // media file and fails with "container unsupported": so the first bytes are looked at once.
             when (probe(clean)) {
-                Kind.Hls -> PlayMime.register(clean, PlayMime.HLS)
-                Kind.Page -> AppLog.playback("The local proxy answered a web page, not a stream: ${site.name}", AppLog.redact(clean))
+                Kind.Hls -> platform.registerHls(clean)
+                Kind.Page -> platform.log("The local proxy answered a web page, not a stream: ${site.name}", platform.redact(clean))
                 Kind.Other -> Unit
             }
             return clean
         }
         when (probe(clean)) {
-            Kind.Hls -> PlayMime.register(clean, PlayMime.HLS)
+            Kind.Hls -> platform.registerHls(clean)
             Kind.Page -> resolvePage(flag, clean, null, headers)?.let { return playableStream(it) }
             Kind.Other -> Unit
         }
@@ -464,7 +417,7 @@ class VodProvider(
 
     /** A sniffed stream link: an extensionless HLS one is still announced as HLS. */
     private suspend fun playableStream(url: String): String {
-        if (url.startsWith("http") && !isDirectMedia(url) && probe(url) == Kind.Hls) PlayMime.register(url, PlayMime.HLS)
+        if (url.startsWith("http") && !isDirectMedia(url) && probe(url) == Kind.Hls) platform.registerHls(url)
         return url
     }
 
@@ -496,10 +449,11 @@ class VodProvider(
 
     /** A parse service answers `{"url": \u2026}` (some nest it as `data` / `data.url`); only an http(s) link counts. */
     private fun streamFromParse(text: String): String? {
-        val o = runCatching { JSONObject(text.trim().trimStart('\uFEFF')) }.getOrNull() ?: return null
-        val candidates = listOf(o.opt("url"), o.opt("data"), o.optJSONObject("data")?.opt("url"))
+        val o = parseObjectOrNull(text) ?: return null
+        val candidates = listOf(o["url"], o["data"], o.obj("data")?.get("url"))
         return candidates.firstNotNullOfOrNull { value ->
-            (value as? String)?.trim()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
         }
     }
 
@@ -517,29 +471,17 @@ class VodProvider(
             for (pair in url.substring(cut + 1).split('&')) {
                 val eq = pair.indexOf('=')
                 if (eq <= 0) continue
-                val value = runCatching { URLDecoder.decode(pair.substring(eq + 1), "UTF-8") }.getOrDefault(pair.substring(eq + 1))
+                val value = runCatching { formDecode(pair.substring(eq + 1)) }.getOrDefault(pair.substring(eq + 1))
                 all[pair.substring(0, eq)] = value
             }
         }
-        PlayHeaders.register(clean, all)
+        platform.registerHeaders(clean, all)
         return clean
     }
 
     /** True for a link that is a media file or stream itself (by extension); anything else is taken for a web page. */
     private fun isDirectMedia(url: String): Boolean =
         !url.startsWith("http") || DIRECT_MEDIA.containsMatchIn(url)
-
-    /** A header object (or a string holding one), cleaned of what OkHttp would reject. */
-    private fun readHeaders(value: Any?): Map<String, String> {
-        val o = when (value) {
-            is JSONObject -> value
-            is String -> runCatching { JSONObject(value) }.getOrNull()
-            else -> null
-        } ?: return emptyMap()
-        val out = LinkedHashMap<String, String>()
-        for (key in o.keys()) out[key] = o.optString(key)
-        return PlayHeaders.clean(out)
-    }
 
     // ---- Requests ------------------------------------------------------------------------------
 
@@ -562,18 +504,16 @@ class VodProvider(
     private fun ensureSupported() {
         if (site.type == 3) {
             if (spiderClass == null) throw RemoteException(RemoteException.Reason.Unsupported, "type 3: ${site.api.take(80)}")
-            if (spiderJarUrl() == null) throw RemoteException(RemoteException.Reason.Unsupported, "jar")
-        } else if (site.api.toHttpUrlOrNull() == null) {
+            if (platform.spiders == null || spiderJarUrl() == null) throw RemoteException(RemoteException.Reason.Unsupported, "jar")
+        } else if (!isHttpUrl(site.api)) {
             throw RemoteException(RemoteException.Reason.InvalidAddress)
         }
     }
 
     private val detailAction: String get() = if (site.type == 0) "videolist" else "detail"
 
-    private fun buildUrl(params: List<Pair<String, String>>): String {
-        val base = site.api.toHttpUrlOrNull() ?: throw RemoteException(RemoteException.Reason.InvalidAddress)
-        return base.newBuilder().apply { params.forEach { (k, v) -> setQueryParameter(k, v) } }.build().toString()
-    }
+    private fun buildUrl(params: List<Pair<String, String>>): String =
+        withQuery(site.api, params) ?: throw RemoteException(RemoteException.Reason.InvalidAddress)
 
     private fun httpParams(op: Op): List<Pair<String, String>> = when (op) {
         Op.Classes -> if (site.type == 4) listOf("filter" to "true") else listOf("ac" to "list")
@@ -589,26 +529,18 @@ class VodProvider(
 
     private suspend fun fetchPage(op: Op): VodPage {
         val (text, base) = if (site.type == 3) {
-            // Detail pages are where config rows (netdisk login) show their dialogs.
-            val answer = callSpider(refreshActivity = op is Op.Detail) { spider ->
-                when (op) {
-                    Op.Classes -> spider.homeContent(true)
-                    is Op.Videos -> when {
-                        op.typeId != null -> spider.categoryContent(op.typeId, op.page.toString(), false, HashMap())
-                        op.page == 1 -> spider.homeVideoContent()
-                        else -> ""
-                    }
-
-                    is Op.Detail -> spider.detailContent(listOf(op.id))
-                    // Page 1 keeps the old call, which every spider has; later pages need the paged one.
-                    is Op.Search -> if (op.page == 1) {
-                        spider.searchContent(op.keyword, false)
-                    } else {
-                        spider.searchContent(op.keyword, false, op.page.toString())
-                    }
+            val call = when (op) {
+                Op.Classes -> SpiderOp.Home
+                is Op.Videos -> when {
+                    op.typeId != null -> SpiderOp.Category(op.typeId, op.page)
+                    op.page == 1 -> SpiderOp.HomeVideo
+                    else -> null
                 }
+
+                is Op.Detail -> SpiderOp.Detail(op.id)
+                is Op.Search -> SpiderOp.Search(op.keyword, op.page)
             }
-            answer to ""
+            (call?.let { callSpider(it) }.orEmpty()) to ""
         } else {
             val url = buildUrl(httpParams(op))
             httpGet(url) to site.api
@@ -625,73 +557,21 @@ class VodProvider(
         }
     }
 
-    private suspend fun httpGet(url: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
-        try {
-            val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
-                .apply { headers.forEach { (name, value) -> header(name, value) } }
-                .build()
-            apiClient.newCall(request).fetch { response ->
-                if (!response.isSuccessful) {
-                    throw RemoteException(
-                        when (response.code) {
-                            401 -> RemoteException.Reason.Unauthorized
-                            403 -> RemoteException.Reason.Forbidden
-                            404 -> RemoteException.Reason.NotFound
-                            else -> RemoteException.Reason.Server
-                        },
-                        "HTTP ${response.code}",
-                    )
-                }
-                response.body?.string() ?: throw RemoteException(RemoteException.Reason.InvalidResponse)
-            }
-        } catch (e: RemoteException) {
-            throw e
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            throw RemoteException(RemoteException.Reason.Network, e.message, e)
-        }
-    }
+    private suspend fun httpGet(url: String, headers: Map<String, String> = emptyMap()): String =
+        platform.http.text(url, mapOf("User-Agent" to USER_AGENT) + headers, timeoutMs = siteTimeoutMs ?: 0L)
 
     /** The jar the site's spider lives in: the site's own `jar`, else the subscription's. */
     private fun spiderJarUrl(): String? {
-        val own = runCatching { JSONObject(site.raw).optString("jar") }.getOrNull()?.substringBefore(';')?.trim()
-        return own?.takeIf { it.startsWith("http") } ?: spiderJar
+        val own = siteJson.str("jar").substringBefore(';').trim()
+        return own.takeIf { it.startsWith("http") } ?: spiderJar
     }
 
-    private fun spiderExt(): String {
-        val raw = runCatching { JSONObject(site.raw).opt("ext") }.getOrNull()
-        return when (raw) {
-            null, JSONObject.NULL -> ""
-            is String -> raw
-            else -> raw.toString()
-        }
-    }
-
-    /** Runs [block] on the site's spider (loaded on first use); anything the jar throws becomes a failure. */
-    private suspend fun callSpider(refreshActivity: Boolean = false, block: (com.github.catvod.crawler.Spider) -> String?): String {
-        val className = spiderClass ?: throw RemoteException(RemoteException.Reason.Unsupported, "type 3")
-        val jar = spiderJarUrl() ?: throw RemoteException(RemoteException.Reason.Unsupported, "jar")
-        // Jars may post their own notifications (progress, notices) while loading or running; keep those away.
-        SpiderNotificationGuard.watch(context, 30_000L)
-        val spider = SpiderRuntime.obtain(context, jar, className, spiderExt())
-        return withContext(Dispatchers.IO) {
-            try {
-                // The jar finds the activity for its dialogs (login QR codes) through its lifecycle callbacks.
-                if (refreshActivity) (context.applicationContext as? com.rosenii.player.PlayerApplication)?.refreshSpiderActivity()
-                block(spider).orEmpty()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                com.rosenii.player.CrashLog.event("A spider call failed", e)
-                // The jar's own message ("not configured yet, add a server in the config centre") is what the user
-                // can act on; a bare class name tells them nothing. Null / blank messages (NPE, ...) keep the name.
-                val hint = e.message?.takeIf { it.isNotBlank() && e !is NullPointerException }
-                throw RemoteException(RemoteException.Reason.Server, hint ?: e.javaClass.simpleName, e)
-            } finally {
-                SpiderNotificationGuard.watch(context, 5_000L)
-            }
-        }
+    private suspend fun callSpider(op: SpiderOp): String {
+        val host = platform.spiders
+        val className = spiderClass
+        val jar = spiderJarUrl()
+        if (host == null || className == null || jar == null) throw RemoteException(RemoteException.Reason.Unsupported, "type 3")
+        return host.call(jar, className, siteJson["ext"].asText(), op)
     }
 
     // ---- Mapping to Emby models ----------------------------------------------------------------
@@ -774,20 +654,18 @@ class VodProvider(
     }
 
     private fun parseJson(text: String, apiBase: String): VodPage {
-        val o = JSONObject(text)
+        val o = parseObject(text)
         val classes = buildList {
-            val array = o.optJSONArray("class")
-            if (array != null) for (i in 0 until array.length()) {
-                val c = array.optJSONObject(i) ?: continue
+            for (element in o.array("class").orEmpty()) {
+                val c = element as? JsonObject ?: continue
                 val id = c.str("type_id")
                 val name = c.str("type_name")
                 if (id.isNotBlank() && name.isNotBlank()) add(VodClass(id, name, c.str("type_pid").toIntOrNull() ?: 0))
             }
         }
         val entries = buildList {
-            val array = o.optJSONArray("list")
-            if (array != null) for (i in 0 until array.length()) {
-                val v = array.optJSONObject(i) ?: continue
+            for (element in o.array("list").orEmpty()) {
+                val v = element as? JsonObject ?: continue
                 val id = v.str("vod_id")
                 val name = v.str("vod_name")
                 if (id.isBlank() || name.isBlank()) continue
@@ -807,38 +685,30 @@ class VodProvider(
     }
 
     private fun parseXml(text: String, apiBase: String): VodPage {
-        val factory = DocumentBuilderFactory.newInstance()
-        runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(text)))
+        val doc = XmlElement.parse(text)
         val classes = buildList {
-            val nodes = doc.getElementsByTagName("ty")
-            for (i in 0 until nodes.length) {
-                val e = nodes.item(i) as? Element ?: continue
-                val id = e.getAttribute("id")
+            for (e in doc.elements("ty")) {
+                val id = e.attribute("id")
                 val name = e.textContent.trim()
                 if (id.isNotBlank() && name.isNotBlank()) add(VodClass(id, name, 0))
             }
         }
         val entries = buildList {
-            val videos = doc.getElementsByTagName("video")
-            for (i in 0 until videos.length) {
-                val v = videos.item(i) as? Element ?: continue
-                val id = v.child("id")
-                val name = v.child("name")
+            for (v in doc.elements("video")) {
+                val id = v.childText("id")
+                val name = v.childText("name")
                 if (id.isBlank() || name.isBlank()) continue
-                val dds = v.getElementsByTagName("dd")
                 val from = ArrayList<String>()
                 val urls = ArrayList<String>()
-                for (k in 0 until dds.length) {
-                    val dd = dds.item(k) as? Element ?: continue
-                    from += dd.getAttribute("flag")
+                for (dd in v.elements("dd")) {
+                    from += dd.attribute("flag")
                     urls += dd.textContent.trim()
                 }
                 add(
                     entry(
-                        apiBase = apiBase, id = id, name = name, pic = v.child("pic"), remarks = v.child("note"),
-                        year = v.child("year"), area = v.child("area"), actor = v.child("actor"),
-                        director = v.child("director"), content = v.child("des"), typeName = v.child("type"),
+                        apiBase = apiBase, id = id, name = name, pic = v.childText("pic"), remarks = v.childText("note"),
+                        year = v.childText("year"), area = v.childText("area"), actor = v.childText("actor"),
+                        director = v.childText("director"), content = v.childText("des"), typeName = v.childText("type"),
                         score = "", classText = "", duration = "",
                         playFrom = from.joinToString("$$$"), playUrl = urls.joinToString("$$$"),
                     ),
@@ -879,37 +749,29 @@ class VodProvider(
             p.isEmpty() || p.startsWith("mac:") -> null
             p.startsWith("//") -> "https:$p"
             p.startsWith("http://") || p.startsWith("https://") -> p
-            else -> apiBase.toHttpUrlOrNull()?.resolve(p)?.toString()
+            else -> resolveUrl(apiBase, p)
         }
     }
 
     /** Descriptions come with HTML tags and entities. */
-    private fun clean(text: String): String =
-        if (text.isBlank()) "" else Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY).toString().trim()
-
-    private fun JSONObject.str(key: String): String = if (isNull(key)) "" else optString(key).trim()
-
-    private fun Element.child(tag: String): String {
-        val nodes = getElementsByTagName(tag)
-        return if (nodes.length == 0) "" else nodes.item(0).textContent.trim()
-    }
+    private fun clean(text: String): String = htmlToText(text)
 
     /** `v:<vodId>[|<line>[|<episode>]]`, the vod id URL-encoded so it can hold any character. */
     private data class VodRef(val vodId: String, val line: Int = 0, val episode: Int = -1) {
         fun toId(): String = buildString {
-            append("v:").append(URLEncoder.encode(vodId, "UTF-8"))
+            append("v:").append(formEncode(vodId))
             if (line > 0 || episode >= 0) append('|').append(line)
             if (episode >= 0) append('|').append(episode)
         }
 
         /** A line's id always names the line (even line 0), so it never equals the video's own id. */
-        fun seasonId(): String = "v:" + URLEncoder.encode(vodId, "UTF-8") + "|" + line
+        fun seasonId(): String = "v:" + formEncode(vodId) + "|" + line
 
         companion object {
             fun parse(id: String): VodRef? {
                 if (!id.startsWith("v:")) return null
                 val parts = id.removePrefix("v:").split('|')
-                val vodId = runCatching { URLDecoder.decode(parts[0], "UTF-8") }.getOrNull()?.takeIf { it.isNotBlank() }
+                val vodId = runCatching { formDecode(parts[0]) }.getOrNull()?.takeIf { it.isNotBlank() }
                     ?: return null
                 return VodRef(vodId, parts.getOrNull(1)?.toIntOrNull() ?: 0, parts.getOrNull(2)?.toIntOrNull() ?: -1)
             }

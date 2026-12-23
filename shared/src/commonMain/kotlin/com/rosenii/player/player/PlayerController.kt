@@ -91,6 +91,9 @@ class PlayerController(
     private var resolveJob: Job? = null
     private var resolving = false
 
+    /** Headers ("Name: value") an address needs, asked when it is opened: a lazy item's are only known by then. */
+    var urlHeaders: (String) -> List<String> = { emptyList() }
+
     /** A queued song's stream address could not be fetched. */
     var onResolveFailed: ((String?) -> Unit)? = null
 
@@ -228,10 +231,11 @@ class PlayerController(
         engine.listener = events
         engine.setSpeed(speed)
         engine.setVolume(volume)
+        val address = resolvedUrl ?: track.url
         engine.load(
             PlayerMedia(
-                url = track.localPath ?: resolvedUrl ?: track.url,
-                headers = track.headers,
+                url = track.localPath ?: address,
+                headers = if (track.localPath == null) track.headers + urlHeaders(address) else track.headers,
                 lanRequest = track.lanRequest,
                 startMs = startMs.coerceAtLeast(0L),
                 paused = !autoplay,

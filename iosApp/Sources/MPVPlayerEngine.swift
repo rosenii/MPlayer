@@ -109,7 +109,10 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
             guard let lan = LANStreams.register(request) else { listener?.onError(error: PlayerError(kind: .network, message: "Network media unavailable")); return }
             url = lan
         }
-        set("http-header-fields", media.headers.joined(separator: ","))
+        // Appended one by one: setting the list as a single string would split values that contain commas
+        // (browser User-Agents do).
+        command(["change-list", "http-header-fields", "clr", ""])
+        for header in media.headers { command(["change-list", "http-header-fields", "append", header]) }
         set("start", media.startMs > 0 ? String(Double(media.startMs) / 1000) : "none")
         set("pause", media.paused ? "yes" : "no")
         set("sub-delay", "0")

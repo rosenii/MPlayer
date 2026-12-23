@@ -37,7 +37,7 @@ object ConfigNetwork {
                 for (i in 0 until array.length()) dohFrom(array.optJSONObject(i))?.let { doh.putIfAbsent(it.url, it) }
             }
         }
-        WebRules.set(rules)
+        WebRules.set(rules.toString())
         AdHosts.set(ads)
         ConfigDns.set(doh.values.take(MAX_DOH))
         registerHeaders(headers)
@@ -82,40 +82,5 @@ object ConfigNetwork {
                 ?: listOf(o.optString("host"))
             hosts.forEach { PlayHeaders.registerHost(it, headers) }
         }
-    }
-}
-
-/** The configuration's `ads`: host names (a subdomain counts), or patterns when an entry has regular-expression characters. */
-object AdHosts {
-    private val PATTERN_CHARS = Regex("[*^$\\[\\](){}|\\\\+?]")
-
-    @Volatile
-    private var plain: List<String> = emptyList()
-
-    @Volatile
-    private var patterns: List<Regex> = emptyList()
-
-    fun set(entries: Collection<String>) {
-        val hosts = ArrayList<String>()
-        val regexes = ArrayList<Regex>()
-        for (entry in entries) {
-            val e = entry.trim().lowercase().substringAfter("://").substringBefore('/').trim()
-            if (e.isEmpty()) continue
-            if (PATTERN_CHARS.containsMatchIn(e)) {
-                runCatching { Regex(e, RegexOption.IGNORE_CASE) }.getOrNull()?.let(regexes::add)
-            } else {
-                hosts += e
-            }
-        }
-        plain = hosts
-        patterns = regexes
-    }
-
-    fun isActive(): Boolean = plain.isNotEmpty() || patterns.isNotEmpty()
-
-    fun blocks(host: String): Boolean {
-        if (host.isEmpty() || !isActive()) return false
-        val h = host.lowercase()
-        return plain.any { h == it || h.endsWith(".$it") } || patterns.any { it.containsMatchIn(h) }
     }
 }
