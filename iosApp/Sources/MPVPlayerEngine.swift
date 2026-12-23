@@ -103,7 +103,7 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
 
     func load(media: PlayerMedia) {
         currentEntry = -1
-        guard core() != nil else { listener?.onError(error: PlayerError(kind: .engineUnavailable, message: "mpv could not be started")); return }
+        guard core() != nil else { listener?.onError(error: PlayerError(kind: .engineunavailable, message: "mpv could not be started")); return }
         var url = media.url
         if let request = media.lanRequest {
             guard let lan = LANStreams.register(request) else { listener?.onError(error: PlayerError(kind: .network, message: "Network media unavailable")); return }
