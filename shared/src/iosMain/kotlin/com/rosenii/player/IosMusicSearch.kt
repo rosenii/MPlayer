@@ -43,6 +43,7 @@ import com.rosenii.player.network.EmbyBackend
 import com.rosenii.player.network.VodLabels
 import com.rosenii.player.network.VodProvider
 import com.rosenii.player.network.audioSongs
+import com.rosenii.player.network.audioSiteKeyOf
 import com.rosenii.player.ui.NetworkSong
 import com.rosenii.player.ui.siteSongs
 import com.rosenii.player.resources.vod_actor
@@ -141,21 +142,54 @@ fun IosMusicSearchResults(
     // A plugin song; its stream address is asked for when it is played.
     fun audioTrack(payload: IosAudioPayload): PlayerItem {
         val entry = payload.song.entry
+        val siteKey = audioSiteKeyOf(payload.song.source)
+        val loadComments: suspend (Int) -> com.rosenii.player.network.CommentPage? = { page ->
+            try {
+                state.network.musicClient.comments(payload.source, payload.item, page)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val loadArtist: suspend (String) -> com.rosenii.player.network.PluginSheet? = { name ->
+            try {
+                com.rosenii.player.network.MusicCatalog.artistSheet(payload.source, name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
         fun withQuality(item: PlayerItem): PlayerItem = item.copy(
             resolveQuality = { level ->
-                val media = state.network.musicClient.media(payload.source, payload.item, listOf(level))
-                if (media == null) {
+                val cacheKey = IosMusicCache.keyOf(siteKey, payload.song.id, level)
+                val cached = IosMusicCache.cachedUrl(cacheKey)
+                val media = if (cached == null) {
+                    state.network.musicClient.media(payload.source, payload.item, listOf(level))
+                } else {
+                    null
+                }
+                if (cached == null && media == null) {
                     null
                 } else {
+                    if (media != null) {
+                        IosMusicCache.startCaching(
+                            cacheKey, entry.title, entry.artist, media, siteKey, payload.song.id, level,
+                            payload.song.raw, payload.song.coverUrl,
+                        )
+                    }
                     withQuality(
                         remoteIosTrack(entry.uri, entry.title, false, entry.artist).copy(
-                            url = media.url,
-                            headers = media.headers.map { "${it.key}: ${it.value}" },
+                            url = cached ?: media!!.url,
+                            headers = media?.headers?.map { "${it.key}: ${it.value}" }.orEmpty(),
                             album = entry.album,
                             durationMs = entry.durationMs,
                             artworkUrl = coverAddress(payload.song.coverUrl),
                             metaKey = "net:${entry.uri}",
                             pluginLyric = { state.network.musicClient.lyric(payload.source, payload.item) },
+                            pluginComments = loadComments,
+                            pluginArtist = loadArtist,
                             resolve = null,
                         ),
                     )
@@ -168,7 +202,27 @@ fun IosMusicSearchResults(
             artworkUrl = coverAddress(payload.song.coverUrl),
             metaKey = "net:${entry.uri}",
             pluginLyric = { state.network.musicClient.lyric(payload.source, payload.item) },
-            resolve = { state.network.musicClient.resolve(payload.source, payload.item) },
+            pluginComments = loadComments,
+            pluginArtist = loadArtist,
+            resolve = {
+                val cacheKey = IosMusicCache.keyOf(siteKey, payload.song.id, "standard")
+                IosMusicCache.cachedUrl(cacheKey) ?: run {
+                    val media = state.network.musicClient.media(
+                        payload.source,
+                        payload.item,
+                        listOf("standard", "high", "low", "super"),
+                    )
+                    if (media == null) {
+                        state.network.musicClient.resolve(payload.source, payload.item)
+                    } else {
+                        IosMusicCache.startCaching(
+                            cacheKey, entry.title, entry.artist, media, siteKey, payload.song.id, "standard",
+                            payload.song.raw, payload.song.coverUrl,
+                        )
+                        media.url
+                    }
+                }
+            },
         ))
     }
     // Resolves the tapped one first, so a failure leaves the queue as it was.

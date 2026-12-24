@@ -78,36 +78,144 @@ private suspend fun discoverDevices(onFound: suspend (CastDevice) -> Unit) {
     }
 }
 
-private fun castMime(address: String): String = CastRules.mimeForUrl(address, audio = false)
+private fun castMime(address: String, audio: Boolean = false): String = CastRules.mimeForUrl(address, audio = audio)
 
 private enum class CastResult { Started, Unsupported, Failed }
 
 /** The same choice as Android's CastDispatch. HLS is not relayed here (its playlist would need rewriting). */
-private suspend fun cast(device: CastDevice, track: PlayerItem, address: String): CastResult {
+private suspend fun cast(device: CastDevice, track: PlayerItem, address: String, audio: Boolean = false): CastResult {
     val bridge = PlayerEngineBridge.cast ?: return CastResult.Unsupported
     // SMB / FTP items are only readable through the player.
     if (track.lanRequest != null) return CastResult.Unsupported
     val local = track.localPath
     if (local != null) {
-        val mime = castMime(local)
+        val mime = castMime(local, audio)
         val link = bridge.publishFile(local, mime) ?: return CastResult.Failed
-        if (!dlna.play(device, link, track.title, mime)) return CastResult.Failed
+        if (!dlna.play(device, link, track.title, mime, audio)) return CastResult.Failed
         IosCastSession.markRelaying()
         return CastResult.Started
     }
     if (!address.startsWith("http://") && !address.startsWith("https://")) return CastResult.Unsupported
-    val mime = castMime(address)
+    val mime = castMime(address, audio)
     val headers = track.headers + IosPlayHeaders.forUrl(address)
     val needsRelay = CastRules.needsRelay(CastRules.hostOf(address).orEmpty(), needsHeaders = headers.isNotEmpty())
-    if (!needsRelay && dlna.play(device, address, track.title, mime) && dlna.awaitStarted(device)) {
+    if (!needsRelay && dlna.play(device, address, track.title, mime, audio) && dlna.awaitStarted(device)) {
         IosCastSession.end()
         return CastResult.Started
     }
     if (mime.contains("mpegurl")) return CastResult.Failed
     val link = bridge.publishRemote(address, headers, mime) ?: return CastResult.Failed
-    if (!dlna.play(device, link, track.title, mime)) return CastResult.Failed
+    if (!dlna.play(device, link, track.title, mime, audio)) return CastResult.Failed
     IosCastSession.markRelaying()
     return CastResult.Started
+}
+
+/**
+ * 音乐流转: the song playing on the phone is handed to a DLNA renderer. While [device] is set the phone stays paused
+ * and the music screen shows / controls the renderer (play, pause, seek, next). The video sheet's [IosCastSheet] stays
+ * the way to pick a device; this object keeps the state after the pick.
+ */
+internal object IosMusicCast {
+    var device by mutableStateOf<CastDevice?>(null)
+        private set
+
+    /** Whether the renderer reports PLAYING. */
+    var playing by mutableStateOf(false)
+        private set
+
+    var lastAddress: String? = null
+        private set
+
+    var positionMs by mutableStateOf(0L)
+        private set
+
+    var durationMs by mutableStateOf(0L)
+        private set
+
+    private var lastPushAt = 0L
+
+    /** True shortly after a push: renderers briefly report STOPPED while switching songs. */
+    val justPushed: Boolean get() = nowMs() - lastPushAt < 5_000L
+
+    suspend fun push(target: CastDevice, track: PlayerItem, address: String): Boolean {
+        lastPushAt = nowMs()
+        val result = cast(target, track, address, audio = true)
+        lastPushAt = nowMs()
+        if (result != CastResult.Started) return false
+        device = target
+        playing = true
+        lastAddress = address
+        positionMs = 0L
+        durationMs = 0L
+        return true
+    }
+
+    suspend fun toggle(track: PlayerItem, address: String?) {
+        val target = device ?: return
+        if (playing) {
+            if (dlna.pause(target)) playing = false
+        } else if (dlna.resume(target)) {
+            playing = true
+        } else if (address != null) {
+            push(target, track, address)
+        }
+    }
+
+    suspend fun seek(position: Long) {
+        val target = device ?: return
+        if (dlna.seek(target, position)) positionMs = position
+    }
+
+    suspend fun stop() {
+        val target = device ?: return
+        device = null
+        playing = false
+        lastAddress = null
+        dlna.stop(target)
+        IosCastSession.end()
+    }
+
+    /** Reads the renderer's transport state and position; null when it does not answer. */
+    suspend fun poll(): String? {
+        val target = device ?: return null
+        val status = dlna.status(target) ?: return null
+        positionMs = status.positionMs
+        if (status.durationMs > 0L) durationMs = status.durationMs
+        playing = status.state == "PLAYING"
+        return status.state
+    }
+}
+
+@Composable
+internal fun IosMusicCastSheet(
+    state: IosAppState,
+    track: PlayerItem,
+    show: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val unsupported = stringResource(Res.string.cast_local_unsupported)
+    val failed = stringResource(Res.string.cast_failed)
+    val started = stringResource(Res.string.cast_started, "\u0001")
+    val mirrorHint = stringResource(Res.string.cast_mirror_hint)
+    SharedCastSheet(
+        show = show,
+        onDismiss = onDismiss,
+        backdrop = null,
+        onAirPlay = null,
+        discover = ::discoverDevices,
+        onPick = { device ->
+            val address = state.playback.loadedAddress ?: track.url
+            if (IosMusicCast.push(device, track, address)) {
+                state.playback.pause()
+                state.toast = IosToast(started.replace("\u0001", device.name))
+                onDismiss()
+            } else {
+                state.toast = IosToast(failed)
+            }
+        },
+        onMirror = { state.toast = IosToast(mirrorHint) },
+        onExternal = { PlayerEngineBridge.cast?.share(track.localPath ?: state.playback.loadedAddress ?: track.url) },
+    )
 }
 
 /**

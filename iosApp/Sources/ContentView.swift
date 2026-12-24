@@ -8,6 +8,8 @@ struct ComposeView: UIViewControllerRepresentable {
         PlayerEngineBridge.shared.video = MPVPlayerEngine.sharedInstance
         PlayerEngineBridge.shared.cast = NativeCast.shared
         PlayerEngineBridge.shared.trust = NativeTrust.shared
+        PlayerEngineBridge.shared.scrubThumbnails = NativeScrubThumbnails.shared
+        HlsCrypto.shared.bridge = NativeHlsCrypto.shared
         return MainViewControllerKt.MainViewController()
     }
 

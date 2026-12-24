@@ -16,8 +16,8 @@ android {
         applicationId = "com.rosenii.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1330
-        versionName = "1.3.3"
+        versionCode = 1340
+        versionName = "1.3.4"
         // The versions of the components, for About → Third-party licenses: read from the version catalog so the page
         // can never disagree with what was built (key=version pairs, parsed in AboutScreen.kt).
         val componentVersions = listOf(
@@ -51,6 +51,10 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     // The strings live in :shared as Compose Multiplatform resources (values*/strings.xml). The Android app reads the very same
@@ -137,4 +141,5 @@ dependencies {
     implementation(libs.quickjs)
     // The toast guard of 订阅源净化 has to replace Toast.sService, which apps targeting API 29+ may not touch by reflection.
     implementation(libs.hiddenapibypass)
+    testImplementation("junit:junit:4.13.2")
 }

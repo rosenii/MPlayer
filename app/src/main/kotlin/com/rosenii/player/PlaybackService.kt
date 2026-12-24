@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.net.Uri
-import android.os.Bundle
 import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -44,10 +43,6 @@ import androidx.media3.exoplayer.text.TextRenderer
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import androidx.media3.session.SessionCommand
-import androidx.media3.session.SessionResult
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
 import com.rosenii.player.network.HttpClients
 import com.rosenii.player.network.LazySong
 import com.rosenii.player.network.NetworkAuthRegistry
@@ -63,11 +58,11 @@ import com.rosenii.player.player.AudioTweakProcessor
 import com.rosenii.player.player.ControllerPlayer
 import com.rosenii.player.player.AndroidPlayerSystem
 import com.rosenii.player.player.AndroidPlayback
+import com.rosenii.player.player.AndroidPlayerCommands
 import com.rosenii.player.player.FocusLoss
 import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.DecoderMode
 import com.rosenii.player.player.Media3PlayerEngine
-import com.rosenii.player.player.Media3Commands
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.ProSettings
@@ -98,8 +93,8 @@ import kotlin.math.abs
  * activity and gets the system media notification, lock-screen and Bluetooth controls.
  *
  * The player is built from [Media3Settings] (Settings → Advanced → Media3). Changed settings are picked up
- * when the UI sends [Media3Commands.ACTION_APPLY] right before a new item starts; the player is then
- * rebuilt and swapped into the session.
+ * through the direct service commands right before a new item starts; the
+ * player is then rebuilt and swapped into the session.
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
@@ -167,11 +162,40 @@ class PlaybackService : MediaSessionService() {
         val controller = createController(player)
         val adapter = ControllerPlayer(controller, player)
         controllerPlayer = adapter
-        session = MediaSession.Builder(this, adapter)
-            .setCallback(ServiceCallback())
+        AndroidPlayback.player = adapter
+        AndroidPlayback.commands = AndroidPlayerCommands(
+            applyMedia3Settings = { applyIfChanged() },
+            setScrubbingMode = { enabled -> exoPlayer?.setScrubbingModeEnabled(enabled) },
+            setPreferredAudioOutput = { id ->
+                preferredOutputId = id
+                exoPlayer?.let { applyPreferredOutput(it) }
+            },
+            applyVideoColor = {
+                val color = VideoColor.read(prefs)
+                if (controller != null) controller.setVideoColor(color) else exoPlayer?.let { applyVideoColor(it, color) }
+            },
+            applyVideoDecoder = { choice ->
+                if (controller != null) controller.setDecoderMode(choice) else setVideoDecoder(choice)
+            },
+            applyAudioOutput = { applyAudioOutput() },
+            applyAudioTweaks = { mode, delay ->
+                controller?.setChannelMode(mode)
+                controller?.setAudioDelay(delay)
+                audioTweak.channelMode = mode
+                audioTweak.delayMs = delay
+            },
+            selectSubtitles = { primary, secondary ->
+                exoPlayer?.let { selectSubtitles(it, primary, secondary) }
+            },
+        )
+        val builtSession = MediaSession.Builder(this, adapter)
             // Tapping the media notification / lock-screen card opens the app on the playing item.
             .setSessionActivity(openPlayerIntent())
             .build()
+        session = builtSession
+        // The UI no longer binds with a MediaController, so register the session ourselves: the service then shows
+        // the media notification and handles media buttons for it without any external controller connection.
+        addSession(builtSession)
     }
 
     private fun createController(player: ExoPlayer): PlayerController {
@@ -589,9 +613,10 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         coverScope.cancel()
         closeSession()
-        session?.run {
-            player.release()
-            release()
+        session?.let { active ->
+            removeSession(active)
+            active.player.release()
+            active.release()
         }
         session = null
         engine?.release()
@@ -599,109 +624,11 @@ class PlaybackService : MediaSessionService() {
         engine = null
         controller = null
         AndroidPlayback.controller = null
+        AndroidPlayback.player = null
+        AndroidPlayback.commands = null
         controllerPlayer = null
         exoPlayer = null
         super.onDestroy()
-    }
-
-    /** Controllers send items with only `requestMetadata.mediaUri`; turn them into playable items. */
-    private inner class ServiceCallback : MediaSession.Callback {
-        override fun onConnect(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-        ): MediaSession.ConnectionResult {
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                .add(Media3Commands.Apply)
-                .add(Media3Commands.Scrubbing)
-                .add(Media3Commands.VideoColorCommand)
-                .add(Media3Commands.VideoDecoder)
-                .add(Media3Commands.AudioTweak)
-                .add(Media3Commands.AudioOutput)
-                .add(Media3Commands.PreferredAudioDevice)
-                .add(Media3Commands.SubtitleSelect)
-                .build()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(commands)
-                .build()
-        }
-
-        @OptIn(UnstableApi::class)
-        override fun onCustomCommand(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            customCommand: SessionCommand,
-            args: Bundle,
-        ): ListenableFuture<SessionResult> {
-            val playback = this@PlaybackService.controller
-            when (customCommand.customAction) {
-                Media3Commands.ACTION_APPLY -> applyIfChanged()
-                Media3Commands.ACTION_AUDIO_OUTPUT -> applyAudioOutput()
-                Media3Commands.ACTION_PREFERRED_AUDIO_DEVICE -> {
-                    preferredOutputId = args.getInt(Media3Commands.KEY_DEVICE_ID, -1)
-                    exoPlayer?.let { applyPreferredOutput(it) }
-                }
-                Media3Commands.ACTION_AUDIO_TWEAK -> {
-                    val mode = args.getInt(Media3Commands.KEY_CHANNEL_MODE, 0)
-                    val delay = args.getLong(Media3Commands.KEY_DELAY_MS, 0L)
-                    playback?.setChannelMode(mode)
-                    playback?.setAudioDelay(delay)
-                    audioTweak.channelMode = mode
-                    audioTweak.delayMs = delay
-                }
-                Media3Commands.ACTION_VIDEO_DECODER -> {
-                    val choice = args.getInt(Media3Commands.KEY_DECODER, -1)
-                    if (playback != null) playback.setDecoderMode(choice) else setVideoDecoder(choice)
-                }
-                Media3Commands.ACTION_VIDEO_COLOR -> {
-                    val color = VideoColor.read(prefs)
-                    if (playback != null) playback.setVideoColor(color) else exoPlayer?.let { applyVideoColor(it, color) }
-                }
-                Media3Commands.ACTION_SUBTITLE_SELECT -> exoPlayer?.let {
-                    selectSubtitles(
-                        it,
-                        args.getInt(Media3Commands.KEY_PRIMARY_TEXT, -1),
-                        args.getInt(Media3Commands.KEY_SECONDARY_TEXT, -1),
-                    )
-                }
-                Media3Commands.ACTION_SCRUBBING ->
-                    exoPlayer?.setScrubbingModeEnabled(args.getBoolean(Media3Commands.KEY_ENABLED, false))
-            }
-            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-        }
-
-        override fun onAddMediaItems(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            mediaItems: MutableList<MediaItem>,
-        ): ListenableFuture<MutableList<MediaItem>> {
-            val resolved = mediaItems.map { item ->
-                val uri = item.requestMetadata.mediaUri ?: item.localConfiguration?.uri
-                if (uri != null) {
-                    val builder = item.buildUpon().setUri(uri)
-                    if (item.requestMetadata.extras?.getBoolean(com.rosenii.player.network.NetworkMusicCache.EXTRA) == true) {
-                        // A music-source song is keyed by what it is (source, song, quality), not by its changing stream address.
-                        com.rosenii.player.network.NetworkMusicCache.keyForStream(uri)?.let { key ->
-                            builder.setCustomCacheKey(key)
-                            // What the song is, for Settings → Cache & downloads → Cache.
-                            val title = item.mediaMetadata.title?.toString().orEmpty()
-                            val artist = item.mediaMetadata.artist?.toString()
-                            // A placeholder (see LazySong) is only described once it is resolved: a queued playlist
-                            // can hold thousands of them, and each one would be a file written right here.
-                            if (!LazySong.isLazy(uri)) {
-                                val info = com.rosenii.player.network.SearchSongs.find(uri.toString())
-                                runCatching { com.rosenii.player.network.NetworkMusicCache.writeInfo(applicationContext, key, info, title, artist) }
-                            }
-                        }
-                    }
-                    // A VOD link that is an HLS playlist without `.m3u8` in it: ExoPlayer needs to be told.
-                    com.rosenii.player.network.PlayMime.of(uri.toString())?.let { builder.setMimeType(it) }
-                    builder.build()
-                } else {
-                    item
-                }
-            }.toMutableList()
-            return Futures.immediateFuture(resolved)
-        }
     }
 
     private val coverScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

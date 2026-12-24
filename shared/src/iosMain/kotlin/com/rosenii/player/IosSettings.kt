@@ -1,5 +1,6 @@
 package com.rosenii.player
 
+import com.rosenii.player.player.DragPreviewSetting
 import com.rosenii.player.player.SkipSettings
 import com.rosenii.player.player.ProSettings
 import com.rosenii.player.player.PREF_CHANNEL_MODE
@@ -89,6 +90,8 @@ data class IosMiscSettings(
     val autoPip: Boolean = true,
     val defaultChannel: Int = 0,
     val autoFetchSongMeta: Boolean = true,
+    /** 0 off, 1 time, 2 thumbnail and time. */
+    val dragPreview: Int = 0,
     val searchQueueMode: Int = 0,
     val netMusicQuality: Int = 1,
     val netMusicCacheMb: Int = 0,
@@ -107,6 +110,7 @@ data class IosMiscSettings(
         private const val KEY_AUTO_PIP = PREF_AUTO_PIP
         private const val KEY_CHANNEL = PREF_CHANNEL_MODE
         private const val KEY_AUTO_META = SettingsKeys.AUTO_FETCH_SONG_META
+        private const val KEY_DRAG_PREVIEW = DragPreviewSetting.KEY
         private const val KEY_SEARCH_QUEUE = "search_queue_mode"
         private const val KEY_QUALITY = SettingsKeys.NET_MUSIC_QUALITY
         private const val KEY_CACHE_MB = SettingsKeys.NET_MUSIC_CACHE_MB
@@ -124,6 +128,7 @@ data class IosMiscSettings(
             autoPip = store.getBoolean(KEY_AUTO_PIP, true),
             defaultChannel = store.getInt(KEY_CHANNEL, 0).coerceIn(0, 2),
             autoFetchSongMeta = store.getBoolean(KEY_AUTO_META, true),
+            dragPreview = store.getInt(KEY_DRAG_PREVIEW, 0).coerceIn(0, 2),
             searchQueueMode = store.getInt(KEY_SEARCH_QUEUE, 0).coerceIn(0, 2),
             netMusicQuality = SettingsKeys.QUALITY_LEVELS
                 .indexOf(store.getString(KEY_QUALITY, SettingsKeys.DEFAULT_QUALITY))
@@ -145,6 +150,7 @@ data class IosMiscSettings(
                 .putBoolean(KEY_AUTO_PIP, settings.autoPip)
                 .putInt(KEY_CHANNEL, settings.defaultChannel)
                 .putBoolean(KEY_AUTO_META, settings.autoFetchSongMeta)
+                .putInt(KEY_DRAG_PREVIEW, settings.dragPreview.coerceIn(0, 2))
                 .putInt(KEY_SEARCH_QUEUE, settings.searchQueueMode)
                 .putString(KEY_QUALITY, SettingsKeys.QUALITY_LEVELS[settings.netMusicQuality.coerceIn(0, 4)])
                 .putInt(KEY_CACHE_MB, settings.netMusicCacheMb)

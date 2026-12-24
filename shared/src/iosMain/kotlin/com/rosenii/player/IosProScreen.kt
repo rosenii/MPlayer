@@ -1,15 +1,12 @@
 package com.rosenii.player
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.network_tab_subscriptions
@@ -21,10 +18,10 @@ import com.rosenii.player.resources.pro_feature_listen_summary
 import com.rosenii.player.resources.pro_feature_subscriptions_summary
 import com.rosenii.player.resources.private_title
 import com.rosenii.player.resources.pro_feature_private_summary
+import com.rosenii.player.resources.wechat_reward_qr
 import com.rosenii.player.ui.pages.ProPage
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** M Pro on iOS: the shared [ProPage] with the iOS feature list. */
 @Composable
@@ -45,15 +42,11 @@ fun IosProScreen(
         onUnlockedChange = { onChange(settings.copy(proUnlocked = it)) },
         onBack = onBack,
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(16.dp)).background(MiuixTheme.colorScheme.surface),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(Res.string.pro_donate_qr) + "\n(Android build / project page)",
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                textAlign = TextAlign.Center,
-            )
-        }
+        Image(
+            painter = painterResource(Res.drawable.wechat_reward_qr),
+            contentDescription = stringResource(Res.string.pro_donate_qr),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(240.dp).clip(RoundedCornerShape(16.dp)),
+        )
     }
 }

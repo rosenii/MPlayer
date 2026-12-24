@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,13 +22,13 @@ import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.ui.pages.ListenHistoryScreen
 import com.rosenii.player.ui.pages.PlaylistsScreen
 import com.rosenii.player.ui.pages.PlaylistDetailScreen
-import com.rosenii.player.library.LocalMedia
-import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.MediaManageDialog
 import com.rosenii.player.ui.PlaylistPickSheet
 import com.rosenii.player.ui.pages.PlaylistNameDialog
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -41,7 +42,7 @@ fun IosFavoritesScreen(
     onOpenEmby: (sourceId: Long, itemId: String) -> Unit,
     onOpenVod: (site: String, itemId: String) -> Unit,
 ) {
-    val byPath = state.library.associateBy { it.path }
+    val byPath = state.library.associateBy { it.uri }
     val favorites = state.sharedFavorites().filter { it.kind != FavoriteKind.LocalMedia || it.target in byPath }
 
     // As on Android: a video brings the other videos of its folder, a song of the Music tab the favorites' queue.
@@ -88,18 +89,18 @@ fun IosHistoryScreen(
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
-    val byPath = state.library.associateBy { it.path }
+    val byPath = state.library.associateBy { it.uri }
     val byName = state.library.associateBy { it.fileName }
-    val streams = state.streamHistory.entries
+    val streams = state.history.streamEntries
     val streamByUrl = streams.associateBy { it.uri }
-    val localRecords = state.recents.mapNotNull { recent ->
-        val media = byName[recent.fileName] ?: return@mapNotNull null
+    val localRecords = state.history.entries.mapNotNull { recent ->
+        val media = byName[recent.uri] ?: return@mapNotNull null
         ListenRecord(
-            uri = media.path,
+            uri = media.uri,
             title = media.title,
             artist = media.artist,
             count = recent.listenCount,
-            lastOpenedAt = recent.playedAtMs,
+            lastOpenedAt = recent.updatedAt,
             isVideo = media.isVideo,
         )
     }
@@ -114,14 +115,14 @@ fun IosHistoryScreen(
         val media = byPath[start.uri]
         // A queue of files only keeps the library's own handling (folder siblings for videos, start speed).
         if (media != null && queue.all { it.uri in byPath }) {
-            val position = state.recents.firstOrNull { it.fileName == media.fileName }?.positionMs ?: 0L
+            val position = state.history.localPosition(media.fileName)
             state.open(media, queue.mapNotNull { byPath[it.uri] }, explicitStartMs = position)
         } else {
             val items = queue.ifEmpty { listOf(start) }.mapNotNull { entry -> queueItem(entry)?.let { entry.uri to it } }
             val index = items.indexOfFirst { it.first == start.uri }
             if (index < 0) return
             val position = if (media != null) {
-                state.recents.firstOrNull { it.fileName == media.fileName }?.positionMs ?: 0L
+                state.history.localPosition(media.fileName)
             } else {
                 streamByUrl[start.uri]?.positionMs ?: 0L
             }
@@ -142,24 +143,18 @@ fun IosHistoryScreen(
         onPlay = { entry -> play(entry, emptyList()) },
         onPlayMusicQueue = { queue, start -> play(start, queue) },
         onRemove = { uri ->
-            state.streamHistory.remove(uri)
+            state.history.remove(uri)
             byPath[uri]?.let {
-                state.localRecents.remove(it.fileName)
-                state.updateRecents()
+                state.history.removeLocal(it.fileName)
             }
         },
         onClear = { video ->
-            state.streamHistory.clear(video)
-            state.localRecents.clearWhere { recent ->
-                val isVideo = byName[recent.fileName]?.isVideo ?: (LocalMediaTypes.isVideo(recent.fileName) == true)
-                isVideo == video
-            }
-            state.updateRecents()
+            state.history.clear(video)
         },
     )
 }
 
-/** The shared playlists page. iOS has local files only, and no import from a URL yet. */
+/** The shared playlists page: imported files plus songs of music sources imported from a URL. */
 @Composable
 fun IosPlaylistsScreen(
     state: IosAppState,
@@ -171,12 +166,19 @@ fun IosPlaylistsScreen(
     val playlists = state.collections.sharedPlaylists.map { playlist ->
         playlist.copy(
             songs = playlist.songs.mapNotNull { song ->
-                byName[song.target]?.let {
-                    song.copy(target = it.path, name = it.title, artist = it.artist, isVideo = it.isVideo)
+                if (song.kind == FavoriteKind.LocalMedia) {
+                    byName[song.target]?.let {
+                        song.copy(target = it.uri, name = it.title, artist = it.artist, isVideo = it.isVideo)
+                    }
+                } else {
+                    song
                 }
             },
         )
     }
+    val defaultImportName = stringResource(Res.string.playlist_import_default_name)
+    val importer = remember(state, defaultImportName) { IosPlaylistImport(state, defaultImportName) }
+    val alertScope = rememberCoroutineScope()
     PlaylistsScreen(
         playlists = playlists,
         fileLayout = state.layout.layoutFor(ViewPage.Playlists),
@@ -185,8 +187,13 @@ fun IosPlaylistsScreen(
         onBack = onBack,
         onOpen = { onOpenPlaylist(it.id) },
         onCreate = { onOpenPlaylist(state.collections.createPlaylist(it).id) },
-        importer = null,
-        onImported = {},
+        importer = importer,
+        onImported = { result ->
+            val playlist = state.collections.addPlaylist(result.name, result.coverUrl, result.songs, result.sourceUrl)
+            alertScope.launch {
+                state.toast = IosToast(getString(Res.string.playlists_import_done, playlist.songs.size))
+            }
+        },
         onRename = state.collections::renamePlaylist,
         onDelete = state.collections::deletePlaylist,
     )
@@ -202,21 +209,37 @@ fun IosPlaylistDetailScreen(
     onOpenPlayer: () -> Unit,
 ) {
     val byName = state.library.associateBy { it.fileName }
-    val byPath = state.library.associateBy { it.path }
-    // As on the playlists page: songs point at paths for covers and tags, and deleted files are not shown.
+    val byPath = state.library.associateBy { it.uri }
+    // As on the playlists page: local songs point at paths for covers and tags, and deleted files are not shown;
+    // songs of a music source are kept as they are.
     val playlist = state.collections.sharedPlaylists.firstOrNull { it.id == playlistId }?.let { stored ->
         stored.copy(
             songs = stored.songs.mapNotNull { song ->
-                byName[song.target]?.let {
-                    song.copy(target = it.path, name = it.title, artist = it.artist, isVideo = it.isVideo)
+                if (song.kind == FavoriteKind.LocalMedia) {
+                    byName[song.target]?.let {
+                        song.copy(target = it.uri, name = it.title, artist = it.artist, isVideo = it.isVideo)
+                    }
+                } else {
+                    song
                 }
             },
         )
     }
 
+    fun resolveTrack(item: FavoriteItem): Pair<String, PlayerItem>? {
+        val track = when (item.kind) {
+            FavoriteKind.LocalMedia -> byPath[item.target]?.toIosTrack()
+            FavoriteKind.NetworkSong -> state.networkFavoriteTrack(item)
+            else -> null
+        } ?: return null
+        return item.key to track
+    }
+
     fun play(queue: List<FavoriteItem>, start: FavoriteItem) {
-        val media = byPath[start.target] ?: return
-        state.play(media, queue.mapNotNull { byPath[it.target] })
+        val resolved = queue.mapNotNull { resolveTrack(it) }
+        val index = resolved.indexOfFirst { it.first == start.key }
+        if (index < 0) return
+        state.playQueue(resolved.map { it.second }, index)
     }
 
     PlaylistDetailScreen(
@@ -228,13 +251,22 @@ fun IosPlaylistDetailScreen(
             onOpenPlayer()
         },
         onNewQueue = { queue -> queue.firstOrNull()?.let { play(queue, it) } },
-        onPlayNext = {},
-        canPlayNext = { false },
-        onRemoveSong = { key ->
-            // The displayed key holds the path; the store is keyed by file name.
-            playlist?.songs?.firstOrNull { it.key == key }
-                ?.let { byPath[it.target] }
-                ?.let { state.collections.removeFromPlaylist(playlistId, it.fileName) }
+        onPlayNext = { item ->
+            if (item.kind == FavoriteKind.NetworkSong) {
+                state.networkFavoriteTrack(item)?.let { track -> state.playback.playNext(listOf(track)) }
+            }
+        },
+        canPlayNext = { it.kind == FavoriteKind.NetworkSong },
+        onRemoveSong = removeSong@{ key ->
+            val shown = playlist?.songs?.firstOrNull { it.key == key } ?: return@removeSong
+            if (shown.kind == FavoriteKind.LocalMedia) {
+                // The displayed key holds the path; the store is keyed by file name.
+                byPath[shown.target]?.let {
+                    state.collections.removePlaylistSong(playlistId, state.collections.localFileKey(it.fileName))
+                }
+            } else {
+                state.collections.removePlaylistSong(playlistId, key)
+            }
         },
         importSheet = null,
         bottomBar = { backdrop, search ->
@@ -261,11 +293,11 @@ fun IosPlaylistDetailScreen(
 @Composable
 fun IosMediaManageDialog(
     state: IosAppState,
-    target: LocalMedia?,
+    target: MediaEntry?,
     backdrop: Backdrop,
     onDismiss: () -> Unit,
-    onAddToPlaylist: (LocalMedia) -> Unit,
-    onDelete: (LocalMedia) -> Unit,
+    onAddToPlaylist: (MediaEntry) -> Unit,
+    onDelete: (MediaEntry) -> Unit,
 ) {
     val renameFailed = stringResource(Res.string.ios_rename_failed)
     val proLocked = stringResource(Res.string.pro_locked_toast)
@@ -331,11 +363,13 @@ fun IosAddToPlaylist(
         show = fileName != null,
         onDismiss = onDismiss,
         backdrop = backdrop,
-        playlists = state.collections.playlists,
+        playlists = state.collections.sharedPlaylists,
         key = { it.id },
         name = { it.name },
-        songCount = { it.fileNames.size },
-        holdsSong = { playlist -> shown?.let { it in playlist.fileNames } == true },
+        songCount = { it.songs.size },
+        holdsSong = { playlist ->
+            shown?.let { name -> playlist.songs.any { it.key == state.collections.localFileKey(name) } } == true
+        },
         onPick = { playlist ->
             fileName?.let { state.collections.addToPlaylist(playlist.id, listOf(it)) }
             onDismiss()

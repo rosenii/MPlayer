@@ -165,8 +165,8 @@ fun MainShell(
         Destination.entries.filter { layout.navVisible(it) }
     }
     val tabs = rememberShellTabs(visibleDestinations)
-    var searchExpanded by rememberSaveable { mutableStateOf(false) }
-    val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
+    val search = rememberShellSearchState()
+    val searchBarAlpha = rememberGlassSearchBarAlpha(search.expanded)
     // Navigation keeps the result list composed for the expansion, but the keyboard must go away.
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -174,10 +174,6 @@ fun MainShell(
         focusManager.clearFocus()
         keyboardController?.hide()
     }
-    // The search overlay searches whatever the tab it was opened from shows.
-    var searchTarget by rememberSaveable { mutableIntStateOf(Destination.Home.ordinal) }
-    // A page set as Home searches its own scope (videos, music, everything) instead of the regular Home's sections.
-    var searchKindName by rememberSaveable { mutableStateOf<String?>(null) }
 
     // One scroll behavior + list state per tab so scroll position survives tab switches.
     val homeScroll = MiuixScrollBehavior()
@@ -231,9 +227,7 @@ fun MainShell(
     // Browsing down the list folds that bar into the spinning cover beside the navigation bar.
     val musicBar = rememberShellMusicBar(musicHomeBar)
     val openSearch: () -> Unit = {
-        searchTarget = destination.ordinal
-        searchKindName = if (homeTabIsPage) homeKind?.name else null
-        searchExpanded = true
+        search.open(destination, if (homeTabIsPage) homeKind else null)
     }
     val networkScroll = MiuixScrollBehavior()
     val scrollBehavior = when (destination) {
@@ -286,12 +280,12 @@ fun MainShell(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = searchBarAlpha.value }
-                .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
+                .then(if (search.expanded) Modifier.clearAndSetSemantics { } else Modifier),
             topBar = {
                 if (!homeTabIsPage) ShellTopBar(
                     destination = destination,
                     isContentScrolled = contentUnderTopBar.value,
-                    contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
+                    contentModifier = Modifier.glassSearchBarTransition(search.expanded, blurEnabled) { 1f },
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
                     progressiveBlur = true,
@@ -542,24 +536,24 @@ fun MainShell(
 
         // The Music page as the Home tab: its tabbed search brings its own header blur (down to its tabs), so the
         // overlay's shorter band is kept off (a zero scroll offset, and glass pills at all times).
-        val homeMusicSearch = if (searchTarget == Destination.Home.ordinal && searchKindName == LibraryKind.Music.name) {
+        val homeMusicSearch = if (search.target == Destination.Home && search.kind == LibraryKind.Music) {
             LocalMusicNetworkSearch.current
         } else {
             null
         }
         // The 订阅源 search has the same tabbed header.
-        val subscriptionSearch = searchTarget == Destination.Network.ordinal
+        val subscriptionSearch = search.target == Destination.Network
         val tabbedSearch = homeMusicSearch != null || subscriptionSearch
         ShellSearchOverlay(
-            expanded = searchExpanded,
-            onDismissRequest = { searchExpanded = false },
-            target = Destination.entries[searchTarget],
-            kind = LibraryKind.entries.firstOrNull { it.name == searchKindName },
+            expanded = search.expanded,
+            onDismissRequest = search::close,
+            target = search.target,
+            kind = search.kind,
             list = searchList,
             blurEnabled = blurEnabled,
             tabbed = tabbedSearch,
         ) { query ->
-            val searchKind = LibraryKind.entries.firstOrNull { it.name == searchKindName }
+            val searchKind = search.kind
             if (subscriptionSearch) {
                 SubscriptionSearchResults(
                     query = query,
@@ -573,7 +567,7 @@ fun MainShell(
                         onOpenVodResult(site, item.id)
                     },
                 )
-            } else if (searchTarget == Destination.Home.ordinal && searchKind == null) {
+            } else if (search.target == Destination.Home && searchKind == null) {
                 HomeSearchResults(
                     query = query,
                     state = searchList,
@@ -604,7 +598,7 @@ fun MainShell(
                         query = query,
                         state = searchList,
                         layout = layout.fileLayout,
-                        library = if (searchTarget == Destination.Home.ordinal && searchKind != null) library.scopedTo(searchKind) else library,
+                        library = if (search.target == Destination.Home && searchKind != null) library.scopedTo(searchKind) else library,
                         hasMediaPermission = hasMediaPermission,
                         // The Music page as the Home tab searches its bound sites too.
                         network = homeMusicSearch,
@@ -616,7 +610,7 @@ fun MainShell(
                 }
                 // The music search carries the floating player bar, like the other music pages.
                 if (homeMusicSearch != null) {
-                    SearchResultsWithFloatingBar(onClose = { dismissSearchInput(); searchExpanded = false }, content = results)
+                    SearchResultsWithFloatingBar(onClose = { dismissSearchInput(); search.close() }, content = results)
                 } else {
                     results()
                 }

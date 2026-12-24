@@ -19,10 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
-import androidx.media3.common.Player
 import com.rosenii.player.R
 import com.rosenii.player.network.CastDispatch
 import com.rosenii.player.network.DlnaCast
+import com.rosenii.player.player.PlayerController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -33,7 +33,7 @@ fun CastSheet(
     show: Boolean,
     onDismiss: () -> Unit,
     backdrop: Backdrop?,
-    player: Player,
+    controller: PlayerController,
     uri: Uri?,
     title: String,
 ) {
@@ -69,7 +69,7 @@ fun CastSheet(
             } else if (CastDispatch.send(context, device, uri, title)) {
                 // A phone file is served over HTTP by this app; a network video goes as it is, or through this app
                 // when the device could not open it by itself (headers, https, HLS …).
-                player.pause()
+                controller.pause()
                 Toast.makeText(context, context.getString(R.string.cast_started, device.name), Toast.LENGTH_SHORT).show()
                 onDismiss()
             } else {

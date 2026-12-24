@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rosenii.player.library.LocalMedia
+import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.media_type_music
@@ -110,7 +110,7 @@ fun IosSubPage(
 /** One media row used by Home, the library, favorites, history and playlists. */
 @Composable
 fun IosMediaRow(
-    media: LocalMedia,
+    media: MediaEntry,
     summary: String,
     favorite: Boolean,
     onPlay: () -> Unit,
@@ -119,7 +119,7 @@ fun IosMediaRow(
     moreLabel: String = "⋯",
 ) {
     com.rosenii.player.ui.MediaRowCard(
-        entry = media.toMediaEntry(), description = summary, onClick = onPlay, onLongClick = onMore,
+        entry = media, description = summary, onClick = onPlay, onLongClick = onMore,
         trailing = { modifier ->
             Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
                 if (onToggleFavorite != null) TextButton(
@@ -133,7 +133,7 @@ fun IosMediaRow(
 
 /** Type, artist/album or folder, duration and size in one line. */
 @Composable
-fun mediaSummary(media: LocalMedia, includePosition: Long? = null): String {
+fun mediaSummary(media: MediaEntry, includePosition: Long? = null): String {
     val type = stringResource(if (media.isVideo) Res.string.media_type_video else Res.string.media_type_music)
     return buildString {
         append(type)
@@ -141,7 +141,7 @@ fun mediaSummary(media: LocalMedia, includePosition: Long? = null): String {
             media.artist?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
             media.album?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
         } else {
-            if (media.folder.isNotEmpty()) append(" · ").append(media.folder)
+            if (media.folderPath.isNotEmpty()) append(" · ").append(media.folderPath)
         }
         if (includePosition != null) {
             if (includePosition > 0L && media.durationMs > 0L) {

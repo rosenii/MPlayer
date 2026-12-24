@@ -7,6 +7,7 @@ import com.rosenii.player.ui.LayoutSettings
 data class SettingsChoices(
     val autoPip: Boolean = true,
     val defaultAspect: Int = 0,
+    val dragPreview: Int = 0,
     val defaultChannel: Int = 0,
     val autoFetchSongMeta: Boolean = true,
     val searchQueueMode: Int = 0,
@@ -38,6 +39,7 @@ fun settingsUiState(
     backgroundPlayback = backgroundPlayback,
     autoPip = choices.autoPip,
     defaultAspect = choices.defaultAspect,
+    dragPreview = choices.dragPreview,
     defaultChannel = choices.defaultChannel,
     filterShortAudio = filterShortAudio,
     autoFetchSongMeta = choices.autoFetchSongMeta,
@@ -91,6 +93,8 @@ abstract class SharedSettingsActions(
     override fun onAutoPipChange(enabled: Boolean) = change { copy(autoPip = enabled) }
 
     override fun onDefaultAspectChange(index: Int) = change { copy(defaultAspect = index.coerceIn(0, 2)) }
+
+    override fun onDragPreviewChange(index: Int) = change { copy(dragPreview = index.coerceIn(0, 2)) }
 
     override fun onDefaultChannelChange(index: Int) = change { copy(defaultChannel = index.coerceIn(0, 2)) }
 

@@ -1,7 +1,8 @@
 package com.rosenii.player
 
 import com.rosenii.player.library.urlOrigin
-import com.rosenii.player.library.isReplayableStream
+import com.rosenii.player.library.AppCollectionsState
+import com.rosenii.player.library.AppHistoryState
 import com.rosenii.player.ui.folderSiblings
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
@@ -14,7 +15,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.library.LibraryKind
-import com.rosenii.player.library.LocalMedia
+import com.rosenii.player.network.AudioSources
+import com.rosenii.player.network.MusicCatalog
+import com.rosenii.player.network.AudioSong
+import com.rosenii.player.network.audioSongOf
+import com.rosenii.player.network.audioSiteKeyOf
+import com.rosenii.player.network.isMusicAudioSiteKey
+import com.rosenii.player.network.musicAudioSourceOf
+import com.rosenii.player.network.MusicFreeClient
+import com.rosenii.player.network.SONG_MATCH_MAX_SOURCES
+import com.rosenii.player.network.SongMetaFetcher
+import com.rosenii.player.network.SongMetaTried
+import com.rosenii.player.network.audioSongs
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.HiddenMedia
@@ -24,13 +39,13 @@ import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaFolder
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.RecentPlay
-import com.rosenii.player.library.LocalRecent
-import com.rosenii.player.library.LocalRecents
-import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.MediaStorage
+import com.rosenii.player.library.MediaLibraryController
+import com.rosenii.player.library.toMediaLibrary
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.ui.LayoutSettings
 import com.rosenii.player.ui.HomePages
+import com.rosenii.player.ui.AppRouteStack
 import com.rosenii.player.ui.ThemeMode
 import com.rosenii.player.player.ChannelMode
 import com.rosenii.player.player.PREF_CHANNEL_MODE
@@ -42,6 +57,36 @@ import platform.Foundation.timeIntervalSince1970
 
 internal fun nowMs(): Long = (NSDate().timeIntervalSince1970 * 1000.0).toLong()
 
+/** One music-source call; null when the plugin cannot do it or fails, cancellation still propagates. */
+private suspend fun <T> safePluginCall(block: suspend () -> T): T? = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
+
+/** Cover image bytes of a fetched song; null on any failure or when the answer is too large. */
+private suspend fun fetchCoverBytes(url: String): ByteArray? = try {
+    val response = iosHttp(
+        url = url,
+        headers = mapOf(
+            "User-Agent" to
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        ),
+        timeoutSeconds = 30.0,
+    )
+    if (response.status !in 200..299) {
+        null
+    } else {
+        response.data?.takeIf { it.length.toLong() <= 8L * 1024 * 1024 }?.toByteArray()
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
+
 class IosToast(val text: String)
 
 private const val SEARCH_QUEUE_LOADED = 1
@@ -52,18 +97,57 @@ private const val SEARCH_QUEUE_NEW_LIST = 2
 class IosAppState(
     val store: KeyValueStore,
     val playback: PlayerController,
-    val collections: IosCollections,
+    val collections: AppCollectionsState,
+    val routes: AppRouteStack,
 ) {
     val network = IosNetworkStore(store)
 
-    var themeMode by mutableIntStateOf(store.getInt(KEY_THEME_MODE, ThemeMode.System))
-        private set
+    /** Bumped whenever fetched lyrics / covers were stored, so the player reloads them. */
+    private var songMetaVersionState by mutableIntStateOf(0)
+    val songMetaVersion: Int get() = songMetaVersionState
+
+    /** Cover & lyrics search in the music sources: matching and limits are shared, the plugin calls are iOS's. */
+    val songMetaFetcher: SongMetaFetcher by lazy {
+        SongMetaFetcher(
+            cache = iosSongMeta,
+            tried = SongMetaTried(store),
+            nowMs = ::nowMs,
+            sources = { AudioSources.list(network.subscriptions.entries).take(SONG_MATCH_MAX_SOURCES) },
+            search = { source, query ->
+                safePluginCall {
+                    val client = network.musicClient
+                    val loaded = client.load(source)
+                    client.search(loaded, query, 1).audioSongs(source)
+                } ?: emptyList()
+            },
+            lyric = { source, raw ->
+                safePluginCall {
+                    val item = Json.parseToJsonElement(raw) as? JsonObject ?: return@safePluginCall null
+                    val client = network.musicClient
+                    client.lyric(client.load(source), item)
+                }
+            },
+            artwork = { source, raw ->
+                safePluginCall {
+                    val item = Json.parseToJsonElement(raw) as? JsonObject ?: return@safePluginCall null
+                    val client = network.musicClient
+                    client.artwork(client.load(source), item)
+                }
+            },
+            download = { url -> fetchCoverBytes(url) },
+            onStored = { songMetaVersionState++ },
+        )
+    }
+
+    /** Theme, layout and the custom Home pages, shared with Android's root state. */
+    val preferences: AppPreferences by lazy { AppPreferences(store) }
+
+    val themeMode: Int get() = preferences.themeMode
 
     var language by mutableStateOf(AppLanguage.fromTag(store.getString(KEY_LANGUAGE, null)))
         private set
 
-    var layout by mutableStateOf(LayoutSettings.read(store))
-        private set
+    val layout: LayoutSettings get() = preferences.layout
 
     // Before anything below reads a setting.
     init {
@@ -82,8 +166,7 @@ class IosAppState(
         private set
 
     /** Pages the user made the app's Home, and which one is active; shared model with Android. */
-    var homePages by mutableStateOf(HomePages.read(store))
-        private set
+    val homePages: HomePages get() = preferences.homePages
 
     /** Music page's bound VOD sites, keyed `<subscription id>|<site toggleId>`, persisted like Android's binding. */
     var boundSiteKeys by mutableStateOf(readBoundSites())
@@ -99,20 +182,42 @@ class IosAppState(
     var hidden by mutableStateOf(privateHide.read())
         private set
 
-    private var scanned by mutableStateOf(MediaStorage.scan(store, playbackSettings.filterShortAudio))
+    /** Photos assets hidden in the private space (`ph://…` addresses); Photos has no folder to move them out of. */
+    var hiddenPhotos by mutableStateOf(readHiddenPhotos())
+        private set
+
+    fun setPhotoHidden(uri: String, hidden: Boolean) {
+        val next = if (hidden) hiddenPhotos + uri else hiddenPhotos - uri
+        hiddenPhotos = next
+        store.edit().putString(KEY_HIDDEN_PHOTOS, next.joinToString("\n")).apply()
+    }
+
+    private fun readHiddenPhotos(): Set<String> =
+        store.getString(KEY_HIDDEN_PHOTOS, null).orEmpty().split('\n').filter { it.isNotEmpty() }.toSet()
+
+    /** The imported files, scanned by the platform and held in the shared media-library state. */
+    val mediaLibrary = MediaLibraryController { filter ->
+        MediaStorage.scan(store, filter).toMediaLibrary()
+    }
+
+    val libraryLoading: Boolean get() = mediaLibrary.loading
 
     /** What the app lists: everything imported except what the private space hides. */
-    val library: List<LocalMedia> by derivedStateOf { scanned.filterNot { hidden.contains(it.folder, it.fileName) } }
+    val library: List<MediaEntry> by derivedStateOf {
+        mediaLibrary.library.items.filterNot { hidden.contains(it.folderPath, it.fileName) }
+    }
 
     /** The hidden files, for the private space page. */
-    val privateMedia: List<LocalMedia> by derivedStateOf { scanned.filter { hidden.contains(it.folder, it.fileName) } }
+    val privateMedia: List<MediaEntry> by derivedStateOf {
+        mediaLibrary.library.items.filter { hidden.contains(it.folderPath, it.fileName) }
+    }
 
-    fun hideMedia(media: LocalMedia) = updateHidden(hidden.hideFile(media.folder, media.fileName))
+    fun hideMedia(media: MediaEntry) = updateHidden(hidden.hideFile(media.folderPath, media.fileName))
 
     fun hideFolder(folder: String) {
         if (folder.isEmpty()) {
             // The root holds later imports too, so only what is in it now is hidden.
-            updateHidden(library.filter { it.folder.isEmpty() }.fold(hidden) { all, media -> all.hideFile("", media.fileName) })
+            updateHidden(library.filter { it.folderPath.isEmpty() }.fold(hidden) { all, media -> all.hideFile("", media.fileName) })
         } else {
             updateHidden(hidden.hideFolder(folder))
         }
@@ -126,28 +231,24 @@ class IosAppState(
         privateHide.write(next)
         hidden = next
         // A hidden item also leaves the queue, so the player and the lock screen stop showing it.
-        val paths = privateMedia.mapTo(HashSet()) { it.path }
+        val paths = privateMedia.mapTo(HashSet()) { it.uri }
         val queued = playback.queue.indices.filter { playback.queue[it].localPath in paths }.toSet()
         if (queued.isNotEmpty()) playback.removeTracks(queued)
     }
 
-    internal val localRecents = LocalRecents(store)
-    /** Where VOD videos stopped; kept apart from [localRecents], which lists imported files only. */
-    private val vodHistory = PlaybackHistory(store, storeKey = "vod_resume")
+    /** The app-level history: imported files, streams and VOD resume positions in their shared stores. */
+    val history = AppHistoryState.ios(store)
 
-    fun vodPosition(key: String): Long = if (playbackSettings.resumePlayback) vodHistory.positionFor(key) else 0L
-    var recents by mutableStateOf(localRecents.read())
-        private set
-
-    /** Played network addresses, for the Play history page. Imported files stay in [localRecents]. */
-    internal val streamHistory = PlaybackHistory(store, storeKey = "stream_history")
-
-    private fun PlayerItem.streamAddress(): String? = url.takeIf {
-        localFileName == null &&
-            isReplayableStream(it, live != null, lanRequest != null, metaKey != null || pluginLyric != null || resolve != null)
+    /** The shared root state, owned by this iOS state object. */
+    val root: AppRootState by lazy {
+        AppRootState(preferences, routes, mediaLibrary, collections, history, ::nowMs)
     }
 
-    /** A queue item for an address from [streamHistory]; a WebDAV account is looked up again, never stored there. */
+    val playbackState: AppPlaybackState get() = root.playback
+
+    fun vodPosition(key: String): Long = if (playbackSettings.resumePlayback) history.positionForVod(key) else 0L
+
+    /** A queue item for an address from the stream history; a WebDAV account is looked up again, never stored there. */
     internal fun historyTrack(url: String, title: String, isVideo: Boolean, artist: String?): PlayerItem {
         val track = remoteIosTrack(url, title, isVideo, artist)
         val source = network.sources.firstOrNull {
@@ -170,8 +271,7 @@ class IosAppState(
             val supported = setOf(LibraryKind.Music, LibraryKind.Videos, LibraryKind.Folders)
             val legacy = LibraryKind.entries.firstOrNull { it.name == misc.homePage && it in supported }
             if (legacy != null) {
-                homePages = HomePages(pages = listOf(legacy), current = null)
-                homePages.write(store)
+                preferences.updateHomePages(HomePages(pages = listOf(legacy), current = null))
             }
         }
         // A build between the first custom-home attempt and this fix could persist an active embedded Home that
@@ -179,56 +279,17 @@ class IosAppState(
         // user can pick a custom Home again from Settings / the navigation-bar long press.
         if (!store.getBoolean(KEY_HOME_CURRENT_RESET, false)) {
             if (homePages.current != null) {
-                homePages = homePages.select(null)
-                homePages.write(store)
+                preferences.selectHomePage(null)
             }
             store.edit().putBoolean(KEY_HOME_CURRENT_RESET, true).apply()
         }
         playback.settings = playbackSettings
-        playback.onPosition = { track, positionMs, durationMs ->
-            val resumeKey = track.resumeKey
-            // 0 is reported before the saved position has been sought, and must not erase it.
-            if (resumeKey != null && positionMs > 0L && durationMs > 0L) {
-                val finished = positionMs >= durationMs - 3_000L
-                vodHistory.record(
-                    RecentPlay(resumeKey, track.title, true, durationMs, if (finished) 0L else positionMs, nowMs()),
-                )
-            }
-            val name = track.localFileName
-            if (name != null) {
-                localRecents.record(name, positionMs, durationMs, nowMs(), LocalMediaTypes.isVideo(name) == true)
-                recents = localRecents.read()
-            }
-            val address = track.streamAddress()
-            // As above: 0 comes before the saved position has been sought.
-            if (address != null && positionMs > 0L) {
-                val finished = durationMs > 0L && positionMs >= durationMs - 3_000L
-                streamHistory.record(
-                    RecentPlay(
-                        uri = address,
-                        title = track.title,
-                        isVideo = track.isVideo,
-                        durationMs = durationMs.coerceAtLeast(0L),
-                        positionMs = if (finished) 0L else positionMs,
-                        updatedAt = nowMs(),
-                        artist = track.artist,
-                    ),
-                )
-            }
-        }
-        playback.onListen = { track, durationMs ->
-            val name = track.localFileName
-            if (name != null) {
-                localRecents.addListen(name, nowMs())
-                recents = localRecents.read()
-            }
-            track.streamAddress()?.let { streamHistory.addValidListen(it, track.title, track.artist, nowMs()) }
-        }
+        // History recording is hooked to the controller by the shared playback state.
+        playbackState.attach(playback)
     }
 
     fun setThemeMode(mode: Int) {
-        themeMode = mode
-        store.edit().putInt(KEY_THEME_MODE, mode).apply()
+        preferences.updateThemeMode(mode)
     }
 
     fun setLanguage(next: AppLanguage) {
@@ -249,37 +310,32 @@ class IosAppState(
     }
 
     fun updateLayout(next: LayoutSettings) {
-        layout = next
-        LayoutSettings.write(store, next)
+        preferences.updateLayout(next)
     }
 
     fun updateMisc(next: IosMiscSettings) {
+        val cacheChanged = next.netMusicCacheMb != misc.netMusicCacheMb
         misc = next
         IosMiscSettings.write(store, next)
+        if (cacheChanged) IosMusicCache.applyLimitMb(next.netMusicCacheMb)
     }
 
     /** Settings → 布局 → 自定义首页: make [kind] the Home tab (or regular Home for null). */
     fun pickHomePage(kind: LibraryKind?) {
-        val next = if (kind == null) homePages.select(null) else homePages.set(kind)
-        homePages = next
-        next.write(store)
+        preferences.updateHomePages(if (kind == null) preferences.homePages.select(null) else preferences.homePages.set(kind))
         updateMisc(misc.copy(homePage = kind?.name.orEmpty()))
     }
 
     /** Library More menu: add/remove [kind] from the Home choices. */
     fun toggleHomePage(kind: LibraryKind) {
-        val next = if (kind in homePages.pages) homePages.unset(kind) else homePages.set(kind)
-        homePages = next
-        next.write(store)
-        updateMisc(misc.copy(homePage = next.current?.name.orEmpty()))
+        preferences.toggleHomePage(kind)
+        updateMisc(misc.copy(homePage = preferences.homePages.current?.name.orEmpty()))
     }
 
     /** Bottom navigation long-press: switch the active Home page without changing the list. */
     fun selectHomePage(kind: LibraryKind?) {
-        val next = homePages.select(kind)
-        homePages = next
-        next.write(store)
-        updateMisc(misc.copy(homePage = next.current?.name.orEmpty()))
+        preferences.selectHomePage(kind)
+        updateMisc(misc.copy(homePage = preferences.homePages.current?.name.orEmpty()))
     }
 
     fun updateBoundSites(keys: Set<String>) {
@@ -296,27 +352,26 @@ class IosAppState(
         playback.settings = next
         IosPlaybackSettings.write(store, next)
         playback.setSkipSettings(SkipSettings.read(store))
-        if (filterChanged) reloadLibrary()
+        if (filterChanged) {
+            mediaLibrary.filterShortAudio = next.filterShortAudio
+            reloadLibrary()
+        }
     }
 
     fun reloadLibrary() {
-        scanned = MediaStorage.scan(store, playbackSettings.filterShortAudio)
+        mediaLibrary.refresh()
     }
 
-    fun updateRecents() {
-        recents = localRecents.read()
-    }
-
-    fun toggleFavorite(media: LocalMedia) {
+    fun toggleFavorite(media: MediaEntry) {
         collections.toggleFavorite(media.fileName)
     }
 
     /** Starts [media] inside [source]; when [fromStart] is true the saved position is ignored. */
-    fun play(media: LocalMedia, source: List<LocalMedia> = emptyList(), explicitStartMs: Long? = null, fromStart: Boolean = false) {
+    fun play(media: MediaEntry, source: List<MediaEntry> = emptyList(), explicitStartMs: Long? = null, fromStart: Boolean = false) {
         val queue = source.ifEmpty { listOf(media) }
         val queueClean = queue.filter { LocalMediaTypes.isVideo(it.fileName) != null }
         val index = queueClean.indexOfFirst { it.fileName == media.fileName }.coerceAtLeast(0)
-        val saved = recents.firstOrNull { it.fileName == media.fileName }?.positionMs ?: 0L
+        val saved = history.localPosition(media.fileName)
         val startMs = when {
             fromStart -> 0L
             explicitStartMs != null -> if (playbackSettings.resumePlayback) explicitStartMs else 0L
@@ -335,9 +390,9 @@ class IosAppState(
      * A tapped library item: a video plays among the videos of its folder (Android's localVideoPlaylist), whatever
      * list it was tapped in; a song plays in [musicQueue]. "Play all" and playlists keep their own queue via [play].
      */
-    fun open(media: LocalMedia, musicQueue: List<LocalMedia> = emptyList(), explicitStartMs: Long? = null) {
+    fun open(media: MediaEntry, musicQueue: List<MediaEntry> = emptyList(), explicitStartMs: Long? = null) {
         val queue = if (media.isVideo) {
-            folderSiblings(library.filter { it.isVideo }, media, { it.folder }, { it.fileName })
+            folderSiblings(library.filter { it.isVideo }, media, { it.folderPath }, { it.fileName })
         } else {
             musicQueue
         }
@@ -369,6 +424,86 @@ class IosAppState(
         }
     }
 
+    /** A queued song of a music source as a player item, resolved when it is played (playlists / favorites). */
+    fun networkFavoriteTrack(item: FavoriteItem): PlayerItem? {
+        if (item.kind != FavoriteKind.NetworkSong || !isMusicAudioSiteKey(item.siteKey)) return null
+        val source = musicAudioSourceOf(item.siteKey, AudioSources.list(network.subscriptions.entries)) ?: return null
+        val raw = runCatching { Json.parseToJsonElement(item.extra) as? JsonObject }.getOrNull() ?: return null
+        val song = audioSongOf(source, raw)
+        val client = network.musicClient
+        val cacheKey = IosMusicCache.keyOf(item.siteKey, item.target, "standard")
+        val siteKey = item.siteKey
+        val songTitle = item.name
+        val songArtist = item.artist ?: song?.artist
+        val songRaw = song?.raw ?: item.extra
+        val songCover = item.thumbnailUri ?: song?.coverUrl
+        return remoteIosTrack(item.key, item.name, false, item.artist ?: song?.artist).copy(
+            id = item.key,
+            album = song?.album,
+            durationMs = song?.durationMs ?: 0L,
+            artworkUrl = item.thumbnailUri ?: song?.coverUrl,
+            metaKey = "net:${item.key}",
+            pluginLyric = { safePluginCall { client.lyric(client.load(source), raw) } },
+            pluginComments = { page -> safePluginCall { client.comments(client.load(source), raw, page) } },
+            pluginArtist = { name -> safePluginCall { MusicCatalog.artistSheet(source, name) } },
+            resolve = {
+                IosMusicCache.cachedUrl(cacheKey) ?: run {
+                    val media = client.media(
+                        client.load(source),
+                        raw,
+                        listOf("standard", "high", "low", "super"),
+                    )
+                    if (media != null) {
+                        IosMusicCache.startCaching(
+                            cacheKey, songTitle, songArtist, media, siteKey, item.target, "standard", songRaw, songCover,
+                        )
+                        media.url
+                    } else {
+                        client.resolve(client.load(source), raw)
+                    }
+                }
+            },
+        )
+    }
+
+    /** A song of a music source as a player item, resolved through its plugin when it is played. */
+    fun audioSongTrack(source: AudioSource, song: AudioSong): PlayerItem {
+        val raw = runCatching { Json.parseToJsonElement(song.raw) as? JsonObject }.getOrNull()
+        val client = network.musicClient
+        val cacheKey = IosMusicCache.keyOf(audioSiteKeyOf(source), song.id, "standard")
+        val siteKey = audioSiteKeyOf(source)
+        return remoteIosTrack(song.entry.uri, song.title, false, song.artist).copy(
+            id = song.entry.uri,
+            album = song.album,
+            durationMs = song.durationMs,
+            artworkUrl = song.coverUrl,
+            metaKey = "net:${song.entry.uri}",
+            pluginLyric = { if (raw == null) null else safePluginCall { client.lyric(client.load(source), raw) } },
+            pluginComments = { page ->
+                if (raw == null) null else safePluginCall { client.comments(client.load(source), raw, page) }
+            },
+            pluginArtist = { name -> safePluginCall { MusicCatalog.artistSheet(source, name) } },
+            resolve = {
+                IosMusicCache.cachedUrl(cacheKey) ?: run {
+                    val item = raw ?: error("Missing song item")
+                    val media = client.media(
+                        client.load(source),
+                        item,
+                        listOf("standard", "high", "low", "super"),
+                    )
+                    if (media != null) {
+                        IosMusicCache.startCaching(
+                            cacheKey, song.title, song.artist, media, siteKey, song.id, "standard", song.raw, song.coverUrl,
+                        )
+                        media.url
+                    } else {
+                        client.resolve(client.load(source), item)
+                    }
+                }
+            },
+        )
+    }
+
     fun playQueue(tracks: List<PlayerItem>, index: Int, startMs: Long = 0L) {
         if (tracks.isEmpty()) return
         audioOnly = false
@@ -385,34 +520,32 @@ class IosAppState(
         playback.playQueue(listOf(remoteIosTrack(url, title, isVideo)), 0)
     }
 
-    fun mediaFor(fileNames: List<String>): List<LocalMedia> {
+    fun mediaFor(fileNames: List<String>): List<MediaEntry> {
         val byName = library.associateBy { it.fileName }
         return fileNames.mapNotNull { byName[it] }
     }
 
-    fun track(media: LocalMedia, source: List<LocalMedia> = emptyList(), explicitStartMs: Long? = null): Pair<List<PlayerItem>, Int> {
+    fun track(media: MediaEntry, source: List<MediaEntry> = emptyList(), explicitStartMs: Long? = null): Pair<List<PlayerItem>, Int> {
         val queue = source.ifEmpty { listOf(media) }
         val index = queue.indexOfFirst { it.fileName == media.fileName }.coerceAtLeast(0)
         return queue.map { it.toIosTrack() } to index
     }
 
-    fun deleteMedia(media: LocalMedia) {
+    fun deleteMedia(media: MediaEntry) {
         if (playback.currentTrack?.localFileName == media.fileName) playback.stop()
         MediaStorage.delete(media)
-        collections.removeFile(media.fileName)
-        localRecents.remove(media.fileName)
-        recents = localRecents.read()
+        collections.removeLocalFile(media.fileName)
+        history.removeLocal(media.fileName)
         reloadLibrary()
     }
 
     /** Null when the name is taken or cannot be written; otherwise the new display name. */
-    fun renameMedia(media: LocalMedia, requested: String): String? {
+    fun renameMedia(media: MediaEntry, requested: String): String? {
         if (playback.currentTrack?.localFileName == media.fileName) playback.stop()
         val newName = MediaStorage.rename(media, requested) ?: return null
         if (newName == media.fileName) return newName
-        collections.renameFile(media.fileName, newName)
-        localRecents.rename(media.fileName, newName)
-        recents = localRecents.read()
+        collections.renameLocalFile(media.fileName, newName, newName)
+        history.renameLocal(media.fileName, newName)
         reloadLibrary()
         return newName
     }
@@ -420,15 +553,14 @@ class IosAppState(
     fun deleteAllMedia() {
         playback.stop()
         library.forEach { MediaStorage.delete(it) }
-        collections.clearAll()
-        localRecents.clear()
-        recents = emptyList()
+        collections.clearLocal()
+        history.clearLocal { true }
         reloadLibrary()
     }
 
-    fun favoriteTracks(): List<LocalMedia> {
+    fun favoriteTracks(): List<MediaEntry> {
         val byName = library.associateBy { it.fileName }
-        return collections.favorites.mapNotNull { byName[it.fileName] }
+        return collections.localFavoriteItems().mapNotNull { byName[it.target] }
     }
 
     val totalBytes: Long get() = library.sumOf { it.sizeBytes }
@@ -436,34 +568,18 @@ class IosAppState(
     val libraryStats: String get() = "${library.size} · ${formatFileSize(totalBytes)}"
 
     private companion object {
-        const val KEY_THEME_MODE = "theme_mode"
         const val KEY_LANGUAGE = "language"
         const val KEY_MUSIC_BOUND = "ios_music_bound_sites_v1"
         const val KEY_HOME_CURRENT_RESET = "ios_home_current_reset_v1"
+        const val KEY_HIDDEN_PHOTOS = "ios_hidden_photos_v1"
     }
 }
 
-/** Converts the iOS imported files into the shared library model used by the Android/iOS HomePage UI. */
-internal fun LocalMedia.toMediaEntry(): MediaEntry = MediaEntry(
-    id = fileName.hashCode().toLong(),
-    uri = path,
-    fileName = fileName,
-    title = title,
-    artist = artist,
-    album = album,
-    durationMs = durationMs,
-    dateAddedMs = addedAtMs,
-    sizeBytes = sizeBytes,
-    mimeType = null,
-    folderPath = folder,
-    folderName = folderName,
-    isVideo = isVideo,
-)
-
+/** The iOS imported files in the shared library model used by the Android/iOS HomePage UI. */
 fun IosAppState.toSharedLibrary(): MediaLibrary {
-    val entries = library.map { it.toMediaEntry() }
-    val folders = library.groupBy { it.folder }.map { (path, items) ->
-        MediaFolder(path = path, name = items.first().folderName, items = items.map { it.toMediaEntry() })
+    val entries = library
+    val folders = library.groupBy { it.folderPath }.map { (path, items) ->
+        MediaFolder(path = path, name = items.first().folderName, items = items)
     }
     return MediaLibrary(
         items = entries,
@@ -475,15 +591,15 @@ fun IosAppState.toSharedLibrary(): MediaLibrary {
 
 fun IosAppState.sharedRecent(): List<RecentPlay> {
     val byName = library.associateBy { it.fileName }
-    return recents.mapNotNull { recent ->
-        val media = byName[recent.fileName] ?: return@mapNotNull null
+    return history.entries.mapNotNull { recent ->
+        val media = byName[recent.uri] ?: return@mapNotNull null
         RecentPlay(
-            uri = media.path,
+            uri = media.uri,
             title = media.title,
             isVideo = media.isVideo,
             durationMs = if (recent.durationMs > 0L) recent.durationMs else media.durationMs,
             positionMs = recent.positionMs,
-            updatedAt = recent.playedAtMs,
+            updatedAt = recent.updatedAt,
             artist = media.artist,
             listenCount = recent.listenCount,
         )
@@ -493,15 +609,15 @@ fun IosAppState.sharedRecent(): List<RecentPlay> {
 fun IosAppState.sharedFavorites(): List<FavoriteItem> {
     val byName = library.associateBy { it.fileName }
     val hiddenNames = privateMedia.mapTo(HashSet()) { it.fileName }
-    val shown = collections.favorites.filter { it.fileName in byName || it.fileName !in hiddenNames }
-    return collections.titles + shown.map { favorite ->
-        val media = byName[favorite.fileName]
+    val shown = collections.localFavoriteItems().filter { it.target in byName || it.target !in hiddenNames }
+    return collections.favoriteTitles() + shown.map { favorite ->
+        val media = byName[favorite.target]
         FavoriteItem(
             kind = FavoriteKind.LocalMedia,
-            name = media?.title ?: favorite.fileName.substringBeforeLast('.', favorite.fileName),
-            target = media?.path ?: favorite.fileName,
+            name = media?.title ?: favorite.target.substringBeforeLast('.', favorite.target),
+            target = media?.uri ?: favorite.target,
             isVideo = media?.isVideo ?: false,
-            addedAt = favorite.addedAtMs,
+            addedAt = favorite.addedAt,
         )
     }
 }

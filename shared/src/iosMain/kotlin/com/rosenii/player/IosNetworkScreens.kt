@@ -27,15 +27,22 @@ import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodSiteStatus
 import com.rosenii.player.network.toggleId
 import com.rosenii.player.ui.pages.SubscriptionOverlays
+import com.rosenii.player.ui.pages.NetworkPageState
+import com.rosenii.player.ui.pages.SUBTAB_SUBSCRIPTIONS
 import com.rosenii.player.library.pickSubscriptionFile
 import androidx.compose.runtime.rememberCoroutineScope
 import com.rosenii.player.ui.pages.NetworkKey
 import androidx.compose.foundation.layout.BoxScope
-import com.rosenii.player.ui.pages.NetworkSourceEditor
 import com.rosenii.player.ui.pages.NetworkSourceDialog
 import com.rosenii.player.ui.pages.DeleteSourceDialog
 import top.yukonga.miuix.kmp.blur.Backdrop
 import com.rosenii.player.ui.pages.RemoteBrowserPage
+import com.rosenii.player.ui.ImageThumb
+import com.rosenii.player.ui.ViewerImage
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.ui.ManageDialog
+import com.rosenii.player.ui.pages.siteFavorite
 import com.rosenii.player.network.RemoteMediaKind
 import com.rosenii.player.network.mediaKind
 import platform.Foundation.NSDate
@@ -48,9 +55,7 @@ import platform.Foundation.dateWithTimeIntervalSince1970
 @Composable
 fun BoxScope.IosNetworkPage(
     state: IosAppState,
-    editor: NetworkSourceEditor,
-    deleteTarget: IosNetworkSource?,
-    onDeleteTargetChange: (IosNetworkSource?) -> Unit,
+    network: NetworkPageState,
     listState: LazyListState,
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
@@ -60,126 +65,128 @@ fun BoxScope.IosNetworkPage(
     onOpenLive: (com.rosenii.player.network.VodLive) -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
-    val model = state.network.subscriptions
-    val statuses = remember { androidx.compose.runtime.mutableStateMapOf<Long, com.rosenii.player.ui.pages.SourceStatus>() }
-    var refreshing by remember { mutableStateOf(false) }
-    val savedSources = state.network.sources
-    LaunchedEffect(savedSources, model.tab, model.refreshVersion) {
-        refreshing = model.tab == 0 && model.refreshVersion > 0 && savedSources.isNotEmpty()
-        try {
-            if (model.tab == 0) {
-                com.rosenii.player.ui.pages.checkSourceConnections(savedSources, statuses, { it.id }) { source ->
-                    IosRemoteProvider(source).checkConnection()
-                    true
-                }
-            }
-        } finally {
-            refreshing = false
-        }
-    }
+    val model = network.subscriptionController
     val subscriptionScope = rememberCoroutineScope()
-    LaunchedEffect(model.tab, model.subTab, model.entries, model.refreshVersion, model.hideInvalid) {
-        if (model.tab == 1 && model.subTab != 2) {
-            model.probeSubscriptions(live = model.subTab == 1)
-        }
+    LaunchedEffect(network.sources, network.refreshGeneration) { network.checkConnections() }
+    LaunchedEffect(network.tab, network.subTab, network.subscriptions, network.refreshGeneration, network.hideInvalid) {
+        network.ensureHealth()
     }
-    LaunchedEffect(model.tab, model.subTab) {
-        listState.scrollToItem(0)
-    }
-    SubscriptionOverlays(state.network.subscriptions, backdrop, subscriptionScope, ::pickSubscriptionFile)
+    LaunchedEffect(network.tab, network.subTab) { listState.scrollToItem(0) }
+    SubscriptionOverlays(model, backdrop, subscriptionScope, ::pickSubscriptionFile)
     val columns = com.rosenii.player.ui.windowGridColumns()
     val store = rememberSettingsStore()
-    val aggregateAnchor = top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor()
-    var aggregateMenu by remember { mutableStateOf(false) }
-    val live = model.subTab == 1
-    val listModel = remember(model, subscriptionScope) { ControllerListState(model, subscriptionScope) }
-    val groupDrag = rememberSiteGroupDrag(listModel, listState)
+    val live = network.subTab == 1
+    var managing by remember { mutableStateOf<FavoriteItem?>(null) }
+    val groupDrag = rememberSiteGroupDrag(network, listState)
     val view = state.layout.view(ViewPage.Network)
-    // Usable first, then not yet checked, then failed, as on Android; the top bar's sort orders each group.
-    val shownSites = VodAggregate.sites(model.entries)
-        .filter { model.visible(NetworkKey(it.subscriptionId, it.site.toggleId), live = false) }
-        .sortedFor(view, added = { it.order }, name = { it.name })
-        .sortedBy { (listModel.siteStatus(it) ?: VodSiteStatus.Pending).ordinal }
-    val shownLives = VodAggregate.lives(model.entries)
-        .filter { model.visible(NetworkKey(it.subscriptionId, it.live.toggleId), live = true) }
-        .sortedFor(view, added = { it.order }, name = { it.name })
-        .sortedBy { (listModel.liveStatus(it) ?: VodSiteStatus.Pending).ordinal }
-    SharedNetworkPage(listState, scrollBehavior, contentPadding, model.tab, savedSources,
-        state.layout.view(ViewPage.Network), state.layout.layoutFor(ViewPage.Network),
+    val shownSites = network.shownSites(view, emptySet())
+    val shownLives = network.shownLives(view, emptySet())
+    SharedNetworkPage(listState, scrollBehavior, contentPadding, network.tab, network.sources,
+        view, state.layout.layoutFor(ViewPage.Network),
         openSource = { item ->
-            if (model.selection.active) model.selection.toggle(NetworkKey(item.id))
-            else onOpenSource(item)
+            if (network.selectionMode) network.toggleSelection(item.id) else onOpenSource(item)
         },
-        openEdit = { if (model.selection.active) model.selection.toggle(NetworkKey(it.id)) else editor.openEdit(it) },
-        refreshing = refreshing, statuses = statuses, selectionMode = model.selection.active,
-        selectedIds = model.selection.keys.mapTo(mutableSetOf()) { it.id },
-        toggleSelection = { model.selection.toggle(NetworkKey(it)) },
+        openEdit = { if (network.selectionMode) network.toggleSelection(it.id) else network.openEdit(it) },
+        refreshing = network.refreshing, statuses = network.statuses, selectionMode = network.selectionMode,
+        selectedIds = network.selectedIds,
+        toggleSelection = { network.toggleSelection(it) },
     ) {
-            if (model.tab == 1) {
-                item(key = "subscription-title") {
-                    SmallTitle(
-                        text = stringResource(
-                            when (model.subTab) {
-                                0 -> Res.string.network_subtab_sites
-                                1 -> Res.string.network_subtab_iptv
-                                else -> Res.string.network_subtab_subscriptions
-                            },
-                        ),
-                    )
-                }
-                val result = model.collectionResult
-                if (model.subTab == 2 && result != null) {
-                    item(key = "collection-result") {
-                        SmallTitle(text = stringResource(Res.string.subscription_collection_added, result.first, result.second))
-                    }
-                }
-            }
-            if (model.tab == 1 && model.subTab != 2 && !model.selection.active) {
-                item(key = "aggregate-${model.subTab}") {
-                    IosAggregateCard(state, live, aggregateAnchor, { aggregateMenu = true }, onOpenVodSite, onOpenLive)
-                }
-            }
-            if (model.tab == 1) {
-                subscriptionList(
-                    listModel, groupDrag, shownSites, shownLives, view,
-                    grid = state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid,
-                    columns = columns,
-                    onOpenSite = { onOpenVodSite(it.site) },
-                    onOpenLive = { onOpenLive(it.live) },
-                    onLongPressSite = { entry -> model.entries.firstOrNull { it.id == entry.subscriptionId }?.let(model::open) },
-                    onLongPressLive = { entry -> model.entries.firstOrNull { it.id == entry.subscriptionId }?.let(model::open) },
+        if (network.tab == 1) {
+            item(key = "subscription-title") {
+                SmallTitle(
+                    text = stringResource(
+                        when (network.subTab) {
+                            0 -> Res.string.network_subtab_sites
+                            1 -> Res.string.network_subtab_iptv
+                            else -> Res.string.network_subtab_subscriptions
+                        },
+                    ),
                 )
             }
+            val result = model.collectionResult
+            if (network.subTab == SUBTAB_SUBSCRIPTIONS && result != null) {
+                item(key = "collection-result") {
+                    SmallTitle(text = stringResource(Res.string.subscription_collection_added, result.first, result.second))
+                }
+            }
+        }
+        if (network.tab == 1 && network.subTab != SUBTAB_SUBSCRIPTIONS && !network.selectionMode) {
+            item(key = "aggregate-${network.subTab}") {
+                IosAggregateCard(
+                    state,
+                    live,
+                    network.aggregateAnchor,
+                    { network.aggregateMenu = if (live) AggregateKind.Iptv else AggregateKind.Site },
+                    onOpenVodSite,
+                    onOpenLive,
+                )
+            }
+        }
+        if (network.tab == 1) {
+            subscriptionList(
+                network, groupDrag, shownSites, shownLives, view,
+                grid = state.layout.layoutFor(ViewPage.Network) == com.rosenii.player.ui.FileLayout.Grid,
+                columns = columns,
+                onOpenSite = { onOpenVodSite(it.site) },
+                onOpenLive = { onOpenLive(it.live) },
+                onLongPressSite = { entry -> managing = siteFavorite(entry) },
+                onLongPressLive = { entry ->
+                    managing = FavoriteItem(kind = FavoriteKind.VodLive, name = entry.name, target = entry.live.url)
+                },
+            )
+        }
     }
+    val managed = managing
+    ManageDialog(
+        show = managed != null,
+        onDismissRequest = { managing = null },
+        backdrop = backdrop,
+        name = managed?.name,
+        favorite = managed != null && state.collections.isFavoriteKey(managed.key),
+        onFavoriteChange = { checked ->
+            if (managed != null) state.collections.setItem(managed, checked)
+        },
+        // 站点 / IPTV cards can be switched off in their subscription, as on Android.
+        onDisabledChange = if (managed != null && (managed.kind == FavoriteKind.VodSite || managed.kind == FavoriteKind.VodLive)) {
+            { disabled ->
+                if (disabled) {
+                    when (managed.kind) {
+                        FavoriteKind.VodSite ->
+                            VodAggregate.sites(network.subscriptions)
+                                .firstOrNull { it.name == managed.target }
+                                ?.let { network.setSiteEnabled(it.subscriptionId, it.site, false) }
+                        FavoriteKind.VodLive ->
+                            VodAggregate.lives(network.subscriptions)
+                                .firstOrNull { it.live.url == managed.target }
+                                ?.let { network.setLiveEnabled(it.subscriptionId, it.live, false) }
+                        else -> Unit
+                    }
+                    managing = null
+                }
+            }
+        } else {
+            null
+        },
+    )
     val kind = if (live) AggregateKind.Iptv else AggregateKind.Site
     val groups = iosAggregateGroups(model, live)
     val chosen = groups.resolve(AggregateSelection.get(store, kind))
     AggregateMenu(
-        show = aggregateMenu,
-        onDismissRequest = { aggregateMenu = false },
-        anchor = aggregateAnchor,
+        show = network.aggregateMenu != null,
+        onDismissRequest = { network.aggregateMenu = null },
+        anchor = network.aggregateAnchor,
         backdrop = backdrop,
         groups = groups,
         selectedKey = chosen?.key,
         onSelect = { AggregateSelection.set(store, kind, it.key) },
         label = chosen?.name,
     )
-    NetworkSourceDialog(editor, backdrop,
-        onDelete = {
-            onDeleteTargetChange(state.network.sources.firstOrNull { it.id == editor.editingId })
-            editor.closeConfig()
-        },
-        onSave = {
-            editor.draft()?.let { state.network.save(it, editor.editingId) }
-            editor.closeConfig()
-        },
+    NetworkSourceDialog(network, backdrop,
+        onDelete = { network.requestDelete() },
+        onSave = { network.saveConfig() },
     )
-    DeleteSourceDialog(deleteTarget?.name, backdrop, { onDeleteTargetChange(null) }) {
-        deleteTarget?.let {
-            state.network.remove(it.id)
-            state.collections.removeSources(setOf(it.id))
-        }
-        onDeleteTargetChange(null)
+    DeleteSourceDialog(network.deletingSource?.name, backdrop, { network.cancelDelete() }) {
+        network.confirmDelete()
     }
 }
 
@@ -192,6 +199,7 @@ fun IosRemoteBrowserScreen(
     onBack: () -> Unit,
     onOpenFolder: (String) -> Unit,
     onOpenPlayer: () -> Unit,
+    onViewImages: ((List<ViewerImage>, Int) -> Unit)? = null,
 ) {
     val provider = remember(source) { IosRemoteProvider(source) }
     val dateFormat = remember {
@@ -233,5 +241,7 @@ fun IosRemoteBrowserScreen(
         view = state.layout.view(ViewPage.Remote),
         onViewChange = { state.updateLayout(state.layout.withView(ViewPage.Remote, it)) },
         uploads = { onUploaded -> rememberIosRemoteUploads(provider, path, onUploaded) },
+        onViewImages = onViewImages,
+        thumbnail = { source, modifier -> ImageThumb(source = source, modifier = modifier) },
     )
 }

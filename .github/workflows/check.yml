@@ -93,6 +93,9 @@ jobs:
       - name: Compile shared and app
         run: bash gradlew :shared:compileAndroidMain :app:compileDebugKotlin --no-daemon
 
+      - name: Run shared-core unit tests
+        run: bash gradlew :app:testDebugUnitTest --no-daemon
+
   ios:
     needs: miuix
     env:
@@ -136,3 +139,19 @@ jobs:
 
       - name: Compile shared for the simulator
         run: bash gradlew :shared:compileKotlinIosSimulatorArm64 --no-daemon
+
+      - name: Build iOS app for the simulator
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          cd iosApp
+          xcodegen generate
+          xcodebuild \
+            -project MPlayer.xcodeproj \
+            -scheme MPlayer \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build

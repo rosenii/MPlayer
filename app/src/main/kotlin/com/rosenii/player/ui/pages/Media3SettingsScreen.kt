@@ -17,7 +17,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.R
 import com.rosenii.player.player.DecoderMode
-import com.rosenii.player.player.DragPreview
 import com.rosenii.player.player.DragSeek
 import com.rosenii.player.player.HdrStrategy
 import com.rosenii.player.player.Media3Options
@@ -94,11 +93,6 @@ fun Media3SettingsScreen(
         stringResource(R.string.media3_drag_on_release),
         stringResource(R.string.media3_drag_live),
         stringResource(R.string.media3_drag_scrubbing),
-    )
-    val previewLabels = listOf(
-        stringResource(R.string.media3_preview_off),
-        stringResource(R.string.media3_preview_time),
-        stringResource(R.string.media3_preview_thumbnail),
     )
     val maxBufferLabels = optionLabels(Media3Options.maxBufferMs, defaults.maxBufferMs) { durationLabel(it) }
     val startBufferLabels = optionLabels(Media3Options.startBufferMs, defaults.startBufferMs) { durationLabel(it) }
@@ -296,14 +290,6 @@ fun Media3SettingsScreen(
                                     items = dragSeekLabels,
                                     selectedIndex = settings.dragSeek.ordinal,
                                     onSelectedIndexChange = { onChange(settings.copy(dragSeek = DragSeek.entries[it])) },
-                                    backdrop = backdrop,
-                                )
-                                GlassDropdownPreference(
-                                    title = stringResource(R.string.media3_preview),
-                                    summary = stringResource(R.string.media3_preview_summary),
-                                    items = previewLabels,
-                                    selectedIndex = settings.dragPreview.ordinal,
-                                    onSelectedIndexChange = { onChange(settings.copy(dragPreview = DragPreview.entries[it])) },
                                     backdrop = backdrop,
                                 )
                             }

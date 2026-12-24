@@ -54,9 +54,19 @@ interface AirPlayListener {
     fun onUnsupported()
 }
 
+/** Implemented in Swift (NativeScrubThumbnails): frames for the shared drag preview. */
+interface ScrubThumbnailBridge {
+    /**
+     * Reads a frame near [positionMs] of [url], scaled to fit [widthPx] x [heightPx]. Calls [onFrame] with the
+     * JPEG/PNG data Base64-encoded, or null when no frame could be read.
+     */
+    fun frame(url: String, positionMs: Long, widthPx: Int, heightPx: Int, onFrame: (String?) -> Unit)
+}
+
 object PlayerEngineBridge {
     var engine: PlayerEngine? = null
     var video: PlayerVideoOutput? = null
     var cast: CastBridge? = null
     var trust: TlsBridge? = null
+    var scrubThumbnails: ScrubThumbnailBridge? = null
 }

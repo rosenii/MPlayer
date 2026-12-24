@@ -21,7 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.interop.UIKitView
-import com.rosenii.player.library.LocalMedia
+import com.rosenii.player.library.MediaEntry
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import com.rosenii.player.player.PlayerController
@@ -40,18 +40,18 @@ import platform.Foundation.*
 import platform.MediaPlayer.*
 import platform.UIKit.*
 
-fun LocalMedia.toIosTrack(): PlayerItem = PlayerItem(
+fun MediaEntry.toIosTrack(): PlayerItem = PlayerItem(
     id = fileName,
-    url = NSURL.fileURLWithPath(path).absoluteString ?: path,
+    url = NSURL.fileURLWithPath(uri).absoluteString ?: uri,
     title = title,
     artist = artist,
     album = album,
     isVideo = isVideo,
     localFileName = fileName,
-    localPath = path,
+    localPath = uri,
     durationMs = durationMs,
     sizeBytes = sizeBytes,
-    folder = folder,
+    folder = folderPath,
 )
 
 fun remoteIosTrack(url: String, title: String, isVideo: Boolean, artist: String? = null): PlayerItem = PlayerItem(

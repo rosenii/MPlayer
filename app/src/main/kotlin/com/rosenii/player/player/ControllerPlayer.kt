@@ -2,6 +2,7 @@ package com.rosenii.player.player
 
 import android.net.Uri
 import android.os.Looper
+import android.os.Bundle
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -22,12 +23,13 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.network.SearchSongs
+import com.rosenii.player.network.NetworkMusicCache
 
 /**
  * The Media3 [Player] the session exposes to the UI while [PlayerController] owns the queue and playback state.
- * MediaController calls from the unchanged UI pages are translated to controller operations, and the controller's
- * state is presented back as a Media3 playlist. The ExoPlayer behind [Media3PlayerEngine] is only the decoder and
- * video surface; track selection and video output are forwarded to it directly.
+ * Calls from the app's player pages are translated to controller operations in the same process (no MediaController
+ * binder), and the controller's state is presented back as a Media3 playlist. The ExoPlayer behind
+ * [Media3PlayerEngine] is only the decoder and video surface; track selection and video output are forwarded to it.
  */
 @OptIn(UnstableApi::class)
 class ControllerPlayer(
@@ -68,8 +70,10 @@ class ControllerPlayer(
             invalidateState()
         }
 
-        override fun onTrackSelectionParametersChanged(parameters: androidx.media3.common.TrackSelectionParameters) =
+        override fun onTrackSelectionParametersChanged(parameters: androidx.media3.common.TrackSelectionParameters) {
+            controller.updateVideoTrackDisabled(parameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO))
             invalidateState()
+        }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) = invalidateState()
 
@@ -77,7 +81,10 @@ class ControllerPlayer(
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = invalidateState()
 
-        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = invalidateState()
+        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+            mediaMetadata.artworkUri?.toString()?.let { controller.updateCurrentArtwork(it) }
+            invalidateState()
+        }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) = invalidateState()
 
@@ -223,6 +230,7 @@ class ControllerPlayer(
         trackSelectionParameters: androidx.media3.common.TrackSelectionParameters,
     ): ListenableFuture<*> {
         enginePlayer.trackSelectionParameters = trackSelectionParameters
+        controller.updateVideoTrackDisabled(trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO))
         return done()
     }
 
@@ -337,7 +345,8 @@ class ControllerPlayer(
     }
 
     private fun toPlayerItem(mediaItem: MediaItem): PlayerItem {
-        val uri = mediaItem.localConfiguration?.uri ?: mediaItem.requestMetadata.mediaUri
+        val config = mediaItem.localConfiguration
+        val uri = config?.uri ?: mediaItem.requestMetadata.mediaUri
         val url = uri?.toString().orEmpty()
         val metadata = mediaItem.mediaMetadata
         val title = metadata.title?.toString()?.takeIf { it.isNotBlank() }
@@ -358,6 +367,9 @@ class ControllerPlayer(
             localPath = uri?.path?.takeIf { uri.scheme == "file" },
             remote = uri?.scheme == "http" || uri?.scheme == "https",
             artworkUrl = metadata.artworkUri?.toString(),
+            networkMusic = mediaItem.requestMetadata.extras?.getBoolean(NetworkMusicCache.EXTRA) == true,
+            cacheKey = config?.customCacheKey,
+            mimeType = config?.mimeType,
         )
     }
 
@@ -371,6 +383,18 @@ class ControllerPlayer(
         return MediaItem.Builder()
             .setUri(uri)
             .setMediaMetadata(metadata.build())
+            .apply {
+                item.cacheKey?.takeIf { it.isNotEmpty() }?.let { setCustomCacheKey(it) }
+                item.mimeType?.takeIf { it.isNotEmpty() }?.let { setMimeType(it) }
+                if (item.networkMusic && uri != null) {
+                    setRequestMetadata(
+                        MediaItem.RequestMetadata.Builder()
+                            .setMediaUri(uri)
+                            .setExtras(Bundle().apply { putBoolean(NetworkMusicCache.EXTRA, true) })
+                            .build(),
+                    )
+                }
+            }
             .build()
     }
 

@@ -1,12 +1,14 @@
 package com.rosenii.player.ui
 
 import com.rosenii.player.SharedPreferencesStore
+import com.rosenii.player.AppPreferences
 import com.rosenii.player.ui.LocalDiscoverBarHost
 import com.rosenii.player.ui.DiscoverBarHost
 import android.Manifest
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -46,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.SideEffect
@@ -62,13 +65,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import com.rosenii.player.AppLocale
 import com.rosenii.player.AppLog
 import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.library.AppCollectionsState
+import com.rosenii.player.library.AppHistoryState
 import com.rosenii.player.library.FavoritesStore
 import com.rosenii.player.library.PlaylistStore
 import com.rosenii.player.library.favoriteKey
@@ -79,7 +83,6 @@ import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.PRIVATE_ROOT
 import com.rosenii.player.library.PrivateSpaceStore
 import com.rosenii.player.library.StagedMove
-import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.library.toFavorite
 import com.rosenii.player.library.toListenRecord
 import com.rosenii.player.library.hasMediaPermission
@@ -103,8 +106,16 @@ import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.createRemoteProvider
+import com.rosenii.player.AppRootState
+import com.rosenii.player.player.AndroidPlayback
+import com.rosenii.player.player.androidPlaybackItem
+import com.rosenii.player.player.hasActiveQueue
+import com.rosenii.player.player.QueueMode
+import com.rosenii.player.player.PlayerController
+import com.rosenii.player.player.PlayStatus
+import com.rosenii.player.player.toPlayerItem
+import com.rosenii.player.player.TrackKind
 import com.rosenii.player.player.QueueItem
-import com.rosenii.player.player.appendAll
 import com.rosenii.player.network.AudioFeed
 import com.rosenii.player.network.AudioSong
 import com.rosenii.player.network.AudioSources
@@ -121,13 +132,6 @@ import com.rosenii.player.network.EmbyBackend
 import com.rosenii.player.network.MusicBindingStore
 import com.rosenii.player.network.bindKey
 import com.rosenii.player.network.resolveBoundSites
-import com.rosenii.player.player.playInQueue
-import com.rosenii.player.player.playNext
-import com.rosenii.player.player.replaceCurrent
-import com.rosenii.player.player.playNextAll
-import com.rosenii.player.player.playQueue
-import com.rosenii.player.player.playUri
-import com.rosenii.player.player.rememberMediaController
 import com.rosenii.player.ui.pages.AndroidAboutScreen
 import com.rosenii.player.ui.pages.AggregateKind
 import com.rosenii.player.ui.pages.HideInvalidSources
@@ -143,12 +147,14 @@ import com.rosenii.player.ui.pages.AggregateSelection
 import com.rosenii.player.ui.pages.SiteSwitcher
 import com.rosenii.player.ui.pages.liveAggregateGroups
 import com.rosenii.player.ui.pages.siteAggregateGroups
-import com.rosenii.player.ui.pages.CacheDownloadsScreen
-import com.rosenii.player.ui.pages.ImagesScreen
+import com.rosenii.player.ui.pages.AndroidCacheDownloadsScreen
+import com.rosenii.player.network.CachedMusicSong
+import com.rosenii.player.ui.pages.AndroidImagesScreen
 import com.rosenii.player.ui.pages.DebugScreen
 import com.rosenii.player.ui.pages.AndroidThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.FavoritesScreen
 import com.rosenii.player.ui.pages.ArtistDirectoryScreen
+import com.rosenii.player.ui.pages.AndroidDiscoverScreen
 import com.rosenii.player.ui.pages.DiscoverCache
 import com.rosenii.player.ui.pages.toDiscoverFavorite
 import com.rosenii.player.ui.pages.toPluginSheet
@@ -286,35 +292,29 @@ private const val STARTUP_HOUSEKEEPING_DELAY_MS = 3_000L
 @Composable
 fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.ExternalOpen? = null) {
     val context = LocalContext.current
-    var themeMode by rememberSaveable { mutableIntStateOf(ThemeMode.System) }
+    val prefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    val appPreferences = remember(prefs) { AppPreferences(SharedPreferencesStore(prefs)) }
+    val themeMode = appPreferences.themeMode
     // Re-read on every configuration change so a language picked in system Settings is reflected here too.
     val configuration = LocalConfiguration.current
     var language by remember(configuration) { mutableStateOf(AppLocale.current(context)) }
-    val controller = remember(themeMode) {
-        ThemeController(
-            when (themeMode) {
-                ThemeMode.Light -> ColorSchemeMode.Light
-                ThemeMode.Dark -> ColorSchemeMode.Dark
-                else -> ColorSchemeMode.System
-            },
-        )
-    }
-    val prefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    val controller = rememberThemeController(themeMode)
     var renderMode by remember { mutableIntStateOf(prefs.getInt("render_mode", RenderMode.Surface)) }
     var resumePlayback by remember { mutableStateOf(prefs.getBoolean("resume_playback", true)) }
     // Video keeps playing (as audio) when the app leaves the screen; off pauses it instead. Music always continues.
     var backgroundPlayback by remember { mutableStateOf(prefs.getBoolean("background_playback", true)) }
     var filterShortAudio by remember { mutableStateOf(prefs.getBoolean("filter_short_audio", false)) }
-    var layoutSettings by remember { mutableStateOf(LayoutSettings.read(prefs)) }
+    val layoutSettings = appPreferences.layout
     var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
     var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
     var audioOutput by remember { mutableStateOf(AudioOutputSettings.read(prefs)) }
     var proSettings by remember { mutableStateOf(ProSettings.read(SharedPreferencesStore(prefs))) }
     // Pages set as the app's Home from their More menu; long-pressing Home in the bottom bar switches between them.
-    var homePages by remember { mutableStateOf(HomePages.read(prefs)) }
+    val homePages = appPreferences.homePages
     // The Emby source whose home page is the Home tab while LibraryKind.Emby is the app's Home.
-    var homeEmbySource by remember { mutableStateOf(prefs.getLong("home_emby_source", -1L)) }
-    val player by rememberMediaController()
+    val homeEmbySource = appPreferences.homeEmbySource
+    // The service runs in the same process and publishes its controller and session player directly.
+    val player = AndroidPlayback.player
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
     // A site song was tapped and its stream is being resolved: the player page is already open (so it expands
     // from the tapped card and closes back into it) and shows its black loading surface until playback is handed over.
@@ -326,7 +326,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     // Pages above the tabbed shell live in a miuix-nav back stack, so they slide in/out and follow the
     // system predictive back gesture. In-memory on purpose: these pages were never restored either.
-    val backStack = remember { navBackStackOf(Route.Main) }
+    val routes = rememberAppRouteStack()
+    val backStack = routes.backStack
     // The player is a normal nav page: it expands from the card/cover that opened it and pops back to it.
     val playerOpen = backStack.lastOrNull() is Route.Player
     // The source a Route.Remote shows; kept here so the route only carries the id (no password in the key).
@@ -340,8 +341,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     var videoPlaylist by remember { mutableStateOf<VideoPlaylist?>(null) }
     val liveRef = rememberUpdatedState(liveSession)
     // Idempotent push: a double tap must not push the same route twice (duplicate keys are rejected).
-    val openRoute: (Route) -> Unit = { route -> if (route !in backStack) backStack.add(route) }
-    val popRoute: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+    val openRoute: (Route) -> Unit = routes::open
+    val popRoute: () -> Unit = { routes.pop() }
     // What the picture viewer shows (a folder's pictures and the one opened); set right before Route.ImageViewer is pushed.
     var imageViewerRequest by remember { mutableStateOf<ImageViewerRequest?>(null) }
     val openImageViewer: (List<ViewerImage>, Int) -> Unit = { images, index ->
@@ -353,9 +354,28 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     var hasMediaPermission by remember { mutableStateOf(context.hasMediaPermission()) }
     val mediaLibrary = rememberMediaLibrary(hasMediaPermission, filterShortAudio)
-    val history = remember(context) { PlaybackHistory(context) }
-    val favoritesStore = remember(context) { FavoritesStore(context) }
-    val playlistStore = remember(context) { PlaylistStore(context) }
+    val history = remember(context) { AppHistoryState.android(PlaybackHistory(context)) }
+    val collections = remember(context) {
+        AppCollectionsState(FavoritesStore(context), PlaylistStore(context))
+    }
+    val favoritesStore = collections.favorites
+    val playlistStore = collections.playlists
+    // The shared root state: preferences, navigation, media library, collections, history and global playback.
+    val appRoot = remember(appPreferences, routes, mediaLibrary, collections, history) {
+        AppRootState(appPreferences, routes, mediaLibrary, collections, history, System::currentTimeMillis)
+    }
+    // The service's controller owns the play queue; attach it so the shared history hooks are installed.
+    val servicePlayback = AndroidPlayback.controller
+    LaunchedEffect(Unit) {
+        // Start the service the way a MediaController connection used to: onCreate builds its controller and
+        // session player; the UI no longer needs a binder round trip to reach them.
+        withFrameNanos { }
+        runCatching { context.startService(Intent(context, com.rosenii.player.PlaybackService::class.java)) }
+    }
+    DisposableEffect(servicePlayback, appRoot) {
+        appRoot.playback.attach(servicePlayback)
+        onDispose { appRoot.playback.attach(null) }
+    }
     // A deleted network source takes its favorites with it.
     val sourceRevision = NetworkSourceStore.revision
     val firstFavoritesCleanup = remember { booleanArrayOf(true) }
@@ -687,33 +707,31 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // The media notification was tapped: show the player on the item that is playing. On a cold start the
     // controller connects a moment later, so the request is only marked handled once the player is there.
     var handledOpenRequest by remember { mutableIntStateOf(0) }
-    LaunchedEffect(openPlayerRequest, player) {
+    LaunchedEffect(openPlayerRequest, servicePlayback) {
         if (openPlayerRequest == handledOpenRequest) return@LaunchedEffect
-        val p = player ?: return@LaunchedEffect
+        val c = servicePlayback ?: return@LaunchedEffect
         handledOpenRequest = openPlayerRequest
-        if (p.mediaItemCount > 0 && pendingPlay == null) openRoute(Route.Player)
+        if (c.queue.isNotEmpty() && pendingPlay == null) openRoute(Route.Player)
     }
 
     // Starts playback once both the request and the service connection are available.
-    LaunchedEffect(pendingPlay, player) {
+    LaunchedEffect(pendingPlay, servicePlayback, player) {
         val request = pendingPlay ?: return@LaunchedEffect
-        val p = player ?: return@LaunchedEffect
+        val c = servicePlayback ?: return@LaunchedEffect
         // Tapping the song that is already loaded (playing or paused) must not restart or rewind it:
         // just make sure it is playing and open the player.
-        val loadedUri = p.currentMediaItem?.let { (it.localConfiguration?.uri ?: it.requestMetadata.mediaUri)?.toString() }
-        val loaded = p.mediaItemCount > 0 &&
-            p.playbackState != Player.STATE_IDLE &&
-            p.playbackState != Player.STATE_ENDED
+        val loadedUri = c.currentTrack?.url
+        val loaded = c.queue.isNotEmpty() && c.status != PlayStatus.Idle && c.status != PlayStatus.Ended
         if ((request.queue == null || request.continueIfPlaying) && loaded &&
             sameMedia(loadedUri, request.uri.toString()) &&
             isMusicUri(context, request.uri.toString(), publicLibrary)
         ) {
-            if (!p.isPlaying) p.play()
+            if (c.status != PlayStatus.Playing) c.play()
             pendingPlay = null
             return@LaunchedEffect
         }
         // Pick up changed Media3 settings first: the service swaps its player while nothing is on screen.
-        p.applyMedia3Settings()
+        applyMedia3Settings()
         // Whatever the previous item left on the player (video gesture speed, listen-only mode) must not
         // carry over to the next one: music and video share this player but not their settings.
         // Videos start at the default speed of the gesture settings; music and live streams always at normal speed.
@@ -727,13 +745,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         } else {
             gestureSettings.defaultSpeed
         }
-        if (p.playbackParameters.speed != startSpeed) p.setPlaybackSpeed(startSpeed)
-        if (p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)) {
-            p.trackSelectionParameters = p.trackSelectionParameters
-                .buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
-                .build()
-        }
+        if (c.speed != startSpeed) c.setSpeed(startSpeed)
         runCatching {
             // A library song plays with the other audio files of its folder as the queue.
             val current = request.uri.toString()
@@ -743,23 +755,30 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.fileName })
             }
             if (folder != null && folder.size > 1) {
-                p.playQueue(
-                    context = context,
-                    items = folder.map { QueueItem(Uri.parse(it.uri), it.title, it.artist) },
+                val items = folder.map {
+                    androidPlaybackItem(context, Uri.parse(it.uri), it.title, it.artist, isVideo = it.isVideo)
+                }
+                c.loadPlayMode(SharedPreferencesStore(prefs), music = true)
+                c.playQueue(
+                    tracks = items,
                     startIndex = folder.indexOfFirst { it.uri == current }.coerceAtLeast(0),
-                    startPositionMs = request.startPositionMs,
+                    startMs = request.startPositionMs,
                 )
             } else {
                 // A song the app resolved before (see SearchSongs) is a network song even when it is replayed from the history.
-                p.playUri(
-                    context,
-                    request.uri,
-                    request.title,
-                    request.startPositionMs,
-                    networkMusic = request.networkAudio || SearchSongs.find(request.uri.toString()) != null,
-                    music = isMusicUri(context, request.uri.toString(), publicLibrary) || request.networkAudio ||
-                        SearchSongs.find(request.uri.toString()) != null,
-                )
+                val info = SearchSongs.find(current)
+                val network = request.networkAudio || info != null
+                val music = isMusicUri(context, current, publicLibrary) || request.networkAudio || info != null
+                val mediaVideo = publicLibrary.items.firstOrNull { it.uri == current }?.isVideo
+                val item = androidPlaybackItem(
+                    context = context,
+                    uri = request.uri,
+                    title = request.title,
+                    isVideo = mediaVideo ?: liveRef.value != null,
+                    networkMusic = network,
+                ).let { built -> liveRef.value?.let { built.copy(live = it) } ?: built }
+                if (music) c.loadPlayMode(SharedPreferencesStore(prefs), music = true) else c.playMode = QueueMode.Sequential
+                c.playTrack(item, request.startPositionMs)
             }
         }
         pendingPlay = null
@@ -767,8 +786,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     // A live stream that drops or ends is reconnected a few times, trying the channel's other sources in turn.
     val liveRetrying = stringResource(R.string.live_retrying)
-    LaunchedEffect(player) {
-        val p = player ?: return@LaunchedEffect
+    LaunchedEffect(servicePlayback) {
+        val c = servicePlayback ?: return@LaunchedEffect
         var attempts = 0
         var channelKey = -1
         var retryJob: Job? = null
@@ -789,125 +808,39 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 val next = if (channel.urls.size > 1) (now.sourceIndex + 1) % channel.urls.size else now.sourceIndex
                 val url = channel.urls.getOrNull(next) ?: return@launch
                 Toast.makeText(context, liveRetrying.format(round, LIVE_MAX_RETRIES), Toast.LENGTH_SHORT).show()
-                liveSession = now.copy(sourceIndex = next)
-                p.playUri(context, Uri.parse(url), channel.name, 0L)
+                val updated = now.copy(sourceIndex = next)
+                liveSession = updated
+                c.playMode = QueueMode.Sequential
+                c.playTrack(
+                    androidPlaybackItem(context, Uri.parse(url), channel.name, isVideo = true).copy(live = updated),
+                    0L,
+                )
             }
         }
-        val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) = retry()
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) attempts = 0
-                // A live stream has no end: reaching it means the connection was cut.
-                if (playbackState == Player.STATE_ENDED) retry()
-            }
-        }
-        p.addListener(listener)
         try {
-            awaitCancellation()
+            while (isActive) {
+                delay(500L)
+                if (liveRef.value == null) {
+                    attempts = 0
+                    continue
+                }
+                when (c.status) {
+                    PlayStatus.Playing -> attempts = 0
+                    // A live stream has no end: reaching it means the connection was cut.
+                    PlayStatus.Failed, PlayStatus.Ended -> retry()
+                    else -> Unit
+                }
+            }
         } finally {
             retryJob?.cancel()
-            p.removeListener(listener)
-        }
-    }
-
-    // Keeps the playback history up to date so Home can offer continue-watching.
-    LaunchedEffect(player, history) {
-        val p = player ?: return@LaunchedEffect
-        val listener = object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
-                if (liveRef.value == null) p.saveToHistory(history)
-            }
-
-            override fun onTracksChanged(tracks: Tracks) {
-                if (liveRef.value == null) p.saveToHistory(history)
-            }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!isPlaying) if (liveRef.value == null) p.saveToHistory(history)
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
-                    if (liveRef.value == null) p.saveToHistory(history)
-                }
-            }
-        }
-        p.addListener(listener)
-        try {
-            while (isActive) {
-                delay(HISTORY_SAVE_INTERVAL_MS)
-                if (p.isPlaying) if (liveRef.value == null) p.saveToHistory(history)
-            }
-        } finally {
-            p.removeListener(listener)
-        }
-    }
-
-    // Play history: a song or video is added when it starts playing (videos are never counted); it earns one "listen" once it has really been
-    // heard (wall-clock playing time, so seeking ahead does not help) for more than PlaybackHistory.VALID_FRACTION
-    // of its length. Looping or replaying the same song starts a new round.
-    LaunchedEffect(player, history) {
-        val p = player ?: return@LaunchedEffect
-        var heardMs = 0L
-        var opened = false
-        var counted = false
-        var trackedUri: String? = null
-        fun resetRound() {
-            heardMs = 0L
-            opened = false
-            counted = false
-        }
-        val listener = object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = resetRound()
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) resetRound()
-            }
-        }
-        p.addListener(listener)
-        try {
-            var last = android.os.SystemClock.elapsedRealtime()
-            while (isActive) {
-                delay(LISTEN_TICK_MS)
-                val now = android.os.SystemClock.elapsedRealtime()
-                val elapsed = (now - last).coerceIn(0L, 2 * LISTEN_TICK_MS)
-                last = now
-                if (!p.isPlaying || liveRef.value != null) continue
-                // The tracks of an item are unknown until it is ready. Videos are listed but never counted.
-                if (p.currentTracks.isEmpty) continue
-                val isVideo = p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)
-                val item = p.currentMediaItem ?: continue
-                val uri = (item.localConfiguration?.uri ?: item.requestMetadata.mediaUri)?.toString() ?: continue
-                if (uri != trackedUri) {
-                    trackedUri = uri
-                    resetRound()
-                }
-                val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
-                    ?: uri.substringAfterLast('/').substringBefore('?')
-                val artist = item.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() }
-                if (!opened) {
-                    history.markOpened(uri, title, artist, isVideo)
-                    opened = true
-                }
-                if (isVideo) continue
-                heardMs += elapsed
-                val duration = p.duration
-                if (!counted && duration > 0L && heardMs > duration * PlaybackHistory.VALID_FRACTION) {
-                    history.addValidListen(uri, title, artist)
-                    counted = true
-                }
-            }
-        } finally {
-            p.removeListener(listener)
         }
     }
 
     // Writes the current position of an Emby item back to the server, so Continue Watching and played
     // states stay in sync. Direct-play URLs are opaque, so the target is armed when the Emby screen asks
     // to play an item and matched against the player's current URI.
-    LaunchedEffect(player, embyPlayback) {
-        val p = player ?: return@LaunchedEffect
+    LaunchedEffect(servicePlayback, embyPlayback) {
+        val c = servicePlayback ?: return@LaunchedEffect
         val target = embyPlayback ?: return@LaunchedEffect
         val source = remoteSources[target.sourceId]
         val provider = source?.let { createRemoteProvider(it) } as? EmbyProvider
@@ -922,23 +855,23 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         try {
             // The pending playback is handed to the controller a frame or two after the card is pressed.
             var waited = 0
-            while (isActive && p.currentUriString() != target.url && waited < 60) {
+            while (isActive && c.currentTrack?.url != target.url && waited < 60) {
                 delay(500L)
                 waited++
             }
-            if (p.currentUriString() != target.url) {
+            if (c.currentTrack?.url != target.url) {
                 embyPlayback = null
                 return@LaunchedEffect
             }
             while (isActive) {
-                if (p.currentUriString() != target.url) {
+                if (c.currentTrack?.url != target.url) {
                     embyPlayback = null
                     return@LaunchedEffect
                 }
-                val position = p.currentPosition.coerceAtLeast(0L)
+                val position = c.positionMs.coerceAtLeast(0L)
                 lastPosition = position
-                val paused = !p.isPlaying
-                if (!started && p.playbackState == Player.STATE_READY) {
+                val paused = c.status != PlayStatus.Playing
+                if (!started && (c.status == PlayStatus.Playing || c.status == PlayStatus.Paused)) {
                     reportEmbyQuietly {
                         provider.reportPlaying(target.itemId, position, target.playSessionId)
                     }
@@ -948,7 +881,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         provider.reportProgress(target.itemId, position, paused, target.playSessionId)
                     }
                 }
-                if (p.playbackState == Player.STATE_ENDED) {
+                if (c.status == PlayStatus.Ended) {
                     reportEmbyQuietly {
                         provider.reportStopped(target.itemId, position, target.playSessionId)
                     }
@@ -964,7 +897,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     reportEmbyQuietly {
                         provider.reportStopped(
                             target.itemId,
-                            if (p.currentUriString() == target.url) p.currentPosition.coerceAtLeast(0L) else lastPosition,
+                            if (c.currentTrack?.url == target.url) c.positionMs.coerceAtLeast(0L) else lastPosition,
                             target.playSessionId,
                         )
                     }
@@ -974,49 +907,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     }
 
     // Audio that is playing right now (music, or a video played as audio only) for the bottom bar's cover
-    // button. Null once playback stops, so the bar goes back to its search button.
-    var nowPlaying by remember { mutableStateOf<NowPlaying?>(null) }
-    DisposableEffect(player) {
-        val p = player
-        if (p == null) {
-            nowPlaying = null
-            return@DisposableEffect onDispose { }
-        }
-        fun refresh() {
-            // A streamed song's cover arrives after it started: keep it with its history entry too.
-            p.currentMediaItem?.let { current ->
-                val currentUri = (current.localConfiguration?.uri ?: current.requestMetadata.mediaUri)?.toString()
-                val currentArt = current.mediaMetadata.artworkUri?.toString()
-                if (currentUri != null && currentArt != null) history.setArtwork(currentUri, currentArt)
-            }
-            val active = p.mediaItemCount > 0 &&
-                p.playbackState != Player.STATE_IDLE &&
-                p.playbackState != Player.STATE_ENDED
-            val tracks = p.currentTracks
-            val hasVideo = tracks.containsType(C.TRACK_TYPE_VIDEO)
-            val hasAudio = tracks.containsType(C.TRACK_TYPE_AUDIO)
-            val videoOff = p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
-            val audioOnly = hasAudio && (!hasVideo || videoOff)
-            val next = if (active && audioOnly) {
-                val item = p.currentMediaItem
-                NowPlaying(
-                    uri = (item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri)?.toString(),
-                    // A streamed song's cover, put into its metadata by the playback service once it was found.
-                    artwork = item?.mediaMetadata?.artworkUri?.toString(),
-                    isVideo = hasVideo,
-                    spinning = p.isPlaying,
-                )
-            } else {
-                null
-            }
-            if (next != nowPlaying) nowPlaying = next
-        }
-        val listener = object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) = refresh()
-        }
-        p.addListener(listener)
-        refresh()
-        onDispose { p.removeListener(listener) }
+    // button. It is read from the shared playback state (the service's PlayerController), like iOS.
+    val nowPlaying: NowPlaying? = run {
+        val c = servicePlayback ?: return@run null
+        val track = c.currentTrack ?: return@run null
+        val hasAudio = c.tracks.any { it.kind == TrackKind.Audio }
+        val listenOnly = c.videoTrackDisabled
+        val audioOnly = hasAudio && (!track.isVideo || listenOnly)
+        if (!audioOnly) null else appRoot.playback.nowPlaying(audioOnly = listenOnly)
     }
 
     // Where playback of [uri] starts: a remembered position, unless resuming is off or the item was watched to the end.
@@ -1255,8 +1153,12 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // The "+" of a music card: queue the song right after the playing one, or just play it when nothing is queued.
     val queuedNextText = stringResource(R.string.queue_added_next)
     val playNext: (MediaEntry) -> Unit = { entry ->
-        val p = player
-        if (p != null && p.playNext(QueueItem(Uri.parse(entry.uri), entry.title, entry.artist))) {
+        val c = servicePlayback
+        if (c != null && c.hasActiveQueue() &&
+            runCatching {
+                c.playNext(listOf(androidPlaybackItem(context, Uri.parse(entry.uri), entry.title, entry.artist, isVideo = entry.isVideo)))
+            }.isSuccess
+        ) {
             Toast.makeText(context, queuedNextText, Toast.LENGTH_SHORT).show()
         } else {
             startMedia(entry.uri, entry.title, 0L, entry.durationMs)
@@ -1270,9 +1172,12 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         }
     }
     val playAllNext: (List<MediaEntry>) -> Unit = { list ->
-        val p = player
+        val c = servicePlayback
         if (list.isNotEmpty()) {
-            if (p != null && p.playNextAll(list.map { QueueItem(Uri.parse(it.uri), it.title, it.artist) })) {
+            if (c != null && c.hasActiveQueue()) {
+                c.playNext(list.map {
+                    androidPlaybackItem(context, Uri.parse(it.uri), it.title, it.artist, isVideo = it.isVideo)
+                })
                 Toast.makeText(context, context.getString(R.string.queue_added_next_count, list.size), Toast.LENGTH_SHORT).show()
             } else {
                 playAll(list)
@@ -1292,7 +1197,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // Settings → Cache and downloads: a downloaded video plays like any local one; a cached song replays from the
     // network music cache (registered under its own identity so the player finds its cached audio).
     val playLocalVideo: (String, String) -> Unit = { uri, title -> startMedia(uri, title, 0L) }
-    val playCachedSong: (com.rosenii.player.network.NetworkMusicCache.CachedSong) -> Unit = cached@{ song ->
+    val playCachedSong: (CachedMusicSong) -> Unit = cached@{ song ->
         val url = song.streamUrl ?: return@cached
         if (song.siteKey.isNotBlank()) {
             SearchSongs.register(
@@ -1333,8 +1238,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val appendToQueue: (List<MediaEntry>) -> Unit = { list ->
         scope.launch {
             repeat(20) {
-                val p = player
-                if (p != null && p.appendAll(list.map { QueueItem(Uri.parse(it.uri), it.title, it.artist) })) return@launch
+                val c = servicePlayback
+                if (c != null && c.hasActiveQueue()) {
+                    c.append(list.map {
+                        androidPlaybackItem(context, Uri.parse(it.uri), it.title, it.artist, isVideo = it.isVideo)
+                    })
+                    return@launch
+                }
                 delay(500)
             }
         }
@@ -1376,26 +1286,29 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // Leaves the player page that was opened ahead of the stream being resolved.
     val abandonResolving: () -> Unit = {
         resolvingPlay = false
-        val index = backStack.indexOf(Route.Player)
-        if (index >= 0) backStack.removeAt(index)
+        routes.remove(Route.Player)
     }
     // Whether the player holds a queue of music that a song can join (a video or a live channel does not count).
-    val queueIsMusic: (Player) -> Boolean = { p ->
-        val item = p.currentMediaItem
-        val uri = item?.let { (it.localConfiguration?.uri ?: it.requestMetadata.mediaUri)?.toString() }
-        p.mediaItemCount > 0 && uri != null && (
-            item?.requestMetadata?.extras?.getBoolean(com.rosenii.player.network.NetworkMusicCache.EXTRA) == true ||
-                SearchSongs.find(uri) != null ||
-                isMusicUri(context, uri, publicLibrary)
+    val queueIsMusic: (PlayerController) -> Boolean = { c ->
+        val track = c.currentTrack
+        c.hasActiveQueue() && track != null && (
+            track.networkMusic ||
+                SearchSongs.find(track.url) != null ||
+                isMusicUri(context, track.url, publicLibrary)
             )
     }
     // Plays a song of a search: with [join] it is added to the queue that is playing (and played), otherwise
     // (or when no music queue is playing) it starts a new queue of its own.
     val playSearchedSong: (MediaEntry, Boolean) -> Unit = { entry, join ->
         lastSearchStart[0] = entry.uri
-        val p = player
-        val joined = join && p != null && queueIsMusic(p) &&
-            p.playInQueue(QueueItem(Uri.parse(entry.uri), entry.title, entry.artist))
+        val c = servicePlayback
+        val track = androidPlaybackItem(context, Uri.parse(entry.uri), entry.title, entry.artist, isVideo = entry.isVideo)
+        val canJoin = c != null && queueIsMusic(c) && c.currentTrack?.let {
+            !it.isVideo && it.live == null && c.status != PlayStatus.Idle &&
+                c.status != PlayStatus.Ended && c.status != PlayStatus.Failed
+        } == true
+        val joined = join && canJoin && c != null
+        if (joined) c?.playJoined(track)
         if (!joined) {
             AudioFeed.clear()
             playRemoteQueue(listOf(entry), entry)
@@ -1611,14 +1524,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             if (shuffle) {
                 // Starting the queue resets the play mode, so shuffle is switched on once it is in place.
                 repeat(20) {
-                    val p = player
-                    if (p != null && pendingPlay == null && p.currentMediaItem != null) {
-                        p.shuffleModeEnabled = true
-                        p.repeatMode = Player.REPEAT_MODE_ALL
-                        com.rosenii.player.player.PlaybackModes.writeMusic(
-                            SharedPreferencesStore(context),
-                            com.rosenii.player.player.MusicPlayMode.Shuffle,
-                        )
+                    val c = servicePlayback
+                    if (c != null && pendingPlay == null && c.currentTrack != null) {
+                        c.playMode = QueueMode.Shuffle
+                        c.savePlayMode(SharedPreferencesStore(context), music = true)
                         return@launch
                     }
                     delay(250)
@@ -1726,11 +1635,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         )
     }
     // Whether the player's queue holds the song that [uri] names.
-    val queueHas: (Player, String) -> Boolean = { p, uri ->
-        (0 until p.mediaItemCount).any { i ->
-            val m = p.getMediaItemAt(i)
-            sameMedia((m.localConfiguration?.uri ?: m.requestMetadata.mediaUri)?.toString(), uri)
-        }
+    val queueHas: (PlayerController, String) -> Boolean = { c, uri ->
+        c.queue.any { sameMedia(it.url, uri) }
     }
     // The songs that follow the one that was tapped (the rest of a playlist / favorites / search results) are put into the
     // play queue all at once and WITHOUT being resolved: local songs as they are, every site / music-source song as a
@@ -1760,13 +1666,16 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     }
     // Adds [items] behind the playing queue once [ready] says the queue they belong to is the one that plays (the tapped
     // song has replaced the old queue). A few hundred at a time: one huge call would block the UI and the player's binder.
-    val appendQueueChunks: suspend (List<QueueItem>, (Player) -> Boolean) -> Unit = append@{ items, ready ->
+    val appendQueueChunks: suspend (List<QueueItem>, (PlayerController) -> Boolean) -> Unit = append@{ items, ready ->
         for (chunk in items.chunked(QUEUE_APPEND_CHUNK)) {
             var done = false
             repeat(20) {
                 if (!done) {
-                    val p = player
-                    if (p != null && pendingPlay == null && ready(p)) done = p.appendAll(chunk)
+                    val c = servicePlayback
+                    if (c != null && pendingPlay == null && ready(c) && c.hasActiveQueue()) {
+                        c.append(chunk.map { it.toPlayerItem(context) })
+                        done = true
+                    }
                     if (!done) delay(500)
                 }
             }
@@ -1794,11 +1703,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     }
     // More songs of a list that was already played / queued (the playlist pages that had not been loaded yet): added behind
     // that queue, unresolved like the rest, while the song [anchor] of the list is still in the queue that plays.
-    val queueHasSong: (Player, String) -> Boolean = { p, key ->
-        (0 until p.mediaItemCount).any { i ->
-            val m = p.getMediaItemAt(i)
-            val uri = (m.localConfiguration?.uri ?: m.requestMetadata.mediaUri)?.toString()
-            uri != null && SearchSongs.find(uri)?.let { "${it.siteKey}\u0000${it.itemId}" } == key
+    val queueHasSong: (PlayerController, String) -> Boolean = { c, key ->
+        c.queue.any { track ->
+            track.id == key || SearchSongs.find(track.url)?.let { "${it.siteKey}\u0000${it.itemId}" } == key
         }
     }
     val appendAudioNow: suspend (AudioSong, List<AudioSong>) -> Unit = append@{ anchor, more ->
@@ -1823,12 +1730,12 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         // in the queue), so the pages that follow them keep the list's order.
         var waited = 0
         while (waited++ < 40) {
-            val p = player
-            if (p != null && pendingPlay == null && queueHasSong(p, anchorKey)) break
+            val c = servicePlayback
+            if (c != null && pendingPlay == null && queueHasSong(c, anchorKey)) break
             delay(250)
         }
         favoriteQueueJob[0]?.join()
-        appendQueueChunks(items) { p -> queueHasSong(p, anchorKey) }
+        appendQueueChunks(items) { c -> queueHasSong(c, anchorKey) }
     }
     val musicQueueRemainingPages: (PluginSheet, Int, List<AudioSong>) -> Unit = { sheet, loadedPage, played ->
         val anchor = played.firstOrNull()
@@ -2043,8 +1950,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             },
             switchQuality = { info, level ->
                 // Only a music-source (plugin) song has levels; its plugin resolves the same song again at [level].
-                val p = player
-                if (p == null || !MusicPluginEngine.isAudioSiteKey(info.siteKey)) {
+                val c = servicePlayback
+                if (c == null || !MusicPluginEngine.isAudioSiteKey(info.siteKey)) {
                     false
                 } else {
                     try {
@@ -2071,7 +1978,16 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             val switched = info.copy(quality = level)
                             SearchSongs.register(media.url, switched)
                             com.rosenii.player.network.NetSongMeta.prefetch(context, switched)
-                            p.replaceCurrent(QueueItem(Uri.parse(media.url), info.title, info.artist), p.currentPosition)
+                            c.replaceCurrent(
+                                androidPlaybackItem(
+                                    context,
+                                    Uri.parse(media.url),
+                                    info.title,
+                                    info.artist,
+                                    networkMusic = true,
+                                ),
+                                c.positionMs,
+                            )
                             true
                         }
                     } catch (e: CancellationException) {
@@ -2109,8 +2025,19 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
                 val entry = AudioFeed.entryFor(song.item, resolved.second, song.site.name)
                 SearchSongs.register(resolved.second, searchSongInfoOf(song, resolved.first, entry.title))
-                val p = player
-                if (p != null && p.playNext(QueueItem(Uri.parse(entry.uri), entry.title, entry.artist))) {
+                val c = servicePlayback
+                if (c != null && c.hasActiveQueue()) {
+                    c.playNext(
+                        listOf(
+                            androidPlaybackItem(
+                                context,
+                                Uri.parse(entry.uri),
+                                entry.title,
+                                entry.artist,
+                                networkMusic = true,
+                            ),
+                        ),
+                    )
                     Toast.makeText(context, queuedNextText, Toast.LENGTH_SHORT).show()
                 } else {
                     AudioFeed.clear()
@@ -2132,8 +2059,19 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     Toast.makeText(context, remotePlayFailed, Toast.LENGTH_SHORT).show()
                     return@launch
                 }
-                val p = player
-                if (p != null && queueIsMusic(p) && p.playNext(QueueItem(Uri.parse(entry.uri), entry.title, entry.artist))) {
+                val c = servicePlayback
+                if (c != null && queueIsMusic(c) && c.hasActiveQueue()) {
+                    c.playNext(
+                        listOf(
+                            androidPlaybackItem(
+                                context,
+                                Uri.parse(entry.uri),
+                                entry.title,
+                                entry.artist,
+                                networkMusic = true,
+                            ),
+                        ),
+                    )
                     Toast.makeText(context, queuedNextText, Toast.LENGTH_SHORT).show()
                 } else {
                     AudioFeed.clear()
@@ -2177,30 +2115,26 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     // A music source's queue is fed a batch at a time: when the songs left in the queue run low, the next batch
     // is resolved in the background and added to the end (see AudioFeed).
-    DisposableEffect(player) {
-        val p = player
-        if (p == null) {
-            onDispose { }
-        } else {
-            val feedIfLow = {
-                val uri = p.currentMediaItem?.let { (it.localConfiguration?.uri ?: it.requestMetadata.mediaUri)?.toString() }
-                if (AudioFeed.owns(uri) && p.mediaItemCount - p.currentMediaItemIndex <= AUDIO_FEED_REMAINING) {
+    LaunchedEffect(servicePlayback) {
+        val c = servicePlayback ?: return@LaunchedEffect
+        var lastId: String? = null
+        while (isActive) {
+            delay(250)
+            val track = c.currentTrack
+            if (track?.id != lastId) {
+                lastId = track?.id
+                if (AudioFeed.owns(track?.url) && c.queue.size - c.currentIndex <= AUDIO_FEED_REMAINING) {
                     AudioFeed.loadNext(appendToQueue)
                 }
             }
-            val listener = object : Player.Listener {
-                override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = feedIfLow()
-            }
-            p.addListener(listener)
-            onDispose { p.removeListener(listener) }
         }
     }
 
     // Picking another video in the player's playlist: resolve its URL, then replace what the player is playing.
     val switchPlaylistVideo: (PlaylistEntry) -> Unit = { entry ->
         val current = videoPlaylist
-        val p = player
-        if (current != null && p != null && entry.key != current.currentKey) {
+        val c = servicePlayback
+        if (current != null && c != null && entry.key != current.currentKey) {
             scope.launch {
                 val target = try {
                     current.resolve(entry)
@@ -2228,10 +2162,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     null
                 }
                 videoPlaylist = current.copy(currentKey = entry.key)
-                p.playUri(
-                    context,
-                    Uri.parse(target.url),
-                    target.title,
+                c.playMode = QueueMode.Sequential
+                c.playTrack(
+                    androidPlaybackItem(context, Uri.parse(target.url), target.title, isVideo = true),
                     resumeStartFor(target.url, target.startMs, target.durationMs),
                 )
             }
@@ -2240,25 +2173,24 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     // Leaving a video pauses it; a video streamed from the network is also stopped and unloaded, because a paused
     // player keeps downloading ahead until its buffer is full. The position is saved first, so playing it again resumes.
-    val stopVideoOnExit: (Player) -> Unit = { p ->
-        if (p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
-            p.pause()
-            val item = p.currentMediaItem
-            val scheme = (item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri)?.scheme?.lowercase()
+    val stopVideoOnExit: () -> Unit = {
+        val c = servicePlayback
+        val track = c?.currentTrack
+        if (c != null && track?.isVideo == true) {
+            c.pause()
+            val scheme = runCatching { Uri.parse(track.url).scheme?.lowercase() }.getOrNull()
             val streamed = scheme != null && scheme != "file" && scheme != "content" && scheme != "android.resource"
             if (streamed) {
-                if (liveSession == null) p.saveToHistory(history)
-                p.stop()
-                p.clearMediaItems()
+                c.stop()
+                c.clearQueue()
             }
         }
     }
 
     val closePlayer: () -> Unit = {
         // Video stops with its screen; audio keeps playing in the background service.
-        player?.let(stopVideoOnExit)
-        val index = backStack.indexOf(Route.Player)
-        if (index >= 0) backStack.removeAt(index)
+        stopVideoOnExit()
+        routes.remove(Route.Player)
     }
 
     val toggleHomePage: (LibraryKind) -> Unit = toggle@{ kind ->
@@ -2269,9 +2201,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         }
         // Only the page that is the Home tab right now is "set"; one that another page replaced is set again
         // (and becomes the Home tab) rather than taken off the list.
-        val updated = if (kind == homePages.active) homePages.unset(kind) else homePages.set(kind)
-        homePages = updated
-        updated.write(prefs)
+        appPreferences.toggleHomePage(kind)
+        val updated = appPreferences.homePages
         Toast.makeText(
             context,
             if (kind == updated.active) R.string.home_page_set_toast else R.string.home_page_unset_toast,
@@ -2284,15 +2215,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val toggleEmbyHome: (Long) -> Unit = { sourceId ->
         if (LibraryKind.Emby == homePages.active && homeEmbySource != sourceId) {
             // Another Emby source was the Home: this one takes over.
-            homeEmbySource = sourceId
-            prefs.edit().putLong("home_emby_source", sourceId).apply()
+            appPreferences.updateHomeEmbySource(sourceId)
             Toast.makeText(context, R.string.home_page_set_toast, Toast.LENGTH_SHORT).show()
         } else if (!proSettings.unlocked && LibraryKind.Emby != homePages.active) {
             context.toastProLocked()
         } else {
             if (LibraryKind.Emby != homePages.active) {
-                homeEmbySource = sourceId
-                prefs.edit().putLong("home_emby_source", sourceId).apply()
+                appPreferences.updateHomeEmbySource(sourceId)
             }
             toggleHomePage(LibraryKind.Emby)
         }
@@ -2302,9 +2231,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // in a page's More menu: Pro only, and the list of pages is kept so the bottom bar's long-press menu still works.
     val pickAppHome: (LibraryKind?) -> Unit = pick@{ kind ->
         if (kind == null) {
-            val updated = homePages.select(null)
-            homePages = updated
-            updated.write(prefs)
+            appPreferences.selectHomePage(null)
             return@pick
         }
         if (!proSettings.unlocked) {
@@ -2320,13 +2247,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     Toast.makeText(context, R.string.settings_custom_home_no_emby, Toast.LENGTH_SHORT).show()
                     return@pick
                 }
-                homeEmbySource = first.id
-                prefs.edit().putLong("home_emby_source", first.id).apply()
+                appPreferences.updateHomeEmbySource(first.id)
             }
         }
-        val updated = homePages.set(kind)
-        homePages = updated
-        updated.write(prefs)
+        appPreferences.setHomePage(kind)
     }
 
     // The Videos / Music / Folders page. Pushed on the nav stack from Home / Media, and, when it was set as the app's
@@ -2350,7 +2274,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     // 图像和写真: pushed from Media, or embedded as the Home tab when it was set as the app's Home.
     val imagesPage: @Composable (Boolean, Dp) -> Unit = { embedded, bottomPadding ->
-        ImagesScreen(
+        AndroidImagesScreen(
             library = publicLibrary,
             loading = mediaLibrary.loading,
             onRefreshLibrary = mediaLibrary::refresh,
@@ -2608,9 +2532,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             fileLayout = layoutSettings.layoutFor(viewPage),
             view = pageView,
             onViewChange = { view ->
-                val updated = layoutSettings.withView(viewPage, view)
-                layoutSettings = updated
-                LayoutSettings.write(prefs, updated)
+                appPreferences.updateLayout(layoutSettings.withView(viewPage, view))
             },
             onPlayAll = playAll,
             onPlayAllNext = playAllNext,
@@ -2677,34 +2599,36 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             }
         }
         // The Discover pages' floating bar: home button goes back to the app's first page, the capsule opens the player.
-        val discoverBarHost = remember(player) {
-            DiscoverBarHost(
-                player = player,
-                onHome = { while (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-                onOpenPlayer = { openRoute(Route.Player) },
-            )
-        }
+        val discoverBarHost = rememberAndroidDiscoverBarHost(
+            controller = servicePlayback,
+            onHome = { while (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+            onOpenPlayer = { openRoute(Route.Player) },
+        )
         CompositionLocalProvider(
             LocalPlayNext provides playNext,
             LocalDiscoverBarHost provides discoverBarHost,
             LocalMusicNetworkSearch provides musicNetworkSearch,
             LocalProUnlocked provides proSettings.unlocked,
         ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            NavDisplay(
-                backStack = backStack,
-                modifier = Modifier.fillMaxSize(),
-                onBack = popRoute,
-                transition = keepPagesBelowTransition,
-                effects = NavDisplayEffects(
-                    cornerClipRadius = rememberNavSystemCornerRadius(),
-                    backdropColor = MiuixTheme.colorScheme.surface,
-                ),
-            ) {
+        SharedAppRouteHost(
+            backStack = backStack,
+            onBack = popRoute,
+            cornerClipRadius = rememberNavSystemCornerRadius(),
+            overlays = {
+                // The update dialogs are glass dialogs, which only show inside a Scaffold (the popup host). Out here, above
+                // every page, there is none, so they get a transparent one of their own. It exists only while a dialog is
+                // up: a full-screen Scaffold left over the navigation would take every touch.
+                if (updater.offer != null || updater.download != null) {
+                    ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
+                        UpdateDialogs(updater, backdrop = null)
+                    }
+                }
+            },
+        ) {
                 entry<Route.Main> {
                     MainShell(
                         themeMode = themeMode,
-                        onThemeModeChange = { themeMode = it },
+                        onThemeModeChange = appPreferences::updateThemeMode,
                         language = language,
                         onLanguageChange = {
                             language = it
@@ -2716,10 +2640,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             prefs.edit().putInt("render_mode", it).apply()
                         },
                         layout = layoutSettings,
-                        onLayoutChange = {
-                            layoutSettings = it
-                            LayoutSettings.write(prefs, it)
-                        },
+                        onLayoutChange = appPreferences::updateLayout,
                         resumePlayback = resumePlayback,
                         onResumePlaybackChange = {
                             resumePlayback = it
@@ -2748,11 +2669,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         homePages = homePages,
                         onPickAppHome = pickAppHome,
                         onOpenPlaylists = { openRoute(Route.Playlists) },
-                        onSelectHomePage = { kind ->
-                            val updated = homePages.select(kind)
-                            homePages = updated
-                            updated.write(prefs)
-                        },
+                        onSelectHomePage = { kind -> appPreferences.selectHomePage(kind) },
                         homePageContent = { kind, bottomPadding, showTopSearch, onSearch -> libraryPage(kind, null, true, bottomPadding, showTopSearch, onSearch) },
                         library = publicLibrary,
                         recent = publicRecent,
@@ -2839,12 +2756,12 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         }
                     }
                     if (p != null) {
-                        DisposableEffect(p) {
+                        DisposableEffect(servicePlayback) {
                             onDispose {
                                 // System back pops the route without going through closePlayer. A page opened on top of
                                 // the player (its settings) disposes this entry too, and must not unload the video.
-                                if (Route.Player !in backStack) stopVideoOnExit(p)
-                                else if (p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) p.pause()
+                                if (Route.Player !in backStack) stopVideoOnExit()
+                                else if (servicePlayback?.currentTrack?.isVideo == true) servicePlayback?.pause()
                             }
                         }
                     }
@@ -2917,8 +2834,20 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 val channel = session?.channels?.getOrNull(index)
                                 val url = channel?.urls?.getOrNull(sourceIndex)
                                 if (session != null && channel != null && url != null) {
-                                    liveSession = session.copy(index = index, sourceIndex = sourceIndex)
-                                    p.playUri(context, Uri.parse(url), channel.name, 0L)
+                                    val updated = session.copy(index = index, sourceIndex = sourceIndex)
+                                    liveSession = updated
+                                    servicePlayback?.let { c ->
+                                        c.playMode = QueueMode.Sequential
+                                        c.playTrack(
+                                            androidPlaybackItem(
+                                                context,
+                                                Uri.parse(url),
+                                                channel.name,
+                                                isVideo = true,
+                                            ).copy(live = updated),
+                                            0L,
+                                        )
+                                    }
                                 }
                             },
                             netSong = netSongActions,
@@ -2952,7 +2881,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.Discover>(transition = NavTransitions.Expansion) {
-                    DiscoverScreen(
+                    AndroidDiscoverScreen(
                         onBack = popRoute,
                         onOpenPlaylists = { openRoute(Route.Playlists) },
                         onOpenArtists = { openRoute(Route.DiscoverArtists) },
@@ -3017,6 +2946,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             DiscoverCache.open(sheet)
                             openRoute(Route.DiscoverList(sheet.source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
                         },
+                        loadSources = { withContext(Dispatchers.IO) { AudioSources.list(SubscriptionStore(context).load()) } },
+                        bottomBar = { backdrop, onSearch ->
+                            DiscoverFloatingBar(backdrop = backdrop, onSearch = onSearch)
+                        },
                     )
                 }
 
@@ -3026,6 +2959,11 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onBack = popRoute,
                         isFavorite = { shown -> favoritesStore.isFavorite(shown.toDiscoverFavorite().key) },
                         onSetFavorite = { shown, favorite -> favoritesStore.setFavorite(shown.toDiscoverFavorite(), favorite) },
+                        onMessage = { message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() },
+                        backHandler = { enabled, onBack -> androidx.activity.compose.BackHandler(enabled, onBack = onBack) },
+                        bottomBar = { backdrop, onSearch, search ->
+                            DiscoverFloatingBar(backdrop = backdrop, onSearch = onSearch, inlineSearch = search)
+                        },
                     )
                 }
 
@@ -3037,9 +2975,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         fileLayout = layoutSettings.layoutFor(ViewPage.ListenHistory),
                         view = layoutSettings.listenHistoryView,
                         onViewChange = { view ->
-                            val updated = layoutSettings.withView(ViewPage.ListenHistory, view)
-                            layoutSettings = updated
-                            LayoutSettings.write(prefs, updated)
+                            appPreferences.updateLayout(layoutSettings.withView(ViewPage.ListenHistory, view))
                         },
                         onBack = popRoute,
                         onPlay = { entry ->
@@ -3062,9 +2998,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         fileLayout = layoutSettings.layoutFor(ViewPage.Playlists),
                         view = layoutSettings.playlistsView,
                         onViewChange = { view ->
-                            val updated = layoutSettings.withView(ViewPage.Playlists, view)
-                            layoutSettings = updated
-                            LayoutSettings.write(prefs, updated)
+                            appPreferences.updateLayout(layoutSettings.withView(ViewPage.Playlists, view))
                         },
                         onBack = popRoute,
                         onOpen = { openRoute(Route.PlaylistDetail(it.id)) },
@@ -3154,11 +3088,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     audioOutput = changed
                     AudioOutputSettings.write(prefs, changed)
                     player?.let { p ->
-                        p.applyAudioOutput()
-                        val playing = p.currentMediaItem?.let { it.localConfiguration?.uri ?: it.requestMetadata.mediaUri }
-                        if (speedChanged && playing != null && isMusicUri(context, playing.toString(), publicLibrary)) {
-                            p.setPlaybackSpeed(speed)
-                        }
+                        applyAudioOutput()
+                    }
+                    val c = servicePlayback
+                    if (c != null && speedChanged && c.currentTrack?.let {
+                            isMusicUri(context, it.url, publicLibrary)
+                        } == true
+                    ) {
+                        c.setSpeed(speed)
                     }
                 }
 
@@ -3182,7 +3119,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.CacheDownloads> { route ->
-                    CacheDownloadsScreen(
+                    AndroidCacheDownloadsScreen(
                         initialTab = route.tab,
                         onBack = popRoute,
                         onPlayDownload = { uri, title -> playLocalVideo(uri, title) },
@@ -3242,9 +3179,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         fileLayout = layoutSettings.layoutFor(ViewPage.Private),
                         view = layoutSettings.privateView,
                         onViewChange = { view ->
-                            val updated = layoutSettings.withView(ViewPage.Private, view)
-                            layoutSettings = updated
-                            LayoutSettings.write(prefs, updated)
+                            appPreferences.updateLayout(layoutSettings.withView(ViewPage.Private, view))
                         },
                         hasMediaPermission = hasMediaPermission,
                         onRefreshLibrary = mediaLibrary::refresh,
@@ -3355,9 +3290,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 fileLayout = layoutSettings.layoutFor(ViewPage.Remote),
                                 view = layoutSettings.remoteView,
                                 onViewChange = { view ->
-                                    val updated = layoutSettings.withView(ViewPage.Remote, view)
-                                    layoutSettings = updated
-                                    LayoutSettings.write(prefs, updated)
+                                    appPreferences.updateLayout(layoutSettings.withView(ViewPage.Remote, view))
                                 },
                                 onBack = popRoute,
                                 onOpenFolder = { folderPath -> openRoute(Route.Remote(source.id, folderPath)) },
@@ -3377,22 +3310,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         }
                     }
                 }
-            }
-            // The update dialogs are glass dialogs, which only show inside a Scaffold (the popup host). Out here, above every
-            // page, there is none, so they get a transparent one of their own. It exists only while a dialog is up: a
-            // full-screen Scaffold left over the navigation would take every touch.
-            if (updater.offer != null || updater.download != null) {
-                ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
-                    UpdateDialogs(updater, backdrop = null)
-                }
-            }
-        }
         }
     }
 }
-
-private fun Player.currentUriString(): String? =
-    (currentMediaItem?.localConfiguration?.uri ?: currentMediaItem?.requestMetadata?.mediaUri)?.toString()
+}
 
 private suspend fun reportEmbyQuietly(block: suspend () -> Unit) {
     try {
@@ -3402,26 +3323,6 @@ private suspend fun reportEmbyQuietly(block: suspend () -> Unit) {
     } catch (_: Exception) {
         // Progress reporting is best effort; playback must not fail because the server is unreachable.
     }
-}
-
-private fun Player.saveToHistory(history: PlaybackHistory) {
-    val item = currentMediaItem ?: return
-    // Until the tracks are known the item cannot be told apart as music or video, and there is no position to keep.
-    if (currentTracks.isEmpty) return
-    val uri = item.localConfiguration?.uri ?: item.requestMetadata.mediaUri ?: return
-    val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
-        ?: uri.lastPathSegment
-        ?: uri.toString()
-    history.record(
-        RecentPlay(
-            uri = uri.toString(),
-            title = title,
-            isVideo = currentTracks.containsType(C.TRACK_TYPE_VIDEO),
-            durationMs = duration.takeIf { it > 0L } ?: 0L,
-            positionMs = currentPosition.coerceAtLeast(0L),
-            updatedAt = System.currentTimeMillis(),
-        ),
-    )
 }
 
 private fun applyMediaWrite(context: Context, request: MediaWriteRequest): Boolean = runCatching {
@@ -3457,7 +3358,6 @@ private fun deleteEmptyLibraryFolder(relativePath: String) {
 }
 
 private const val HISTORY_SAVE_INTERVAL_MS = 10_000L
-private const val LISTEN_TICK_MS = 1_000L
 private const val RESUME_MARGIN_MS = 5_000L
 
 /** Keeps status/navigation bar icon colors in sync with the in-app theme. */
@@ -3475,16 +3375,6 @@ private fun SystemBarsAppearance(isDark: Boolean) {
         }
         onDispose { }
     }
-}
-
-/**
- * The default page transition, but keeping two layers below the top composed instead of one. With the stock
- * window the first-level page (the shell holding the 站点 / IPTV / 网络源 cards) was thrown out of the
- * composition as soon as a third-level page was pushed; popping back two levels then found no live card to
- * collapse into and the page just shrank to the screen centre and faded. Kept alive, the card is still there.
- */
-private val keepPagesBelowTransition: NavTransition = object : NavTransition by NavTransitions.MiuixDefault {
-    override val opaqueDepth: Float = 2f
 }
 
 /** The subscriptions with their usable sites grouped by subscription ([siteAggregateGroups]). */

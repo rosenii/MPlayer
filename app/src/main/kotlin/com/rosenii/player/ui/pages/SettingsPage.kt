@@ -24,6 +24,8 @@ import com.rosenii.player.network.NetMusicQuality
 import com.rosenii.player.network.NetworkMusicCache
 import com.rosenii.player.network.SearchQueueMode
 import com.rosenii.player.network.SpiderPopupGuard
+import com.rosenii.player.player.DragPreview
+import com.rosenii.player.player.DragPreviewSetting
 import com.rosenii.player.player.PREF_ASPECT_MODE
 import com.rosenii.player.player.PREF_AUTO_PIP
 import com.rosenii.player.player.PREF_CHANNEL_MODE
@@ -89,6 +91,7 @@ fun SettingsPage(
             SettingsChoices(
                 autoPip = prefs.getBoolean(PREF_AUTO_PIP, true),
                 defaultAspect = prefs.getInt(PREF_ASPECT_MODE, 0).coerceIn(0, 2),
+                dragPreview = DragPreviewSetting.read(SharedPreferencesStore(prefs)).ordinal,
                 defaultChannel = prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2),
                 autoFetchSongMeta = prefs.getBoolean(FetchedSongMeta.PREF_AUTO, true),
                 searchQueueMode = SearchQueueMode.mode(context),
@@ -111,6 +114,9 @@ fun SettingsPage(
             if (next.defaultChannel != old.defaultChannel) putInt(PREF_CHANNEL_MODE, next.defaultChannel)
             if (next.autoFetchSongMeta != old.autoFetchSongMeta) putBoolean(FetchedSongMeta.PREF_AUTO, next.autoFetchSongMeta)
         }.apply()
+        if (next.dragPreview != old.dragPreview) {
+            DragPreviewSetting.write(SharedPreferencesStore(prefs), DragPreview.entries[next.dragPreview.coerceIn(0, 2)])
+        }
         if (next.searchQueueMode != old.searchQueueMode) SearchQueueMode.setMode(context, next.searchQueueMode)
         if (next.netMusicQuality != old.netMusicQuality) NetMusicQuality.setIndex(context, next.netMusicQuality)
         if (next.netMusicCacheMb != old.netMusicCacheMb) NetworkMusicCache.setLimitMb(context, next.netMusicCacheMb)

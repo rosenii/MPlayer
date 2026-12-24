@@ -1,0 +1,745 @@
+package com.rosenii.player.ui.pages
+
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import com.rosenii.player.ui.AppGlass
+import com.rosenii.player.rememberSettingsStore
+import top.yukonga.miuix.kmp.blur.Backdrop
+import androidx.compose.foundation.layout.BoxScope
+import org.jetbrains.compose.resources.StringResource
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.widthIn
+import kotlinx.coroutines.withTimeout
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.resources.*
+import com.rosenii.player.network.VodProvider
+import com.rosenii.player.network.VodLabels
+import com.rosenii.player.network.VodSiteEntry
+import com.rosenii.player.network.bindKey
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.lazy.LazyColumn
+import com.rosenii.player.ui.searchAudioMore
+import com.rosenii.player.ui.searchAudio
+import com.rosenii.player.ui.audioSourceResults
+import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.ui.LocalMusicNetworkSearch
+import com.rosenii.player.ui.RemoteImage
+import com.rosenii.player.network.MusicCatalog
+import com.rosenii.player.ui.MoreResults
+import com.rosenii.player.ui.AudioSearch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.computedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.async
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.rosenii.player.network.ArtistDirectory
+import com.rosenii.player.network.AudioSource
+import com.rosenii.player.network.AudioSources
+import com.rosenii.player.network.PluginSheet
+import com.rosenii.player.network.PluginTag
+import com.rosenii.player.network.AudioSong
+import com.rosenii.player.network.IptvProvider
+import com.rosenii.player.network.VodLiveEntry
+import com.rosenii.player.ui.LocalProUnlocked
+import com.rosenii.player.ui.NetworkInfoCard
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import com.rosenii.player.ui.PageHorizontalPadding
+import com.rosenii.player.ui.PageList
+import com.rosenii.player.ui.ShellHost
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** One row's data. [Unsupported] rows are hidden: the plugin has no such method. */
+private sealed interface SheetRow {
+    data object Loading : SheetRow
+    data object Unsupported : SheetRow
+    data class Failed(val message: String) : SheetRow
+    data class Done(val sheets: List<PluginSheet>) : SheetRow
+}
+
+private suspend fun loadRow(
+    source: AudioSource,
+    cache: HashMap<String, List<PluginSheet>>,
+    cacheKey: String = source.key,
+    load: suspend (AudioSource) -> List<PluginSheet>?,
+): SheetRow {
+    cache[cacheKey]?.let { return SheetRow.Done(it) }
+    return try {
+        val sheets = load(source)
+        if (sheets == null) {
+            SheetRow.Unsupported
+        } else {
+            if (sheets.isNotEmpty()) cache[cacheKey] = sheets
+            SheetRow.Done(sheets)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        SheetRow.Failed(e.message.orEmpty())
+    }
+}
+
+/** The music source chosen with the capsule in the top bar; kept in the settings file so the next visit opens it. */
+private const val PREF_DISCOVER_SOURCE = "discover_source"
+
+private val SheetRow.hasData: Boolean get() = this is SheetRow.Done && sheets.isNotEmpty()
+
+/** "发现": charts and recommended playlists of a music source, plus the artist and music video rows. */
+@Composable
+fun DiscoverScreen(
+    onBack: () -> Unit,
+    /** Opens the playlists page (歌单): the floating player bar's left button. */
+    onOpenPlaylists: (() -> Unit)? = null,
+    onOpenList: (PluginSheet) -> Unit,
+    onOpenArtists: () -> Unit,
+    onOpenVod: (site: VodSiteEntry, path: String) -> Unit = { _, _ -> },
+    isFavorite: (key: String) -> Boolean = { false },
+    onToggleFavorite: (FavoriteItem) -> Unit = {},
+    onOpenIptv: (entry: VodLiveEntry, path: String) -> Unit = { _, _ -> },
+    onPlayChannel: (entry: VodLiveEntry, provider: IptvProvider, itemId: String) -> Unit = { _, _, _ -> },
+    onPlayAudio: (AudioSong, List<AudioSong>) -> Unit = { _, _ -> },
+    /** Loads the enabled music sources (M Pro gates them). */
+    loadSources: suspend () -> List<AudioSource> = { emptyList() },
+    bottomBar: @Composable (Backdrop, () -> Unit, (() -> Unit)?) -> Unit = { _, _, _ -> },
+    /** The platform's VOD / radio rows (Android supplies its binding rows; iOS may leave them empty). */
+    vodRows: LazyListScope.() -> Unit = {},
+    vodOverlays: @Composable BoxScope.(Backdrop) -> Unit = {},
+) {
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val style = AppGlass.style(isDark)
+    val blurEnabled = isRuntimeShaderSupported()
+    val backdrop = rememberLayerBackdrop()
+    val listState = rememberLazyListState()
+    val scrollBehavior = MiuixScrollBehavior()
+    val contentUnderTopBar = remember(listState, scrollBehavior) {
+        computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
+    }
+    // Card sizes follow the screen width, capped so landscape and tablets don't get giant cards.
+    val base = minOf(LocalConfiguration.current.screenWidthDp, 480).dp
+
+    // Music sources are subscriptions, which M Pro gates.
+    val unlocked = LocalProUnlocked.current
+    val sources by produceState<List<AudioSource>?>(null, unlocked) {
+        value = if (unlocked) loadSources() else emptyList()
+    }
+    val prefs = rememberSettingsStore()
+    var chosenKey by rememberSaveable {
+        mutableStateOf(DiscoverCache.sourceKey ?: prefs.getString(PREF_DISCOVER_SOURCE, null))
+    }
+    var showSourceMenu by remember { mutableStateOf(false) }
+    val sourceAnchor = rememberGlassPopupAnchor()
+    var current by remember { mutableStateOf<AudioSource?>(null) }
+    var picks by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
+    var playlists by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
+    var artists by remember { mutableStateOf<SheetRow>(SheetRow.Loading) }
+    // Tags of the recommended playlists (null = the source has none); the first is the default, null chosen = default.
+    var tags by remember { mutableStateOf<List<PluginTag>?>(null) }
+    var chosenTag by remember { mutableStateOf<PluginTag?>(null) }
+    var showTagMenu by remember { mutableStateOf(false) }
+    val tagAnchor = rememberGlassPopupAnchor()
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(sources, chosenKey, attempt) {
+        val all = sources ?: return@LaunchedEffect
+        // Until a source is picked, take the first one that has something to show.
+        val candidates = all.firstOrNull { it.key == chosenKey }?.let { listOf(it) } ?: all
+        for (source in candidates) {
+            current = source
+            picks = SheetRow.Loading
+            playlists = SheetRow.Loading
+            artists = SheetRow.Loading
+            chosenTag = null
+            coroutineScope {
+                launch { picks = loadRow(source, DiscoverCache.topLists, load = MusicCatalog::topLists) }
+                launch { playlists = loadRow(source, DiscoverCache.sheets, load = MusicCatalog::recommendSheets) }
+                // Popular artists are a preset list (ArtistDirectory.hot), looked up in the source for their avatars.
+                launch {
+                    artists = loadRow(source, DiscoverCache.artists) {
+                        MusicCatalog.presetArtists(it, ArtistDirectory.hot)
+                    }
+                }
+            }
+            if (picks.hasData || playlists.hasData) {
+                DiscoverCache.sourceKey = source.key
+                break
+            }
+        }
+    }
+
+    // The playlist tags of the source being shown.
+    LaunchedEffect(current?.key) {
+        val source = current ?: return@LaunchedEffect
+        tags = DiscoverCache.tags[source.key] ?: try {
+            MusicCatalog.recommendTags(source)?.also { if (it.isNotEmpty()) DiscoverCache.tags[source.key] = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+    // Picking a tag reloads the playlists row only; the default tag is what the page loaded to begin with.
+    LaunchedEffect(chosenTag) {
+        val source = current ?: return@LaunchedEffect
+        val tag = chosenTag ?: return@LaunchedEffect
+        playlists = SheetRow.Loading
+        playlists = loadRow(source, DiscoverCache.sheets, "${source.key}|tag:${tag.id}") {
+            MusicCatalog.recommendSheetsByTag(it, tag)
+        }
+    }
+
+    // The floating bar's search: looks the query up in the music source the page is showing.
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
+
+    ShellHost(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = searchBarAlpha.value }
+                .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
+            bottomBar = { bottomBar(backdrop, { searchExpanded = true }, onOpenPlaylists) },
+            topBar = {
+                GlassTopAppBar(
+                    title = stringResource(Res.string.discover_title),
+                    contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
+                    isContentScrolled = contentUnderTopBar.value,
+                    backdrop = backdrop,
+                    scrollBehavior = scrollBehavior,
+                    progressiveBlur = blurEnabled,
+                    style = style,
+                    navigationIcon = {
+                        GlassIconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                                contentDescription = stringResource(Res.string.player_back),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    },
+                    actions = {
+                        // Switching the music source: a capsule showing the current one, which opens a menu.
+                        val all = sources
+                        if (all != null && all.size > 1) {
+                            val label = current?.name ?: all.firstOrNull { it.key == chosenKey }?.name ?: all.first().name
+                            val labelStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            val measurer = rememberTextMeasurer()
+                            val density = LocalDensity.current
+                            val labelWidth = remember(label, density) {
+                                with(density) { measurer.measure(label, labelStyle, maxLines = 1).size.width.toDp() }
+                            }
+                            val buttonSize = GlassTopAppBarDefaults.ButtonSize
+                            GlassIconButton(
+                                onClick = { showSourceMenu = true },
+                                modifier = Modifier
+                                    .width((labelWidth + 32.dp).coerceIn(buttonSize + 24.dp, 168.dp))
+                                    .height(buttonSize)
+                                    .glassPopupAnchor(sourceAnchor, cornerRadius = buttonSize / 2, floating = true),
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 14.dp).glassPopupAnchorContent(sourceAnchor),
+                                )
+                            }
+                        }
+                    },
+            material = AppGlass.buttonMaterial(),
+            stroke = AppGlass.buttonStroke(),
+            buttonShadow = AppGlass.buttonShadow(),
+            buttonShape = AppGlass.buttonShape(),
+        )
+            },
+        ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+                    PageList(listState, scrollBehavior, innerPadding) {
+                        val all = sources
+                        if (all != null && all.isEmpty()) {
+                            item(key = "no-source") {
+                                NetworkInfoCard(
+                                    stringResource(if (unlocked) Res.string.discover_no_source else Res.string.discover_locked),
+                                )
+                            }
+                        }
+                        if (all == null || all.isNotEmpty()) {
+                            if (picks == SheetRow.Unsupported && playlists == SheetRow.Unsupported) {
+                                item(key = "unsupported") {
+                                    NetworkInfoCard(stringResource(Res.string.discover_unsupported))
+                                }
+                            }
+                            sheetRow("picks", Res.string.discover_for_you, picks, { attempt++ }) { sheet ->
+                                PickCard(sheet, base * 0.6f) { onOpenList(sheet) }
+                            }
+                            sheetRow(
+                                "playlists",
+                                Res.string.discover_playlists,
+                                playlists,
+                                { attempt++ },
+                                trailing = tags?.takeIf { it.size > 1 }?.let { list ->
+                                    @Composable {
+                                        TagCapsule(
+                                            label = (chosenTag ?: list.first()).title,
+                                            anchorModifier = Modifier.glassPopupAnchor(tagAnchor, cornerRadius = 16.dp, floating = true),
+                                            contentModifier = Modifier.glassPopupAnchorContent(tagAnchor),
+                                            onClick = { showTagMenu = true },
+                                        )
+                                    }
+                                },
+                            ) { sheet ->
+                                PlaylistCard(sheet, base * 0.37f) { onOpenList(sheet) }
+                            }
+                        }
+                        if (all == null || all.isNotEmpty()) {
+                            sheetRow("artists", Res.string.discover_artists, artists, { attempt++ }, onViewAll = onOpenArtists) { artist ->
+                                ArtistCard(artist, base * 0.37f) { onOpenList(artist) }
+                            }
+                        }
+                        vodRows()
+                    }
+                }
+            }
+        }
+
+        DiscoverSearchOverlay(
+            expanded = searchExpanded,
+            onDismiss = { searchExpanded = false },
+            source = current,
+            style = style,
+            blurEnabled = blurEnabled,
+        )
+
+        vodOverlays(backdrop)
+
+        val tagList = tags?.takeIf { it.size > 1 }
+        if (tagList != null) {
+            val shown = chosenTag ?: tagList.first()
+            GlassIconDropdownMenu(
+                visuals = AppGlass.popupVisuals(),
+                show = showTagMenu,
+                onDismissRequest = { showTagMenu = false },
+                anchor = tagAnchor,
+                anchorContent = { Text(text = shown.title, color = MiuixTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1) },
+                entries = listOf(
+                    DropdownEntry(
+                        tagList.take(40).map { tag ->
+                            DropdownItem(
+                                text = tag.title,
+                                selected = tag.id == shown.id,
+                                onClick = {
+                                    showTagMenu = false
+                                    // The first tag is the default: choosing it brings back the rows as first loaded.
+                                    if (tag.id != shown.id) {
+                                        if (tag.id == tagList.first().id) attempt++ else chosenTag = tag
+                                    }
+                                },
+                            )
+                        },
+                    ),
+                ),
+                backdrop = backdrop,
+                collapseOnSelection = true,
+            )
+        }
+
+        val menuSources = sources?.takeIf { it.size > 1 }
+        if (menuSources != null) {
+            val label = current?.name ?: menuSources.firstOrNull { it.key == chosenKey }?.name ?: menuSources.first().name
+            GlassIconDropdownMenu(
+                visuals = AppGlass.popupVisuals(),
+                show = showSourceMenu,
+                onDismissRequest = { showSourceMenu = false },
+                anchor = sourceAnchor,
+                anchorContent = {
+                    Text(
+                        text = label,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                },
+                entries = listOf(
+                    DropdownEntry(
+                        menuSources.map { source ->
+                            DropdownItem(
+                                text = source.name,
+                                selected = source.key == (current?.key ?: chosenKey),
+                                onClick = {
+                                    showSourceMenu = false
+                                    chosenKey = source.key
+                                    DiscoverCache.sourceKey = source.key
+                                    prefs.edit().putString(PREF_DISCOVER_SOURCE, source.key).apply()
+                                },
+                            )
+                        },
+                    ),
+                ),
+                backdrop = backdrop,
+                collapseOnSelection = true,
+            )
+        }
+    }
+}
+
+private fun LazyListScope.sheetRow(
+    key: String,
+    titleRes: StringResource,
+    row: SheetRow,
+    onRetry: () -> Unit,
+    onViewAll: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    card: @Composable (PluginSheet) -> Unit,
+) {
+    if (row == SheetRow.Unsupported) return
+    item(key = key) {
+        SectionTitle(stringResource(titleRes), onViewAll, trailing)
+        when (row) {
+            SheetRow.Loading -> NetworkInfoCard(stringResource(Res.string.discover_loading), loading = true)
+            is SheetRow.Failed -> Box(Modifier.clickable(onClick = onRetry)) {
+                NetworkInfoCard(stringResource(Res.string.discover_failed) + "\n" + row.message)
+            }
+            is SheetRow.Done -> if (row.sheets.isEmpty()) {
+                NetworkInfoCard(stringResource(Res.string.search_empty))
+            } else {
+                SectionRow { items(row.sheets, key = { it.id }) { card(it) } }
+            }
+            SheetRow.Unsupported -> Unit
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(title: String, onViewAll: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PageHorizontalPadding)
+            .padding(top = 8.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = MiuixTheme.colorScheme.onBackground,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f),
+        )
+        trailing?.invoke()
+        if (onViewAll != null) {
+            Text(
+                text = stringResource(Res.string.emby_view_all),
+                color = MiuixTheme.colorScheme.onBackground,
+                fontSize = 15.sp,
+                modifier = Modifier.clickable(onClick = onViewAll),
+            )
+        }
+    }
+}
+
+/** A small capsule showing the chosen playlist tag; it opens the tag menu. */
+@Composable
+fun TagCapsule(label: String, anchorModifier: Modifier, contentModifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(32.dp)
+            .widthIn(max = 180.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .then(anchorModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 14.dp).then(contentModifier),
+        )
+    }
+}
+
+@Composable
+private fun SectionRow(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = PageHorizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.padding(bottom = 16.dp),
+        content = content,
+    )
+}
+
+/** A cover: a tinted placeholder until there is an address to load. */
+@Composable
+fun DiscoverCover(url: String?, modifier: Modifier, cornerRadius: Dp = 0.dp, iconSize: Dp = 28.dp) {
+    if (url != null) {
+        RemoteImage(url = url, modifier = modifier, cornerRadius = cornerRadius)
+    } else {
+        val primary = MiuixTheme.colorScheme.primary
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(MiuixTheme.colorScheme.surfaceContainer)
+                .background(Brush.linearGradient(listOf(primary.copy(alpha = 0.35f), primary.copy(alpha = 0.1f)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
+/** Hairline edge that keeps dark covers apart from a black page. */
+@Composable
+fun Modifier.coverEdge(radius: Dp): Modifier = this
+    .clip(RoundedCornerShape(radius))
+    .border(1.dp, MiuixTheme.colorScheme.onBackground.copy(alpha = 0.1f), RoundedCornerShape(radius))
+
+@Composable
+private fun PickCard(sheet: PluginSheet, width: Dp, onClick: () -> Unit) {
+    // The cover is the backdrop of the title band: a bottom progressive blur (strongest at the bottom edge) instead of a grey fade.
+    val coverBackdrop = rememberLayerBackdrop()
+    val blurSupported = isRuntimeShaderSupported()
+    Box(
+        modifier = Modifier
+            .width(width)
+            .aspectRatio(0.75f)
+            .coverEdge(18.dp)
+            .clickable(onClick = onClick),
+    ) {
+        DiscoverCover(sheet.coverUrl, Modifier.fillMaxSize().layerBackdrop(coverBackdrop))
+        Box(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+            if (blurSupported) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .progressiveTextureBlur(
+                            backdrop = coverBackdrop,
+                            shape = RectangleShape,
+                            blurRadius = PickBlurRadius,
+                            gradient = ProgressiveBlur.Bottom,
+                        ),
+                )
+            } else {
+                // Without runtime shaders there is no blur: keep the old dark fade so the title stays readable.
+                Box(
+                    modifier = Modifier.matchParentSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.4f to Color.Black.copy(alpha = 0.4f),
+                            1f to Color.Black.copy(alpha = 0.6f),
+                        ),
+                    ),
+                )
+            }
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 56.dp, bottom = 16.dp)) {
+                if (sheet.group.isNotBlank()) {
+                    Text(text = sheet.group, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1)
+                }
+                Text(
+                    text = sheet.title,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Blur radius (dp) at the bottom edge of the chart cards' title band. */
+private const val PickBlurRadius = 20f
+
+@Composable
+private fun CardCaption(title: String, summary: String) {
+    Text(
+        text = title,
+        color = MiuixTheme.colorScheme.onBackground,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+    Text(
+        text = summary,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        fontSize = 13.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun PlaylistCard(sheet: PluginSheet, width: Dp, onClick: () -> Unit) {
+    Column(modifier = Modifier.width(width).clickable(onClick = onClick)) {
+        // A playlist list carries one cover each; a collage would need every playlist's songs.
+        DiscoverCover(sheet.coverUrl, Modifier.width(width).aspectRatio(1f).coverEdge(14.dp))
+        val plays = if (sheet.playCount > 0) {
+            if (sheet.playCount >= 10_000) "${sheet.playCount / 10_000}万" else sheet.playCount.toString()
+        } else {
+            null
+        }
+        CardCaption(sheet.title, listOfNotNull(sheet.author, plays).joinToString(" • "))
+    }
+}
+
+/** The floating bar's search of the Discover page: the music source being shown is searched, its songs listed and played. */
+@Composable
+private fun DiscoverSearchOverlay(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    source: AudioSource?,
+    style: top.yukonga.miuix.kmp.material.GlassStyle,
+    blurEnabled: Boolean,
+) {
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val label = source?.let { stringResource(Res.string.discover_bar_search_in, it.name) } ?: stringResource(Res.string.action_search)
+    GlassSearchOverlay(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        label = label,
+        scrollMaterialThreshold = SearchResultsTopGap,
+        scrollOffset = {
+            if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE else listState.firstVisibleItemScrollOffset.toFloat()
+        },
+        blurEnabled = blurEnabled,
+        style = style,
+        searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
+        closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+    ) { query ->
+        val trimmed = query.trim()
+        val network = LocalMusicNetworkSearch.current
+        if (trimmed.isEmpty() || source == null || network == null) return@GlassSearchOverlay
+        var state by remember(trimmed, source.key) { mutableStateOf<AudioSearch>(AudioSearch.Loading) }
+        LaunchedEffect(trimmed, source.key) {
+            state = AudioSearch.Loading
+            delay(300)
+            state = searchAudio(source, trimmed)
+            listState.scrollToItem(0)
+        }
+        fun loadMore() {
+            val shown = state as? AudioSearch.Done ?: return
+            if (shown.more == MoreResults.Loading || shown.more == MoreResults.End) return
+            state = shown.copy(more = MoreResults.Loading)
+            scope.launch {
+                val result = searchAudioMore(source, trimmed, shown)
+                // Dropped when the query changed meanwhile.
+                if ((state as? AudioSearch.Done)?.more == MoreResults.Loading) state = result
+            }
+        }
+        // The next page is asked for as the end of the list comes into view.
+        LaunchedEffect(listState, trimmed, source.key) {
+            snapshotFlow {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                (state as? AudioSearch.Done)?.more == MoreResults.Idle && last >= info.totalItemsCount - 3
+            }.collect { if (it) loadMore() }
+        }
+        val contentTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SearchResultsTopGap
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = contentTop, bottom = 24.dp),
+        ) {
+            audioSourceResults(source, state, FileLayout.List, network, ::loadMore) { song, siblings ->
+                network.playAudio(song, siblings)
+            }
+        }
+    }
+}

@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import android.widget.Toast
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.library.FavoriteItem
@@ -188,6 +191,14 @@ fun LibraryScreen(
                     onConfirm = { keys ->
                         musicSearch.setBound(keys)
                         showBindSheet = false
+                    },
+                    subscriptions = {
+                        withContext(Dispatchers.IO) {
+                            com.rosenii.player.network.SubscriptionStore(context).load()
+                        }
+                    },
+                    onMessage = { text ->
+                        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
                     },
                 )
             }

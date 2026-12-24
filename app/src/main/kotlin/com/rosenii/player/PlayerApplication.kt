@@ -46,6 +46,7 @@ class PlayerApplication : SpiderAwareApplication() {
         CrashLog.install(this)
         SpiderCrashGuard.install()
         com.rosenii.player.network.SearchSongs.attach(this)
+        com.rosenii.player.network.MusicCatalog.api = com.rosenii.player.network.AndroidMusicCatalogApi
         // The private space hides its items from every list, so its index is needed by the first screen.
         com.rosenii.player.library.PrivateSpaceWarmup.prewarm(this)
         // The first screen reads these from the main thread: the favorites are parsed, and the preferences files

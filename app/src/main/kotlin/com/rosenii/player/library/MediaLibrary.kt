@@ -89,64 +89,16 @@ fun Context.hasPermission(permission: String): Boolean = isGranted(permission)
 private fun Context.isGranted(permission: String): Boolean =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
-/**
- * Loads the media library in the background and keeps it across tab switches. [refresh] re-reads
- * MediaStore, for example after files were copied onto the device while the app was open.
- */
-@Stable
-class MediaLibraryController internal constructor(private val context: Context) {
-    /** Audio shorter than this is left out of the library; 0 keeps everything. */
-    internal var minAudioDurationMs: Long = 0L
-
-    var library by mutableStateOf(MediaLibrary())
-        private set
-
-    var loading by mutableStateOf(false)
-        private set
-
-    internal var generation by mutableIntStateOf(0)
-        private set
-
-    fun refresh() {
-        generation++
-    }
-
-    /** False until the start-up is over: only the first scan of the process waits, later ones run at once. */
-    private var startupSettled = false
-
-    /**
-     * Holds the first scan back until the first screen is on display, so that neither the MediaStore queries nor the
-     * rebuilding of every list that follows them compete with the cold start. [loading] is already set while it
-     * waits, so the pages show their loading state and not an empty library.
-     */
-    internal suspend fun awaitStartup() {
-        if (startupSettled) return
-        loading = true
-        // The first callback runs before its frame is drawn; the second one means that frame is out.
-        withFrameNanos { }
-        withFrameNanos { }
-        delay(STARTUP_SCAN_DELAY_MS)
-        startupSettled = true
-    }
-
-    internal suspend fun load() {
-        loading = true
-        library = withContext(Dispatchers.IO) { readLibrary(context, minAudioDurationMs) }
-        loading = false
-    }
-
-    internal fun clear() {
-        loading = false
-        library = MediaLibrary()
-    }
-}
-
 @Composable
 fun rememberMediaLibrary(permissionGranted: Boolean, filterShortAudio: Boolean = false): MediaLibraryController {
     val context = LocalContext.current
-    val controller = remember(context) { MediaLibraryController(context) }
+    val controller = remember(context) {
+        MediaLibraryController { filter ->
+            readLibrary(context, if (filter) SHORT_AUDIO_LIMIT_MS else 0L)
+        }
+    }
     LaunchedEffect(permissionGranted, controller.generation, filterShortAudio) {
-        controller.minAudioDurationMs = if (filterShortAudio) SHORT_AUDIO_LIMIT_MS else 0L
+        controller.filterShortAudio = filterShortAudio
         if (permissionGranted) {
             controller.awaitStartup()
             controller.load()
@@ -323,9 +275,6 @@ private fun String?.toFolderPath(isRelativePath: Boolean): String {
     val withoutStorage = directory.substringAfter("emulated/0/", directory)
     return withoutStorage.trimStart('/').trimEnd('/')
 }
-
-/** How long after the first frame the first media scan starts. */
-private const val STARTUP_SCAN_DELAY_MS = 500L
 
 /** Audio shorter than this is hidden when the "filter short audio" setting is on. */
 const val SHORT_AUDIO_LIMIT_MS = 60_000L

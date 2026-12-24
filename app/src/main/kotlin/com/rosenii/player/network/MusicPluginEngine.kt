@@ -32,26 +32,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.security.SecureRandom
 
-class MusicPluginException(message: String) : Exception(message)
-
-/** A chart or playlist of a plugin; [group] is the chart group's name, [raw] the plugin's own item. */
-data class PluginSheet(
-    val source: AudioSource,
-    val id: String,
-    val title: String,
-    val group: String,
-    val author: String?,
-    val coverUrl: String?,
-    val playCount: Long,
-    val isTopList: Boolean,
-    val raw: String,
-    /** An artist (title = name, coverUrl = avatar); [raw] is empty for one that was only named, not found by the plugin. */
-    val isArtist: Boolean = false,
-    /** Number of works the plugin reports for an artist; 0 = unknown. */
-    val worksNum: Long = 0L,
-    /** An album ([raw] is the plugin's album item, handed to `getAlbumInfo`). */
-    val isAlbum: Boolean = false,
-)
 
 /**
  * Runs MusicFree plugin scripts in QuickJS. A plugin is a CommonJS module (`module.exports = { platform, search,
@@ -65,7 +45,6 @@ data class PluginSheet(
  * The engine runs the pending promise jobs after each evaluate, so async/await works.
  */
 object MusicPluginEngine {
-    private const val FAVORITE_PREFIX = "audio:"
     private const val SEARCH_TIMEOUT_MS = 30_000L
     /** Importing a shared playlist walks every page of it inside the plugin, so it gets longer than a search. */
     private const val IMPORT_TIMEOUT_MS = 60_000L
@@ -411,14 +390,13 @@ object MusicPluginEngine {
     }
 
     /** [SearchSongInfo.siteKey] / favorite site key of a song of [source]: tells it apart from the VOD sites' bind keys. */
-    fun siteKeyOf(source: AudioSource): String = FAVORITE_PREFIX + source.key
+    fun siteKeyOf(source: AudioSource): String = audioSiteKeyOf(source)
 
     /** True for the site key of a music source's song (see [siteKeyOf]). */
-    fun isAudioSiteKey(siteKey: String): Boolean = siteKey.startsWith(FAVORITE_PREFIX)
+    fun isAudioSiteKey(siteKey: String): Boolean = isMusicAudioSiteKey(siteKey)
 
     /** The source a [siteKeyOf] key points at, among the enabled ones; null when it was removed or switched off. */
-    fun sourceOf(siteKey: String, sources: List<AudioSource>): AudioSource? =
-        sources.firstOrNull { siteKeyOf(it) == siteKey }
+    fun sourceOf(siteKey: String, sources: List<AudioSource>): AudioSource? = musicAudioSourceOf(siteKey, sources)
 
     /** Rebuilds a favorited song: from the plugin's own item when it was kept, else from what a favorite shows. */
     fun songFromFavorite(source: AudioSource, id: String, title: String, artist: String?, coverUrl: String?, extra: String): AudioSong {
@@ -751,4 +729,45 @@ object MusicPluginEngine {
     }
 
     private val PRELUDE = MusicFreeBridge.PRELUDE
+}
+
+
+/** Android side of the shared [MusicCatalog] API. */
+object AndroidMusicCatalogApi : MusicCatalogApi {
+    override suspend fun search(source: AudioSource, query: String, page: Int): CatalogPage {
+        val found = MusicPluginEngine.search(source, query, page)
+        return CatalogPage(found.songs, found.isEnd)
+    }
+
+    override suspend fun topLists(source: AudioSource): List<PluginSheet>? = MusicPluginEngine.topLists(source)
+    override suspend fun recommendSheets(source: AudioSource): List<PluginSheet>? = MusicPluginEngine.recommendSheets(source)
+
+    override suspend fun recommendTags(source: AudioSource): List<PluginTag>? =
+        MusicPluginEngine.recommendTags(source)
+
+    override suspend fun recommendSheetsByTag(source: AudioSource, tag: PluginTag): List<PluginSheet>? =
+        MusicPluginEngine.recommendSheetsByTag(source, tag)
+
+    override suspend fun sheetSongs(sheet: PluginSheet, page: Int): CatalogPage {
+        val found = MusicPluginEngine.sheetSongs(sheet, page)
+        return CatalogPage(found.songs, found.isEnd)
+    }
+
+    override suspend fun artistSheet(source: AudioSource, name: String): PluginSheet =
+        MusicPluginEngine.artistSheet(source, name)
+
+    override suspend fun presetArtist(source: AudioSource, name: String): PluginSheet =
+        MusicPluginEngine.presetArtist(source, name)
+
+    override suspend fun presetArtists(source: AudioSource, names: List<String>): List<PluginSheet> =
+        MusicPluginEngine.presetArtists(source, names)
+
+    override fun cachedArtist(source: AudioSource, name: String): PluginSheet? =
+        MusicPluginEngine.cachedArtist(source, name)
+
+    override suspend fun albumSheet(source: AudioSource, title: String, artist: String?): PluginSheet? =
+        MusicPluginEngine.albumSheet(source, title, artist)
+
+    override fun namedArtistSheet(source: AudioSource, name: String): PluginSheet =
+        MusicPluginEngine.namedArtistSheet(source, name)
 }

@@ -11,18 +11,44 @@ class SubscriptionController(
     private val resolve: (String, String) -> String,
     /** Whether a site answers; platforms with [com.rosenii.player.network.VodProvider] pass its probe. */
     private val probeSite: (suspend (VodSite) -> Boolean)? = null,
+    /** Android's own persisted subscription list and loader (iOS keeps the default KeyValue store). */
+    externalRepository: SubscriptionRepository? = null,
+    externalLoader: SubscriptionLoader? = null,
+    initialSubscriptions: List<Subscription>? = null,
 ) : SubscriptionFields {
-    private val repository = KeyValueSubscriptionRepository(store, "network_subscriptions_v1")
+    private val repository = externalRepository ?: KeyValueSubscriptionRepository(store, "network_subscriptions_v1")
     private val manager: SubscriptionManager = SubscriptionManager(
-        repository, SubscriptionLoader(fetch, resolve), repository.load(),
-        onCollection = { added, skipped -> collectionResult = added to skipped },
+        repository, externalLoader ?: SubscriptionLoader(fetch, resolve), initialSubscriptions ?: repository.load(),
+        onCollection = { added, skipped ->
+            collectionResult = added to skipped
+            onCollectionExternal?.invoke(added, skipped)
+        },
+        onLoaded = { onLoadedExternal?.invoke() },
     )
+    /** Set by a shared page state; notified when a collection was imported / a subscription finished loading. */
+    var onCollectionExternal: ((Int, Int) -> Unit)? = null
+    var onLoadedExternal: (() -> Unit)? = null
+
+    /** Stored subscriptions, read off the main thread by pages that defer the first read. */
+    fun storedSubscriptions(): List<Subscription> = repository.load()
+
+    /** Takes over subscriptions that were just read from storage, without writing them back. */
+    fun adoptStored(list: List<Subscription>) = manager.book.adopt(list)
+
     val selection = NetworkSelection()
     fun disableSelected(keys: Set<NetworkKey>) {
         if (keys.isEmpty()) return
-        val groups = keys.groupBy { it.id }
-        val children = keys.filter { it.child != null }.groupBy({ it.id }, { it.child!! })
-        manager.book.disableChildren(children, live = subTab != 0)
+        val sites = keys.filter { it.child?.startsWith(NETWORK_KEY_SITE_PREFIX) == true }
+            .groupBy({ it.id }, { it.child!!.removePrefix(NETWORK_KEY_SITE_PREFIX) })
+        val lives = keys.filter { it.child?.startsWith(NETWORK_KEY_LIVE_PREFIX) == true }
+            .groupBy({ it.id }, { it.child!!.removePrefix(NETWORK_KEY_LIVE_PREFIX) })
+        if (sites.isNotEmpty()) manager.book.disableChildren(sites, live = false)
+        if (lives.isNotEmpty()) manager.book.disableChildren(lives, live = true)
+    }
+    fun disableSubscriptions(ids: Set<Long>) {
+        if (ids.isEmpty()) return
+        manager.book.setEnabled(ids, false)
+        ids.forEach { manager.loads.clearFailure(it) }
     }
     fun deleteEntries(ids: Set<Long>) = manager.delete(ids)
     var tab by mutableIntStateOf(0)
@@ -78,11 +104,20 @@ class SubscriptionController(
     var collectionResult by mutableStateOf<Pair<Int, Int>?>(null)
         private set
 
-    fun save(scope: CoroutineScope, json: String, iptv: String, music: String) {
+    fun save(
+        scope: CoroutineScope,
+        json: String,
+        iptv: String,
+        music: String,
+        audio: Boolean = false,
+        onUpdated: (Subscription) -> Unit = {},
+        onFailed: (Subscription) -> Unit = {},
+    ): Boolean {
         collectionResult = null
-        if (!manager.save(scope, json, iptv, music)) return
+        if (!manager.save(scope, json, iptv, music, audio, onUpdated, onFailed)) return false
         closeSubscriptionDialog()
         subTab = 2
+        return true
     }
     suspend fun readChannels(live: VodLive): List<LiveChannel> {
         val raw = live.raw.trim()
@@ -125,8 +160,19 @@ class SubscriptionController(
         }
     }
 
-    fun reload(scope: CoroutineScope, entry: Subscription) = manager.reload(scope, entry.id)
-    fun reload(scope: CoroutineScope, id: Long) = manager.reload(scope, id)
+    fun reload(
+        scope: CoroutineScope,
+        entry: Subscription,
+        onUpdated: (Subscription) -> Unit = {},
+        onFailed: (Subscription) -> Unit = {},
+    ) = manager.reload(scope, entry.id, onUpdated = onUpdated, onFailed = onFailed)
+
+    fun reload(
+        scope: CoroutineScope,
+        id: Long,
+        onUpdated: (Subscription) -> Unit = {},
+        onFailed: (Subscription) -> Unit = {},
+    ) = manager.reload(scope, id, onUpdated = onUpdated, onFailed = onFailed)
 }
 
 /**
@@ -150,22 +196,22 @@ class ControllerListState(
     override val expandedSubscriptions: Set<Long> get() = model.expanded
     override fun toggleSubscriptionExpanded(id: Long) = model.toggleExpanded(id)
 
-    private fun key(entry: VodSiteEntry) = NetworkKey(entry.subscriptionId, entry.site.toggleId)
-    private fun key(entry: VodLiveEntry) = NetworkKey(entry.subscriptionId, entry.live.toggleId)
+    private fun healthKey(entry: VodSiteEntry) = NetworkKey(entry.subscriptionId, entry.site.toggleId)
+    private fun healthKey(entry: VodLiveEntry) = NetworkKey(entry.subscriptionId, entry.live.toggleId)
     private fun SourceStatus?.mark() = when (this) {
         SourceStatus.Connected -> VodSiteStatus.Available
         SourceStatus.Failed -> VodSiteStatus.Unavailable
         null -> null
     }
 
-    override fun siteStatus(entry: VodSiteEntry) = model.siteHealth[key(entry)].mark()
-    override fun liveStatus(entry: VodLiveEntry) = model.liveHealth[key(entry)].mark()
-    override fun isSiteSelected(entry: VodSiteEntry) = key(entry) in model.selection.keys
-    override fun toggleSiteSelection(entry: VodSiteEntry) = model.selection.toggle(key(entry))
-    override fun isLiveSelected(entry: VodLiveEntry) = key(entry) in model.selection.keys
-    override fun toggleLiveSelection(entry: VodLiveEntry) = model.selection.toggle(key(entry))
-    override fun isSubscriptionSelected(id: Long) = NetworkKey(id) in model.selection.keys
-    override fun toggleSubscriptionSelection(id: Long) = model.selection.toggle(NetworkKey(id))
+    override fun siteStatus(entry: VodSiteEntry) = model.siteHealth[healthKey(entry)].mark()
+    override fun liveStatus(entry: VodLiveEntry) = model.liveHealth[healthKey(entry)].mark()
+    override fun isSiteSelected(entry: VodSiteEntry) = networkSiteKey(entry) in model.selection.keys
+    override fun toggleSiteSelection(entry: VodSiteEntry) = model.selection.toggle(networkSiteKey(entry))
+    override fun isLiveSelected(entry: VodLiveEntry) = networkLiveKey(entry) in model.selection.keys
+    override fun toggleLiveSelection(entry: VodLiveEntry) = model.selection.toggle(networkLiveKey(entry))
+    override fun isSubscriptionSelected(id: Long) = networkSubscriptionKey(id) in model.selection.keys
+    override fun toggleSubscriptionSelection(id: Long) = model.selection.toggle(networkSubscriptionKey(id))
 
     override fun openSubscriptionAdd() = model.open()
     override fun openSubscriptionEdit(subscription: Subscription) = model.open(subscription)

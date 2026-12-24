@@ -3,6 +3,10 @@ package com.rosenii.player.ui
 import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
 import com.rosenii.player.player.MusicPlayMode
 import com.rosenii.player.player.AndroidPlayback
+import com.rosenii.player.player.PlayStatus
+import com.rosenii.player.player.PlayerController
+import com.rosenii.player.player.QueueMode
+import com.rosenii.player.player.TrackKind
 import com.rosenii.player.player.PlaybackModes
 import com.rosenii.player.player.VideoPlayMode
 import com.rosenii.player.SharedPreferencesStore
@@ -19,6 +23,8 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
+import android.text.format.DateFormat
+import java.util.Date
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
@@ -112,6 +118,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import com.rosenii.player.player.DragPreview
+import com.rosenii.player.player.DragPreviewSetting
 import com.rosenii.player.player.DragSeek
 import com.rosenii.player.player.HdrStrategy
 import com.rosenii.player.player.Media3Settings
@@ -156,6 +163,7 @@ import com.rosenii.player.player.applyVideoDecoder
 import com.rosenii.player.network.AudioSources
 import com.rosenii.player.network.SubscriptionStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -179,7 +187,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Sleep
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.icon.symbol.Tune
-import com.rosenii.player.player.SleepTimer
 import com.rosenii.player.ui.pages.PlaylistCover
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
@@ -260,7 +267,13 @@ fun PlayerScreen(
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
     val sharedController = AndroidPlayback.controller
-    if (sharedController != null && sharedController.currentTrack?.isVideo == true) {
+    if (sharedController == null) {
+        MiuixTheme(controller = controller) {
+            Box(modifier = modifier.fillMaxSize().background(Color.Black))
+        }
+        return
+    }
+    if (sharedController.currentTrack?.isVideo == true) {
         MiuixTheme(controller = controller) {
             AndroidVideoPlayerScreen(
                 controller = sharedController,
@@ -282,6 +295,7 @@ fun PlayerScreen(
             // to the page underneath (a Box with only a background is not hit-tested).
             modifier = modifier.pointerInput(Unit) { detectTapGestures { } },
             player = player,
+            controller = sharedController,
             renderMode = renderMode,
             gestures = gestures,
             media3 = media3,
@@ -348,6 +362,7 @@ private fun Modifier.videoFrame(mode: AspectMode, videoRatio: Float): Modifier =
 @Composable
 private fun PlayerContent(
     player: Player,
+    controller: PlayerController,
     renderMode: Int,
     gestures: GestureSettings,
     media3: Media3Settings,
@@ -420,98 +435,60 @@ private fun PlayerContent(
     // confirmed mode stays (null = nothing confirmed yet: a plain black screen is shown).
     var tracksStale by remember { mutableStateOf(false) }
     var playbackEnded by remember { mutableStateOf(false) }
-    // A song streamed from the network (music source / site) is known to be music before its tracks are: the music
-    // screen is shown at once and buffers in place, instead of a black screen until the stream has been probed.
-    val networkMusicHint = remember {
-        player.currentMediaItem?.requestMetadata?.extras
-            ?.getBoolean(com.rosenii.player.network.NetworkMusicCache.EXTRA) == true
-    }
-    var confirmedMusic by remember { mutableStateOf<Boolean?>(if (networkMusicHint) true else null) }
+    var confirmedMusic by remember { mutableStateOf<Boolean?>(true) }
     var settleTimedOut by remember { mutableStateOf(false) }
     // The item failed to load or play; the loading screen then says so instead of spinning forever.
     var playbackFailed by remember { mutableStateOf(false) }
 
-    fun sync(p: Player) {
-        isPlaying = p.isPlaying
-        isBuffering = p.playbackState == Player.STATE_BUFFERING
-        playbackEnded = p.playbackState == Player.STATE_ENDED
-        hasVideoTrack = p.currentTracks.containsType(C.TRACK_TYPE_VIDEO)
-        hasAudioTrack = p.currentTracks.containsType(C.TRACK_TYPE_AUDIO)
-        // sync runs often; only replace the list when a track or the selection really changed (the open menu is built from it).
-        val options = audioTrackOptions(p.currentTracks)
-        fun signature(list: List<AudioTrackOption>) = list.map { Triple(it.group.mediaTrackGroup, it.index, it.selected) }
-        if (signature(options) != signature(audioTracks)) audioTracks = options
-        val texts = textTrackOptions(p.currentTracks)
-        if (texts.map { it.group.mediaTrackGroup } != textTracks.map { it.group.mediaTrackGroup }) textTracks = texts
-        hasNext = p.hasNextMediaItem()
-        queueIndex = p.currentMediaItemIndex
-        queueSize = p.mediaItemCount
-        audioOnly = p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
-        playbackFailed = p.playerError != null
-        videoWidth = p.videoSize.width
-        videoHeight = p.videoSize.height
-        pixelRatio = p.videoSize.pixelWidthHeightRatio
-        title = p.mediaMetadata.title?.toString().orEmpty()
-        videoTags = playerVideoTags(p.currentTracks, p.videoSize.width, p.videoSize.height, title)
-        duration = p.duration
-        position = p.currentPosition
-        bufferedPosition = p.bufferedPosition
-        speed = p.playbackParameters.speed
-        loopOne = p.repeatMode == Player.REPEAT_MODE_ONE
-        playMode = when {
-            p.shuffleModeEnabled -> PlayMode.Shuffle
-            p.repeatMode == Player.REPEAT_MODE_ONE -> PlayMode.RepeatOne
+    fun sync() {
+        // The music page reads the shared controller directly; the Media3 Player is only its session view.
+        val track = controller.currentTrack
+        isPlaying = controller.status == PlayStatus.Playing
+        isBuffering = controller.status == PlayStatus.Loading || controller.buffering
+        playbackEnded = controller.status == PlayStatus.Ended
+        hasVideoTrack = false
+        hasAudioTrack = controller.tracks.any { it.kind == TrackKind.Audio }
+        if (audioTracks.isNotEmpty()) audioTracks = emptyList()
+        if (textTracks.isNotEmpty()) textTracks = emptyList()
+        hasNext = controller.currentIndex >= 0 && (
+            controller.currentIndex < controller.queue.lastIndex ||
+                controller.playMode == QueueMode.RepeatAll || controller.playMode == QueueMode.Shuffle
+            )
+        queueIndex = controller.currentIndex.coerceAtLeast(0)
+        queueSize = controller.queue.size
+        audioOnly = false
+        playbackFailed = controller.status == PlayStatus.Failed
+        videoWidth = 0
+        videoHeight = 0
+        pixelRatio = 1f
+        title = track?.title.orEmpty()
+        videoTags = null
+        duration = controller.durationMs.takeIf { it > 0L }
+            ?: (track?.durationMs?.takeIf { it > 0L } ?: C.TIME_UNSET)
+        position = controller.positionMs
+        bufferedPosition = controller.bufferedMs
+        speed = controller.speed
+        loopOne = controller.playMode == QueueMode.RepeatOne
+        playMode = when (controller.playMode) {
+            QueueMode.Shuffle -> PlayMode.Shuffle
+            QueueMode.RepeatOne -> PlayMode.RepeatOne
             else -> PlayMode.Sequential
         }
-        // ExoPlayer pre-loads ahead for local files too, but that is not a "download" the user cares about.
-        val item = p.currentMediaItem
-        mediaUri = item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri
-        isHdr = p.currentTracks.groups.any { group ->
-            group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { i ->
-                val transfer = group.getTrackFormat(i).colorInfo?.colorTransfer
-                group.isTrackSelected(i) && (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG)
-            }
-        }
+        mediaUri = track?.url?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        isHdr = false
         val scheme = mediaUri?.scheme?.lowercase()
-        isStream = scheme == "http" || scheme == "https" || scheme == "rtsp" || scheme == "rtmp" || scheme == "smb" ||
-            scheme == "ftp" || scheme == "ftpes" || scheme == "ftps"
-        val tracks = p.currentTracks
-        val settled = !tracksStale && (
-            p.playbackState == Player.STATE_IDLE ||
-                ((p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_ENDED) && !tracks.isEmpty())
-            )
-        // A hinted song that has no tracks yet (idle / still loading) keeps its music screen; real tracks decide.
-        if (settled && !(networkMusicHint && confirmedMusic == true && tracks.isEmpty() && !playbackFailed)) {
-            val music = tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.containsType(C.TRACK_TYPE_VIDEO)
-            if (confirmedMusic != music) confirmedMusic = music
-        }
+        isStream = scheme == "http" || scheme == "https" || scheme == "rtsp" || scheme == "rtmp" ||
+            scheme == "smb" || scheme == "ftp" || scheme == "ftpes" || scheme == "ftps"
+        tracksStale = false
+        confirmedMusic = true
     }
 
-    DisposableEffect(player) {
-        sync(player)
-        val listener = object : Player.Listener {
-            override fun onEvents(source: Player, events: Player.Events) {
-                if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
-                    tracksStale = true
-                }
-                if (events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED) &&
-                    source.playbackState == Player.STATE_READY && !source.currentTracks.isEmpty()
-                ) {
-                    tracksStale = false
-                }
-                sync(source)
-                if (events.containsAny(
-                        Player.EVENT_TIMELINE_CHANGED,
-                        Player.EVENT_MEDIA_METADATA_CHANGED,
-                        Player.EVENT_PLAYLIST_METADATA_CHANGED,
-                    )
-                ) {
-                    queueRev++
-                }
-            }
+    LaunchedEffect(controller) {
+        while (isActive) {
+            sync()
+            queueRev++
+            delay(250)
         }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
     }
 
     // ---- UI state -----------------------------------------------------------------------
@@ -534,6 +511,7 @@ private fun PlayerContent(
     var showVolume by remember { mutableStateOf(false) }
     var keepScreenOn by remember { mutableStateOf(true) }
     val settingsPrefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    val dragPreview = remember(settingsPrefs) { DragPreviewSetting.read(SharedPreferencesStore(settingsPrefs)) }
     var skipIntroOutro by remember { mutableStateOf(settingsPrefs.getBoolean(PREF_SKIP_INTRO_OUTRO, false)) }
     var videoColor by remember { mutableStateOf(VideoColor.read(settingsPrefs)) }
     var subtitleStyle by remember { mutableStateOf(SubtitleStyle.read(settingsPrefs)) }
@@ -545,10 +523,10 @@ private fun PlayerContent(
         new.save(settingsPrefs)
     }
     // Bullet comments (弹幕): a subscription site's play answer can name a comment file for the stream.
-    var danmakuSettings by remember { mutableStateOf(DanmakuSettings.read(settingsPrefs)) }
+    var danmakuSettings by remember { mutableStateOf(DanmakuSettings.read(SharedPreferencesStore(settingsPrefs))) }
     fun updateDanmakuSettings(new: DanmakuSettings) {
         danmakuSettings = new
-        new.save(settingsPrefs)
+        new.save(SharedPreferencesStore(settingsPrefs))
     }
     var showDanmakuDialog by remember { mutableStateOf(false) }
     val danmakuUrl = mediaUri?.toString()?.let(DanmakuRegistry::of)
@@ -563,7 +541,7 @@ private fun PlayerContent(
         secondaryTrack = textTracks.indices.firstOrNull { it != primaryTrack } ?: -1
     }
     LaunchedEffect(textTrackKey, subtitleStyle.primaryOn, subtitleStyle.secondaryOn, primaryTrack, secondaryTrack) {
-        player.applySubtitleSelection(
+        applySubtitleSelection(
             if (subtitleStyle.primaryOn) primaryTrack else -1,
             if (subtitleStyle.secondaryOn) secondaryTrack else -1,
         )
@@ -572,7 +550,7 @@ private fun PlayerContent(
     // Positive: the sound comes later than the picture. Per item, so it starts at 0 for every video.
     var audioDelayMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(mediaUri) { audioDelayMs = 0L }
-    LaunchedEffect(channelMode, audioDelayMs) { player.applyAudioTweaks(channelMode, audioDelayMs) }
+    LaunchedEffect(channelMode, audioDelayMs) { applyAudioTweaks(channelMode, audioDelayMs) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
     val gestureState = rememberVideoGestureState()
@@ -633,7 +611,7 @@ private fun PlayerContent(
     // The music screen shares nothing with the video gestures: drop any state they left behind.
     LaunchedEffect(musicMode) {
         if (musicMode) {
-            gestureState.reset { player.setPlaybackSpeed(it) }
+            gestureState.reset { controller?.setSpeed(it) ?: player.setPlaybackSpeed(it) }
             controlsVisible = true
         }
     }
@@ -645,14 +623,22 @@ private fun PlayerContent(
     }
     val previewTimeMs = dragFraction?.takeIf { knownDuration }?.let { (it * duration).toLong() }
     val thumbnail by rememberScrubThumbnail(
-        uri = mediaUri,
-        enabled = m3.dragPreview == DragPreview.Thumbnail && showSurface && knownDuration,
+        url = mediaUri?.toString(),
+        enabled = dragPreview == DragPreview.Thumbnail && showSurface && knownDuration,
         positionMs = previewTimeMs,
         aspect = ratio,
     )
 
     fun seekBy(deltaMs: Long) {
         if (isLive) return
+        val c = controller
+        if (c != null && c.currentTrack?.isVideo != true) {
+            val target = (c.positionMs + deltaMs).coerceAtLeast(0L)
+            val end = c.durationMs
+            c.seekToMs(if (end > 0L) target.coerceAtMost(end) else target)
+            position = c.positionMs
+            return
+        }
         val target = (player.currentPosition + deltaMs).coerceAtLeast(0L)
         val end = player.duration
         player.seekTo(if (end > 0 && end != C.TIME_UNSET) target.coerceAtMost(end) else target)
@@ -661,6 +647,11 @@ private fun PlayerContent(
 
     fun toggleVideo() {
         touch()
+        val c = controller
+        if (c != null && c.currentTrack?.isVideo != true) {
+            c.toggle()
+            return
+        }
         if (player.isPlaying) {
             player.pause()
         } else {
@@ -674,10 +665,16 @@ private fun PlayerContent(
     }
 
     // Poll the position while playing.
-    LaunchedEffect(player, isPlaying) {
+    LaunchedEffect(player, controller, isPlaying) {
         while (isPlaying) {
-            position = player.currentPosition
-            bufferedPosition = player.bufferedPosition
+            val c = controller
+            if (c != null && c.currentTrack?.isVideo != true) {
+                position = c.positionMs
+                bufferedPosition = c.bufferedMs
+            } else {
+                position = player.currentPosition
+                bufferedPosition = player.bufferedPosition
+            }
             delay(250)
         }
     }
@@ -1014,12 +1011,13 @@ private fun PlayerContent(
         dragFraction = fraction
         touch()
         if (knownDuration) {
-            if (starting && m3.dragSeek == DragSeek.LiveScrubbing) player.setScrubbingMode(true)
+            if (starting && m3.dragSeek == DragSeek.LiveScrubbing) setScrubbingMode(true)
             if (m3.dragSeek != DragSeek.OnRelease) {
                 val now = SystemClock.uptimeMillis()
                 if (now - lastLiveSeek >= LIVE_SEEK_INTERVAL_MS) {
                     lastLiveSeek = now
-                    player.seekTo((fraction * duration).toLong())
+                    val targetMs = (fraction * duration).toLong()
+                    controller?.seekToMs(targetMs) ?: player.seekTo(targetMs)
                 }
             }
             val second = (fraction * duration / 1000).toLong()
@@ -1032,9 +1030,13 @@ private fun PlayerContent(
 
     fun onSeekFinished() {
         // Leave scrubbing mode first so the final seek honours the seek-precision setting.
-        if (m3.dragSeek == DragSeek.LiveScrubbing) player.setScrubbingMode(false)
-        dragFraction?.let { f -> player.seekTo((f * duration).toLong()) }
-        position = player.currentPosition
+        if (m3.dragSeek == DragSeek.LiveScrubbing) setScrubbingMode(false)
+        dragFraction?.let { f ->
+            val targetMs = (f * duration).toLong()
+            if (controller?.currentTrack?.isVideo != true) controller?.seekToMs(targetMs) ?: player.seekTo(targetMs)
+            else player.seekTo(targetMs)
+        }
+        position = controller?.takeIf { it.currentTrack?.isVideo != true }?.positionMs ?: player.currentPosition
         dragFraction = null
     }
 
@@ -1052,7 +1054,7 @@ private fun PlayerContent(
     }
     val speedEntries = remember(speed) {
         choiceEntries(PlayerSpeedChoices.map(::playerSpeedLabel), PlayerSpeedChoices.indexOf(speed)) { index ->
-            player.setPlaybackSpeed(PlayerSpeedChoices[index])
+            controller?.setSpeed(PlayerSpeedChoices[index]) ?: player.setPlaybackSpeed(PlayerSpeedChoices[index])
             gestureState.forgetSpeedToggle()
             showSpeedMenu = false
         }
@@ -1201,12 +1203,7 @@ private fun PlayerContent(
     )
     val trackFallback = stringResource(R.string.audio_track_n)
     // Share button (network videos): copy link / download / share the link text.
-    val shareUrl = mediaUri?.toString()?.takeIf { url ->
-        val uri = Uri.parse(url)
-        val host = uri.host?.lowercase().orEmpty()
-        (uri.scheme == "http" || uri.scheme == "https") && host.isNotEmpty() &&
-            host != "localhost" && !host.startsWith("127.") && host != "::1"
-    }
+    val shareUrl = videoShareUrl(mediaUri?.toString())
     val shareTask = shareUrl?.let { VideoDownloader.taskFor(it) }
     val shareCopyLabel = stringResource(R.string.share_copy_link)
     val shareDownloadLabel = stringResource(R.string.share_download)
@@ -1302,7 +1299,7 @@ private fun PlayerContent(
                     if (index != videoDecoder) {
                         videoDecoder = index
                         settingsPrefs.edit().putInt(DecoderChoice.PREF, index).apply()
-                        player.applyVideoDecoder(index)
+                        applyVideoDecoder(index)
                     }
                 },
                 playMode = MenuPicker(modeLabels, videoMode.ordinal) { index ->
@@ -1327,12 +1324,11 @@ private fun PlayerContent(
     // Positive: lyrics show later lines earlier. Per track, so it starts at 0 for every song.
     var lyricsOffsetMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(mediaUri) { lyricsOffsetMs = 0L }
-    val sleepEndAt = SleepTimer.endAt
-    val sleepMinutes = SleepTimer.minutes
+    val sleepRemainingMs = controller?.sleepRemainingMs ?: 0L
+    val sleepMinutes = controller?.sleepTimerMinutes ?: 0
     val sleepMinuteLabels = SleepTimerMinutes.map { stringResource(R.string.music_sleep_minutes, it) }
-    val sleepRunningLabel = if (sleepEndAt > 0L) {
-        val left = ((sleepEndAt - SystemClock.elapsedRealtime()) / 60_000L + 1).toInt().coerceAtLeast(1)
-        stringResource(R.string.music_sleep_running, left)
+    val sleepRunningLabel = if (sleepRemainingMs > 0L) {
+        stringResource(R.string.music_sleep_running, (controller?.sleepRemainingMinutes ?: 1).coerceAtLeast(1))
     } else {
         null
     }
@@ -1340,17 +1336,26 @@ private fun PlayerContent(
     fun applyPlayMode(mode: PlayMode) {
         touch()
         playMode = mode
-        player.shuffleModeEnabled = mode == PlayMode.Shuffle
-        player.repeatMode = if (mode == PlayMode.RepeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
-        // Kept for the next song / queue / launch: the mode is the user's choice, not something each start resets.
-        PlaybackModes.writeMusic(
-            SharedPreferencesStore(context),
-            when (mode) {
-                PlayMode.Shuffle -> MusicPlayMode.Shuffle
-                PlayMode.RepeatOne -> MusicPlayMode.RepeatOne
-                PlayMode.Sequential -> MusicPlayMode.Sequential
-            },
-        )
+        val c = controller
+        if (c != null) {
+            c.playMode = when (mode) {
+                PlayMode.Shuffle -> QueueMode.Shuffle
+                PlayMode.RepeatOne -> QueueMode.RepeatOne
+                PlayMode.Sequential -> QueueMode.RepeatAll
+            }
+            c.savePlayMode(SharedPreferencesStore(context), music = true)
+        } else {
+            player.shuffleModeEnabled = mode == PlayMode.Shuffle
+            player.repeatMode = if (mode == PlayMode.RepeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
+            PlaybackModes.writeMusic(
+                SharedPreferencesStore(context),
+                when (mode) {
+                    PlayMode.Shuffle -> MusicPlayMode.Shuffle
+                    PlayMode.RepeatOne -> MusicPlayMode.RepeatOne
+                    PlayMode.Sequential -> MusicPlayMode.Sequential
+                },
+            )
+        }
     }
     var showModeMenu by remember { mutableStateOf(false) }
     val modeAnchor = rememberGlassPopupAnchor()
@@ -1360,9 +1365,9 @@ private fun PlayerContent(
     var showSleepMenu by remember { mutableStateOf(false) }
     var showSleepCustom by remember { mutableStateOf(false) }
     val sleepAnchor = rememberGlassPopupAnchor()
-    var sleepButtonVisible by remember { mutableStateOf(sleepEndAt > 0L) }
-    LaunchedEffect(sleepEndAt > 0L) {
-        if (sleepEndAt > 0L) {
+    var sleepButtonVisible by remember { mutableStateOf(sleepRemainingMs > 0L) }
+    LaunchedEffect(sleepRemainingMs > 0L) {
+        if (sleepRemainingMs > 0L) {
             sleepButtonVisible = true
         } else {
             // Turned off or run out: let the menu fold back into the button before the button goes.
@@ -1430,7 +1435,7 @@ private fun PlayerContent(
         }
         castScope.launch {
             if (MusicCast.push(context, target, uri, castTitle)) {
-                player.pause()
+                controller?.pause() ?: player.pause()
                 Toast.makeText(context, context.getString(R.string.cast_started, target.name), Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(context, R.string.cast_failed, Toast.LENGTH_LONG).show()
@@ -1441,15 +1446,21 @@ private fun PlayerContent(
     /** Sends the music to the output device with [id] (null = the system's choice). */
     fun routeOutput(id: Int?) {
         AudioRoute.pickedId = id
-        player.setPreferredAudioOutput(id ?: -1)
+        setPreferredAudioOutput(id ?: -1)
     }
 
     fun stopMusicCast() {
         castScope.launch {
             val resumeAt = position
             MusicCast.stop()
-            player.seekTo(resumeAt)
-            player.play()
+            val c = controller
+            if (c != null) {
+                c.seekToMs(resumeAt)
+                c.play()
+            } else {
+                player.seekTo(resumeAt)
+                player.play()
+            }
         }
     }
 
@@ -1470,10 +1481,17 @@ private fun PlayerContent(
                     wasPlaying = false
                     MusicCast.playing = false
                     val uri = castUri
+                    val c = controller
                     when {
-                        player.repeatMode == Player.REPEAT_MODE_ONE && uri != null ->
+                        c != null && c.playMode == QueueMode.RepeatOne && uri != null ->
                             MusicCast.push(context, target, uri, castTitle)
                         // A one-song queue "loops" to itself: the address does not change, so send it again.
+                        c != null && c.queue.size == 1 && c.playMode == QueueMode.RepeatAll && uri != null ->
+                            MusicCast.push(context, target, uri, castTitle)
+                        c != null && c.currentIndex < c.queue.lastIndex -> c.next()
+                        c != null -> position = 0L
+                        player.repeatMode == Player.REPEAT_MODE_ONE && uri != null ->
+                            MusicCast.push(context, target, uri, castTitle)
                         player.mediaItemCount == 1 && player.repeatMode == Player.REPEAT_MODE_ALL && uri != null ->
                             MusicCast.push(context, target, uri, castTitle)
                         player.hasNextMediaItem() -> player.seekToNext()
@@ -1492,12 +1510,12 @@ private fun PlayerContent(
         val target = castDevice ?: return@LaunchedEffect
         val uri = mediaUri ?: return@LaunchedEffect
         if (MusicCast.lastUri == uri.toString()) return@LaunchedEffect
-        player.pause()
+        controller?.pause() ?: player.pause()
         if (!DlnaCast.canCast(uri.toString())) {
             // E.g. a network-share song the renderer cannot reach: bring playback back to the phone.
             Toast.makeText(context, R.string.music_cast_unsupported, Toast.LENGTH_LONG).show()
             MusicCast.stop()
-            player.play()
+            controller?.play() ?: player.play()
         } else if (!MusicCast.push(context, target, uri, castTitle)) {
             Toast.makeText(context, R.string.cast_failed, Toast.LENGTH_LONG).show()
         }
@@ -1596,13 +1614,13 @@ private fun PlayerContent(
     }
     val sleepMenu = SleepMenu(
         minuteLabels = sleepMinuteLabels,
-        selectedMinutes = sleepMinutes.takeIf { sleepEndAt > 0L },
-        onStart = { SleepTimer.start(player, it) },
+        selectedMinutes = sleepMinutes.takeIf { sleepRemainingMs > 0L },
+        onStart = { controller.startSleepTimer(it) },
         onCustom = { showSleepCustom = true },
-        onCancel = { SleepTimer.cancel() },
+        onCancel = { controller.cancelSleepTimer() },
     )
     val musicMoreEntries = remember(
-        menuLabels, keepScreenOn, sleepEndAt, sleepMinutes, sleepRunningLabel, sleepMinuteLabels, canAddToPlaylist,
+        menuLabels, keepScreenOn, sleepRemainingMs, sleepMinutes, sleepRunningLabel, sleepMinuteLabels, canAddToPlaylist,
         castDevice, castDevices, castSearching, castLocalNet, castTitleLabel, castThisDeviceLabel, castSearchingLabel,
         castNoneLabel, castRefreshLabel, castPermissionLabel, proUnlocked, bluetoothOutputs, bluetoothActiveId, bluetoothLabel,
     ) {
@@ -1684,7 +1702,7 @@ private fun PlayerContent(
     // ---- Layout -------------------------------------------------------------------------
     if (modeUnknown) {
         Box(modifier = modifier.fillMaxSize().background(Color.Black))
-    } else if (musicMode) {
+    } else {
         // The grey underlay is only for a SurfaceView video; clear it so the music glass never inherits it.
         SideEffect { solidBackdrop = false }
         // Own theme: the music screen follows the app's light / dark mode instead of the forced dark of video.
@@ -1694,7 +1712,13 @@ private fun PlayerContent(
         MiuixTheme(controller = musicController) {
             val musicOn = musicOnColor(appDark)
             val musicPopupVisuals = GlassPopupDefaults.visuals(style = AppGlass.style(appDark))
-            val queueEntries = remember(showQueue, queueRev) { if (showQueue) readQueue(player) else emptyList() }
+            val queueEntries = remember(showQueue, queueRev, controller?.queue) {
+                if (!showQueue) {
+                    emptyList()
+                } else {
+                    readQueue(controller)
+                }
+            }
             // Back closes the queue view first, then the player.
             BackHandler(enabled = showQueue) { showQueue = false }
             // ShellHost supplies the popup host the glass dialogs (song info, offset) render into;
@@ -1738,14 +1762,17 @@ private fun PlayerContent(
                     },
                     onSeekTo = { targetMs ->
                         touch()
-                        if (knownDuration) player.seekTo(targetMs.coerceIn(0L, duration))
+                        if (knownDuration) {
+                            val ms = targetMs.coerceIn(0L, duration)
+                            if (controller != null) controller.seekToMs(ms) else player.seekTo(ms)
+                        }
                         val target = castDevice
                         if (target != null && knownDuration) {
                             val ms = targetMs.coerceIn(0L, duration)
                             position = ms
                             castScope.launch { DlnaCast.seek(target, ms) }
                         } else {
-                            position = player.currentPosition
+                            position = controller?.positionMs ?: player.currentPosition
                         }
                     },
                     onTogglePlay = {
@@ -1759,12 +1786,12 @@ private fun PlayerContent(
                     hasNext = hasNext,
                     onPrevious = {
                         touch()
-                        player.seekToPrevious()
-                        position = player.currentPosition
+                        if (controller != null) controller.previous() else player.seekToPrevious()
+                        position = controller?.positionMs ?: player.currentPosition
                     },
                     onNext = {
                         touch()
-                        player.seekToNext()
+                        if (controller != null) controller.next() else player.seekToNext()
                     },
                     volume = volume,
                     onVolumeChange = {
@@ -1781,12 +1808,28 @@ private fun PlayerContent(
                     onQueueItemClick = { index ->
                         touch()
                         // The song that is already playing just carries on: no jump back to its start.
-                        if (index != player.currentMediaItemIndex) player.seekTo(index, 0L)
-                        if (!player.isPlaying) player.play()
+                        val c = controller
+                        if (c != null) {
+                            if (index != c.currentIndex) c.playIndex(index)
+                            if (c.status != PlayStatus.Playing) c.play()
+                        } else {
+                            if (index != player.currentMediaItemIndex) player.seekTo(index, 0L)
+                            if (!player.isPlaying) player.play()
+                        }
                     },
-                    onQueueMove = { from, to -> player.moveMediaItem(from, to) },
+                    onQueueMove = { from, to ->
+                        val c = controller
+                        if (c != null) c.moveTrack(from, to) else player.moveMediaItem(from, to)
+                    },
                     onQueueRemove = { indices ->
-                        indices.sortedDescending().forEach { if (it in 0 until player.mediaItemCount) player.removeMediaItem(it) }
+                        val c = controller
+                        if (c != null) {
+                            c.removeTracks(indices.toSet())
+                        } else {
+                            indices.sortedDescending().forEach {
+                                if (it in 0 until player.mediaItemCount) player.removeMediaItem(it)
+                            }
+                        }
                     },
                     isFavorite = isFavoriteNow,
                     downloadStatus = if (searchSong != null && mediaUri != null) {
@@ -1869,12 +1912,16 @@ private fun PlayerContent(
                     )
                 }
                 if (pluginSong && searchSong != null) {
+                    val commentRaw = searchSong.extra
                     MusicCommentsSheet(
                         show = showComments,
                         onDismiss = { showComments = false },
                         backdrop = backdrop,
-                        source = commentSource,
-                        raw = searchSong.extra,
+                        sourceKey = commentSource?.key,
+                        loadComments = commentSource?.let { source ->
+                            { page -> MusicPluginEngine.comments(source, commentRaw, page) }
+                        },
+                        formatDate = { ms -> DateFormat.getMediumDateFormat(context).format(Date(ms)) },
                     )
                 }
                 GlassIconDropdownMenu(
@@ -1969,7 +2016,7 @@ private fun PlayerContent(
                     onDismiss = { showSleepCustom = false },
                     backdrop = backdrop,
                     onConfirm = { minutes ->
-                        SleepTimer.start(player, minutes)
+                        controller.startSleepTimer(minutes)
                         showSleepCustom = false
                     },
                 )
@@ -2010,453 +2057,6 @@ private fun PlayerContent(
               }
             }
         }
-    } else {
-        // A SurfaceView is not part of the recorded layer, so glass over it shows nothing behind it: use a solid
-        // grey fill for the video controls then.
-        val solidButtons = renderMode != RenderMode.Texture && showSurface
-        SideEffect { solidBackdrop = solidButtons }
-        // A SurfaceView cannot be sampled, so blur/glass has nothing to work with. Passing no backdrop makes the
-        // Miuix components (popup menus, dialogs, sliders, panels) fall back to their plain, blur-free style, the
-        // same one used on Android versions without blur support; the buttons are already flat grey (solid).
-        val uiBackdrop = if (solidButtons) null else backdrop
-        // The video scene is laid out exactly as before the Scaffold was introduced: a plain full-window Box.
-        // A Scaffold around it changed the video frame and what the glass samples; only the dialogs below sit
-        // in a (transparent) ShellHost, because that is all that needs the Scaffold's popup host.
-        SharedVideoPlayerScene(
-            modifier = modifier,
-            sceneModifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .videoGestures(gestureState, gestures, gestureHost, player),
-            surface = {
-                // The black must live inside the recorded layer. Outside it the letterbox is transparent
-                // to the glass shader, which blends the video edge with "nothing" and produces
-                // coloured fringes and smudges next to the video.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { translationY = gestureState.switchY }
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (showSurface) {
-                        PlayerSurface(
-                            player = player,
-                            modifier = Modifier
-                                .videoFrame(aspectMode, ratio)
-                                .graphicsLayer {
-                                    scaleX = gestureState.zoom
-                                    scaleY = gestureState.zoom
-                                    translationX = gestureState.panX
-                                    translationY = gestureState.panY
-                                },
-                            surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
-                        )
-                    } else if (audioOnly) {
-                        // Only when the user switched the picture off ("listen only").
-                        AudioScene()
-                    } else {
-                        // No video track yet: the item is still opening (network media), not audio playback.
-                        LoadingScene(title = title, failed = playbackFailed, spinner = !isBuffering)
-                    }
-                }
-            },
-
-            overlays = {
-            if (showSurface) {
-                SubtitleOverlay(style = subtitleStyle, lift = subtitleLift)
-                if (danmakuSettings.on && danmaku.isNotEmpty()) {
-                    DanmakuOverlay(items = danmaku, player = player, settings = danmakuSettings)
-                }
-            }
-            },
-
-            content = {
-            if (!inPip) {
-                SharedVideoControls(
-                    title = title,
-                    isPlaying = isPlaying,
-                    isLoading = isBuffering && !playbackFailed,
-                    error = null,
-                    positionMs = position,
-                    durationMs = duration,
-                    knownDuration = knownDuration,
-                    dragFraction = dragFraction,
-                    controlsVisible = barsVisible,
-                    onScrub = { onSeekDrag(it) },
-                    onScrubFinished = { onSeekFinished() },
-                    onSeekBy = {
-                        touch()
-                        seekBy(if (it > 0) SEEK_STEP_MS else -SEEK_STEP_MS)
-                    },
-                    onTogglePlay = { toggleVideo() },
-                    onBack = onClose,
-                    onMore = {
-                        touch()
-                        showMoreMenu = !showMoreMenu
-                    },
-                    backdrop = uiBackdrop,
-                    solidButtons = solidButtons,
-                    moreModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = ButtonSize / 2, floating = true),
-                    moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
-                    showProgress = !isLive,
-                    bufferedFraction = if (knownDuration && isStream) bufferedPosition.toFloat() / duration else 0f,
-                    titleContent = {
-                        VideoTitleRow(title, playlist != null && playlist.entries.size > 1, playlistAnchor) {
-                            touch()
-                            showPlaylist = !showPlaylist
-                        }
-                        val shownTags = videoTags
-                        if (hasVideoTrack && !audioOnly && shownTags != null && shownTags.hasBadges) {
-                            VideoBadges(
-                                tags = shownTags,
-                                modifier = Modifier.padding(top = 2.dp),
-                                color = Color.White,
-                            )
-                        }
-                    },
-                    actions = {
-                        ControlButton(
-                            solid = solidButtons,
-                            icon = MiuixIcons.Symbol.ScreenCasting,
-                            description = castLabel,
-                            backdrop = uiBackdrop,
-                            onClick = {
-                                touch()
-                                showCastSheet = true
-                            },
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        VideoTopActions(
-                            backdrop = uiBackdrop,
-                            solid = solidButtons,
-                            listenOnly = audioOnly,
-                            // "Listen only" only makes sense while a video track exists.
-                            onListenOnly = if (!hasVideoTrack) null else ({
-                                touch()
-                                // Turning listen-only on is Pro; turning it back off is always allowed.
-                                if (!audioOnly && !proUnlocked) {
-                                    context.toastProLocked()
-                                } else {
-                                    player.trackSelectionParameters = player.trackSelectionParameters
-                                        .buildUpon()
-                                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !audioOnly)
-                                        .build()
-                                }
-                                Unit
-                            }),
-                            onChannels = if (!isLive) null else ({
-                                touch()
-                                showChannels = true
-                            }),
-                        )
-                    },
-                    sideButton = if (isLive || playlistNav) {
-                        { forward ->
-                            if (isLive) {
-                                Spacer(Modifier.size(SeekButtonSize))
-                            } else {
-                                PlaylistSideButton(
-                                    forward = forward,
-                                    enabled = if (forward) playlistHasNext else playlistHasPrev,
-                                    backdrop = uiBackdrop,
-                                    solid = solidButtons,
-                                    onClick = { switchPlaylist(if (forward) 1 else -1) },
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    aboveProgress = {
-                        if (previewTimeMs != null && m3.dragPreview != DragPreview.Off) {
-                            ScrubPreviewBubble(
-                                timeMs = previewTimeMs,
-                                thumbnail = if (m3.dragPreview == DragPreview.Thumbnail) thumbnail else null,
-                                aspect = ratio,
-                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
-                            )
-                        }
-                        if (isLive) {
-                            LiveBadgeRow(
-                                group = live?.channel?.group.orEmpty(),
-                                sourceIndex = live?.sourceIndex ?: 0,
-                                sourceCount = live?.channel?.urls?.size ?: 0,
-                            )
-                        }
-                    },
-                    bottomActions = {
-                        VideoBottomActions(
-                            backdrop = uiBackdrop,
-                            solid = solidButtons,
-                            volume = volume,
-                            onVolumeClick = {
-                                touch()
-                                volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
-                                showVolume = !showVolume
-                            },
-                            speed = if (isLive) null else speed,
-                            speedAnchor = speedAnchor,
-                            onSpeedClick = {
-                                touch()
-                                showSpeedMenu = !showSpeedMenu
-                            },
-                            landscape = isLandscape,
-                            onRotate = {
-                                touch()
-                                activity?.requestedOrientation = if (isLandscape) {
-                                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                } else {
-                                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                                }
-                            },
-                            leading = {
-                                if (shareUrl != null && !musicMode) {
-                                    Spacer(Modifier.width(8.dp))
-                                    PlayerIconButton(
-                                        solid = solidButtons,
-                                        onClick = {
-                                            touch()
-                                            showShareMenu = !showShareMenu
-                                        },
-                                        backdrop = uiBackdrop,
-                                        size = ButtonSize,
-                                        style = style,
-                                        modifier = Modifier.glassPopupAnchor(shareAnchor, cornerRadius = ButtonSize / 2, floating = true),
-                                    ) {
-                                        ShareButtonFace(shareTask, Modifier.glassPopupAnchorContent(shareAnchor))
-                                    }
-                                }
-                            },
-                            trailing = {
-                                if (pipSupported && showSurface) {
-                                    Spacer(Modifier.width(8.dp))
-                                    ControlButton(
-                                        solid = solidButtons,
-                                        icon = MiuixIcons.Symbol.SmallWindow,
-                                        description = stringResource(R.string.player_pip),
-                                        backdrop = uiBackdrop,
-                                        onClick = {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                activity?.enterPictureInPictureMode(pipParams(ratio, autoEnter = false))
-                                            }
-                                        },
-                                    )
-                                }
-                            },
-                        )
-                    },
-                    overlay = {
-                        VideoVolumePanel(showVolume, volume, uiBackdrop) {
-                            volume = it
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
-                        }
-                    },
-                )
-
-                gestureState.hud?.let { current ->
-                    GestureHudPill(
-                        hud = current,
-                        backdrop = uiBackdrop,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .windowInsetsPadding(WindowInsets.safeDrawing)
-                            .padding(top = 72.dp),
-                    )
-                }
-
-                if (showChannels && live != null) {
-                    LiveChannelPanel(
-                        session = live,
-                        onSelect = { index ->
-                            touch()
-                            switchNow(index, 0)
-                            showChannels = false
-                        },
-                        onNextSource = {
-                            val count = live.channel?.urls?.size ?: 0
-                            if (count > 1) switchNow(live.index, (live.sourceIndex + 1) % count)
-                        },
-                        onDismiss = { showChannels = false },
-                    )
-                }
-
-                GlassIconDropdownMenu(
-                    show = showShareMenu,
-                    onDismissRequest = { showShareMenu = false },
-                    anchor = shareAnchor,
-                    anchorContent = { ShareButtonFace(shareTask, Modifier) },
-                    entries = shareEntries,
-                    backdrop = uiBackdrop,
-                    visuals = popupVisuals,
-                    collapseOnSelection = true,
-                )
-                GlassIconDropdownMenu(
-                    show = showSpeedMenu,
-                    onDismissRequest = { showSpeedMenu = false },
-                    anchor = speedAnchor,
-                    anchorContent = {
-                        Text(
-                            text = playerSpeedLabel(speed),
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    },
-                    entries = speedEntries,
-                    backdrop = uiBackdrop,
-                    visuals = popupVisuals,
-                    collapseOnSelection = true,
-                )
-                VideoPlaylistMenu(
-                    show = showPlaylist,
-                    playlist = playlist,
-                    onDismissRequest = { showPlaylist = false },
-                    onSelect = { entry ->
-                        showPlaylist = false
-                        selectPlaylistEntry(entry)
-                    },
-                    anchor = playlistAnchor,
-                    backdrop = uiBackdrop,
-                    visuals = popupVisuals,
-                )
-                GlassIconDropdownMenu(
-                    show = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false },
-                    anchor = moreAnchor,
-                    anchorContent = {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(ButtonIconSize),
-                        )
-                    },
-                    entries = moreEntries,
-                    backdrop = uiBackdrop,
-                    visuals = popupVisuals,
-                    collapseOnSelection = false,
-                )
-                // Transparent: it only provides the popup host the glass dialogs render into.
-                // Only composed while a dialog is up (plus a short grace period for its exit animation): the
-                // Scaffold covers the whole screen and would otherwise swallow every touch meant for the player.
-                val anyDialog = showAudioTrackDialog || showChannelDialog || showAudioDelayDialog ||
-                    showSubtitleStyleDialog || showDanmakuDialog || showPrimaryTrackDialog || showSecondaryTrackDialog || showColorDialog || showCastSheet
-                var dialogHostAlive by remember { mutableStateOf(false) }
-                LaunchedEffect(anyDialog) {
-                    if (anyDialog) {
-                        dialogHostAlive = true
-                    } else {
-                        kotlinx.coroutines.delay(500)
-                        dialogHostAlive = false
-                    }
-                }
-                if (anyDialog || dialogHostAlive) ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
-                    ChoiceDialog(
-                        show = showAudioTrackDialog,
-                        onDismiss = { showAudioTrackDialog = false },
-                        backdrop = uiBackdrop,
-                        title = stringResource(R.string.audio_track),
-                        options = audioTracks.mapIndexed { n, option -> option.label(trackFallback, n + 1) },
-                        selectedIndex = audioTracks.indexOfFirst { it.selected },
-                        onSelect = { i ->
-                            audioTracks.getOrNull(i)?.let { option ->
-                                player.trackSelectionParameters = player.trackSelectionParameters
-                                    .buildUpon()
-                                    .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.index))
-                                    .build()
-                            }
-                            showAudioTrackDialog = false
-                        },
-                    )
-                    ChoiceDialog(
-                        show = showChannelDialog,
-                        onDismiss = { showChannelDialog = false },
-                        backdrop = uiBackdrop,
-                        title = stringResource(R.string.audio_channels),
-                        options = channelNames,
-                        selectedIndex = channelMode,
-                        onSelect = { mode ->
-                            channelMode = mode
-                            settingsPrefs.edit().putInt(PREF_CHANNEL_MODE, mode).apply()
-                            showChannelDialog = false
-                        },
-                    )
-                    OffsetAdjustDialog(
-                        show = showAudioDelayDialog,
-                        onDismiss = { showAudioDelayDialog = false },
-                        backdrop = uiBackdrop,
-                        title = stringResource(R.string.audio_delay),
-                        offsetMs = audioDelayMs,
-                        onOffsetChange = { audioDelayMs = it },
-                        steps = listOf(-100L, -50L, 50L, 100L),
-                        valueText = { "%+d ms".format(it) },
-                        stepText = { "%+d".format(it) },
-                    )
-                    SubtitleStyleDialog(
-                        show = showSubtitleStyleDialog,
-                        onDismiss = { showSubtitleStyleDialog = false },
-                        backdrop = uiBackdrop,
-                        style = subtitleStyle,
-                        onStyleChange = { updateSubtitleStyle(it) },
-                    )
-                    DanmakuSettingsDialog(
-                        show = showDanmakuDialog,
-                        onDismiss = { showDanmakuDialog = false },
-                        backdrop = uiBackdrop,
-                        settings = danmakuSettings,
-                        onChange = { updateDanmakuSettings(it) },
-                    )
-                    ChoiceDialog(
-                        show = showPrimaryTrackDialog,
-                        onDismiss = { showPrimaryTrackDialog = false },
-                        backdrop = uiBackdrop,
-                        title = stringResource(R.string.subtitle_primary_track),
-                        options = textTracks.mapIndexed { n, option -> option.label(subFallback, n + 1) },
-                        selectedIndex = primaryTrack,
-                        onSelect = { i ->
-                            // One track cannot be both: the old primary becomes the secondary.
-                            if (i == secondaryTrack) secondaryTrack = primaryTrack
-                            primaryTrack = i
-                            showPrimaryTrackDialog = false
-                        },
-                    )
-                    ChoiceDialog(
-                        show = showSecondaryTrackDialog,
-                        onDismiss = { showSecondaryTrackDialog = false },
-                        backdrop = uiBackdrop,
-                        title = stringResource(R.string.subtitle_secondary_track),
-                        options = textTracks.mapIndexed { n, option -> option.label(subFallback, n + 1) },
-                        selectedIndex = secondaryTrack,
-                        onSelect = { i ->
-                            if (i == primaryTrack) primaryTrack = secondaryTrack
-                            secondaryTrack = i
-                            showSecondaryTrackDialog = false
-                        },
-                    )
-                    CastSheet(
-                        show = showCastSheet,
-                        onDismiss = { showCastSheet = false },
-                        backdrop = uiBackdrop,
-                        player = player,
-                        uri = mediaUri,
-                        title = title,
-                    )
-                    ColorEqualizerDialog(
-                        show = showColorDialog,
-                        onDismiss = { showColorDialog = false },
-                        backdrop = uiBackdrop,
-                        color = videoColor,
-                        onColorChange = { videoColor = it },
-                        onCommit = {
-                            videoColor.save(settingsPrefs)
-                            player.applyVideoColor()
-                        },
-                    )
-                }
-            }
-            },
-        )
     }
 }
 

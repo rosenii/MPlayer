@@ -25,6 +25,8 @@ data class MediaEntry(
     val artwork: String? = null,
     /** When a picture was taken (ms; 0 = unknown). Only filled for pictures. */
     val dateTakenMs: Long = 0L,
+    /** Sidecar lyrics file next to an imported local media file (iOS); null when there is none. */
+    val lyricsPath: String? = null,
 )
 
 /** A folder of the media library as reported by MediaStore. */

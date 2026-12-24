@@ -34,8 +34,18 @@ data class PlayerItem(
     val metaKey: String? = null,
     /** Fetches the lyrics text of an online (plugin) song. */
     val pluginLyric: (suspend () -> String?)? = null,
+    /** Loads one page of the plugin's comments (getMusicComments); null when the song has none. */
+    val pluginComments: (suspend (page: Int) -> com.rosenii.player.network.CommentPage?)? = null,
+    /** Finds the plugin's artist page for a music-source song's artist; null for other songs. */
+    val pluginArtist: (suspend (name: String) -> com.rosenii.player.network.PluginSheet?)? = null,
     /** Set on a queued online song whose stream address is only asked for when it is played. */
     val resolve: (suspend () -> String)? = null,
     /** Resolves the same online song at another quality level ("low" / "standard" / "high" / "super" / "lossless"). */
     val resolveQuality: (suspend (level: String) -> PlayerItem?)? = null,
+    /** Android: a song from a bound music site / music source whose stream joins the network music cache. */
+    val networkMusic: Boolean = false,
+    /** Media3 custom cache key of the stream when the address alone is not a stable identity. */
+    val cacheKey: String? = null,
+    /** MIME type override for addresses that do not tell the engine what they are (HLS without `.m3u8`). */
+    val mimeType: String? = null,
 )

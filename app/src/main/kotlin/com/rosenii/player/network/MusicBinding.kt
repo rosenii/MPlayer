@@ -33,10 +33,10 @@ class MusicBindingStore(context: Context) {
  * music page's binding: [bound] are the sites picked in the bind sheet, [active] is the one whose categories fill
  * the row (switchable from the capsule's menu without opening the sheet again).
  */
-class DiscoverVideoBinding(context: Context, prefsName: String = "discover_video_binding") {
+class DiscoverVideoBinding(context: Context, prefsName: String = "discover_video_binding") : ShelfBinding {
     private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
-    fun bound(): Set<String> {
+    override fun bound(): Set<String> {
         val json = prefs.getString(KEY_BOUND, null) ?: return emptySet()
         return runCatching {
             val array = JSONArray(json)
@@ -44,9 +44,9 @@ class DiscoverVideoBinding(context: Context, prefsName: String = "discover_video
         }.getOrDefault(emptySet())
     }
 
-    fun active(): String? = prefs.getString(KEY_ACTIVE, null)?.takeIf { it.isNotBlank() }
+    override fun active(): String? = prefs.getString(KEY_ACTIVE, null)?.takeIf { it.isNotBlank() }
 
-    fun save(bound: Set<String>, active: String?) {
+    override fun save(bound: Set<String>, active: String?) {
         prefs.edit()
             .putString(KEY_BOUND, JSONArray(bound.toList()).toString())
             .putString(KEY_ACTIVE, active.orEmpty())

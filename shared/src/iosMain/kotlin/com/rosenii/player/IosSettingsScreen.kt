@@ -71,6 +71,7 @@ fun IosSettingsPage(
     onOpenGlassAppearance: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenDebug: () -> Unit,
+    onOpenCacheDownloads: () -> Unit,
     onClearLibrary: () -> Unit,
 ) {
     val misc = state.misc
@@ -90,6 +91,7 @@ fun IosSettingsPage(
             defaultAspect = state.playbackSettings.defaultAspect,
             defaultChannel = state.misc.defaultChannel,
             autoFetchSongMeta = state.misc.autoFetchSongMeta,
+            dragPreview = state.misc.dragPreview,
             searchQueueMode = state.misc.searchQueueMode,
             netMusicQuality = state.misc.netMusicQuality,
             netMusicCacheMb = state.misc.netMusicCacheMb,
@@ -105,6 +107,7 @@ fun IosSettingsPage(
                 autoPip = next.autoPip,
                 defaultChannel = next.defaultChannel,
                 autoFetchSongMeta = next.autoFetchSongMeta,
+                dragPreview = next.dragPreview,
                 searchQueueMode = next.searchQueueMode,
                 netMusicQuality = next.netMusicQuality,
                 netMusicCacheMb = next.netMusicCacheMb,
@@ -153,7 +156,7 @@ fun IosSettingsPage(
             state.updatePlaybackSettings(state.playbackSettings.copy(filterShortAudio = enabled))
         }
         // Not rendered on iOS (see IosSettingsCapabilities).
-        override fun onOpenCacheDownloads() = Unit
+        override fun onOpenCacheDownloads() = onOpenCacheDownloads()
         // Not rendered on iOS (see IosSettingsCapabilities).
         override fun onOpenAudioOutput() = Unit
         // Not rendered on iOS (see IosSettingsCapabilities).
@@ -249,7 +252,7 @@ fun IosSettingsPage(
  * opening an explanatory dialog.
  */
 val IosSettingsCapabilities = SettingsCapabilities(
-    homeKinds = listOf(LibraryKind.Music, LibraryKind.Videos, LibraryKind.Folders, LibraryKind.Aggregate),
+    homeKinds = listOf(LibraryKind.Music, LibraryKind.Videos, LibraryKind.Folders, LibraryKind.Images, LibraryKind.Aggregate, LibraryKind.Emby),
     renderMode = false,
     autoPip = false,
     gestureSettings = true,
@@ -257,11 +260,11 @@ val IosSettingsCapabilities = SettingsCapabilities(
     defaultChannel = true,
     filterShortAudio = true,
     musicEffects = false,
-    autoFetchSongMeta = false,
+    autoFetchSongMeta = true,
     musicSearchQueueMode = true,
     netMusicQuality = false,
-    netMusicCache = false,
-    cacheDownloads = false,
+    netMusicCache = true,
+    cacheDownloads = true,
     spiderPopup = false,
     customDns = false,
     privateSpace = true,

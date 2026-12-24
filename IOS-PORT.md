@@ -239,6 +239,30 @@
   增加 `CFBundleDocumentTypes`（Audio / Video）。
 - 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
 
+## 阶段 4 续：共享弹幕（2026-12-24）
+
+- `DanmakuItem`、`DanmakuSettings`、`DanmakuRegistry`、`DanmakuLoader` 移到 `commonMain`；XML/JSON 解析统一，
+  评论链接从播放回答注册在共享 `SourcePlatform.onPlayAnswer` 上，Android/iOS 都调用同一注册逻辑。
+- 弹幕拉取通过 `expect/actual fetchDanmakuText`：Android 走 OkHttp，iOS 走 `iosHttp`；设置改用 `KeyValueStore`。
+- `DanmakuOverlay` 改为共享 Compose Canvas + `TextMeasurer`（不再依赖 Android Paint），`DanmakuSettingsDialog` 也移到
+  commonMain；共享视频播放页直接在 VideoMore 菜单/会话中加载和显示弹幕，iOS 与 Android 都使用它。
+- Android 旧回退播放页仍保留旧的 Media3 位置提供回调；新共享页只传位置。
+- 拖动进度预览图见下一节。
+
+## 阶段 4 续：拖动进度预览图（2026-12-24）
+
+- `DragPreview`（关闭 / 仅时间 / 缩略图和时间）和读写移到 `commonMain`（沿用安卓原键 `m3_drag_preview`）；设置项从
+  Android 的 Media3 页移到共享设置的“播放”分组，两端和以后的 Windows 共用同一行。`Media3Settings` 不再保存该项。
+- `ScrubPreviewBubble`、`rememberScrubThumbnail` 移到 `commonMain`；平台只实现 `ScrubThumbnailSource` /
+  `ScrubThumbnailSession` 接口（取帧、尺寸、关闭），通过 `LocalScrubThumbnailSource` 注入，Windows 以后实现同一接口即可。
+- Android：`AndroidScrubThumbnailSource`（`shared/androidMain`）使用 `MediaMetadataRetriever`，支持 content/file、
+  android.resource 和普通 HTTP(S)；旧 `app/.../ScrubPreview.kt` 删除，Android 旧回退播放页也调用共享组件。
+- iOS：`IosScrubThumbnailSource`（`shared/iosMain`）经 `ScrubThumbnailBridge` 调到 Swift `NativeScrubThumbnails`
+  （`AVAssetImageGenerator`，返回 Base64 JPEG，由共享 `decodeArtwork` 解码）；`ContentView` 启动时注册桥。
+- 共享 `SharedVideoPlayerPage` 新增 `dragPreview` 和 `videoRatio` 参数，拖动时把预览气泡放在进度条上方；两端视频页
+  从各自的播放设置传入。缩略图只对本地文件和普通 HTTP(S) 链接生效，SMB / FTP / 需认证的来源只显示时间。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
 ## 阶段 4 续：订阅源聚合搜索（2026-12-24）
 
 - `SubscriptionSearch.kt` 从 `app` 移到 `commonMain`：分组搜索、去抖、分站点超时、全部/站点标签、分页加载、
@@ -254,3 +278,209 @@
   和 OpenList（`/api/fs/mkdir` / `/api/fs/put`）实现，SMB/FTP 仍不支持；iOS 新增文档选择器与 `IosRemoteUploads`
   （进度/失败重试/完成后刷新）并接入共享 `RemoteBrowserPage` 的「添加」菜单。
 - 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：iOS 自动获取封面与歌词（2026-12-24）
+
+- 匹配、评分、时段与尝试记录、缓存与大小限制移到共享 `SongMetaFetcher` / `SongMetaTried` / `SongMetaKeys`；Android
+  `FetchedSongMeta` 改为委托共享实现（OkHttp 下载和 Bitmap 重编码仍是 Android 部分）。
+- iOS 通过 `IosAppState.songMetaFetcher` 接入 `MusicFreeClient`、`iosHttp` 和 `iosSongMeta` 缓存；音乐页进入后若无本地
+  封面 / 歌词会自动搜索（1500ms 后开始，可在设置关闭），更多菜单增加“获取封面和歌词”，结果写入同一缓存并刷新封面
+  与歌词；iOS 设置页显示“自动获取歌曲封面与歌词”开关。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：歌单导入共享（2026-12-24）
+
+- `PlaylistImporter` 移到 `commonMain`：链接 / 分享文本 / 网易云和 QQ 歌单 API / Open Graph 解析、平台歌单歌曲与插件导入
+  回退共享；HTTP、音源列表、插件 `importSheet` 和默认名称由平台注入。Android 保留 `AndroidPlaylistImport` 薄包装。
+- 共享 `MusicFreeClient.importSheet` 和 `audioSiteKeyOf` / `isMusicAudioSiteKey` / `musicAudioSourceOf`；Android 的
+  `MusicPluginEngine` 改为调用这些共享函数。
+- iOS 新增 `IosPlaylistImport`（`iosHttp` 带最终地址、`MusicFreeClient`、当前启用的音源），歌单页显示“从URL导入”并把
+  导入的歌单保存到共享 `PlaylistStore`；歌单详情保留并播放音乐源歌曲（队列、下一首、移除），本地文件行为不变。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：iOS 音乐页下载（2026-12-24）
+
+- 共享 `AudioDownload`（安全文件名、按地址或 Content-Type 取扩展名、MIME），Android `SongDownloader` 改为使用它。
+- iOS 新增 `IosSongDownloader` 与 `MediaStorage.saveDownloaded`：下载当前网络歌曲写入 Documents/Media，重新扫描本地媒体库；
+  `iosHttp` 增加 `decodeText = false`，二进制下载不再解码正文；共享音乐页传入下载按钮和状态，完成/失败给出提示。
+- 只对当前已解析出 http(s) 地址的非本地歌曲显示下载；SMB / FTP 等 `lanRequest` 来源不提供下载。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：评论共享（2026-12-24）
+
+- `MusicCommentsSheet` 从 `app` 移到 `commonMain`：分页、加载/失败/空状态、评论行和分页触发共享；插件分页调用与日期格式
+  由平台传入，不再保留 Android 专属评论界面。
+- 新增共享 `RemoteImage` / `RemoteImageLoader`（评论头像等普通 URL 图片），Android 提供 `AndroidRemoteImageLoader`（复用
+  `EmbyCache` 与 HTTP），iOS 提供 `IosRemoteImageLoader`（`iosHttp` + 共享解码器）。
+- `MusicFreeClient.comments` 直接复用共享 `MusicFreeCatalog.comments`；`PlayerItem` 增加 `pluginComments`，iOS 音乐页的
+  音乐源歌曲显示评论按钮并打开同一个共享面板（歌单里的音乐源歌曲也带上评论加载器）。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：视频分享复制链接（2026-12-24）
+
+- 新增共享 `videoShareUrl`：只把公网 http(s) 链接作为可分享地址，本地文件、局域网/回环和内部流返回 null；Android 两个
+  视频页与 iOS 视频页共用。
+- iOS 视频页新增分享入口（查看共享 `GlassIconDropdownMenu`）：复制到 `UIPasteboard`、系统分享；下载仍待做。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：iOS Emby 设为首页（2026-12-24）
+
+- `IosSettingsCapabilities.homeKinds` 加入 `LibraryKind.Emby`；`IosEmbyPage` 增加 `embedded` / `bottomPadding`，复用共享
+  `EmbyBrowseScreen`（没有返回按钮，内容避开底栏）；首页渲染选中的 Emby 源，没有 Emby 源时提示“请先添加 Emby 源”。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：发现页底层共享（2026-12-24）
+
+- `PluginSheet`、`DiscoverCache`、`AudioSearch` / `MusicNetworkSearch` 移到 `commonMain`；Android 的 `MPlayerApp` 继续注入
+  `LocalMusicNetworkSearch`，封面用共享 `RemoteImage`。
+- 新增共享 `MusicCatalog` / `MusicCatalogApi` / `CatalogPage`：Android 的 `AndroidMusicCatalogApi` 委托现有
+  `MusicPluginEngine`（未改变安卓实现），iOS 的 `IosMusicCatalogApi` 复用共享 `MusicFreeClient`。发现页/H5 UI 后续批次再上移。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：发现页目录共享 API（2026-12-24）
+
+- `MusicCatalogApi` 补齐榜单、推荐歌单、标签、歌单/专辑/歌手歌曲、歌手查找和缓存；Android 的 `AndroidMusicCatalogApi` 继续
+  直接委托 `MusicPluginEngine`，没有复制逻辑。
+- iOS 的 `IosMusicCatalogApi` 通过共享 `MusicFreeClient` 调用 `MusicFreeCatalog`（本机 QuickJS 运行时），返回同样的
+  `PluginSheet` / `CatalogPage`；下一步发现页和歌手页上移后可直接使用。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：发现页收藏与绑定模型（2026-12-24）
+
+- `PluginSheet.toDiscoverFavorite` / `FavoriteItem.toPluginSheet` 移到 `commonMain`，改用共享 JSON 与音频站点键；Android 仍
+  调用同一函数。
+- `ShelfSource`（站点 / IPTV / 音乐源）和 `allShelfSources(subscriptions)` 移到 `commonMain`；Android 只保留按本地
+  `SubscriptionStore` 读取并调用的薄包装。为发现页 UI 与 iOS 接入继续做准备。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：榜单与歌手列表页共享（2026-12-24）
+
+- `DiscoverListScreen`（榜单/歌单/专辑/歌手的歌曲列表）和 `ArtistDirectoryScreen`（歌手库）移到 `commonMain`，歌曲/歌手数据经
+  共享 `MusicCatalog`，封面经共享 `RemoteImage`；`DiscoverBarSearch`、`ArtistCard` 一并共享。
+- 页面把平台相关部分改成参数：底栏（Android 注入 `DiscoverFloatingBar`）、返回键处理、Toast 消息、音源列表加载。
+  Android 已改为传入现有实现，未改变其界面与行为；iOS 路由接入留待下一步。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：发现主页共享与 iOS 接入（2026-12-24）
+
+- `DiscoverScreen` 移到 `commonMain`：音乐源加载、底栏、VOD/电台行和弹层作为槽/回调，封面统一用 `RemoteImage`，歌曲/歌手统一经
+  共享 `MusicCatalog`。Android 新增 `AndroidDiscoverScreen` 薄包装，继续注入原有 `rememberVodShelf`、`DiscoverFloatingBar`、
+  `SubscriptionStore` 加载和所有回调，界面与行为保持安卓原样。
+- iOS 新增 `Route.Discover` / `Route.DiscoverArtists` / `Route.DiscoverList`；`LocalMusicNetworkSearch` 由 `IosApp` 提供，
+  音乐源歌曲经 `IosAppState.audioSongTrack` 解析播放，`DiscoverListScreen` / `ArtistDirectoryScreen` / `DiscoverScreen` 共用
+  共享实现；iOS 暂时不显示 VOD/电台行与发现页悬浮底栏。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：补齐 iOS 发现页差异（2026-12-24）
+
+- `DiscoverFloatingBar` 移到 `commonMain`；`DiscoverBarHost` 由平台提供当前曲目（及歌词），Android 继续用 Media3 播放器与原有歌词，iOS 用 `PlayerController` 状态，共享栏负责布局/按钮/搜索框/歌词行。
+- `DiscoverVodShelf` 与 `MusicBindSheet` 移到 `commonMain`；`ShelfBinding`、`SourcePlatform`、订阅来源由平台注入，Android 保持原 `DiscoverVideoBinding`、`AndroidSourcePlatform` 与 `SubscriptionStore`，iOS 使用 `IosShelfBinding`、`IosSourcePlatform` 和 `state.network.subscriptions`。
+- iOS 的发现页接上共享悬浮栏、VOD/电台行、绑定弹窗和频道/歌曲回调；Java/Android 依赖已从 commonMain 移除，Android 编译通过；iOS 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：iOS 音乐页歌手入口（2026-12-24）
+
+- `PlayerItem` 增加 `pluginArtist`（按歌手名打开插件的歌手页）；iOS 音乐页点击歌手名调用共享 `MusicCatalog.artistSheet`，再用共享
+  `Route.DiscoverList` 打开歌手作品页；歌单/搜索/收藏来源的歌曲都带上该回调。
+- 已验证 Android 目标编译；iOS 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：视频手势与默认画幅修复（2026-12-24）
+
+- Android 视频页恢复中心垂直滑动切换：有视频播放列表时切列表相邻项，否则切控制器队列上一项/下一项；直播按频道切换并等待
+  曲目/频道切换完成；共享手势 HUD 的位置提示同步使用列表/队列位置。
+- 共享视频页恢复 Android 默认画幅规则：宽视频只在横屏、竖屏视频只在竖屏套用设置中的默认比例（填充/裁剪/原比例），其余
+  保持原比例；可用于手动选择画幅（手动选择后不再被默认值覆盖）。Android 计算视频比例时计入选中视频轨的像素宽高比。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：图像和写真共享与 iOS Photos（2026-12-24，iOS 未编译）
+
+- `ImagesView`（图片分组/排序/列数）、`ImageViewer`（全屏查看器、缩放/双击/滑动、缩略图组件 `ImageThumb`）、`ImagesScreen` 移到 `commonMain`；Android 保留薄包装 `AndroidImagesScreen`（图片权限请求与本地化日期格式），旧 `app/.../ImagesScreen.kt`、`ImagesView.kt`、`ImageViewer.kt` 删除。
+- 新增共享 `MediaImageLoader` / `LocalMediaImageLoader`：Android 用 `AndroidMediaImageLoader`（MediaStore、Media3 数据源，支持 content/file/http(s)/SMB/FTP 与来源凭据），iOS 用 `IosMediaImageLoader`（Photos 资源、本地文件、普通 HTTP(S)）。图片查看器与网格的缓存/加载状态共用。
+- iOS 新增 `IosPhotos`：读取 Photos 权限、列出图片（标题取原始文件名，`ph://<localIdentifier>` 作为地址）、删除（系统确认）。图片页接入 `Route.Images` / `Route.ImageViewer`、浏览页入口、`Images` 设为应用首页；设置 `IosSettingsCapabilities.homeKinds` 加入 Images。
+- iOS 隐私空间：新增 `ios_hidden_photos_v1` 保存应用内隐藏的图片，长按管理弹窗可隐藏/取消隐藏，隐私空间页列出并打开隐藏图片。iOS 不能重命名 Photos 资源，管理弹窗隐藏重命名输入框。
+- 远程目录图片：iOS 的 WebDAV/OpenList 远程浏览页接入共享 `ImageThumb` 与查看器（HTTP(S) 图片）；SMB/FTP 图片暂不在 iOS 查看（依赖来源流，后续可接）。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。`project.yml` 增加 `NSPhotoLibraryUsageDescription` / `NSPhotoLibraryAddUsageDescription`。
+
+## 阶段 4 续：下载与缓存接口及 iOS 实现（2026-12-24，iOS 未编译）
+
+- 共享模型与接口 `commonMain/network/DownloadModels.kt`：`VideoDownloads` / `VideoDownloadTask` / `VideoDownloadState`、`MusicCache` / `CachedMusicSong`、`MUSIC_CACHE_OPTIONS_MB`；`commonMain/ui/DownloadLocals.kt` 提供 `LocalVideoDownloads` / `LocalMusicCache`。
+- `CacheDownloadsScreen` 从 `app` 移到 `commonMain`：下载/缓存两页、搜索、排序、编辑歌名/歌手、删除确认共用；Android 用 `AndroidCacheDownloadsScreen` 包装并注入原 `VideoDownloader` / `NetworkMusicCache` 适配器，行为不变。
+- iOS：`IosVideoDownloads`（增量状态、持久化任务、Documents/Downloads/MPlayer；直接文件与不加密 HLS；加密 HLS 暂不支持）接入视频分享菜单下载与“缓存和下载”页；`IosMusicCache`（应用缓存目录，全文件缓存、限制 `net_music_cache_mb`、LRU 淘汰、封面/标题编辑）接入设置页缓存开关/清理与“缓存和下载”页。iOS 音乐源歌曲解析时优先使用完整缓存，未命中时后台缓存（音乐源插件歌曲；站点歌曲暂不缓存）。
+- iOS 设置页启用 `netMusicCache` / `cacheDownloads` 两项并新增 `Route.CacheDownloads` 入口；`onOpenCacheDownloads` 从设置页开到该路由。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：iOS 音乐页投屏与订阅源管理（2026-12-24，iOS 未编译）
+
+- 新增 `IosMusicCast`：音乐页“更多”菜单的选择设备（复用共享 `SharedCastSheet`）、DLNA 发送、播放/暂停、拖动、切歌跟随与停止回到本机；复用 `IosCast` 的直连/中继/不支持判断与 `IosCastSession`。音乐页显示“正在 X 播放”，播放/进度/倍速之外的传输按钮与渲染器同步（切歌时把下一首也发给渲染器）。
+- iOS 订阅源长按站点/IPTV 改为共享 `ManageDialog`：可收藏/取消收藏、停用（写入订阅的 disabledSites / disabledLives），替代原先直接打开订阅编辑。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：D14 媒体库模型统一（2026-12-24，iOS 未编译）
+
+- iOS 扫描器 `MediaStorage.scan` 不再输出旧的 `LocalMedia`，直接输出共享 `MediaEntry`（标题、艺人/专辑、时长、大小、文件夹路径/名、封面歌词旁挂路径）；新增共享 `MediaEntry.lyricsPath` 字段（Android 不使用，保持 null）。
+- `IosAppState` 的 `library` / `privateMedia`、播放/队列/收藏、删除/重命名/全部删除、历史与收藏页面适配全部改用 `MediaEntry`；新增 `MediaEntry.toIosTrack()`。iOS 列表组件（`IosMediaRow`、`mediaSummary`）、删除确认弹层和播放页也改用 `MediaEntry`。
+- 删除旧的 `LocalMedia` 模型，扫描器仍留在 iOS 侧（文件系统 + AVAsset 探测），上层与 Android 共用 `MediaEntry` / `MediaLibrary`。收藏和歌单本来就是共享 `FavoritesStore` / `PlaylistStore`，iOS `IosCollections` 只保留旧数据迁移与“本地文件按文件名标识”的目标转换适配。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：下载核心共享（2026-12-24，iOS 未编译）
+
+- 新增 `commonMain/network/VideoDownloadHelpers.kt`：`VideoDownloadNaming`（扩展名、MIME、安全文件名、HLS 判断）、`HlsPlaylistParser`（主播放列表最高带宽、媒体播放列表分段/init map/密钥/直播）、`MusicCacheKeys.songKey`。
+- Android `VideoDownloader` 和 iOS `IosVideoDownloads` 改为共用同一份 HLS 解析和命名规则；iOS 音乐缓存的键改用共享的 `源/歌曲/音质` 格式（与此前写入的 iOS 缓存键不同，旧 iOS 缓存文件可手动清理）。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：iOS 加密 HLS 下载（2026-12-24，iOS 未编译）
+
+- 新增 Kotlin `HlsCryptoBridge` / `HlsCrypto`（`iosMain`）与 Swift `NativeHlsCrypto`（CommonCrypto AES-128-CBC/PKCS7），`ContentView` 启动时注册；iOS `IosVideoDownloads` 的 HLS 分段按 `#EXT-X-KEY` 的密钥地址与显式 IV / 媒体序号 IV 解密。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：D4 网络页状态与操作合并（2026-12-24，iOS 未编译）
+
+- 新增共享 `NetworkPageState` / `NetworkPagePlatform`：网络源配置与连接检查、订阅导入/加载/删除/启停、站点与 IPTV 健康状态、统一选择键、隐藏无效源/站点分组/隐藏非媒体文件、聚合菜单、刷新均由 commonMain 的状态类负责。
+- Android 使用 `AndroidNetworkPagePlatform` 适配原有 `NetworkSourceStore` / `SubscriptionStore` / `SourceHealth` / `NetworkAuthRegistry` 与设置文件；iOS 使用 `IosNetworkPagePlatform` 适配 `IosNetworkStore` 与共享 `SubscriptionController`。旧 Android `NetworkPageState` 与 iOS 页面内重复的状态逻辑删除，主壳顶栏、更多/添加菜单、网络页和弹层共用一份状态。
+- `SubscriptionController` 增加外部仓库/加载器（Android 保存自己的文件与键）、按需初始加载、加载/导入回调、批量停用；选择键统一为 `source` / `subscription` / `site:` / `live:` 前缀，站点 IPTV 健康映射仍按订阅/切换键。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：D1 应用壳基础状态共享（2026-12-24，iOS 未编译）
+
+- 新增共享 `AppRouteStack`（导航栈操作）、`KeepPagesBelowTransition`、`ShellSearchState`（搜索浮层状态）、`AppPreferences`（主题/布局/自定义首页/Emby 首页源，沿用现有键名）和 `rememberThemeController`。
+- Android `MPlayerApp` / `MainShell` 与 iOS `IosApp` / `IosAppState` 共用导航栈、搜索状态、主题控制器和这些全局偏好；删除两端重复的导航跳转、搜索状态、主题控制器和偏好读写。Android 主题模式现在也持久化到共享键 `theme_mode`。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。D1 剩余全局媒体/播放/收藏状态持有与根装配。
+
+## 阶段 4 续：D1 共享媒体库控制器（2026-12-24，iOS 未编译）
+
+- 新增共享 `MediaLibraryController` 与 `List<MediaEntry>.toMediaLibrary()`：首帧延迟、后台扫描、generation 刷新、过滤短音频、loading 状态、清空统一在 commonMain；平台仅注入扫描器。
+- Android `app/.../library/MediaLibrary.kt` 删除本地控制器，使用共享控制器与原有 MediaStore 扫描器；iOS `IosAppState` 使用共享控制器（`MediaStorage.scan` 作为扫描器），`IosApp` 通过 `LaunchedEffect` 触发加载，首页/浏览/媒体库页显示加载状态。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：D1 全局状态与根装配（2026-12-24，iOS 未编译）
+
+- 新增共享 `AppCollectionsState`（收藏 `FavoritesStore` + 歌单 `PlaylistStore` 的统一操作，存储键和文件不变）；iOS `IosCollections` 删除，改为 `createIosCollections` 迁移工厂 + 本地文件名适配扩展，Android `MPlayerApp` 与 iOS `AppRootState` 都持有同一个共享状态类。
+- 新增共享 `AppHistoryState`：Android 的单一 `PlaybackHistory` 与 iOS 的本地文件（原名 `LocalRecents`，现为共享 `localHistory` 工厂）、播放流地址、VOD 续播三库由同一个状态持有；提供统一的 `recordPosition` / `recordListen` / `positionFor` / `clear` 等操作并保留 iOS 原有存储键。iOS `IosAppState` 的 `localRecents` / `streamHistory` / `vodHistory` / `recents` 删除，界面改为读共享历史状态。
+- 新增共享 `AppPlaybackState`：绑定各端的 `PlayerController`（Android 为 `PlaybackService` 的控制器，iOS 为应用控制器），统一提供播放队列、当前曲目、`NowPlaying` 快照与历史回调；`PlayerController` 的有效收听改为两端共用的墙钟统计（跳进度不计有效收听，视频不计数，循环重新计数）。Android `MPlayerApp` 删除直接监听 Media3 播放器的重复历史记录逻辑，改由共享控制器回调记录。
+- 新增共享 `AppRootState`（偏好、导航栈、媒体库控制器、收藏、历史、播放状态）与 `SharedAppRouteHost`（根 Box、miuix-nav `NavDisplay`、通用转场和根浮层），Android `MPlayerApp` 与 iOS `IosApp` 都改用共享根装配，只注入各自路由与浮层。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：安卓控制器直读推进：队列项语义与底部/悬浮栏（2026-12-24）
+
+- `PlayerItem` / `PlayerMedia` 增加 `networkMusic`、`cacheKey`、`mimeType`。`ControllerPlayer` 在把 MediaItem 转成 PlayerItem 时保留网络音乐缓存键、MIME 和网络歌曲标记，`Media3PlayerEngine` 建 MediaItem 时重新应用，避免控制器接管队列后网络音乐缓存与 HLS 识别失效。
+- `Media3PlayerEngine` 在加载新条目时重置视频轨禁用状态；`PlayerController` 增加 `videoTrackDisabled` 与 `updateCurrentArtwork`，`ControllerPlayer` 从 ExoPlayer 的轨选择/元数据回调同步当前封面，供底部播放态与历史记录使用。
+- Android `MPlayerApp` 的底部 `NowPlaying` 与 `AndroidDiscoverBarHost` 改为直接读共享 `PlayerController`；视频页保持直读。音乐播放页与根状态的其余播放操作仍走 Media3 适配层，后续继续迁移。
+- 验证边界：共享 Android 目标与 Android 应用已编译；真机和 iOS 未验证。
+
+## 阶段 4 续：安卓删除 MediaController 适配层（2026-12-24）
+
+- `MPlayerApp` 的播放启动、队列追加/下一首、搜索点播、收藏/歌单入队、直播重试、Emby 进度上报、视频退出清理等都改为操作 `AndroidPlayback.controller`（`PlayerController`）；新增 `androidPlaybackItem` 构造带网络缓存键/MIME/网络歌曲标记/视频提示的 `PlayerItem`，直播条目带 `LiveSession`。
+- `AndroidPlayback` 暴露同一进程的 `PlayerController`、会话 `Player`（`ControllerPlayer`）与 `AndroidPlayerCommands`；`PlaybackService` 创建会话时调用 `addSession` 并暴露命令，应用用 `startService` 启动服务，不再建立 MediaController 连接；`Media3Commands` 扩展改为直接调用服务命令。删除 `PlayerConnection.kt`（MediaController 连接与 Media3 队列辅助）。
+- 播放页暂时仍使用同进程的会话 `Player`（`ControllerPlayer`）读取 Media3 状态/操作 Surface；控制器仍是队列、播放状态和历史记录的唯一来源。下一步可将播放页内部状态读取也改为 `PlayerController`。
+- 验证边界：共享 Android 目标与 Android 应用已编译；真机未验证（尤其服务启动、通知媒体会话与后台播放需真机回归）。
+
+## 阶段 4 续：安卓播放页迁到共享控制器（2026-12-24）
+
+- `PlayerScreen` 的 `PlayerContent` 增加 `PlayerController`：音乐页的播放/缓冲/进度/时长/倍速/播放模式/队列/当前曲目状态从控制器读取；播放/暂停、拖动、上一首/下一首、队列点击/移动/删除、倍速、播放模式、睡眠定时、投屏控制及音乐菜单动作直接作用于控制器。新增 `readQueue(PlayerController)`。
+- 视频页继续使用共享 `SharedVideoPlayerPage` 直接读控制器；会话 `Player`（`ControllerPlayer`）只保留作 Media3 Surface、视频/音频轨道选择和媒体信息/命令桥，不再作为界面状态来源。Android 编译通过；真机未验证。
+
+## 阶段 4 续：收尾清理、共享核心单测与 iOS 补齐（2026-12-24）
+
+- Android `PlayerScreen` 删除旧视频回退布局；删除 `SleepTimer.kt`、`readQueue(Player)` 旧重载、MediaSession 自定义命令与 `onAddMediaItems` 兼容回调；`Media3Commands` 改为直接调用 `AndroidPlayback.commands` 的顶层函数，`CastSheet` 改用控制器；`AndroidVideoPlayerScreen` 的视频轨/画幅/听视频状态改读控制器，Media3 `Player` 只保留 Surface 与轨道选择桥。
+- 新增 `app/src/test/kotlin/com/rosenii/player/SharedCoreTest.kt`：覆盖队列规则、历史三库/收听计数、收藏歌单改名删除、控制器队列/播放模式、Emby 缓存编解码；CI Android job 运行 `:app:testDebugUnitTest`。
+- iOS：新增共享 `EmbyCacheCodec` 与 `IosBrowseDisk`，`IosBrowseCache` 的 Emby/VOD 浏览结果写入 `Caches/emby_pages` 并可在重启后读回；`IosProScreen` 改用共享微信赞赏二维码图片；CI iOS job 增加 `xcodegen` + `xcodebuild` 模拟器构建，真正编译 Swift app。
+- 验证边界：Android 编译与本地单测通过；iOS Kotlin/Swift 未在 macOS 本地编译，需 CI/真机验证。

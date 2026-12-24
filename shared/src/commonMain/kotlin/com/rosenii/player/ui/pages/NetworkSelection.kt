@@ -11,6 +11,17 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 /** Avoid using list positions: a refresh can reorder channels while a selection is open. */
 data class NetworkKey(val id: Long, val child: String? = null)
 
+/** Selection key parts: sources, subscriptions and the site / IPTV cards of a subscription are told apart by prefix. */
+const val NETWORK_KEY_SOURCE = "source"
+const val NETWORK_KEY_SUBSCRIPTION = "subscription"
+const val NETWORK_KEY_SITE_PREFIX = "site:"
+const val NETWORK_KEY_LIVE_PREFIX = "live:"
+
+fun networkSourceKey(id: Long) = NetworkKey(id, NETWORK_KEY_SOURCE)
+fun networkSubscriptionKey(id: Long) = NetworkKey(id, NETWORK_KEY_SUBSCRIPTION)
+fun networkSiteKey(entry: VodSiteEntry) = NetworkKey(entry.subscriptionId, NETWORK_KEY_SITE_PREFIX + entry.site.toggleId)
+fun networkLiveKey(entry: VodLiveEntry) = NetworkKey(entry.subscriptionId, NETWORK_KEY_LIVE_PREFIX + entry.live.toggleId)
+
 class NetworkSelection {
     var active by mutableStateOf(false)
         private set
@@ -27,12 +38,17 @@ class NetworkSelection {
 }
 
 fun SubscriptionController.visibleKeys(sourceIds: List<Long>): Set<NetworkKey> = buildSet {
-    if (tab == 0) sourceIds.forEach { add(NetworkKey(it)) }
+    if (tab == 0) sourceIds.forEach { add(networkSourceKey(it)) }
     else for (entry in entries) {
-        if (subTab == 2) { add(NetworkKey(entry.id)); continue }
+        if (subTab == 2) { add(networkSubscriptionKey(entry.id)); continue }
         if (!entry.enabled) continue
-        if (subTab == 0) entry.sites.filterNot { it.toggleId in entry.disabledSites || !visible(NetworkKey(entry.id, it.toggleId), false) }.forEach { add(NetworkKey(entry.id, it.toggleId)) }
-        else entry.lives.filterNot { it.toggleId in entry.disabledLives || !visible(NetworkKey(entry.id, it.toggleId), true) }.forEach { add(NetworkKey(entry.id, it.toggleId)) }
+        if (subTab == 0) {
+            entry.sites.filterNot { it.toggleId in entry.disabledSites || !visible(NetworkKey(entry.id, it.toggleId), false) }
+                .forEach { add(NetworkKey(entry.id, NETWORK_KEY_SITE_PREFIX + it.toggleId)) }
+        } else {
+            entry.lives.filterNot { it.toggleId in entry.disabledLives || !visible(NetworkKey(entry.id, it.toggleId), true) }
+                .forEach { add(NetworkKey(entry.id, NETWORK_KEY_LIVE_PREFIX + it.toggleId)) }
+        }
     }
 }
 

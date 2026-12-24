@@ -4,11 +4,15 @@ import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
 import com.rosenii.player.player.SkipRules
 import com.rosenii.player.player.PlaybackModes
 import com.rosenii.player.player.VideoPlayMode
+import com.rosenii.player.player.DanmakuSettings
+import com.rosenii.player.player.DragPreview
 import com.rosenii.player.player.PREF_CHANNEL_MODE
 import androidx.compose.foundation.layout.width
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.icon.symbol.ScreenCasting
 import com.rosenii.player.ui.MAX_LYRICS_FILE_BYTES
+import com.rosenii.player.ui.LocalVideoDownloads
+import com.rosenii.player.network.VideoDownloadState
 import com.rosenii.player.ui.ControlButton
 import com.rosenii.player.ui.VideoTitleRow
 import com.rosenii.player.ui.VideoTopActions
@@ -91,8 +95,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rosenii.player.library.LocalMedia
+import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaStorage
+import com.rosenii.player.network.SongMetaKeys
+import com.rosenii.player.network.SongMetaReason
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.AppGlass
@@ -121,6 +127,7 @@ import com.rosenii.player.ui.icon
 import com.rosenii.player.ui.label
 import com.rosenii.player.ui.musicMoreEntries
 import com.rosenii.player.ui.playerMenuLabels
+import com.rosenii.player.ui.playerMenuIcon
 import com.rosenii.player.ui.playerSpeedLabel
 import com.rosenii.player.ui.sleepTimerEntries
 import com.rosenii.player.ui.sleepTimerItem
@@ -130,6 +137,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Timer
 import com.rosenii.player.ui.LyricLine
 import com.rosenii.player.ui.LyricsState
 import com.rosenii.player.ui.MusicPlayerScreen
+import com.rosenii.player.ui.MusicCommentsSheet
 import com.rosenii.player.ui.PlayMode
 import com.rosenii.player.ui.QueueEntry
 import com.rosenii.player.ui.decodeArtwork
@@ -143,18 +151,28 @@ import com.rosenii.player.ui.SharedVideoControls
 import com.rosenii.player.ui.SharedVideoPlayerScene
 import com.rosenii.player.ui.PlayerPageController
 import com.rosenii.player.ui.SharedVideoPlayerPage
+import com.rosenii.player.ui.videoShareUrl
 import com.rosenii.player.ui.TimedText
 import com.rosenii.player.ui.parseLyrics
 import com.rosenii.player.ui.firstLyrics
 import com.rosenii.player.ui.TimedTextLine
 import com.rosenii.player.ui.effect.BgEffectBackground
 import com.rosenii.player.ui.formatDuration
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import platform.UIKit.UIApplication
+import platform.UIKit.UIPasteboard
+import platform.Foundation.NSDate
+import platform.Foundation.NSDateFormatter
+import platform.Foundation.NSDateFormatterMediumStyle
+import platform.Foundation.NSDateFormatterNoStyle
+import platform.Foundation.dateWithTimeIntervalSince1970
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -171,6 +189,7 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Music1
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -219,6 +238,7 @@ private fun playModeLabel(mode: QueueMode): String = stringResource(
 fun IosPlayerScreen(
     state: IosAppState,
     onBack: () -> Unit,
+    onOpenArtist: ((com.rosenii.player.network.PluginSheet) -> Unit)? = null,
 ) {
     val playback = state.playback
     val track = playback.currentTrack
@@ -230,6 +250,7 @@ fun IosPlayerScreen(
     var showMode by remember { mutableStateOf(false) }
     var showLyricsOffset by remember { mutableStateOf(false) }
     var showAudioTrack by remember(track?.id) { mutableStateOf(false) }
+    var showMusicCast by remember { mutableStateOf(false) }
     var showSubtitleTrack by remember(track?.id) { mutableStateOf(false) }
     var showSecondaryTrack by remember(track?.id) { mutableStateOf(false) }
     var showSubtitleDelay by remember(track?.id) { mutableStateOf(false) }
@@ -278,8 +299,8 @@ fun IosPlayerScreen(
     val local = remember(track.localFileName, state.library, state.privateMedia) {
         track.localFileName?.let { name -> (state.library + state.privateMedia).firstOrNull { it.fileName == name } }
     }
-    val artwork = remember(local?.path, local?.sizeBytes) {
-        local?.path?.let { MediaStorage.artwork(it) }
+    val artwork = remember(local?.uri, local?.sizeBytes) {
+        local?.uri?.let { MediaStorage.artwork(it) }
     }
     val timedLines = remember(local?.lyricsPath, local?.sizeBytes) {
         local?.lyricsPath?.let { path ->
@@ -288,20 +309,26 @@ fun IosPlayerScreen(
     }
     // Same order and parser as Android: the .lrc next to the file, then the lyrics in its tags.
     // .srt / .vtt sidecars are subtitles and stay with TimedText.
-    val songLyrics by produceState<LyricsState.Ready?>(null, local?.path, local?.lyricsPath, local?.sizeBytes) {
+    val songLyrics by produceState<LyricsState.Ready?>(null, local?.uri, local?.lyricsPath, local?.sizeBytes) {
         value = null
         val file = local ?: return@produceState
         value = withContext(Dispatchers.Default) {
             firstLyrics(
                 { file.lyricsPath?.takeIf { it.endsWith(".lrc", ignoreCase = true) }?.let { MediaStorage.readText(it, MAX_LYRICS_FILE_BYTES) } },
-                { readIosEmbeddedLyrics(file.path) },
+                { readIosEmbeddedLyrics(file.uri) },
             )
         }
     }
 
+    val musicLayout = !track.isVideo || state.audioOnly
+    // Lyrics / cover fetched for a local song or a VOD site's song (shared with Android); plugin songs keep their
+    // own metaKey and pluginLyric.
+    val metaKey = track.metaKey ?: track.localPath?.let { SongMetaKeys.local(track.url) }
+    val metaVersion = state.songMetaVersion
+
     var onlineLyrics by remember(track.id) { mutableStateOf<LyricsState?>(null) }
-    LaunchedEffect(track.id) {
-        val key = track.metaKey
+    LaunchedEffect(track.id, metaKey, metaVersion) {
+        val key = metaKey
         val load = track.pluginLyric
         if (key == null && load == null) return@LaunchedEffect
         onlineLyrics = LyricsState.Loading
@@ -315,23 +342,112 @@ fun IosPlayerScreen(
         }
     }
 
+    val metaRunningText = stringResource(Res.string.music_fetch_meta_running)
+    val metaHaveText = stringResource(Res.string.music_fetch_meta_have)
+    val metaScope = rememberCoroutineScope()
+    val castScope = rememberCoroutineScope()
+    var metaFetching by remember(track.id) { mutableStateOf(false) }
+    var metaAsked by remember(track.id) { mutableStateOf(false) }
+    val startMetaFetch: (Boolean) -> Unit = startFetch@{ auto ->
+        val key = metaKey ?: return@startFetch
+        if (metaFetching) {
+            if (!auto) state.toast = IosToast(metaRunningText)
+            return@startFetch
+        }
+        val needLyricsNow = track.pluginLyric == null && songLyrics == null && timedLines.isEmpty() && iosSongMeta.readLyrics(key) == null
+        val needCoverNow = artwork == null && track.artworkUrl == null && iosSongMeta.readCover(key) == null
+        if (!needLyricsNow && !needCoverNow) {
+            if (!auto) state.toast = IosToast(metaHaveText)
+            return@startFetch
+        }
+        metaFetching = true
+        metaAsked = !auto
+        metaScope.launch {
+            val outcome = try {
+                state.songMetaFetcher.fetch(
+                    key = key,
+                    title = local?.title ?: track.title,
+                    artist = local?.artist ?: track.artist,
+                    durationMs = local?.durationMs ?: track.durationMs,
+                    needLyrics = needLyricsNow,
+                    needCover = needCoverNow,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } finally {
+                metaFetching = false
+            }
+            if (outcome != null && outcome.reason != SongMetaReason.NoSource) {
+                state.songMetaFetcher.markTried(key)
+            }
+            if (metaAsked) {
+                metaAsked = false
+                val message = if (outcome == null) {
+                    getString(Res.string.music_fetch_meta_none)
+                } else {
+                    val matched = outcome.matched.orEmpty()
+                    when (outcome.reason) {
+                        SongMetaReason.NotFound -> getString(Res.string.music_fetch_meta_none)
+                        SongMetaReason.NoSource -> getString(Res.string.music_fetch_meta_no_source)
+                        SongMetaReason.Ok -> when {
+                            outcome.lyrics && outcome.cover -> getString(Res.string.music_fetch_meta_done_both, matched)
+                            outcome.lyrics -> getString(Res.string.music_fetch_meta_done_lyrics, matched)
+                            else -> getString(Res.string.music_fetch_meta_done_cover, matched)
+                        }
+                    }
+                }
+                state.toast = IosToast(message)
+            }
+        }
+    }
+
+    LaunchedEffect(track.id, metaKey, metaVersion, musicLayout, state.misc.autoFetchSongMeta, songLyrics, artwork) {
+        val key = metaKey
+        if (!musicLayout || key == null || !state.misc.autoFetchSongMeta || metaFetching) return@LaunchedEffect
+        // Skipping through songs cancels this before anything is searched.
+        delay(1500)
+        if (metaFetching) return@LaunchedEffect
+        if (state.songMetaFetcher.shouldAutoTry(key)) startMetaFetch(true)
+    }
+
     DisposableEffect(track.id, state.playbackSettings.keepScreenOn, state.audioOnly, IosCastSession.relaying) {
         // A renderer fetching from this phone needs it awake: a locked phone suspends the app.
         val keepOn = IosCastSession.relaying || (track.isVideo && !state.audioOnly && state.playbackSettings.keepScreenOn)
         UIApplication.sharedApplication.idleTimerDisabled = keepOn
         onDispose { UIApplication.sharedApplication.idleTimerDisabled = IosCastSession.relaying }
     }
-
-    val musicLayout = !track.isVideo || state.audioOnly
     if (!musicLayout) {
         IosSharedVideoPage(state, track, local, onBack)
         return
     }
     Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
     if (musicLayout) {
+        val artistClick: (() -> Unit)? = track.pluginArtist?.let { loader ->
+            val name = track.artist
+            if (name.isNullOrBlank() || onOpenArtist == null) {
+                null
+            } else {
+                {
+                    metaScope.launch {
+                        val sheet = try {
+                            loader(name)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (sheet != null) onOpenArtist(sheet)
+                    }
+                }
+            }
+        }
         IosMusicPlayerContent(
             state = state,
             track = track,
+            metaKey = metaKey,
+            onArtistClick = artistClick,
             artwork = artwork,
             timedLines = timedLines,
             songLyrics = songLyrics,
@@ -470,7 +586,26 @@ fun IosPlayerScreen(
                 labels,
                 MusicMoreMenu(
                     info = MenuLink { showMore = false; showInfo = true },
+                    fetchMeta = if (metaKey != null) MenuLink { showMore = false; startMetaFetch(false) } else null,
                     addToPlaylist = addToPlaylist,
+                    cast = DropdownItem(
+                        text = stringResource(Res.string.music_cast),
+                        summary = IosMusicCast.device?.name,
+                        icon = playerMenuIcon(MiuixIcons.Symbol.ScreenCasting),
+                        onClick = {
+                            showMore = false
+                            if (IosMusicCast.device != null) {
+                                castScope.launch {
+                                    val resumeAt = IosMusicCast.positionMs
+                                    IosMusicCast.stop()
+                                    if (resumeAt > 0L) playback.seekToMs(resumeAt)
+                                    playback.play()
+                                }
+                            } else {
+                                showMusicCast = true
+                            }
+                        },
+                    ),
                     sleep = sleepTimerItem(labels, sleepMenu, sleepSummary),
                     lyricsOffset = MenuLink { showMore = false; showLyricsOffset = true },
                     listenOnly = if (track.isVideo) listenOnly else null,
@@ -813,7 +948,7 @@ fun IosPlayerScreen(
                 album = track.album ?: stringResource(Res.string.ios_no_metadata),
                 duration = formatDuration(if (playback.durationMs > 0L) playback.durationMs else track.durationMs),
                 source = if (local != null) {
-                    local.folder.ifEmpty { local.folderName }
+                    local.folderPath.ifEmpty { local.folderName }
                 } else {
                     stringResource(Res.string.ios_stream_title)
                 },
@@ -828,6 +963,9 @@ fun IosPlayerScreen(
         backdrop = backdrop,
         onDismiss = { showPlaylistPicker = false },
     )
+    if (musicLayout) {
+        IosMusicCastSheet(state, track, showMusicCast) { showMusicCast = false }
+    }
 }
 
 
@@ -1218,7 +1356,7 @@ private fun IosVideoPlayerContent(
 private fun IosSharedVideoPage(
     state: IosAppState,
     track: PlayerItem,
-    local: LocalMedia?,
+    local: MediaEntry?,
     onBack: () -> Unit,
 ) {
     val playback = state.playback
@@ -1241,6 +1379,12 @@ private fun IosSharedVideoPage(
     var showQueue by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showCast by remember { mutableStateOf(false) }
+    var showShare by remember { mutableStateOf(false) }
+    val shareAnchor = rememberGlassPopupAnchor()
+    val shareUrl = videoShareUrl(playback.loadedAddress ?: track.url)
+    val shareCopiedLabel = stringResource(Res.string.share_link_copied)
+    val videoDownloads = LocalVideoDownloads.current
+    var danmakuSettings by remember { mutableStateOf(DanmakuSettings.read(state.store)) }
     val videoQueue = rememberVideoQueue(playback)
     val live = track.live
     val backdrop = rememberLayerBackdrop()
@@ -1253,7 +1397,7 @@ private fun IosSharedVideoPage(
         artist = track.artist ?: stringResource(Res.string.ios_no_metadata),
         album = track.album ?: stringResource(Res.string.ios_no_metadata),
         duration = formatDuration(if (playback.durationMs > 0L) playback.durationMs else track.durationMs),
-        source = if (local != null) local.folder.ifEmpty { local.folderName } else stringResource(Res.string.ios_stream_title),
+        source = if (local != null) local.folderPath.ifEmpty { local.folderName } else stringResource(Res.string.ios_stream_title),
         size = local?.let { formatFileSize(it.sizeBytes) },
         fileName = local?.fileName,
     )
@@ -1301,6 +1445,22 @@ private fun IosSharedVideoPage(
                             showCast = true
                         },
                     )
+                },
+                bottomLeading = {
+                    if (shareUrl != null) {
+                        Spacer(Modifier.width(8.dp))
+                        ControlButton(
+                            solid = false,
+                            icon = MiuixIcons.Symbol.Send,
+                            description = stringResource(Res.string.share_button),
+                            backdrop = null,
+                            onClick = {
+                                page.touch()
+                                showShare = !showShare
+                            },
+                            modifier = Modifier.glassPopupAnchor(shareAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                        )
+                    }
                 },
                 bottomTrailing = {
                     val video = PlayerEngineBridge.video
@@ -1362,7 +1522,80 @@ private fun IosSharedVideoPage(
                 onSaveSubtitleStyle = { it.save(state.store) },
                 onSaveVideoColor = { it.save(state.store) },
                 onSavePlayMode = { PlaybackModes.writeVideo(state.store, it) },
+                danmakuSettings = danmakuSettings,
+                onSaveDanmakuSettings = {
+                    danmakuSettings = it
+                    it.save(state.store)
+                },
+                dragPreview = DragPreview.entries[state.misc.dragPreview.coerceIn(0, 2)],
+                videoRatio = playback.videoInfo?.let {
+                    if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else 16f / 9f
+                } ?: (16f / 9f),
             )
+            if (shareUrl != null) {
+                val url = shareUrl
+                val shareTask = videoDownloads?.taskFor(url)
+                val shareDownloadLabel = stringResource(Res.string.share_download)
+                val shareDownloadStartedLabel = stringResource(Res.string.share_download_started)
+                val entries = listOf(
+                    DropdownEntry(
+                        listOf(
+                            DropdownItem(
+                                text = stringResource(Res.string.share_copy_link),
+                                onClick = {
+                                    UIPasteboard.generalPasteboard.string = url
+                                    state.toast = IosToast(shareCopiedLabel)
+                                    showShare = false
+                                },
+                            ),
+                            DropdownItem(
+                                text = when (shareTask?.state) {
+                                    VideoDownloadState.Downloading ->
+                                        if (shareTask.progress >= 0f) {
+                                            stringResource(Res.string.share_downloading, (shareTask.progress * 100).toInt())
+                                        } else {
+                                            stringResource(Res.string.share_download_started)
+                                        }
+                                    VideoDownloadState.Failed -> stringResource(Res.string.share_download_retry)
+                                    VideoDownloadState.Done -> stringResource(Res.string.share_download_done)
+                                    null -> shareDownloadLabel
+                                },
+                                onClick = {
+                                    if (shareTask?.state != VideoDownloadState.Downloading && shareTask?.state != VideoDownloadState.Done) {
+                                        videoDownloads?.start(url, track.title)
+                                        state.toast = IosToast(shareDownloadStartedLabel)
+                                    }
+                                    showShare = false
+                                },
+                            ),
+                            DropdownItem(
+                                text = stringResource(Res.string.share_share),
+                                onClick = {
+                                    PlayerEngineBridge.cast?.share(url)
+                                    showShare = false
+                                },
+                            ),
+                        ),
+                    ),
+                )
+                GlassIconDropdownMenu(
+                    show = showShare,
+                    onDismissRequest = { showShare = false },
+                    anchor = shareAnchor,
+                    anchorContent = {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Send.toImageVector(),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(PlayerChromeIconSize).glassPopupAnchorContent(shareAnchor),
+                        )
+                    },
+                    entries = entries,
+                    backdrop = backdrop,
+                    visuals = GlassPopupDefaults.visuals(style = AppGlass.style(true)),
+                    collapseOnSelection = true,
+                )
+            }
             IosQueueSheet(
                 show = showQueue && live == null,
                 backdrop = backdrop,
@@ -1407,6 +1640,8 @@ private fun PlayMode.toIosPlayMode(): QueueMode = when (this) {
 private fun IosMusicPlayerContent(
     state: IosAppState,
     track: PlayerItem,
+    metaKey: String?,
+    onArtistClick: (() -> Unit)? = null,
     artwork: platform.Foundation.NSData?,
     timedLines: List<TimedTextLine>,
     songLyrics: LyricsState.Ready?,
@@ -1436,8 +1671,9 @@ private fun IosMusicPlayerContent(
         artwork?.let { runCatching { decodeArtwork(it.toByteArray()) }.getOrNull() }
     }
     var remoteCover by remember(track.id) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(track.id) {
-        val key = track.metaKey
+    val metaVersion = state.songMetaVersion
+    LaunchedEffect(track.id, metaKey, metaVersion) {
+        val key = metaKey
         val cached = key?.let {
             withContext(Dispatchers.Default) {
                 iosSongMeta.readCover(it)?.let { bytes -> runCatching { decodeArtwork(bytes) }.getOrNull() }
@@ -1498,8 +1734,56 @@ private fun IosMusicPlayerContent(
     }
     var showQuality by remember(track.id) { mutableStateOf(false) }
     var qualityBusy by remember(track.id) { mutableStateOf(false) }
+    var showComments by remember(track.id) { mutableStateOf(false) }
+    val commentLoader = track.pluginComments
+    val commentDate = remember {
+        NSDateFormatter().apply {
+            dateStyle = NSDateFormatterMediumStyle
+            timeStyle = NSDateFormatterNoStyle
+        }
+    }
     val qualityFailed = stringResource(Res.string.music_quality_failed)
     val qualityScope = rememberCoroutineScope()
+    val downloadScope = rememberCoroutineScope()
+    val downloadUrl = playback.loadedAddress?.takeIf {
+        playback.currentTrack?.id == track.id && track.localPath == null && track.lanRequest == null &&
+            (it.startsWith("http://", true) || it.startsWith("https://", true))
+    }
+    val castDevice = IosMusicCast.device
+    val castScope = rememberCoroutineScope()
+    val castUnsupported = stringResource(Res.string.music_cast_unsupported)
+    // A different song while casting goes to the renderer; the phone stays paused.
+    LaunchedEffect(castDevice, track.id, playback.loadedAddress) {
+        val target = castDevice ?: return@LaunchedEffect
+        val address = playback.loadedAddress ?: track.url
+        if (IosMusicCast.lastAddress == address) return@LaunchedEffect
+        val wasPlaying = playback.status == PlayStatus.Playing || IosMusicCast.playing
+        if (wasPlaying) playback.pause()
+        if (!IosMusicCast.push(target, track, address)) {
+            state.toast = IosToast(castUnsupported)
+            IosMusicCast.stop()
+            if (wasPlaying) playback.play()
+        }
+    }
+    // Follow the renderer's state and position, and move on to the next song when one finishes.
+    LaunchedEffect(castDevice) {
+        val target = castDevice ?: return@LaunchedEffect
+        var wasPlaying = false
+        while (true) {
+            delay(1000)
+            val transport = IosMusicCast.poll() ?: continue
+            if (transport == "PLAYING") wasPlaying = true
+            if ((transport == "STOPPED" || transport == "NO_MEDIA_PRESENT") && wasPlaying && !IosMusicCast.justPushed) {
+                wasPlaying = false
+                if (playback.currentIndex < playback.queue.lastIndex) {
+                    playback.next()
+                } else {
+                    IosMusicCast.push(target, track, playback.loadedAddress ?: track.url)
+                    wasPlaying = true
+                }
+            }
+        }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
     MusicPlayerScreen(
         title = track.title,
@@ -1507,20 +1791,30 @@ private fun IosMusicPlayerContent(
         lyrics = lyrics,
         lyricsOffsetMs = lyricsOffsetMs,
         effects = state.layout.musicEffects,
-        isPlaying = playback.status == PlayStatus.Playing,
+        isPlaying = if (castDevice != null) IosMusicCast.playing else playback.status == PlayStatus.Playing,
         loading = playback.status == PlayStatus.Loading,
-        positionMs = playback.positionMs,
-        durationMs = duration,
-        knownDuration = duration > 0L,
+        castDeviceName = castDevice?.name,
+        positionMs = if (castDevice != null) IosMusicCast.positionMs else playback.positionMs,
+        durationMs = if (castDevice != null && IosMusicCast.durationMs > 0L) IosMusicCast.durationMs else duration,
+        knownDuration = (if (castDevice != null && IosMusicCast.durationMs > 0L) IosMusicCast.durationMs else duration) > 0L,
         dragFraction = scrubbing,
         onSeekDrag = onScrubbing,
         onSeekFinished = {
             val fraction = scrubbing
-            if (fraction != null && duration > 0L) playback.seekToMs((fraction * duration).toLong())
+            if (fraction != null && duration > 0L) {
+                val position = (fraction * duration).toLong()
+                if (castDevice != null) castScope.launch { IosMusicCast.seek(position) } else playback.seekToMs(position)
+            }
             onScrubbing(null)
         },
-        onSeekTo = { playback.seekToMs(it) },
-        onTogglePlay = playback::toggle,
+        onSeekTo = { if (castDevice != null) castScope.launch { IosMusicCast.seek(it) } else playback.seekToMs(it) },
+        onTogglePlay = {
+            if (castDevice != null) {
+                castScope.launch { IosMusicCast.toggle(track, playback.loadedAddress ?: track.url) }
+            } else {
+                playback.toggle()
+            }
+        },
         hasNext = playback.currentIndex < playback.queue.lastIndex,
         onPrevious = playback::previous,
         onNext = playback::next,
@@ -1537,6 +1831,25 @@ private fun IosMusicPlayerContent(
         onQueueRemove = { indices -> playback.removeTracks(indices.toSet()) },
         isFavorite = isFavorite,
         onToggleFavorite = toggleFavorite,
+        onArtistClick = onArtistClick,
+        onDownload = downloadUrl?.let { url ->
+            {
+                downloadScope.launch {
+                    state.toast = IosToast(getString(Res.string.music_download_started))
+                    val saved = IosSongDownloader.download(
+                        key = track.id,
+                        url = url,
+                        headers = track.headers + IosPlayHeaders.forUrl(url),
+                        title = track.title,
+                        state = state,
+                    )
+                    state.toast = IosToast(
+                        getString(if (saved) Res.string.music_download_done else Res.string.music_download_failed),
+                    )
+                }
+            }
+        },
+        downloadStatus = IosSongDownloader.statusOf(track.id),
         playMode = playMode,
         onPlayModeChange = {
             playback.playMode = it.toIosPlayMode()
@@ -1546,6 +1859,8 @@ private fun IosMusicPlayerContent(
         onSpeedClick = onSpeed,
         speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
         speedContentModifier = Modifier.glassPopupAnchorContent(speedAnchor),
+        commentVisible = commentLoader != null,
+        onCommentClick = { showComments = true },
         quality = null,
         qualityLabel = qualityLabels.getOrNull(qualityLevels.indexOf(chosenLevel)),
         qualityAlways = qualitySwitchable,
@@ -1613,6 +1928,16 @@ private fun IosMusicPlayerContent(
             visuals = GlassPopupDefaults.visuals(style = AppGlass.style(isDark)),
             horizontalAlignment = Alignment.CenterHorizontally,
             collapseOnSelection = true,
+        )
+    }
+    if (commentLoader != null) {
+        MusicCommentsSheet(
+            show = showComments,
+            onDismiss = { showComments = false },
+            backdrop = backdrop,
+            sourceKey = track.id,
+            loadComments = commentLoader,
+            formatDate = { ms -> commentDate.stringFromDate(NSDate.dateWithTimeIntervalSince1970(ms / 1000.0)) },
         )
     }
     }

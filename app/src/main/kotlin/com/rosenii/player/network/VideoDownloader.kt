@@ -177,7 +177,7 @@ object VideoDownloader {
 
     private suspend fun run(context: Context, id: String, url: String, title: String): Uri {
         val client = HttpClients.forPin("")
-        val hls = Uri.parse(url).path.orEmpty().lowercase().endsWith(".m3u8")
+        val hls = VideoDownloadNaming.isHlsUrl(url)
         if (hls) return runHls(context, id, url, title, client)
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { response ->
@@ -188,9 +188,9 @@ object VideoDownloader {
                 // An HLS playlist behind a link without ".m3u8" in it.
                 return runHls(context, id, url, title, client)
             }
-            val extension = extensionOf(url, type)
+            val extension = VideoDownloadNaming.extensionOf(url, type)
             val total = body.contentLength()
-            val sink = open(context, safeName(title) + "." + extension, mimeOf(extension))
+            val sink = open(context, VideoDownloadNaming.safeName(title) + "." + extension, VideoDownloadNaming.mimeOf(extension))
             try {
                 var done = 0L
                 var last = 0L
@@ -231,62 +231,21 @@ object VideoDownloader {
         var playlistUrl = url
         var text = fetch(playlistUrl)
         // A master playlist: take its best variant.
-        if (text.lines().any { it.startsWith("#EXT-X-STREAM-INF") }) {
-            val lines = text.lines()
-            var best = -1L
-            var bestUrl: String? = null
-            for (i in lines.indices) {
-                if (!lines[i].startsWith("#EXT-X-STREAM-INF")) continue
-                val bandwidth = Regex("BANDWIDTH=(\\d+)").find(lines[i])?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-                val ref = lines.drop(i + 1).firstOrNull { it.isNotBlank() && !it.startsWith("#") }?.trim() ?: continue
-                if (bandwidth > best) {
-                    best = bandwidth
-                    bestUrl = resolve(playlistUrl, ref)
-                }
-            }
-            playlistUrl = bestUrl ?: throw IOException("no variant")
+        HlsPlaylistParser.bestVariant(text, playlistUrl, ::resolve)?.let { variant ->
+            playlistUrl = variant
             text = fetch(playlistUrl)
         }
-        if (!text.contains("#EXT-X-ENDLIST")) throw IOException("live stream")
-
-        class Segment(val url: String, val sequence: Long, val keyUrl: String?, val iv: ByteArray?)
-
-        val segments = ArrayList<Segment>()
-        var initUrl: String? = null
-        var sequence = Regex("#EXT-X-MEDIA-SEQUENCE:(\\d+)").find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        var keyUrl: String? = null
-        var keyIv: ByteArray? = null
-        for (raw in text.lines()) {
-            val line = raw.trim()
-            when {
-                line.startsWith("#EXT-X-KEY") -> {
-                    val method = Regex("METHOD=([A-Z0-9-]+)").find(line)?.groupValues?.get(1)
-                    when (method) {
-                        "NONE" -> { keyUrl = null; keyIv = null }
-                        "AES-128" -> {
-                            keyUrl = Regex("URI=\"([^\"]+)\"").find(line)?.groupValues?.get(1)?.let { resolve(playlistUrl, it) }
-                            keyIv = Regex("IV=0[xX]([0-9a-fA-F]+)").find(line)?.groupValues?.get(1)?.let(::hexToBytes)
-                        }
-                        else -> throw IOException("unsupported encryption")
-                    }
-                }
-                line.startsWith("#EXT-X-MAP") ->
-                    initUrl = Regex("URI=\"([^\"]+)\"").find(line)?.groupValues?.get(1)?.let { resolve(playlistUrl, it) }
-                line.isEmpty() || line.startsWith("#") -> Unit
-                else -> {
-                    segments += Segment(resolve(playlistUrl, line), sequence, keyUrl, keyIv)
-                    sequence++
-                }
-            }
-        }
-        if (segments.isEmpty()) throw IOException("empty playlist")
+        val playlist = HlsPlaylistParser.parseMedia(text, playlistUrl, ::resolve)
+        if (playlist.live) throw IOException("live stream")
+        val segments = playlist.segments
+        val initUrl = playlist.initUrl
 
         val extension = if (initUrl != null) "mp4" else "ts"
-        val sink = open(context, safeName(title) + "." + extension, mimeOf(extension))
+        val sink = open(context, VideoDownloadNaming.safeName(title) + "." + extension, VideoDownloadNaming.mimeOf(extension))
         try {
             val keys = HashMap<String, ByteArray>()
             var written = 0L
-            fun copyBody(u: String, segment: Segment?) {
+            fun copyBody(u: String, segment: HlsSegment?) {
                 client.newCall(Request.Builder().url(u).build()).execute().use { r ->
                     val body = r.body
                     if (!r.isSuccessful || body == null) throw IOException("HTTP ${r.code}")
@@ -299,7 +258,7 @@ object VideoDownloader {
                                 kr.body?.bytes()?.takeIf { kr.isSuccessful && it.size == 16 } ?: throw IOException("bad key")
                             }
                         }
-                        val iv = segment.iv?.let { v -> ByteArray(16).also { v.copyInto(it, 16 - v.size) } }
+                        val iv = segment.ivHex?.let(::hexToBytes)?.let { v -> ByteArray(16).also { v.copyInto(it, 16 - v.size) } }
                             ?: ByteArray(16).also { b ->
                                 var s = segment.sequence
                                 for (i in 15 downTo 8) { b[i] = (s and 0xff).toByte(); s = s shr 8 }
@@ -402,35 +361,5 @@ object VideoDownloader {
         val ext = name.substringAfterLast('.', "")
         while (file.exists()) file = File(dir, "$base ($n).$ext".also { n++ })
         return file
-    }
-
-    private fun safeName(name: String): String =
-        name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trim().take(120).ifEmpty { "video" }
-
-    private val VIDEO_EXTENSION = Regex("\\.(mp4|mkv|webm|mov|avi|flv|ts|m4v|wmv|3gp)$", RegexOption.IGNORE_CASE)
-
-    private fun extensionOf(url: String, contentType: String): String {
-        val path = runCatching { Uri.parse(url).encodedPath }.getOrNull().orEmpty()
-        VIDEO_EXTENSION.find(path)?.let { return it.groupValues[1].lowercase() }
-        return when {
-            "matroska" in contentType -> "mkv"
-            "webm" in contentType -> "webm"
-            "quicktime" in contentType -> "mov"
-            "mp2t" in contentType -> "ts"
-            "flv" in contentType -> "flv"
-            else -> "mp4"
-        }
-    }
-
-    private fun mimeOf(extension: String): String = when (extension) {
-        "mkv" -> "video/x-matroska"
-        "webm" -> "video/webm"
-        "mov" -> "video/quicktime"
-        "ts" -> "video/mp2t"
-        "flv" -> "video/x-flv"
-        "avi" -> "video/x-msvideo"
-        "wmv" -> "video/x-ms-wmv"
-        "3gp" -> "video/3gpp"
-        else -> "video/mp4"
     }
 }

@@ -12,6 +12,9 @@ data class PlayerMedia(
     val artist: String? = null,
     val album: String? = null,
     val artworkUrl: String? = null,
+    /** Media3 custom cache key / MIME override, carried over from the [PlayerItem]. */
+    val cacheKey: String? = null,
+    val mimeType: String? = null,
 )
 
 /**

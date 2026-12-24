@@ -18,9 +18,6 @@ enum class SeekPrecision { Exact, ClosestSync, PreviousSync, NextSync }
 /** How the progress bar seeks while it is being dragged. */
 enum class DragSeek { OnRelease, Live, LiveScrubbing }
 
-/** What is shown above the progress bar while it is being dragged. */
-enum class DragPreview { Off, Time, Thumbnail }
-
 /** The values each dropdown offers. Stored values that are not in a list fall back to the default. */
 object Media3Options {
     val maxBufferMs = listOf(15_000, 30_000, 50_000, 60_000, 120_000, 300_000)
@@ -69,7 +66,6 @@ data class Media3Settings(
     // Seeking
     val seekPrecision: SeekPrecision = SeekPrecision.Exact,
     val dragSeek: DragSeek = DragSeek.OnRelease,
-    val dragPreview: DragPreview = DragPreview.Off,
     // Timeouts & retry
     val connectTimeoutMs: Int = 15_000,
     val readTimeoutMs: Int = 30_000,
@@ -91,7 +87,6 @@ data class Media3Settings(
     fun engineKey(): Media3Settings = effective().copy(
         hdrStrategy = HdrStrategy.Auto,
         dragSeek = DragSeek.OnRelease,
-        dragPreview = DragPreview.Off,
     )
 
     companion object {
@@ -125,7 +120,6 @@ data class Media3Settings(
                 prioritizeTime = prefs.getBoolean(P + "buf_prioritize_time", d.prioritizeTime),
                 seekPrecision = enumPref(prefs, "seek_precision", d.seekPrecision),
                 dragSeek = enumPref(prefs, "drag_seek", d.dragSeek),
-                dragPreview = enumPref(prefs, "drag_preview", d.dragPreview),
                 connectTimeoutMs = pick(prefs, "connect_timeout", Media3Options.connectTimeoutMs, d.connectTimeoutMs),
                 readTimeoutMs = pick(prefs, "read_timeout", Media3Options.readTimeoutMs, d.readTimeoutMs),
                 loadRetries = pick(prefs, "load_retries", Media3Options.loadRetries, d.loadRetries),
@@ -155,7 +149,6 @@ data class Media3Settings(
                 .putBoolean(P + "buf_prioritize_time", s.prioritizeTime)
                 .putInt(P + "seek_precision", s.seekPrecision.ordinal)
                 .putInt(P + "drag_seek", s.dragSeek.ordinal)
-                .putInt(P + "drag_preview", s.dragPreview.ordinal)
                 .putInt(P + "connect_timeout", s.connectTimeoutMs)
                 .putInt(P + "read_timeout", s.readTimeoutMs)
                 .putInt(P + "load_retries", s.loadRetries)

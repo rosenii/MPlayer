@@ -3,6 +3,7 @@
 package com.rosenii.player
 
 import com.rosenii.player.network.EmbyFeaturedPick
+import com.rosenii.player.network.EmbyCacheCodec
 import androidx.compose.runtime.Composable
 import com.rosenii.player.network.EmbyDetail
 import com.rosenii.player.network.EmbyHome
@@ -22,6 +23,14 @@ import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.coroutines.CancellationException
 import platform.Foundation.NSData
+import platform.Foundation.NSCachesDirectory
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.NSString
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.NSUserDomainMask
+import platform.Foundation.create
+import platform.Foundation.writeToFile
 
 /** The headers each host asks for, shared by browsing and the player. */
 internal object IosPlayHeaders {
@@ -50,6 +59,9 @@ internal object IosSourcePlatform : SourcePlatform {
 
     override fun registerLiveHeaders(urls: List<String>, headers: Map<String, String>) =
         urls.forEach { IosPlayHeaders.register(it, headers) }
+
+    override fun onPlayAnswer(playUrl: String, answer: String) =
+        com.rosenii.player.player.DanmakuRegistry.registerFromAnswer(playUrl, answer)
 }
 
 private object IosSourceHttp : SourceHttp {
@@ -99,7 +111,41 @@ private object IosSourceHttp : SourceHttp {
     }
 }
 
-/** The browse pages' cache: kept in memory while the app runs. */
+/** Disk storage of the Emby browse pages: one JSON file per source/page under Caches/emby_pages. */
+private object IosBrowseDisk {
+    private val fm get() = NSFileManager.defaultManager
+    private val root: String by lazy {
+        val base = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, true)
+            .firstOrNull() as? String ?: ""
+        val dir = "$base/emby_pages"
+        fm.createDirectoryAtPath(dir, withIntermediateDirectories = true, attributes = null, error = null)
+        dir
+    }
+
+    private fun keyName(value: String): String = value.hashCode().toUInt().toString(16)
+
+    private fun sourceDir(source: String): String = "$root/${keyName(source)}"
+
+    private fun path(source: String, page: String): String = "${sourceDir(source)}/${keyName(page)}.json"
+
+    fun read(source: String, page: String): String? = runCatching {
+        NSString.create(contentsOfFile = path(source, page), encoding = NSUTF8StringEncoding, error = null)?.toString()
+    }.getOrNull()
+
+    fun write(source: String, page: String, text: String) {
+        runCatching {
+            val dir = sourceDir(source)
+            fm.createDirectoryAtPath(dir, withIntermediateDirectories = true, attributes = null, error = null)
+            (text as NSString).writeToFile(path(source, page), atomically = true, encoding = NSUTF8StringEncoding, error = null)
+        }
+    }
+
+    fun clear(source: String) {
+        runCatching { fm.removeItemAtPath(sourceDir(source), error = null) }
+    }
+}
+
+/** The browse pages' cache: memory for the open session, disk so the last pages survive a restart. */
 private object IosBrowseCache : BrowseCache {
     private val items = HashMap<String, EmbyItem>()
     private val homes = HashMap<String, EmbyHome>()
@@ -108,25 +154,52 @@ private object IosBrowseCache : BrowseCache {
 
     private fun key(source: String, id: String) = "$source\n$id"
 
-    override suspend fun loadItem(source: String, id: String) = items[key(source, id)]
+    override suspend fun loadItem(source: String, id: String): EmbyItem? {
+        items[key(source, id)]?.let { return it }
+        IosBrowseDisk.read(source, "item:$id")?.let(EmbyCacheCodec::decodeItem)?.let {
+            items[key(source, id)] = it
+            return it
+        }
+        return loadDetail(source, id)?.item ?: loadHome(source)?.let { home ->
+            home.libraries.firstOrNull { it.id == id }
+                ?: home.sections.firstOrNull { it.library.id == id }?.library
+        }
+    }
     override suspend fun saveItem(source: String, item: EmbyItem) = rememberItem(source, item)
     override fun rememberItem(source: String, item: EmbyItem) {
         items[key(source, item.id)] = item
+        IosBrowseDisk.write(source, "item:${item.id}", EmbyCacheCodec.encodeItem(item))
     }
 
-    override suspend fun loadHome(source: String) = homes[source]
+    override suspend fun loadHome(source: String): EmbyHome? {
+        homes[source]?.let { return it }
+        return IosBrowseDisk.read(source, "home")?.let(EmbyCacheCodec::decodeHome)?.also { homes[source] = it }
+    }
     override suspend fun saveHome(source: String, home: EmbyHome) {
         homes[source] = home
+        IosBrowseDisk.write(source, "home", EmbyCacheCodec.encodeHome(home))
     }
 
-    override suspend fun loadChildren(source: String, parentId: String) = children[key(source, parentId)]
+    override suspend fun loadChildren(source: String, parentId: String): List<EmbyItem>? {
+        children[key(source, parentId)]?.let { return it }
+        return IosBrowseDisk.read(source, "children:$parentId")?.let(EmbyCacheCodec::decodeChildren)?.also {
+            children[key(source, parentId)] = it
+        }
+    }
     override suspend fun saveChildren(source: String, parentId: String, items: List<EmbyItem>) {
         children[key(source, parentId)] = items
+        IosBrowseDisk.write(source, "children:$parentId", EmbyCacheCodec.encodeChildren(items))
     }
 
-    override suspend fun loadDetail(source: String, id: String) = details[key(source, id)]
+    override suspend fun loadDetail(source: String, id: String): EmbyDetail? {
+        details[key(source, id)]?.let { return it }
+        return IosBrowseDisk.read(source, "detail:$id")?.let(EmbyCacheCodec::decodeDetail)?.also {
+            details[key(source, id)] = it
+        }
+    }
     override suspend fun saveDetail(source: String, detail: EmbyDetail) {
         details[key(source, detail.item.id)] = detail
+        IosBrowseDisk.write(source, "detail:${detail.item.id}", EmbyCacheCodec.encodeDetail(detail))
     }
 
     override suspend fun clearPages(source: String) {
@@ -136,6 +209,8 @@ private object IosBrowseCache : BrowseCache {
         val prefix = "$source\n"
         children.keys.removeAll { it.startsWith(prefix) }
         details.keys.removeAll { it.startsWith(prefix) }
+        items.keys.removeAll { it.startsWith(prefix) }
+        IosBrowseDisk.clear(source)
     }
 }
 

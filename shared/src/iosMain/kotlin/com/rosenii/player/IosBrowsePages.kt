@@ -351,7 +351,14 @@ private fun IosMissingSource(title: String, onBack: () -> Unit) {
 
 /** An Emby server's pages (home, library, detail), drawn by the same screen as on Android. */
 @Composable
-internal fun IosEmbyPage(state: IosAppState, source: IosNetworkSource, path: String, navigation: IosBrowseNavigation) {
+internal fun IosEmbyPage(
+    state: IosAppState,
+    source: IosNetworkSource,
+    path: String,
+    navigation: IosBrowseNavigation,
+    embedded: Boolean = false,
+    bottomPadding: Dp = 0.dp,
+) {
     val provider = remember(source) { embyBackend(source) }
     val host = remember(state) { IosBrowseHost(state) }
     val scope = rememberCoroutineScope()
@@ -368,7 +375,7 @@ internal fun IosEmbyPage(state: IosAppState, source: IosNetworkSource, path: Str
         sourceId = source.id,
         certificateTrusted = source.trustedCertSha256.isNotEmpty(),
         onTrustCertificate = { state.network.trustCertificate(source.id, it) },
-        onBack = navigation.pop,
+        onBack = if (embedded) ({}) else navigation.pop,
         onOpenFolder = { itemId -> navigation.openOrReturn(Route.Remote(source.id, itemId)) },
         onPlay = { itemId, url, title, startMs, queue ->
             scope.launch {
@@ -423,5 +430,7 @@ internal fun IosEmbyPage(state: IosAppState, source: IosNetworkSource, path: Str
         },
         isFavorite = state.collections::isFavoriteKey,
         onToggleFavorite = { state.collections.setItem(it, !state.collections.isFavoriteKey(it.key)) },
+        embedded = embedded,
+        bottomPadding = bottomPadding,
     )
 }

@@ -19,13 +19,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.rosenii.player.ui.AndroidMediaArtworkLoader
+import com.rosenii.player.ui.AndroidMediaImageLoader
+import com.rosenii.player.ui.AndroidScrubThumbnailSource
 import com.rosenii.player.ui.AndroidMediaVideoTagLoader
 import com.rosenii.player.ui.AudioQualityBadge
 import com.rosenii.player.ui.AndroidFavoriteArtwork
 import com.rosenii.player.ui.LocalMediaArtworkLoader
+import com.rosenii.player.ui.LocalMediaImageLoader
+import com.rosenii.player.ui.LocalMusicCache
+import com.rosenii.player.ui.LocalVideoDownloads
+import com.rosenii.player.ui.LocalScrubThumbnailSource
+import com.rosenii.player.ui.AndroidRemoteImageLoader
+import com.rosenii.player.ui.LocalRemoteImageLoader
 import com.rosenii.player.ui.LocalMediaQualityBadge
 import com.rosenii.player.ui.LocalMediaVideoTagLoader
 import com.rosenii.player.ui.pages.LocalFavoriteArtwork
+import com.rosenii.player.ui.pages.AndroidMusicCache
+import com.rosenii.player.ui.pages.AndroidVideoDownloads
 import com.rosenii.player.ui.MPlayerApp
 
 class MainActivity : ComponentActivity() {
@@ -53,9 +63,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             val artworkLoader = remember { AndroidMediaArtworkLoader(applicationContext) }
             val videoTagLoader = remember { AndroidMediaVideoTagLoader(applicationContext) }
+            val scrubThumbnails = remember { AndroidScrubThumbnailSource(applicationContext) }
+            val remoteImages = remember { AndroidRemoteImageLoader(applicationContext) }
+            val mediaImages = remember { AndroidMediaImageLoader(applicationContext) }
+            val videoDownloads = remember { AndroidVideoDownloads(applicationContext) }
+            val musicCache = remember { AndroidMusicCache(applicationContext) }
             CompositionLocalProvider(
                 LocalMediaArtworkLoader provides artworkLoader,
                 LocalMediaVideoTagLoader provides videoTagLoader,
+                LocalScrubThumbnailSource provides scrubThumbnails,
+                LocalRemoteImageLoader provides remoteImages,
+                LocalMediaImageLoader provides mediaImages,
+                LocalVideoDownloads provides videoDownloads,
+                LocalMusicCache provides musicCache,
                 LocalFavoriteArtwork provides AndroidFavoriteArtwork,
                 LocalMediaQualityBadge provides { entry, onClick, modifier ->
                     AudioQualityBadge(entry, onClick, modifier)

@@ -47,6 +47,23 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
         return Page(songs, songs.isEmpty() || (payload as? JsonObject)?.text("isEnd") == "true")
     }
 
+    /**
+     * `importMusicSheet`: the songs of a shared playlist link, read by the plugin itself. Null when it cannot import
+     * playlists or the answer has no list; empty when the link is not one of its platform or the playlist is empty.
+     */
+    suspend fun importSheet(source: Source, urlLike: String): List<Song>? {
+        val answer = runtime.invoke(source.script, "importMusicSheet", buildJsonArray { add(urlLike) }) ?: return null
+        val data = when (answer) {
+            is JsonArray -> answer
+            is JsonObject -> answer["data"] as? JsonArray ?: answer["songs"] as? JsonArray
+            else -> null
+        } ?: return null
+        return data.filterIsInstance<JsonObject>().mapNotNull { raw ->
+            val (id, entry) = pluginSongEntry(source.key, "", raw) ?: return@mapNotNull null
+            Song(id, entry.copy(artwork = pluginCoverUrl(raw.text("artwork").orEmpty())), raw)
+        }.distinctBy { it.id }
+    }
+
     /** Lyrics of the song whose own item is [item] (with the plugin's translation), or null when there are none. */
     suspend fun lyric(source: Source, item: JsonObject): String? = pluginLyrics(
         itemRawLrc = item.text("rawLrc"),
@@ -67,6 +84,34 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
     )
 
     suspend fun lyric(source: Source, song: Song): String? = lyric(source, song.raw)
+
+    suspend fun catalogTopLists(source: Source): List<PluginSheetItem>? =
+        MusicFreeCatalog(runtime, source.script).topLists()
+
+    suspend fun catalogRecommendSheets(source: Source, tag: String? = null): List<PluginSheetItem>? =
+        MusicFreeCatalog(runtime, source.script).recommendSheets(tag)
+
+    suspend fun catalogRecommendTags(source: Source): List<PluginTag>? =
+        MusicFreeCatalog(runtime, source.script).recommendTags()
+
+    suspend fun catalogSheetSongs(source: Source, raw: String, isTopList: Boolean, page: Int): PluginItemPage? =
+        MusicFreeCatalog(runtime, source.script).sheetSongs(raw, isTopList, page)
+
+    suspend fun catalogAlbumSongs(source: Source, raw: String, page: Int): PluginItemPage? =
+        MusicFreeCatalog(runtime, source.script).albumSongs(raw, page)
+
+    suspend fun catalogArtistWorks(source: Source, raw: String, page: Int): PluginItemPage? =
+        MusicFreeCatalog(runtime, source.script).artistWorks(raw, page)
+
+    suspend fun catalogFindArtist(source: Source, name: String): PluginSheetItem? =
+        MusicFreeCatalog(runtime, source.script).findArtist(name)
+
+    suspend fun catalogFindAlbum(source: Source, title: String, artist: String?): PluginSheetItem? =
+        MusicFreeCatalog(runtime, source.script).findAlbum(title, artist)
+
+    /** One page (1-based) of the comments of the song whose own item is [item]; null when the plugin has no comments. */
+    suspend fun comments(source: Source, item: JsonObject, page: Int): CommentPage? =
+        MusicFreeCatalog(runtime, source.script).comments(item.toString(), page)
 
     /** The cover the plugin's `getMusicInfo` knows for [item]; null when it has none. */
     suspend fun artwork(source: Source, item: JsonObject): String? =

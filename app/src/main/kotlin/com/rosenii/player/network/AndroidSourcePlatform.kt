@@ -105,8 +105,7 @@ class AndroidSourcePlatform(private val context: Context?) : SourcePlatform {
     override fun registerHls(url: String) = PlayMime.register(url, PlayMime.HLS)
 
     override fun onPlayAnswer(playUrl: String, answer: String) {
-        val json = runCatching { JSONObject(answer.trim().trimStart('\uFEFF')) }.getOrNull() ?: return
-        DanmakuRegistry.register(playUrl, DanmakuRegistry.fromAnswer(json))
+        DanmakuRegistry.registerFromAnswer(playUrl, answer)
     }
 
     override fun expandProxyUrl(url: String): String = LocalProxyServer.url() + "?" + url.removePrefix("proxy://")

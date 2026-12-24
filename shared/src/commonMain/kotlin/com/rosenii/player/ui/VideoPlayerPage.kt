@@ -34,6 +34,11 @@ import com.rosenii.player.player.PlaybackModes
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
 import com.rosenii.player.player.PlayStatus
+import com.rosenii.player.player.DanmakuItem
+import com.rosenii.player.player.DanmakuLoader
+import com.rosenii.player.player.DanmakuRegistry
+import com.rosenii.player.player.DanmakuSettings
+import com.rosenii.player.player.DragPreview
 import com.rosenii.player.player.SkipRules
 import com.rosenii.player.player.SubtitleStyle
 import com.rosenii.player.player.VideoColor
@@ -168,6 +173,10 @@ fun SharedVideoPlayerPage(
     onSaveSubtitleStyle: (SubtitleStyle) -> Unit = {},
     onSaveVideoColor: (VideoColor) -> Unit = {},
     onSavePlayMode: (VideoPlayMode) -> Unit = {},
+    danmakuSettings: DanmakuSettings = DanmakuSettings(),
+    onSaveDanmakuSettings: (DanmakuSettings) -> Unit = {},
+    dragPreview: DragPreview = DragPreview.Off,
+    videoRatio: Float = 16f / 9f,
 ) {
     val labels = playerMenuLabels()
     val caps = playback.capabilities
@@ -188,22 +197,40 @@ fun SharedVideoPlayerPage(
     var showPrimaryTrack by remember(track.id) { mutableStateOf(false) }
     var showSecondaryTrack by remember(track.id) { mutableStateOf(false) }
     var showSubtitleDelay by remember { mutableStateOf(false) }
+    var showDanmakuDialog by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showSleepCustom by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showChannels by remember { mutableStateOf(false) }
-    var aspect by remember(track.id) { mutableStateOf(VideoAspect.fromDefault(defaultAspect)) }
+    var manualAspect by remember(track.id) { mutableStateOf<VideoAspect?>(null) }
     var primarySubtitleId by remember(track.id) { mutableIntStateOf(0) }
     var secondarySubtitleId by remember(track.id) { mutableIntStateOf(0) }
+    // As on the original Android page: the Settings default only applies where it suits the video (a wide video in
+    // landscape, a portrait video in portrait); elsewhere the picture keeps its original ratio.
+    val defaultAspectApplies = if (videoRatio < 1f) !landscape else landscape
+    val aspect = manualAspect ?: if (defaultAspectApplies) VideoAspect.fromDefault(defaultAspect) else VideoAspect.Original
+    val previewTimeMs = scrubbing?.takeIf { playback.durationMs > 0L }?.let { (it * playback.durationMs).toLong() }
+    val thumbnail by rememberScrubThumbnail(
+        url = track.url,
+        enabled = dragPreview == DragPreview.Thumbnail && !audioOnly && track.live == null && playback.durationMs > 0L,
+        positionMs = previewTimeMs,
+        aspect = videoRatio,
+    )
 
     val moreAnchor = rememberGlassPopupAnchor()
     val speedAnchor = rememberGlassPopupAnchor()
     val playlistAnchor = rememberGlassPopupAnchor()
     val isPlaying = playback.status == PlayStatus.Playing
     val isLive = track.live != null
+    val danmakuUrl = track.url.takeIf { it.isNotBlank() }?.let(DanmakuRegistry::of)
+    var danmaku by remember(track.id) { mutableStateOf<List<DanmakuItem>>(emptyList()) }
+    LaunchedEffect(danmakuUrl) {
+        danmaku = emptyList()
+        if (danmakuUrl != null) danmaku = DanmakuLoader.load(danmakuUrl)
+    }
     val menuOpen = showMore || showSpeed || showPlaylist || showVolume || showAudioTrack || showChannel ||
         showAudioDelay || showSubtitleStyle || showColor || showPrimaryTrack || showSecondaryTrack ||
-        showSubtitleDelay || showSleep || showSleepCustom || showInfo || showChannels
+        showSubtitleDelay || showSleep || showSleepCustom || showInfo || showChannels || showDanmakuDialog
     LaunchedEffect(page.controlsVisible, isPlaying, page.interaction, menuOpen, scrubbing) {
         if (page.controlsVisible && isPlaying && !menuOpen && scrubbing == null) {
             delay(4_000L)
@@ -313,7 +340,7 @@ fun SharedVideoPlayerPage(
     }
     val style = playback.subtitleStyle
     val moreMenu = VideoMoreMenu(
-        aspect = MenuPicker(aspects, aspect.ordinal) { aspect = VideoAspect.entries[it] },
+        aspect = MenuPicker(aspects, aspect.ordinal) { manualAspect = VideoAspect.entries[it] },
         audioTrack = if (audio.size > 1) {
             MenuLink(audio.firstOrNull { it.selected }?.label ?: audio.first().label) {
                 showMore = false
@@ -338,7 +365,7 @@ fun SharedVideoPlayerPage(
         } else {
             null
         },
-        primarySubtitle = if (subtitles.isEmpty()) {
+        primarySubtitle = if (!caps.subtitleStyle) {
             null
         } else {
             MenuToggle(style.primaryOn) {
@@ -347,7 +374,7 @@ fun SharedVideoPlayerPage(
                 onSaveSubtitleStyle(next)
             }
         },
-        secondarySubtitle = if (!caps.secondarySubtitles || subtitles.isEmpty()) {
+        secondarySubtitle = if (!caps.subtitleStyle) {
             null
         } else {
             MenuToggle(style.secondaryOn) {
@@ -372,15 +399,11 @@ fun SharedVideoPlayerPage(
         } else {
             null
         },
-        primaryTrack = if (subtitles.isEmpty()) {
-            null
-        } else {
-            MenuLink(subtitles.firstOrNull { it.trackId == primarySubtitleId }?.label ?: noSubtitle) {
-                showMore = false
-                showPrimaryTrack = true
-            }
+        primaryTrack = MenuLink(subtitles.firstOrNull { it.trackId == primarySubtitleId }?.label ?: noSubtitle) {
+            showMore = false
+            showPrimaryTrack = true
         },
-        secondaryTrack = if (!caps.secondarySubtitles || subtitles.isEmpty()) {
+        secondaryTrack = if (!caps.secondarySubtitles) {
             null
         } else {
             MenuLink(subtitles.firstOrNull { it.trackId == secondarySubtitleId }?.label ?: noSubtitle) {
@@ -388,7 +411,7 @@ fun SharedVideoPlayerPage(
                 showSecondaryTrack = true
             }
         },
-        subtitleDelay = if (!caps.subtitleDelay || subtitles.isEmpty()) {
+        subtitleDelay = if (!caps.subtitleDelay) {
             null
         } else {
             MenuLink {
@@ -396,9 +419,20 @@ fun SharedVideoPlayerPage(
                 showSubtitleDelay = true
             }
         },
-        speed = MenuPicker(PlayerSpeedChoices.map(::playerSpeedLabel), PlayerSpeedChoices.indexOfFirst { kotlin.math.abs(it - playback.speed) < 0.01f }) { index ->
-            gestureState.forgetSpeedToggle()
-            playback.setSpeed(PlayerSpeedChoices[index])
+        danmakuShow = if (danmakuUrl != null) {
+            MenuToggle(danmakuSettings.on) {
+                onSaveDanmakuSettings(danmakuSettings.copy(on = !danmakuSettings.on))
+            }
+        } else {
+            null
+        },
+        danmakuSettings = if (danmakuUrl != null) {
+            MenuLink {
+                showMore = false
+                showDanmakuDialog = true
+            }
+        } else {
+            null
         },
         playMode = MenuPicker(modeLabels, videoMode.ordinal) { index ->
             val mode = VideoPlayMode.entries[index]
@@ -410,11 +444,6 @@ fun SharedVideoPlayerPage(
         } else {
             null
         },
-        listenOnly = if (onListenOnly != null && !isLive) {
-            MenuToggle(audioOnly) { onListenOnly(!audioOnly) }
-        } else {
-            null
-        },
         skipIntroOutro = if (isLive) {
             null
         } else {
@@ -423,39 +452,12 @@ fun SharedVideoPlayerPage(
                 onSaveSkipSwitch(playback.skipIntroOutro)
             }
         },
-        loopVideo = if (loopVideo != null && onLoopVideoChange != null) {
-            MenuToggle(loopVideo) { onLoopVideoChange(!loopVideo) }
-        } else {
-            null
-        },
-        queue = if (onQueueClick != null) {
-            MenuLink {
-                showMore = false
-                onQueueClick()
-            }
-        } else {
-            null
-        },
-        queueIsLive = isLive,
-        sleep = sleepTimerItem(labels, sleepMenu, sleepSummary, withIcon = false),
-        info = MenuLink {
-            showMore = false
-            showInfo = true
-        },
-        addToPlaylist = if (onAddToPlaylist != null) {
-            MenuLink {
-                showMore = false
-                onAddToPlaylist()
-            }
-        } else {
-            null
-        },
     )
     val moreEntries = videoMoreEntries(labels, moreMenu) + extraMenuEntries(labels)
     val popupVisuals = GlassPopupDefaults.visuals(style = AppGlass.style(true))
     val anyDialog = showAudioTrack || showChannel || showAudioDelay || showSubtitleStyle || showColor ||
         showPrimaryTrack || showSecondaryTrack || showSubtitleDelay || showSleep || showSleepCustom ||
-        showInfo
+        showInfo || showDanmakuDialog
 
     SharedVideoPlayerScene(
         sceneModifier = Modifier.fillMaxSize().then(layerModifier).videoGestures(gestureState, gestureSettings, gestureHost, gestureKey),
@@ -464,6 +466,13 @@ fun SharedVideoPlayerPage(
         },
         overlays = {
             subtitleOverlay()
+            if (danmakuSettings.on && danmaku.isNotEmpty()) {
+                DanmakuOverlay(
+                    items = danmaku,
+                    positionMs = { playback.positionMs },
+                    settings = danmakuSettings,
+                )
+            }
         },
         content = {
             SharedVideoControls(
@@ -565,6 +574,14 @@ fun SharedVideoPlayerPage(
                     null
                 },
                 aboveProgress = {
+                    if (previewTimeMs != null && !isLive && dragPreview != DragPreview.Off) {
+                        ScrubPreviewBubble(
+                            timeMs = previewTimeMs,
+                            thumbnail = if (dragPreview == DragPreview.Thumbnail) thumbnail else null,
+                            aspect = videoRatio,
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
+                        )
+                    }
                     if (isLive) {
                         LiveBadgeRow(
                             group = track.live?.channel?.group.orEmpty(),
@@ -771,6 +788,13 @@ fun SharedVideoPlayerPage(
                         onDismiss = { showInfo = false },
                         backdrop = controlsBackdrop,
                         info = info,
+                    )
+                    DanmakuSettingsDialog(
+                        show = showDanmakuDialog,
+                        onDismiss = { showDanmakuDialog = false },
+                        backdrop = controlsBackdrop,
+                        settings = danmakuSettings,
+                        onChange = onSaveDanmakuSettings,
                     )
                 }
             }

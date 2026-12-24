@@ -51,9 +51,9 @@ object SongDownloader {
         HttpClients.forPin("").newCall(request).execute().use { response ->
             val body = response.body
             if (!response.isSuccessful || body == null) return null
-            val extension = extensionOf(url, response.header("Content-Type"))
-            val mime = mimeOf(extension)
-            val fileName = safeName(info.title.ifBlank { "song" }) + "." + extension
+            val extension = AudioDownload.extensionOf(url, response.header("Content-Type"))
+            val mime = AudioDownload.mimeOf(extension)
+            val fileName = AudioDownload.safeName(info.title.ifBlank { "song" }) + "." + extension
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver
                 val values = ContentValues().apply {
@@ -97,37 +97,6 @@ object SongDownloader {
         val ext = name.substringAfterLast('.', "")
         while (file.exists()) file = File(dir, "$base ($n).$ext".also { n++ })
         return file
-    }
-
-    private fun safeName(name: String): String =
-        name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trim().take(120).ifEmpty { "song" }
-
-    private val AUDIO_EXTENSION = Regex("\\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|ape)$", RegexOption.IGNORE_CASE)
-
-    private fun extensionOf(url: String, contentType: String?): String {
-        val path = runCatching { Uri.parse(url).encodedPath }.getOrNull().orEmpty()
-        AUDIO_EXTENSION.find(path)?.let { return it.groupValues[1].lowercase() }
-        val type = contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
-        return when {
-            "mpeg" in type || "mp3" in type -> "mp3"
-            "flac" in type -> "flac"
-            "aac" in type -> "aac"
-            "mp4" in type || "m4a" in type -> "m4a"
-            "ogg" in type -> "ogg"
-            "wav" in type -> "wav"
-            else -> "mp3"
-        }
-    }
-
-    private fun mimeOf(extension: String): String = when (extension) {
-        "mp3" -> "audio/mpeg"
-        "m4a" -> "audio/mp4"
-        "aac" -> "audio/aac"
-        "flac" -> "audio/flac"
-        "wav" -> "audio/x-wav"
-        "ogg", "opus" -> "audio/ogg"
-        "wma" -> "audio/x-ms-wma"
-        else -> "audio/*"
     }
 
     private const val FOLDER = "MPlayer"

@@ -61,7 +61,7 @@ object MediaStorage {
     )
 
     /** Every media file in Documents/Media (recursively), newest first. Tags and durations are cached in [store]. */
-    fun scan(store: KeyValueStore, filterShortAudio: Boolean = false): List<LocalMedia> {
+    fun scan(store: KeyValueStore, filterShortAudio: Boolean = false): List<MediaEntry> {
         val files = ArrayList<Pair<String, String>>() // absolute path to relative path
         walk(directory, "", files)
         val result = files.mapNotNull { (path, relative) ->
@@ -87,21 +87,25 @@ object MediaStorage {
             val lyrics = lrcFileNames(base).map { "$dir/$it" }.firstOrNull { fm.fileExistsAtPath(it) }
             val srt = "$dir/$base.srt".takeIf { fm.fileExistsAtPath(it) }
             val vtt = "$dir/$base.vtt".takeIf { fm.fileExistsAtPath(it) }
-            LocalMedia(
+            val folderPath = relative.substringBeforeLast('/', "")
+            MediaEntry(
+                id = name.hashCode().toLong(),
+                uri = path,
                 fileName = name,
-                path = path,
-                isVideo = isVideo,
-                sizeBytes = size,
-                durationMs = probe.durationMs,
-                addedAtMs = addedMs,
-                titleOverride = probe.title,
+                title = probe.title?.takeIf { it.isNotBlank() } ?: name.substringBeforeLast('.', name),
                 artist = probe.artist,
                 album = probe.album,
-                folder = relative.substringBeforeLast('/', ""),
+                durationMs = probe.durationMs,
+                dateAddedMs = addedMs,
+                sizeBytes = size,
+                mimeType = null,
+                folderPath = folderPath,
+                folderName = folderPath.substringAfterLast('/').ifBlank { "Media" },
+                isVideo = isVideo,
                 lyricsPath = lyrics ?: srt ?: vtt,
             )
         }
-        return result.sortedByDescending { it.addedAtMs }
+        return result.sortedByDescending { it.dateAddedMs }
     }
 
     private fun walk(dir: String, relative: String, out: MutableList<Pair<String, String>>) {
@@ -208,13 +212,29 @@ object MediaStorage {
         }
     }
 
-    fun delete(media: LocalMedia) {
-        fm.removeItemAtPath(media.path, error = null)
+    /** Writes downloaded song bytes into the Media library under a unique name; returns that name or null. */
+    fun saveDownloaded(fileName: String, data: NSData): String? {
+        val dir = directory
+        val safe = fileName.substringAfterLast('/')
+        if (safe.isEmpty() || safe.startsWith(".")) return null
+        val base = safe.substringBeforeLast('.', safe)
+        val extension = safe.substringAfterLast('.', "").let { if (it.isEmpty() || it == safe) "mp3" else it }
+        var name = "$base.$extension"
+        var n = 1
+        while (fm.fileExistsAtPath("$dir/$name")) {
+            name = "$base ($n).$extension"
+            n++
+        }
+        return if (data.writeToFile("$dir/$name", atomically = true)) name else null
+    }
+
+    fun delete(media: MediaEntry) {
+        fm.removeItemAtPath(media.uri, error = null)
         media.lyricsPath?.let { fm.removeItemAtPath(it, error = null) }
     }
 
     /** Renames a library file (and its sidecar lyrics); returns the new file name, or null when it cannot be renamed. */
-    fun rename(media: LocalMedia, requested: String): String? {
+    fun rename(media: MediaEntry, requested: String): String? {
         val clean = requested.trim().replace('/', '_').replace('\\', '_')
         if (clean.isEmpty() || clean == "." || clean == "..") return null
         val oldName = media.fileName
@@ -222,9 +242,9 @@ object MediaStorage {
         val hasExt = LocalMediaTypes.isVideo(clean) != null || LocalMediaTypes.isLyrics(clean)
         val newName = if (oldExt.isNotEmpty() && !hasExt) "$clean.$oldExt" else clean
         if (newName == oldName) return oldName
-        val target = NSURL.fileURLWithPath("${media.path.substringBeforeLast('/', "")}/$newName")
+        val target = NSURL.fileURLWithPath("${media.uri.substringBeforeLast('/', "")}/$newName")
         if (fm.fileExistsAtPath(target.path ?: return null)) return null
-        val source = NSURL.fileURLWithPath(media.path)
+        val source = NSURL.fileURLWithPath(media.uri)
         if (!fm.moveItemAtURL(source, toURL = target, error = null)) return null
         val newBase = newName.substringBeforeLast('.', newName)
         media.lyricsPath?.let { lyrics ->

@@ -17,6 +17,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -79,6 +80,10 @@ class IosNetworkStore(private val store: KeyValueStore) {
     var sources by mutableStateOf(loadSources())
         private set
 
+    /** Bumped on every change of [sources], so the shared page state can pick up outside edits. */
+    var revision by mutableIntStateOf(0)
+        private set
+
     init {
         applyCertificatePins(sources)
     }
@@ -106,7 +111,13 @@ class IosNetworkStore(private val store: KeyValueStore) {
         }
     }
 
-    private fun normalizeAddress(type: IosNetworkType, raw: String): String {
+    /** Replaces the whole source list (the shared page state's add / edit / delete / multi-delete). */
+    fun replaceSources(next: List<NetworkSource>) {
+        sources = next
+        write()
+    }
+
+    internal fun normalizeAddress(type: IosNetworkType, raw: String): String {
         var address = raw.trim().trimEnd('/')
         if (type == IosNetworkType.Ftp) return if ("://" in address) address else "ftp://$address"
         if (type == IosNetworkType.Smb) return if (address.startsWith("smb://", true)) address else "smb://$address"
@@ -131,6 +142,7 @@ class IosNetworkStore(private val store: KeyValueStore) {
     private fun write() {
         repository.save(sources)
         applyCertificatePins(sources)
+        revision++
     }
 
     private fun readOld(): List<IosNetworkSource> =
@@ -173,7 +185,14 @@ private fun netUnescape(value: String): String {
     return out.toString()
 }
 
-internal class IosHttpResponse(val status: Int, val data: NSData?, val text: String, val contentType: String = "")
+internal class IosHttpResponse(
+    val status: Int,
+    val data: NSData?,
+    val text: String,
+    val contentType: String = "",
+    /** The address after redirects (short links of shared playlists). */
+    val finalUrl: String = "",
+)
 
 /** [url] as an NSURL; spaces and non-ASCII characters (common in TVBox lists) are percent-encoded first. */
 internal fun iosUrl(url: String): NSURL? {
@@ -206,6 +225,8 @@ internal suspend fun iosHttp(
     body: String? = null,
     timeoutSeconds: Double = 20.0,
     data: NSData? = null,
+    /** False for binary downloads: skips decoding the whole body as text. */
+    decodeText: Boolean = true,
 ): IosHttpResponse = suspendCancellableCoroutine { continuation ->
     val nsUrl = iosUrl(url)
     if (nsUrl == null) {
@@ -236,11 +257,25 @@ internal suspend fun iosHttp(
             // Some TVBox configurations are hidden as Base64 at the end of an image file; reading those bytes as
             // UTF-8 fails (NSString returns null). Latin-1 keeps every byte, so the ASCII marker / Base64 tail still
             // reaches SubscriptionContent.unwrap().
-            val text = data?.let {
-                NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString()
-                    ?: NSString.create(data = it, encoding = NSISOLatin1StringEncoding)?.toString()
-            } ?: ""
-            continuation.resumeWith(Result.success(IosHttpResponse(status, data, text, response?.MIMEType.orEmpty())))
+            val text = if (!decodeText) {
+                ""
+            } else {
+                data?.let {
+                    NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString()
+                        ?: NSString.create(data = it, encoding = NSISOLatin1StringEncoding)?.toString()
+                } ?: ""
+            }
+            continuation.resumeWith(
+                Result.success(
+                    IosHttpResponse(
+                        status,
+                        data,
+                        text,
+                        response?.MIMEType.orEmpty(),
+                        response?.URL?.absoluteString ?: url,
+                    ),
+                ),
+            )
         }
     }
     continuation.invokeOnCancellation { task.cancel() }

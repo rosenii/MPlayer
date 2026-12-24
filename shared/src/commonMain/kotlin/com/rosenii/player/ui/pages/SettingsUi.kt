@@ -62,6 +62,8 @@ data class SettingsUiState(
     val backgroundPlayback: Boolean = true,
     val autoPip: Boolean = true,
     val defaultAspect: Int = 0,
+    /** 0 off, 1 time, 2 thumbnail and time. */
+    val dragPreview: Int = 0,
     val defaultChannel: Int = 0,
     val filterShortAudio: Boolean = false,
     val autoFetchSongMeta: Boolean = true,
@@ -106,6 +108,8 @@ data class SettingsCapabilities(
     val audioOutput: Boolean = true,
     val media3: Boolean = true,
     val debug: Boolean = true,
+    /** The drag-preview control works with the platform thumbnail reader. */
+    val dragPreview: Boolean = true,
 )
 
 /** Callbacks from the shared settings UI; platforms apply them to their own state and engine. */
@@ -120,6 +124,7 @@ interface SettingsUiActions {
     fun onOpenGestureSettings() {}
     fun onOpenSubtitleStyle() {}
     fun onDefaultAspectChange(index: Int) {}
+    fun onDragPreviewChange(index: Int) {}
     fun onDefaultChannelChange(index: Int) {}
     fun onOpenSkipSettings() {}
     fun onFilterShortAudioChange(enabled: Boolean) {}
@@ -210,6 +215,11 @@ fun SharedSettingsPage(
         stringResource(Res.string.audio_channels_auto),
         stringResource(Res.string.audio_channels_stereo),
         stringResource(Res.string.audio_channels_mono),
+    )
+    val previewItems = listOf(
+        stringResource(Res.string.media3_preview_off),
+        stringResource(Res.string.media3_preview_time),
+        stringResource(Res.string.media3_preview_thumbnail),
     )
     val switchLabels = listOf(stringResource(Res.string.settings_on), stringResource(Res.string.settings_off))
     val spiderPopupItems = listOf(
@@ -385,6 +395,16 @@ fun SharedSettingsPage(
                         onSelectedIndexChange = actions::onDefaultAspectChange,
                         backdrop = backdrop,
                     )
+                    if (capabilities.dragPreview) {
+                        GlassDropdownPreference(
+                            title = stringResource(Res.string.media3_preview),
+                            summary = stringResource(Res.string.media3_preview_summary),
+                            items = previewItems,
+                            selectedIndex = state.dragPreview.coerceIn(0, 2),
+                            onSelectedIndexChange = actions::onDragPreviewChange,
+                            backdrop = backdrop,
+                        )
+                    }
                     if (capabilities.defaultChannel) {
                         GlassDropdownPreference(
                             title = stringResource(Res.string.settings_default_channels),

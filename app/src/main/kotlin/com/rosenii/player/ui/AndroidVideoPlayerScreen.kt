@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +50,6 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.rosenii.player.R
-import com.rosenii.player.SharedPreferencesStore
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.player.AndroidPlayback
 import com.rosenii.player.player.DanmakuItem
@@ -55,6 +57,9 @@ import com.rosenii.player.player.DanmakuLoader
 import com.rosenii.player.player.DanmakuRegistry
 import com.rosenii.player.player.DanmakuSettings
 import com.rosenii.player.player.DecoderChoice
+import com.rosenii.player.player.DragPreview
+import com.rosenii.player.player.DragPreviewSetting
+import com.rosenii.player.SharedPreferencesStore
 import com.rosenii.player.player.PREF_ASPECT_MODE
 import com.rosenii.player.player.PREF_CHANNEL_MODE
 import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
@@ -67,6 +72,8 @@ import com.rosenii.player.network.LiveSession
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
@@ -107,6 +114,7 @@ fun AndroidVideoPlayerScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val settingsPrefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    val dragPreview = remember(settingsPrefs) { DragPreviewSetting.read(SharedPreferencesStore(settingsPrefs)) }
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVolume = remember(audioManager) {
         audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -116,40 +124,27 @@ fun AndroidVideoPlayerScreen(
     val pageTrack = if (live != null) track.copy(live = live) else track
     val page = remember { PlayerPageController() }
     val gestureState = rememberVideoGestureState()
-    val backdrop = rememberLayerBackdrop()
+    var solidBackdrop by remember { mutableStateOf(false) }
+    val backdrop = rememberLayerBackdrop(
+        onDrawUnderlay = { if (solidBackdrop) drawRect(VideoSolidButtonColor) },
+    )
 
-    var hasVideo by remember {
-        mutableStateOf(player.currentTracks.containsType(C.TRACK_TYPE_VIDEO))
-    }
-    var videoRatio by remember {
-        mutableStateOf(
-            player.videoSize.let { if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else 16f / 9f },
-        )
-    }
-    var audioOnly by remember {
-        mutableStateOf(player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO))
-    }
+    val hasVideo = controller.currentTrack?.isVideo == true
+    val videoRatio = controller.videoInfo?.let { info ->
+        if (info.width > 0 && info.height > 0) info.width.toFloat() / info.height else 16f / 9f
+    } ?: (16f / 9f)
+    val audioOnly = controller.videoTrackDisabled
     var keepScreenOn by remember { mutableStateOf(true) }
     var showCastSheet by remember { mutableStateOf(false) }
     var showShareMenu by remember { mutableStateOf(false) }
-    var showDanmakuDialog by remember { mutableStateOf(false) }
-    var danmakuSettings by remember { mutableStateOf(DanmakuSettings.read(settingsPrefs)) }
+    var danmakuSettings by remember {
+        mutableStateOf(DanmakuSettings.read(SharedPreferencesStore(settingsPrefs)))
+    }
     var videoDecoder by remember {
         mutableIntStateOf(settingsPrefs.getInt(DecoderChoice.PREF, DecoderChoice.HARDWARE).coerceIn(0, 1))
     }
     var showShareTask by remember { mutableStateOf<VideoDownloader.Task?>(null) }
-    val danmakuUrl = track.url.takeIf { it.isNotBlank() }?.let(DanmakuRegistry::of)
-    var danmaku by remember { mutableStateOf<List<DanmakuItem>>(emptyList()) }
-    LaunchedEffect(danmakuUrl) {
-        danmaku = emptyList()
-        if (danmakuUrl != null) danmaku = DanmakuLoader.load(danmakuUrl)
-    }
-    val shareUrl = track.url.takeIf { url ->
-        val uri = Uri.parse(url)
-        val host = uri.host?.lowercase().orEmpty()
-        (uri.scheme == "http" || uri.scheme == "https") && host.isNotEmpty() &&
-            host != "localhost" && !host.startsWith("127.") && host != "::1"
-    }
+    val shareUrl = videoShareUrl(track.url)
     LaunchedEffect(showShareMenu, shareUrl) {
         showShareTask = if (showShareMenu) shareUrl?.let(VideoDownloader::taskFor) else showShareTask
     }
@@ -172,28 +167,12 @@ fun AndroidVideoPlayerScreen(
     )
     val showSurface = hasVideo && !audioOnly
     val solidButtons = renderMode != RenderMode.Texture && showSurface
+    // As on the original Android video page: a SurfaceView is not part of the recorded layer, so draw a solid grey
+    // underlay for the glass (menus, dialogs, buttons) instead of letting it sample the page behind the video.
+    SideEffect { solidBackdrop = solidButtons }
     val uiBackdrop: Backdrop? = if (solidButtons) null else backdrop
     val subtitleLift by animateDpAsState(if (page.controlsVisible) 88.dp else 0.dp, label = "subtitleLift")
 
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onTracksChanged(tracks: Tracks) {
-                hasVideo = tracks.containsType(C.TRACK_TYPE_VIDEO)
-            }
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize.width > 0 && videoSize.height > 0) {
-                    videoRatio = videoSize.width.toFloat() / videoSize.height
-                }
-            }
-
-            override fun onTrackSelectionParametersChanged(parameters: androidx.media3.common.TrackSelectionParameters) {
-                audioOnly = parameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
-            }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
-    }
     DisposableEffect(keepScreenOn, controller.status) {
         view.keepScreenOn = keepScreenOn && controller.status == PlayStatus.Playing
         onDispose { view.keepScreenOn = false }
@@ -224,10 +203,14 @@ fun AndroidVideoPlayerScreen(
         window.attributes = window.attributes.also { it.screenBrightness = value }
     }
 
+    val latestPlaylist = rememberUpdatedState(playlist)
+    val latestOnPlaylistSelect = rememberUpdatedState(onPlaylistSelect)
+    val latestLive = rememberUpdatedState(live)
+    val latestOnLiveSwitch = rememberUpdatedState(onLiveSwitch)
     val gestureHost = remember(controller, page, activity, audioManager) {
         object : VideoGestureHost {
             override val isPlaying: Boolean get() = controller.status == PlayStatus.Playing
-            override val isLive: Boolean get() = false
+            override val isLive: Boolean get() = latestLive.value != null
             override val positionMs: Long get() = controller.positionMs
             override val durationMs: Long get() = controller.durationMs
             override var speed: Float
@@ -246,11 +229,51 @@ fun AndroidVideoPlayerScreen(
             override fun togglePlayPause() = controller.toggle()
             override fun toggleControls() = page.toggleControls()
             override fun onInteraction() = page.touch()
-            override val canSwitchChannel: Boolean get() = false
-            override fun switchTarget(up: Boolean): VideoSwitchTarget? = null
+            override val canSwitchChannel: Boolean get() = (latestLive.value?.channels?.size ?: 0) > 1
+            override fun switchTarget(up: Boolean): VideoSwitchTarget? {
+                if (latestLive.value != null) return null
+                val step = if (up) 1 else -1
+                val list = latestPlaylist.value
+                if (list != null && list.entries.size > 1) {
+                    val target = list.neighbor(step) ?: return null
+                    return VideoSwitchTarget(target.title, list.currentIndex + step + 1, list.entries.size)
+                }
+                val index = controller.currentIndex + step
+                val target = controller.queue.getOrNull(index) ?: return null
+                return VideoSwitchTarget(target.title, index + 1, controller.queue.size)
+            }
             override val place: Pair<Int, Int>
-                get() = (controller.currentIndex.coerceAtLeast(0) + 1) to controller.queue.size.coerceAtLeast(1)
-            override suspend fun switchAndAwait(up: Boolean) = Unit
+                get() {
+                    val liveNow = latestLive.value
+                    if (liveNow != null) return (liveNow.index + 1) to liveNow.channels.size
+                    val list = latestPlaylist.value
+                    if (list != null && list.entries.size > 1) return (list.currentIndex + 1) to list.entries.size
+                    return (controller.currentIndex.coerceAtLeast(0) + 1) to controller.queue.size.coerceAtLeast(1)
+                }
+            override suspend fun switchAndAwait(up: Boolean) {
+                val liveNow = latestLive.value
+                if (liveNow != null) {
+                    val count = liveNow.channels.size
+                    if (count > 1) {
+                        val next = ((liveNow.index + (if (up) 1 else -1)) % count + count) % count
+                        latestOnLiveSwitch.value(next, 0)
+                    }
+                    return
+                }
+                val before = controller.currentTrack?.id
+                val list = latestPlaylist.value
+                if (list != null && list.entries.size > 1) {
+                    val target = list.neighbor(if (up) 1 else -1) ?: return
+                    latestOnPlaylistSelect.value(target)
+                } else if (up) {
+                    controller.next()
+                } else {
+                    controller.previous()
+                }
+                withTimeoutOrNull(1_000L) {
+                    snapshotFlow { controller.currentTrack?.id }.first { it != before }
+                }
+            }
         }
     }
 
@@ -314,7 +337,7 @@ fun AndroidVideoPlayerScreen(
         fileName = track.localFileName,
     )
 
-    Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+    Box(modifier = Modifier.fillMaxSize()) {
         SharedVideoPlayerPage(
             playback = controller,
             track = pageTrack,
@@ -385,9 +408,6 @@ fun AndroidVideoPlayerScreen(
             subtitleOverlay = {
                 if (showSurface) {
                     SubtitleOverlay(style = controller.subtitleStyle, lift = subtitleLift)
-                    if (danmakuSettings.on && danmaku.isNotEmpty()) {
-                        DanmakuOverlay(items = danmaku, player = player, settings = danmakuSettings)
-                    }
                 }
             },
             extraTopActions = {
@@ -442,20 +462,6 @@ fun AndroidVideoPlayerScreen(
             },
             extraMenuEntries = { labels ->
                 val entries = ArrayList<DropdownEntry>()
-                if (danmakuUrl != null) {
-                    entries += videoMoreEntries(
-                        labels,
-                        VideoMoreMenu(
-                            danmakuShow = MenuToggle(danmakuSettings.on) {
-                                danmakuSettings = danmakuSettings.copy(on = !danmakuSettings.on)
-                                danmakuSettings.save(settingsPrefs)
-                            },
-                            danmakuSettings = MenuLink {
-                                showDanmakuDialog = true
-                            },
-                        ),
-                    )
-                }
                 entries += videoMoreEntries(
                     labels,
                     VideoMoreMenu(
@@ -468,7 +474,7 @@ fun AndroidVideoPlayerScreen(
                 )
                 entries
             },
-            layerModifier = Modifier,
+            layerModifier = Modifier.layerBackdrop(backdrop),
             controlsBackdrop = uiBackdrop,
             solidButtons = solidButtons,
             defaultAspect = settingsPrefs.getInt(PREF_ASPECT_MODE, 0),
@@ -477,7 +483,7 @@ fun AndroidVideoPlayerScreen(
                 if (want && !proUnlocked) {
                     context.toastProLocked()
                 } else {
-                    audioOnly = want
+                    controller.updateVideoTrackDisabled(want)
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, want)
                         .build()
@@ -493,6 +499,13 @@ fun AndroidVideoPlayerScreen(
             onSaveSubtitleStyle = { it.save(settingsPrefs) },
             onSaveVideoColor = { it.save(settingsPrefs) },
             onSavePlayMode = { PlaybackModes.writeVideo(SharedPreferencesStore(settingsPrefs), it) },
+            danmakuSettings = danmakuSettings,
+            onSaveDanmakuSettings = {
+                danmakuSettings = it
+                it.save(SharedPreferencesStore(settingsPrefs))
+            },
+            dragPreview = dragPreview,
+            videoRatio = videoRatio,
         )
         GlassIconDropdownMenu(
             show = showShareMenu,
@@ -509,29 +522,17 @@ fun AndroidVideoPlayerScreen(
                 show = true,
                 onDismiss = { showCastSheet = false },
                 backdrop = uiBackdrop,
-                player = player,
+                controller = controller,
                 uri = track.url.takeIf { it.isNotBlank() }?.let(Uri::parse),
                 title = track.title,
             )
-        }
-        if (showDanmakuDialog) {
-            ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
-                DanmakuSettingsDialog(
-                    show = true,
-                    onDismiss = { showDanmakuDialog = false },
-                    backdrop = uiBackdrop,
-                    settings = danmakuSettings,
-                    onChange = {
-                        danmakuSettings = it
-                        it.save(settingsPrefs)
-                    },
-                )
-            }
         }
     }
 }
 
 private fun aspectRatioForPip(videoRatio: Float): Float = videoRatio.takeIf { it > 0f } ?: (16f / 9f)
+
+private val VideoSolidButtonColor = Color(0xFF3A3A3C)
 
 private fun Context.findActivity(): Activity? {
     var ctx: Context? = this

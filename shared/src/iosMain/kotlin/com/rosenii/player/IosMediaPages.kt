@@ -7,7 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.library.LocalMedia
+import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.media_delete_action
 import com.rosenii.player.resources.media_delete_note
@@ -62,10 +62,10 @@ fun MediaImportSheet(
 /** Confirmation before a file is removed from the app. */
 @Composable
 fun MediaDeleteSheet(
-    target: LocalMedia?,
+    target: MediaEntry?,
     backdrop: Backdrop,
     onDismiss: () -> Unit,
-    onConfirm: (LocalMedia) -> Unit,
+    onConfirm: (MediaEntry) -> Unit,
 ) {
     GlassBottomSheet(
         material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),

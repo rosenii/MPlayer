@@ -11,3 +11,16 @@ object RenderMode {
     const val Surface = 0
     const val Texture = 1
 }
+
+/** The theme controller for the stored [ThemeMode], shared by both platforms. */
+@androidx.compose.runtime.Composable
+fun rememberThemeController(themeMode: Int): top.yukonga.miuix.kmp.theme.ThemeController =
+    androidx.compose.runtime.remember(themeMode) {
+        top.yukonga.miuix.kmp.theme.ThemeController(
+            when (themeMode) {
+                ThemeMode.Light -> top.yukonga.miuix.kmp.theme.ColorSchemeMode.Light
+                ThemeMode.Dark -> top.yukonga.miuix.kmp.theme.ColorSchemeMode.Dark
+                else -> top.yukonga.miuix.kmp.theme.ColorSchemeMode.System
+            },
+        )
+    }

@@ -1,23 +1,19 @@
 package com.rosenii.player.ui
 
-import androidx.media3.common.Player
+import com.rosenii.player.player.PlayerController
 
-internal fun readQueue(player: Player): List<QueueEntry> {
+internal fun readQueue(controller: PlayerController): List<QueueEntry> {
     val seen = HashMap<String, Int>()
-    return List(player.mediaItemCount) { index ->
-        val item = player.getMediaItemAt(index)
-        val meta = item.mediaMetadata
-        val uri = item.localConfiguration?.uri?.toString() ?: item.requestMetadata.mediaUri?.toString()
-        val base = item.mediaId.ifBlank { uri.orEmpty() }
+    return controller.queue.map { item ->
+        val base = item.id.ifBlank { item.url }
         val nth = (seen[base] ?: 0) + 1
         seen[base] = nth
         QueueEntry(
             key = "$base#$nth",
-            uri = uri,
-            title = meta.title?.toString()?.takeIf { it.isNotBlank() }
-                ?: uri?.substringAfterLast('/')?.substringBefore('?').orEmpty(),
-            artist = meta.artist?.toString()?.takeIf { it.isNotBlank() },
-            artwork = meta.artworkUri?.toString(),
+            uri = item.url,
+            title = item.title,
+            artist = item.artist,
+            artwork = item.artworkUrl,
         )
     }
 }

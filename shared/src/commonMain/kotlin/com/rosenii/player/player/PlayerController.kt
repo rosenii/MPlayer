@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import com.rosenii.player.KeyValueStore
+import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.ui.movedPlaybackIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -142,6 +143,10 @@ class PlayerController(
     var decoderMode by mutableIntStateOf(DecoderChoice.HARDWARE)
         private set
 
+    /** True while the current video has its picture turned off ("listen only", Android track selection). */
+    var videoTrackDisabled by mutableStateOf(false)
+        private set
+
     /** Ramp the volume on play / pause (Settings → Advanced → Audio output → fade, as on Android). */
     @set:JvmName("assign_fadeEnabled")
     var fadeEnabled by mutableStateOf(false)
@@ -185,6 +190,8 @@ class PlayerController(
     private var loadedTrack: PlayerItem? = null
     private var lastReportedPositionMs = -1L
     private var listenReported = false
+    private var heardMs = 0L
+    private var listenClockJob: Job? = null
     private var resolveJob: Job? = null
     private var resolving = false
 
@@ -202,6 +209,27 @@ class PlayerController(
 
     init {
         system.activateSession()
+        // A listen is counted by wall-clock playing time, as on Android: seeking ahead does not earn one.
+        listenClockJob = scope.launch {
+            var last = TimeSource.Monotonic.markNow()
+            while (isActive) {
+                delay(LISTEN_TICK_MS)
+                val now = TimeSource.Monotonic.markNow()
+                val elapsed = (now - last).inWholeMilliseconds.coerceIn(0L, 2 * LISTEN_TICK_MS)
+                last = now
+                val track = loadedTrack
+                if (track == null || status != PlayStatus.Playing || buffering ||
+                    track.isVideo || track.live != null || durationMs <= 0L
+                ) {
+                    continue
+                }
+                heardMs += elapsed
+                if (!listenReported && heardMs > durationMs * PlaybackHistory.VALID_FRACTION) {
+                    listenReported = true
+                    onListen?.invoke(track, durationMs)
+                }
+            }
+        }
     }
 
     fun playQueue(tracks: List<PlayerItem>, startIndex: Int = 0, startMs: Long = 0L, autoplay: Boolean = true) {
@@ -305,6 +333,7 @@ class PlayerController(
         reportPosition(force = true)
         loadedTrack = track
         listenReported = false
+        heardMs = 0L
         lastReportedPositionMs = -1L
         introHandled = false
         outroHandled = false
@@ -372,6 +401,8 @@ class PlayerController(
                 artist = track.artist,
                 album = track.album,
                 artworkUrl = track.artworkUrl,
+                cacheKey = track.cacheKey,
+                mimeType = track.mimeType,
             ),
         )
         // A fresh file may reset engine-side selections (tracks, effects); restore the settings the user has.
@@ -633,6 +664,24 @@ class PlayerController(
         if (capabilities.decoderChoice) engine.setDecoderMode(decoderMode)
     }
 
+    /** Updates the "listen only" flag from the engine's track selection (Android sets the video track type disabled). */
+    fun updateVideoTrackDisabled(disabled: Boolean) {
+        if (videoTrackDisabled == disabled) return
+        videoTrackDisabled = disabled
+        onChange?.invoke()
+    }
+
+    /** Keeps the current queue item's cover in step with metadata the engine filled in after it started. */
+    fun updateCurrentArtwork(artworkUrl: String?) {
+        if (artworkUrl.isNullOrBlank()) return
+        val track = currentTrack ?: return
+        if (track.artworkUrl == artworkUrl) return
+        val updated = track.copy(artworkUrl = artworkUrl)
+        queue = queue.toMutableList().apply { set(currentIndex, updated) }
+        if (loadedTrack?.id == updated.id) loadedTrack = updated
+        onChange?.invoke()
+    }
+
     fun addExternalSubtitle(url: String, language: String? = null) {
         if (capabilities.externalSubtitles) engine.addExternalSubtitle(url, language)
     }
@@ -817,6 +866,9 @@ class PlayerController(
 
     private fun handleEnded() {
         if (status == PlayStatus.Ended || status == PlayStatus.Idle) return
+        // A repeating track starts a fresh listen round.
+        listenReported = false
+        heardMs = 0L
         if (playMode == QueueMode.RepeatOne || (queue.size == 1 && loadedTrack?.isVideo == true && settings.loopVideo)) {
             seekToMs(0L)
             startPlaying()
@@ -909,10 +961,6 @@ class PlayerController(
         override fun onPosition(ms: Long) {
             if (pendingSeekMs != null) return
             positionMs = ms
-            if (durationMs > 0L && !listenReported && ms >= (durationMs * 0.6).toLong()) {
-                listenReported = true
-                loadedTrack?.let { onListen?.invoke(it, durationMs) }
-            }
             reportPosition(force = false)
             updateNowPlaying(force = false)
             applyAutoSkip(ms)
@@ -1006,6 +1054,8 @@ class PlayerController(
     fun release() {
         cancelSleepTimer()
         cancelFade()
+        listenClockJob?.cancel()
+        listenClockJob = null
         unload()
         engine.listener = null
     }
@@ -1048,5 +1098,6 @@ class PlayerController(
     private companion object {
         const val FADE_STEPS = 15
         const val FADE_STEP_MS = 20L
+        private const val LISTEN_TICK_MS = 500L
     }
 }

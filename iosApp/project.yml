@@ -66,6 +66,8 @@ targets:
           NSAllowsArbitraryLoads: true
         # iOS prompts before an app may talk to servers on the local network (WebDAV / Emby / OpenList).
         NSFaceIDUsageDescription: "MPlayer verifies it is you before opening the private space."
+        NSPhotoLibraryUsageDescription: "MPlayer shows the pictures of your Photos library on the Images & Photos page."
+        NSPhotoLibraryAddUsageDescription: "MPlayer hides and removes pictures you choose on the Images & Photos page."
         NSLocalNetworkUsageDescription: "MPlayer connects to WebDAV, Emby, OpenList, SMB and FTP servers on your local network."
     settings:
       base:

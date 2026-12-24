@@ -10,6 +10,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.VideoSize
 import androidx.media3.common.Tracks
 
 /**
@@ -48,6 +49,7 @@ class Media3PlayerEngine(
     private var groups: List<Tracks.Group> = emptyList()
     private var loaded = false
     private var currentItem: MediaItem? = null
+    private var currentTitle = ""
     private val externalSubtitles = mutableListOf<MediaItem.SubtitleConfiguration>()
 
     private val tick = object : Runnable {
@@ -75,7 +77,12 @@ class Media3PlayerEngine(
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = sendState()
 
-        override fun onTracksChanged(tracks: Tracks) = sendTracks(tracks)
+        override fun onTracksChanged(tracks: Tracks) {
+            sendTracks(tracks)
+            sendVideoInfo()
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) = sendVideoInfo()
 
         override fun onPlayerError(error: PlaybackException) {
             val kind = if (error.errorCode in 2000..2999) PlayerErrorKind.Network else PlayerErrorKind.Source
@@ -109,8 +116,72 @@ class Media3PlayerEngine(
         )
     }
 
+    /** The picture / codec badges of the shared video page (Media3 has video tracks; they are not in [groups]). */
+    private fun sendVideoInfo() {
+        var width = player.videoSize.width
+        var height = player.videoSize.height
+        var codec: String? = null
+        var dolbyVision = false
+        var atmos = false
+        var hasVideo = false
+        for (group in player.currentTracks.groups) {
+            for (i in 0 until group.length) {
+                if (!group.isTrackSelected(i)) continue
+                val format = group.getTrackFormat(i)
+                when (group.type) {
+                    C.TRACK_TYPE_VIDEO -> {
+                        hasVideo = true
+                        if (width <= 0 || height <= 0) {
+                            width = format.width.takeIf { it > 0 } ?: width
+                            height = format.height.takeIf { it > 0 } ?: height
+                        }
+                        if (isDolbyVisionVideo(format.sampleMimeType, format.codecs)) dolbyVision = true
+                        if (codec == null) codec = videoCodecName(format.sampleMimeType, format.codecs)
+                    }
+                    C.TRACK_TYPE_AUDIO -> {
+                        if (format.sampleMimeType == "audio/eac3-joc" || format.codecs?.contains("ec+3") == true) atmos = true
+                    }
+                }
+            }
+        }
+        if (!hasVideo) return
+        if (!dolbyVision && namesDolbyVision(currentTitle)) dolbyVision = true
+        if (!atmos && namesAtmos(currentTitle)) atmos = true
+        listener?.onVideoInfo(width, height, codec, dolbyVision, atmos)
+    }
+
+    private fun videoCodecName(mime: String?, codecs: String?): String? {
+        val c = codecs?.lowercase().orEmpty()
+        return when (mime?.lowercase()) {
+            "video/hevc" -> "HEVC"
+            "video/avc" -> "AVC"
+            "video/av01" -> "AV1"
+            "video/x-vnd.on2.vp9" -> "VP9"
+            "video/x-vnd.on2.vp8" -> "VP8"
+            "video/mp4v-es" -> "MPEG-4"
+            "video/3gpp" -> "H.263"
+            "video/mpeg2" -> "MPEG-2"
+            "video/mpeg" -> "MPEG-1"
+            "video/wvc1", "video/x-ms-wmv" -> "VC-1"
+            "video/dolby-vision" -> when {
+                c.startsWith("dvh1") || c.startsWith("dvhe") -> "HEVC"
+                c.startsWith("dav1") -> "AV1"
+                c.startsWith("dvav") || c.startsWith("dva1") -> "AVC"
+                else -> null
+            }
+            else -> null
+        }
+    }
+
+    private fun isDolbyVisionVideo(mime: String?, codecs: String?): Boolean =
+        mime == "video/dolby-vision" ||
+            codecs?.startsWith("dvh1") == true ||
+            codecs?.startsWith("dvhe") == true ||
+            codecs?.startsWith("dav1") == true
+
     override fun load(media: PlayerMedia) {
         loaded = false
+        currentTitle = media.title
         externalSubtitles.clear()
         val headers = media.headers.associate { it.substringBefore(':').trim() to it.substringAfter(':').trim() }
         if (headers.isNotEmpty()) registerHeaders(media.url, headers)
@@ -119,6 +190,8 @@ class Media3PlayerEngine(
             .clearOverrides()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            // A new item starts with its video on ("listen only" is per item, as the app screen always reset it).
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
             .build()
         val metadata = MediaMetadata.Builder()
             .setTitle(media.title.takeIf { it.isNotBlank() })
@@ -126,7 +199,14 @@ class Media3PlayerEngine(
             .setAlbumTitle(media.album)
             .setArtworkUri(media.artworkUrl?.let(Uri::parse))
             .build()
-        val item = MediaItem.Builder().setUri(media.url).setMediaMetadata(metadata).build()
+        val item = MediaItem.Builder()
+            .setUri(media.url)
+            .setMediaMetadata(metadata)
+            .apply {
+                media.cacheKey?.takeIf { it.isNotEmpty() }?.let { setCustomCacheKey(it) }
+                media.mimeType?.takeIf { it.isNotEmpty() }?.let { setMimeType(it) }
+            }
+            .build()
         currentItem = item
         player.setMediaItem(item, media.startMs)
         player.playWhenReady = !media.paused
@@ -136,6 +216,7 @@ class Media3PlayerEngine(
     override fun stop() {
         loaded = false
         currentItem = null
+        currentTitle = ""
         externalSubtitles.clear()
         player.stop()
         player.clearMediaItems()
