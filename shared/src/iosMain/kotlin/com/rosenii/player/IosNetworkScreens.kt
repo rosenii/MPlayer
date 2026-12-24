@@ -79,7 +79,7 @@ fun BoxScope.IosNetworkPage(
     }
     val subscriptionScope = rememberCoroutineScope()
     LaunchedEffect(model.tab, model.subTab, model.entries, model.refreshVersion, model.hideInvalid) {
-        if (model.tab == 1 && model.subTab != 2 && (model.hideInvalid || model.refreshVersion > 0)) {
+        if (model.tab == 1 && model.subTab != 2) {
             model.probeSubscriptions(live = model.subTab == 1)
         }
     }
@@ -232,5 +232,6 @@ fun IosRemoteBrowserScreen(
         hideNonMedia = state.network.subscriptions.hideNonMedia,
         view = state.layout.view(ViewPage.Remote),
         onViewChange = { state.updateLayout(state.layout.withView(ViewPage.Remote, it)) },
+        uploads = { onUploaded -> rememberIosRemoteUploads(provider, path, onUploaded) },
     )
 }

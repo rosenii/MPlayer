@@ -1,6 +1,10 @@
 package com.rosenii.player.ui
 
 import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
+import com.rosenii.player.player.MusicPlayMode
+import com.rosenii.player.player.AndroidPlayback
+import com.rosenii.player.player.PlaybackModes
+import com.rosenii.player.player.VideoPlayMode
 import com.rosenii.player.SharedPreferencesStore
 import android.app.Activity
 import android.app.PictureInPictureParams
@@ -255,6 +259,23 @@ fun PlayerScreen(
     onAddToPlaylist: ((com.rosenii.player.library.Playlist, com.rosenii.player.library.FavoriteItem) -> Unit)? = null,
 ) {
     val controller = remember { ThemeController(ColorSchemeMode.Dark) }
+    val sharedController = AndroidPlayback.controller
+    if (sharedController != null && sharedController.currentTrack?.isVideo == true) {
+        MiuixTheme(controller = controller) {
+            AndroidVideoPlayerScreen(
+                controller = sharedController,
+                player = player,
+                renderMode = renderMode,
+                gestures = gestures,
+                onClose = onClose,
+                playlist = playlist,
+                onPlaylistSelect = onPlaylistSelect,
+                live = live,
+                onLiveSwitch = onLiveSwitch,
+            )
+        }
+        return
+    }
     MiuixTheme(controller = controller) {
         PlayerContent(
             // A hit target over the whole screen: without one, touches on empty areas fall through this overlay
@@ -1122,8 +1143,7 @@ private fun PlayerContent(
     // ---- Play mode (single loop / list loop / shuffle / stop at the end) -----------------------
     var videoMode by remember {
         mutableStateOf(
-            VideoPlayMode.entries.firstOrNull { it.name == settingsPrefs.getString(PREF_VIDEO_PLAY_MODE, null) }
-                ?: VideoPlayMode.Stop,
+            PlaybackModes.readVideo(SharedPreferencesStore(settingsPrefs)),
         )
     }
     // Single loop is the player's own repeat-one. The list modes loop the video itself only when there is no list
@@ -1287,7 +1307,7 @@ private fun PlayerContent(
                 },
                 playMode = MenuPicker(modeLabels, videoMode.ordinal) { index ->
                     videoMode = VideoPlayMode.entries[index]
-                    settingsPrefs.edit().putString(PREF_VIDEO_PLAY_MODE, videoMode.name).apply()
+                    PlaybackModes.writeVideo(SharedPreferencesStore(settingsPrefs), videoMode)
                 },
                 colorEqualizer = MenuLink { showColorDialog = true },
                 skipIntroOutro = MenuToggle(skipIntroOutro) {
@@ -1323,12 +1343,12 @@ private fun PlayerContent(
         player.shuffleModeEnabled = mode == PlayMode.Shuffle
         player.repeatMode = if (mode == PlayMode.RepeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
         // Kept for the next song / queue / launch: the mode is the user's choice, not something each start resets.
-        com.rosenii.player.player.MusicPlayMode.save(
-            context,
+        PlaybackModes.writeMusic(
+            SharedPreferencesStore(context),
             when (mode) {
-                PlayMode.Shuffle -> com.rosenii.player.player.MusicPlayMode.SHUFFLE
-                PlayMode.RepeatOne -> com.rosenii.player.player.MusicPlayMode.REPEAT_ONE
-                PlayMode.Sequential -> com.rosenii.player.player.MusicPlayMode.SEQUENTIAL
+                PlayMode.Shuffle -> MusicPlayMode.Shuffle
+                PlayMode.RepeatOne -> MusicPlayMode.RepeatOne
+                PlayMode.Sequential -> MusicPlayMode.Sequential
             },
         )
     }
@@ -2002,15 +2022,13 @@ private fun PlayerContent(
         // The video scene is laid out exactly as before the Scaffold was introduced: a plain full-window Box.
         // A Scaffold around it changed the video frame and what the glass samples; only the dialogs below sit
         // in a (transparent) ShellHost, because that is all that needs the Scaffold's popup host.
-        Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
-            // The scene the glass controls sample.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(backdrop)
-                    .videoGestures(gestureState, gestures, gestureHost, player),
-                contentAlignment = Alignment.Center,
-            ) {
+        SharedVideoPlayerScene(
+            modifier = modifier,
+            sceneModifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+                .videoGestures(gestureState, gestures, gestureHost, player),
+            surface = {
                 // The black must live inside the recorded layer. Outside it the letterbox is transparent
                 // to the glass shader, which blends the video edge with "nothing" and produces
                 // coloured fringes and smudges next to the video.
@@ -2042,15 +2060,18 @@ private fun PlayerContent(
                         LoadingScene(title = title, failed = playbackFailed, spinner = !isBuffering)
                     }
                 }
-            }
+            },
 
+            overlays = {
             if (showSurface) {
                 SubtitleOverlay(style = subtitleStyle, lift = subtitleLift)
                 if (danmakuSettings.on && danmaku.isNotEmpty()) {
                     DanmakuOverlay(items = danmaku, player = player, settings = danmakuSettings)
                 }
             }
+            },
 
+            content = {
             if (!inPip) {
                 SharedVideoControls(
                     title = title,
@@ -2434,7 +2455,8 @@ private fun PlayerContent(
                     )
                 }
             }
-        }
+            },
+        )
     }
 }
 
@@ -2447,7 +2469,7 @@ private val SolidButtonColor = Color(0xFF3A3A3C)
  * Like [AudioScene] it keeps clear of the top bar and the centre transport row.
  */
 @Composable
-private fun LoadingScene(title: String, failed: Boolean, spinner: Boolean = true) {
+internal fun LoadingScene(title: String, failed: Boolean, spinner: Boolean = true) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(Color.Black),
@@ -2503,7 +2525,7 @@ private fun LoadingScene(title: String, failed: Boolean, spinner: Boolean = true
  * never sit under the play / pause and seek buttons, in portrait or landscape.
  */
 @Composable
-private fun AudioScene() {
+internal fun AudioScene() {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     BoxWithConstraints(
         modifier = Modifier
@@ -2582,11 +2604,6 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-
-private const val PREF_VIDEO_PLAY_MODE = "video_play_mode"
-
-/** What happens when a video ends. The list modes use the playlist (the folder's / season's videos). */
-private enum class VideoPlayMode { RepeatOne, RepeatAll, Shuffle, Stop }
 
 /** The two dialogs behind the music "more" menu: song info and the lyrics offset. */
 @Composable
@@ -2756,7 +2773,7 @@ private fun textTrackOptions(tracks: Tracks): List<TextTrackOption> =
 
 /** The share button's content: the Send icon, the download percentage while downloading, a retry icon after a failure. */
 @Composable
-private fun ShareButtonFace(task: VideoDownloader.Task?, modifier: Modifier) {
+internal fun ShareButtonFace(task: VideoDownloader.Task?, modifier: Modifier) {
     when (task?.state) {
         VideoDownloader.State.Downloading -> Text(
             text = (task?.progress ?: -1f).let { if (it < 0f) "…" else "${(it * 100).toInt()}%" },

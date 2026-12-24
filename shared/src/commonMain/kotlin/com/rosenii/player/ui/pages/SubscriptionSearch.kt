@@ -38,18 +38,22 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rosenii.player.R
+import com.rosenii.player.resources.*
 import com.rosenii.player.network.EmbyImageType
 import com.rosenii.player.network.EmbyItem
 import com.rosenii.player.network.VodLabels
-import com.rosenii.player.network.VodProvider
+import com.rosenii.player.network.EmbyBackend
+import com.rosenii.player.network.Subscription
+import com.rosenii.player.network.VodAggregate
+import com.rosenii.player.network.VodSiteStatus
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.ui.EmbyImage
 import com.rosenii.player.ui.MoreResults
@@ -129,12 +133,12 @@ private class GroupSearch(val query: String, val group: SearchSiteGroup) {
     private val gate = Semaphore(PARALLEL_SITES)
 
     /** Asks [site] for [page]; never throws (except cancellation). Call it on the main dispatcher. */
-    suspend fun load(site: VodSiteEntry, provider: VodProvider, page: Int) {
+    suspend fun load(site: VodSiteEntry, provider: EmbyBackend, page: Int) {
         val state = progress[site.order] ?: return
         val items = try {
             gate.withPermit {
                 withTimeoutOrNull(SITE_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) { provider.searchPage(query, page) }
+                    withContext(Dispatchers.Default) { provider.searchPage(query, page) }
                 }
             }
         } catch (e: CancellationException) {
@@ -172,19 +176,19 @@ fun SubscriptionSearchResults(
     query: String,
     state: LazyListState,
     groups: List<SearchSiteGroup>,
+    providerFor: (site: VodSiteEntry, labels: VodLabels) -> EmbyBackend,
     onOpen: (site: VodSiteEntry, item: EmbyItem) -> Unit,
 ) {
     if (query.isBlank()) return
-    val context = LocalContext.current
     val labels = VodLabels(
-        latest = stringResource(R.string.vod_latest),
-        director = stringResource(R.string.vod_director),
-        actor = stringResource(R.string.vod_actor),
-        area = stringResource(R.string.vod_area),
+        latest = stringResource(Res.string.vod_latest),
+        director = stringResource(Res.string.vod_director),
+        actor = stringResource(Res.string.vod_actor),
+        area = stringResource(Res.string.vod_area),
     )
-    val providers = remember(labels) { HashMap<String, VodProvider>() }
-    val providerFor: (VodSiteEntry) -> VodProvider = { site ->
-        providers.getOrPut(site.name + "|" + site.site.api) { VodProvider(context, site.site, site.spider, labels) }
+    val providers = remember(labels, providerFor) { HashMap<String, EmbyBackend>() }
+    val providerOf: (VodSiteEntry) -> EmbyBackend = { site ->
+        providers.getOrPut(site.name + "|" + site.site.api) { providerFor(site, labels) }
     }
 
     var groupIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -209,7 +213,7 @@ fun SubscriptionSearchResults(
         delay(DEBOUNCE_MS)
         if (current.started) return@LaunchedEffect
         current.started = true
-        group.sites.forEach { site -> jobScope.launch { current.load(site, providerFor(site), 1) } }
+        group.sites.forEach { site -> jobScope.launch { current.load(site, providerOf(site), 1) } }
     }
 
     val search = group?.let { searches[it.id] }?.takeIf { it.group == group }
@@ -239,7 +243,7 @@ fun SubscriptionSearchResults(
             val wanted = p.status == SiteStatus.Done && (p.more == MoreResults.Idle || (retry && p.more == MoreResults.Failed))
             if (!wanted) return@forEach
             p.more = MoreResults.Loading
-            jobScope.launch { current.load(site, providerFor(site), p.page + 1) }
+            jobScope.launch { current.load(site, providerOf(site), p.page + 1) }
         }
     }
 
@@ -268,7 +272,7 @@ fun SubscriptionSearchResults(
     val listBackdrop = rememberLayerBackdrop()
     val contentScrolled by remember(state) { derivedStateOf { state.canScrollBackward } }
     val tabSurface = if (contentScrolled) 1f else 0f
-    val allLabel = stringResource(R.string.subscription_search_all)
+    val allLabel = stringResource(Res.string.subscription_search_all)
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -281,16 +285,16 @@ fun SubscriptionSearchResults(
         ) {
             when {
                 group == null -> item(key = "sub-none") {
-                    NetworkInfoCard(stringResource(R.string.subscription_search_no_sites))
+                    NetworkInfoCard(stringResource(Res.string.subscription_search_no_sites))
                 }
 
                 shown.isEmpty() -> item(key = "sub-status") {
                     when {
                         search == null || anyLoading ->
-                            NetworkInfoCard(stringResource(R.string.music_search_searching), loading = true)
+                            NetworkInfoCard(stringResource(Res.string.music_search_searching), loading = true)
 
-                        allFailed -> NetworkInfoCard(stringResource(R.string.music_search_failed))
-                        else -> NetworkInfoCard(stringResource(R.string.search_empty))
+                        allFailed -> NetworkInfoCard(stringResource(Res.string.music_search_failed))
+                        else -> NetworkInfoCard(stringResource(Res.string.search_empty))
                     }
                 }
 
@@ -310,7 +314,7 @@ fun SubscriptionSearchResults(
                             row.forEach { hit ->
                                 SearchPosterCell(
                                     hit = hit,
-                                    provider = providerFor(hit.site),
+                                    provider = providerOf(hit.site),
                                     showSite = siteSelected == 0,
                                     onClick = { onOpen(hit.site, hit.item) },
                                     modifier = Modifier.weight(1f),
@@ -323,7 +327,7 @@ fun SubscriptionSearchResults(
                         item(key = "sub-more-failed") {
                             Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                                 BasicComponent(
-                                    title = stringResource(R.string.music_search_more_failed),
+                                    title = stringResource(Res.string.music_search_more_failed),
                                     onClick = { loadMore(retry = true) },
                                 )
                             }
@@ -398,7 +402,7 @@ fun SubscriptionSearchResults(
 @Composable
 private fun SearchPosterCell(
     hit: VodHit,
-    provider: VodProvider,
+    provider: EmbyBackend,
     showSite: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -445,4 +449,24 @@ private fun SearchPosterCell(
             )
         }
     }
+}
+
+
+fun siteFavorite(entry: VodSiteEntry): FavoriteItem =
+    FavoriteItem(kind = FavoriteKind.VodSite, name = entry.name, target = entry.name)
+
+/**
+ * The groups of the 订阅源 search: the enabled subscriptions in their saved order, each with its valid sites (a green
+ * dot; private sites are left out). A subscription without a valid site is not a group.
+ */
+fun subscriptionSearchGroups(
+    subscriptions: List<Subscription>,
+    siteStatus: (VodSiteEntry) -> VodSiteStatus?,
+    privateKeys: Set<String>,
+): List<SearchSiteGroup> {
+    val valid = VodAggregate.sites(subscriptions)
+        .filter { siteFavorite(it).key !in privateKeys && siteStatus(it) == VodSiteStatus.Available }
+        .sortedBy { it.order }
+        .groupBy { it.subscriptionId }
+    return subscriptions.mapNotNull { sub -> valid[sub.id]?.let { SearchSiteGroup(sub.id, sub.name, it) } }
 }

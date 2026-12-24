@@ -73,6 +73,20 @@ fun pickSubscriptionFile(onResult: (String?) -> Unit) {
     presenter.presentViewController(picker, animated = true, completion = null)
 }
 
+/** Pick any documents (as copies) for uploading to a remote source; each URL is readable for the callback. */
+fun pickDocumentFiles(onPicked: (List<NSURL>) -> Unit) {
+    val presenter = topViewController() ?: return
+    val picker = UIDocumentPickerViewController(
+        forOpeningContentTypes = listOf(UTTypeData),
+        asCopy = true,
+    )
+    picker.allowsMultipleSelection = true
+    val delegate = FilePickerDelegate { urls -> onPicked(urls) }
+    activeDelegate = delegate
+    picker.delegate = delegate
+    presenter.presentViewController(picker, animated = true, completion = null)
+}
+
 /** Photos picker for videos. PHPicker runs out of process, so no photo-library permission is needed. */
 fun pickPhotoVideos(onImported: () -> Unit) {
     val presenter = topViewController() ?: return

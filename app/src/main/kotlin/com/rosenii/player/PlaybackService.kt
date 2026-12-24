@@ -60,13 +60,21 @@ import com.rosenii.player.player.AudioEffectsProcessor
 import com.rosenii.player.player.AudioOutputSettings
 import com.rosenii.player.player.AudioSessionHolder
 import com.rosenii.player.player.AudioTweakProcessor
-import com.rosenii.player.player.FadingPlayer
+import com.rosenii.player.player.ControllerPlayer
+import com.rosenii.player.player.AndroidPlayerSystem
+import com.rosenii.player.player.AndroidPlayback
 import com.rosenii.player.player.FocusLoss
 import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.DecoderMode
+import com.rosenii.player.player.Media3PlayerEngine
 import com.rosenii.player.player.Media3Commands
 import com.rosenii.player.player.Media3Settings
+import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.ProSettings
+import com.rosenii.player.player.SkipSettings
+import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
+import com.rosenii.player.player.PREF_CHANNEL_MODE
+import com.rosenii.player.player.SubtitleStyle
 import com.rosenii.player.player.UsbExclusive
 import com.rosenii.player.player.SeekPrecision
 import com.rosenii.player.player.SubtitleBus
@@ -96,6 +104,11 @@ import kotlin.math.abs
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var exoPlayer: ExoPlayer? = null
+    private var controller: PlayerController? = null
+    private var engine: Media3PlayerEngine? = null
+    private var controllerPlayer: ControllerPlayer? = null
+    private var lazyFailuresInRow = 0
+    private var seenLazyResolved = 0
 
     /** The output device the user picked in the music player's 音乐流转 menu (an AudioDeviceInfo id); -1 = the system's choice. */
     private var preferredOutputId = -1
@@ -146,16 +159,67 @@ class PlaybackService : MediaSessionService() {
         output = readOutput()
         videoDecoder = decoderFromPref(prefs.getInt(DecoderChoice.PREF, -1))
         val player = buildPlayer(settings)
-        applyVideoColor(player)
         exoPlayer = player
+        applyVideoColor(player)
         applyPreferredOutput(player)
         appliedKey = settings.engineKey()
         appliedOutputKey = output.engineKey()
-        session = MediaSession.Builder(this, FadingPlayer(player) { output.fade })
+        val controller = createController(player)
+        val adapter = ControllerPlayer(controller, player)
+        controllerPlayer = adapter
+        session = MediaSession.Builder(this, adapter)
             .setCallback(ServiceCallback())
             // Tapping the media notification / lock-screen card opens the app on the playing item.
             .setSessionActivity(openPlayerIntent())
             .build()
+    }
+
+    private fun createController(player: ExoPlayer): PlayerController {
+        val engine = Media3PlayerEngine(
+            player = player,
+            registerHeaders = { _, _ -> },
+            audioTweak = audioTweak,
+            onVideoColor = { color -> exoPlayer?.let { applyVideoColor(it, color) } },
+            onSelectSubtitles = { primary, secondary ->
+                val engine = this.engine
+                if (engine != null) {
+                    exoPlayer?.let { selectSubtitles(it, engine.textGroupIndex(primary), engine.textGroupIndex(secondary)) }
+                }
+            },
+            onDecoderMode = { choice -> setVideoDecoder(choice) },
+        )
+        this.engine = engine
+        val controller = PlayerController(engine, AndroidPlayerSystem())
+        controller.setFadeEnabled(output.fade)
+        controller.setChannelMode(audioTweak.channelMode)
+        controller.setAudioDelay(audioTweak.delayMs)
+        val decoderPref = prefs.getInt(DecoderChoice.PREF, -1)
+        if (decoderPref >= 0) controller.setDecoderMode(decoderPref.coerceIn(0, 1))
+        controller.setSkipIntroOutro(prefs.getBoolean(PREF_SKIP_INTRO_OUTRO, false))
+        controller.setSkipSettings(SkipSettings.read(SharedPreferencesStore(prefs)))
+        controller.setSubtitleStyle(SubtitleStyle.read(SharedPreferencesStore(prefs)))
+        controller.setChannelMode(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2))
+        controller.setVideoColor(VideoColor.read(prefs))
+        controller.onPlaybackFailed = { track, _ ->
+            if (track != null && LazySong.isLazy(track.url)) {
+                val resolved = LazySong.resolvedCount
+                if (resolved != seenLazyResolved) {
+                    seenLazyResolved = resolved
+                    lazyFailuresInRow = 0
+                }
+                if (++lazyFailuresInRow <= MAX_SKIPS_IN_ROW && controller.queue.size > 1) {
+                    android.widget.Toast.makeText(
+                        applicationContext,
+                        getString(R.string.queue_song_skipped, track.title),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                    controller.next()
+                }
+            }
+        }
+        this.controller = controller
+        AndroidPlayback.controller = controller
+        return controller
     }
 
     private fun openPlayerIntent(): PendingIntent {
@@ -271,14 +335,12 @@ class PlaybackService : MediaSessionService() {
             if (s.stuckRecover) player.addListener(StuckRecovery(player))
         }
         player.addListener(CoverFiller(player))
-        player.addListener(LazySongSkipper(player))
-        player.addListener(MusicQueueLoop(player))
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) = updateSubtitleSlots(player)
 
             // Settings → Advanced → Debug: every failure the player reports, whatever recovers from it afterwards.
             override fun onPlayerError(error: PlaybackException) =
-                AppLog.playbackFailure(player.currentMediaItem, player.currentPosition, error)
+                logPlaybackFailure(player.currentMediaItem, player.currentPosition, error)
         })
         return player
     }
@@ -405,8 +467,7 @@ class PlaybackService : MediaSessionService() {
 
     /** Turns the saved colour equalizer into video effects; an unchanged picture uses no effects at all. */
     @OptIn(UnstableApi::class)
-    private fun applyVideoColor(player: ExoPlayer) {
-        val c = VideoColor.read(prefs)
+    private fun applyVideoColor(player: ExoPlayer, c: VideoColor = VideoColor.read(prefs)) {
         val effects = buildList<androidx.media3.common.Effect> {
             if (c.brightness != 0f) add(Brightness(c.brightness * 0.5f))
             if (c.contrast != 0f) add(Contrast(c.contrast))
@@ -433,22 +494,24 @@ class PlaybackService : MediaSessionService() {
 
     /** Rebuilds the player when the saved engine settings changed since it was built. Nothing is on screen at this point. */
     private fun applyIfChanged() {
-        val current = session ?: return
+        if (session == null) return
         val latest = Media3Settings.read(prefs)
         output = readOutput()
         if (latest.engineKey() == appliedKey && output.engineKey() == appliedOutputKey) return
-        val old = current.player
+        val old = exoPlayer ?: return
         val player = buildPlayer(latest)
         videoEffectsActive = false
-        applyVideoColor(player)
+        applyVideoColor(player, controller?.videoColor ?: VideoColor.read(prefs))
         exoPlayer = player
         applyPreferredOutput(player)
+        engine?.replacePlayer(player)
+        controllerPlayer?.updateEnginePlayer(player)
+        controller?.setFadeEnabled(output.fade)
         appliedKey = latest.engineKey()
         appliedOutputKey = output.engineKey()
         wantPrimary = null
         wantSecondary = null
         SubtitleBus.clear()
-        current.player = FadingPlayer(player) { output.fade }
         old.release()
     }
 
@@ -469,6 +532,7 @@ class PlaybackService : MediaSessionService() {
         output = readOutput()
         exoPlayer?.setAudioAttributes(audioAttributes(), output.audioFocus)
         audioEffects.params = output.dsp(songGain)
+        controller?.setFadeEnabled(output.fade)
     }
 
     /** The replay-gain tags of the audio track being played (ID3, MP4 or Vorbis comments). */
@@ -530,6 +594,12 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         session = null
+        engine?.release()
+        exoPlayer?.release()
+        engine = null
+        controller = null
+        AndroidPlayback.controller = null
+        controllerPlayer = null
         exoPlayer = null
         super.onDestroy()
     }
@@ -562,6 +632,7 @@ class PlaybackService : MediaSessionService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
+            val playback = this@PlaybackService.controller
             when (customCommand.customAction) {
                 Media3Commands.ACTION_APPLY -> applyIfChanged()
                 Media3Commands.ACTION_AUDIO_OUTPUT -> applyAudioOutput()
@@ -570,12 +641,21 @@ class PlaybackService : MediaSessionService() {
                     exoPlayer?.let { applyPreferredOutput(it) }
                 }
                 Media3Commands.ACTION_AUDIO_TWEAK -> {
-                    audioTweak.channelMode = args.getInt(Media3Commands.KEY_CHANNEL_MODE, 0)
-                    audioTweak.delayMs = args.getLong(Media3Commands.KEY_DELAY_MS, 0L)
+                    val mode = args.getInt(Media3Commands.KEY_CHANNEL_MODE, 0)
+                    val delay = args.getLong(Media3Commands.KEY_DELAY_MS, 0L)
+                    playback?.setChannelMode(mode)
+                    playback?.setAudioDelay(delay)
+                    audioTweak.channelMode = mode
+                    audioTweak.delayMs = delay
                 }
-                Media3Commands.ACTION_VIDEO_DECODER ->
-                    setVideoDecoder(args.getInt(Media3Commands.KEY_DECODER, -1))
-                Media3Commands.ACTION_VIDEO_COLOR -> exoPlayer?.let { applyVideoColor(it) }
+                Media3Commands.ACTION_VIDEO_DECODER -> {
+                    val choice = args.getInt(Media3Commands.KEY_DECODER, -1)
+                    if (playback != null) playback.setDecoderMode(choice) else setVideoDecoder(choice)
+                }
+                Media3Commands.ACTION_VIDEO_COLOR -> {
+                    val color = VideoColor.read(prefs)
+                    if (playback != null) playback.setVideoColor(color) else exoPlayer?.let { applyVideoColor(it, color) }
+                }
                 Media3Commands.ACTION_SUBTITLE_SELECT -> exoPlayer?.let {
                     selectSubtitles(
                         it,

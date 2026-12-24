@@ -7,13 +7,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import com.rosenii.player.KeyValueStore
 import com.rosenii.player.ui.movedPlaybackIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.random.Random
+import kotlin.time.TimeSource
 
 /** Picture and codecs of the open video. */
 data class VideoInfo(val width: Int, val height: Int, val codec: String?, val dolbyVision: Boolean, val atmos: Boolean)
@@ -27,6 +30,9 @@ class PlayerController(
     private val system: PlayerSystem,
     private val scope: CoroutineScope = MainScope(),
 ) {
+    /** What the engine can do; menus hide controls whose flag is false. */
+    val capabilities: PlayerCapabilities get() = engine.capabilities
+
     var settings: PlayerSettings = object : PlayerSettings {
         override val autoPlayNext = true
         override val loopVideo = false
@@ -38,7 +44,20 @@ class PlayerController(
     var currentIndex by mutableIntStateOf(-1)
         private set
 
-    var playMode by mutableStateOf(QueueMode.Sequential)
+    private var playModeState by mutableStateOf(QueueMode.Sequential)
+
+    /** Queue mode; switching to shuffle starts a fresh random order from the current item. */
+    var playMode: QueueMode
+        get() = playModeState
+        set(value) {
+            if (playModeState == value) return
+            playModeState = value
+            if (value == QueueMode.Shuffle && currentIndex in queue.indices) {
+                shuffleOrder.reset(queue.size, currentIndex)
+            }
+        }
+
+    private val shuffleOrder = ShuffleOrder()
 
     @set:JvmName("assign_speed")
     var speed by mutableFloatStateOf(1f)
@@ -52,6 +71,10 @@ class PlayerController(
     var status by mutableStateOf(PlayStatus.Idle)
         private set
 
+    /** Whether playback should run once the source is ready (Media3's playWhenReady). */
+    var playWhenReady by mutableStateOf(false)
+        private set
+
     var positionMs by mutableLongStateOf(0L)
         private set
 
@@ -60,6 +83,10 @@ class PlayerController(
 
     /** Cached up to this position. */
     var bufferedMs by mutableLongStateOf(0L)
+        private set
+
+    /** The engine is waiting for data; cleared for a new item and while paused. */
+    var buffering by mutableStateOf(false)
         private set
 
     /** What the engine reports about the open video; null until it does. */
@@ -72,7 +99,7 @@ class PlayerController(
     val error: String? get() = failure?.message
 
     val state: PlayerState
-        get() = PlayerState(status, positionMs, durationMs, speed, volume, tracks, failure)
+        get() = PlayerState(status, positionMs, durationMs, speed, volume, tracks, failure, bufferedMs, buffering)
 
     /** Where the current track stopped; the app records this in its play history. */
     var onPosition: ((PlayerItem, Long, Long) -> Unit)? = null
@@ -93,6 +120,61 @@ class PlayerController(
     var subtitleDelayMs by mutableLongStateOf(0L)
         private set
 
+    /** Audio delay in ms; positive makes the sound later. Per item, like Android's player page. */
+    var audioDelayMs by mutableLongStateOf(0L)
+        private set
+
+    /** [ChannelMode.AUTO], [ChannelMode.STEREO] or [ChannelMode.MONO]. */
+    @set:JvmName("assign_channelMode")
+    var channelMode by mutableIntStateOf(ChannelMode.AUTO)
+        private set
+
+    @set:JvmName("assign_videoColor")
+    var videoColor by mutableStateOf(VideoColor())
+        private set
+
+    @set:JvmName("assign_subtitleStyle")
+    var subtitleStyle by mutableStateOf(SubtitleStyle())
+        private set
+
+    /** Decoder choice last asked for (see [DecoderChoice]); kept across items. */
+    @set:JvmName("assign_decoderMode")
+    var decoderMode by mutableIntStateOf(DecoderChoice.HARDWARE)
+        private set
+
+    /** Ramp the volume on play / pause (Settings → Advanced → Audio output → fade, as on Android). */
+    @set:JvmName("assign_fadeEnabled")
+    var fadeEnabled by mutableStateOf(false)
+        private set
+    private var fadeLevel = 1f
+    private var fadeJob: Job? = null
+    private var fadingOut = false
+
+    /** The "Skip intro & outro" switch of the video player's more menu. */
+    @set:JvmName("assign_skipIntroOutro")
+    var skipIntroOutro by mutableStateOf(false)
+        private set
+
+    @set:JvmName("assign_skipSettings")
+    var skipSettings by mutableStateOf(SkipSettings())
+        private set
+    private var introHandled = false
+    private var outroHandled = false
+
+    /** Length of the running sleep timer in minutes; 0 while none runs. */
+    var sleepTimerMinutes by mutableIntStateOf(0)
+        private set
+
+    /** Time left on the sleep timer, updated every second while it runs. */
+    var sleepRemainingMs by mutableLongStateOf(0L)
+        private set
+
+    private var sleepJob: Job? = null
+
+    /** Minutes left, rounded up, for the timer buttons. */
+    val sleepRemainingMinutes: Int
+        get() = if (sleepRemainingMs <= 0L) 0 else ((sleepRemainingMs + 59_999L) / 60_000L).toInt()
+
     /** The engine holds a file (opening or open). */
     private var hasItem = false
     private var loaded = false
@@ -112,6 +194,12 @@ class PlayerController(
     /** A queued song's stream address could not be fetched. */
     var onResolveFailed: ((String?) -> Unit)? = null
 
+    /** The current item failed; a platform may skip a dead queued song or report it. */
+    var onPlaybackFailed: ((PlayerItem?, PlayerError) -> Unit)? = null
+
+    /** The observable state changed; the Android session adapter refreshes its Media3 snapshot. */
+    var onChange: (() -> Unit)? = null
+
     init {
         system.activateSession()
     }
@@ -121,6 +209,7 @@ class PlayerController(
         if (clean.isEmpty()) return
         queue = clean
         currentIndex = startIndex.coerceIn(0, clean.lastIndex)
+        if (playMode == QueueMode.Shuffle) shuffleOrder.reset(queue.size, currentIndex)
         loadCurrent(autoplay, startMs)
     }
 
@@ -144,6 +233,7 @@ class PlayerController(
         val target = if (existing >= 0) existing else currentIndex + 1
         queue = queue.toMutableList().apply { if (existing >= 0) this[target] = track else add(target, track) }
         currentIndex = target
+        if (playMode == QueueMode.Shuffle) shuffleOrder.reset(queue.size, currentIndex)
         loadCurrent(autoplay = true)
     }
 
@@ -158,6 +248,7 @@ class PlayerController(
             this[target] = this[target].copy(id = url, url = url, live = next)
         }
         currentIndex = target
+        if (playMode == QueueMode.Shuffle) shuffleOrder.reset(queue.size, currentIndex)
         loadCurrent(autoplay = true)
     }
 
@@ -192,6 +283,7 @@ class PlayerController(
                 is PlayNextStep.Insert -> queue = queue.toMutableList().apply { add(step.at, track) }
             }
         }
+        resetShuffleIfNeeded()
     }
 
     /** Adds [tracks] to the end; those already queued are skipped. */
@@ -202,6 +294,7 @@ class PlayerController(
             playQueue(clean)
         } else {
             queue = queue + QueueRules.freshIndices(queue.map { it.id }, clean.map { it.id }).map { clean[it] }
+            resetShuffleIfNeeded()
         }
     }
 
@@ -213,11 +306,16 @@ class PlayerController(
         loadedTrack = track
         listenReported = false
         lastReportedPositionMs = -1L
+        introHandled = false
+        outroHandled = false
+        cancelFade()
+        fadeLevel = 1f
         val resolve = track.resolve
         if (resolve != null && resolvedUrl == null) {
             unload()
             resolving = true
             autoplayOnLoad = autoplay
+            playWhenReady = autoplay
             failure = null
             status = PlayStatus.Loading
             positionMs = 0L
@@ -229,6 +327,7 @@ class PlayerController(
                     throw e
                 } catch (e: Exception) {
                     resolving = false
+                    playWhenReady = false
                     status = PlayStatus.Failed
                     failure = PlayerError(PlayerErrorKind.Source, e.message ?: "Playback failed")
                     onResolveFailed?.invoke(e.message)
@@ -240,6 +339,7 @@ class PlayerController(
             return
         }
         autoplayOnLoad = autoplay
+        playWhenReady = autoplay
         failure = null
         status = PlayStatus.Loading
         positionMs = 0L
@@ -247,14 +347,18 @@ class PlayerController(
         lastNowPlayingSecond = -1L
         tracks = emptyList()
         bufferedMs = 0L
+        buffering = false
         videoInfo = null
         subtitleDelayMs = 0L
+        audioDelayMs = 0L
         loaded = false
         pendingSeekMs = null
         hasItem = true
         engine.listener = events
         engine.setSpeed(speed)
-        engine.setVolume(volume)
+        engine.setVolume((volume * fadeLevel).coerceIn(0f, 1f))
+        applyAudioOutput()
+        applyPictureSettings()
         val address = resolvedUrl ?: track.url
         loadedAddress = address
         engine.load(
@@ -264,14 +368,86 @@ class PlayerController(
                 lanRequest = track.lanRequest,
                 startMs = startMs.coerceAtLeast(0L),
                 paused = !autoplay,
+                title = track.title,
+                artist = track.artist,
+                album = track.album,
+                artworkUrl = track.artworkUrl,
             ),
         )
+        // A fresh file may reset engine-side selections (tracks, effects); restore the settings the user has.
+        applyAudioOutput()
+        applyPictureSettings()
         updateNowPlaying(force = true)
     }
 
-    private fun startPlaying() = engine.setPaused(false)
+    private fun applyAudioOutput() {
+        if (capabilities.audioChannels) engine.setChannelMode(channelMode)
+        if (capabilities.audioDelay) engine.setAudioDelay(audioDelayMs)
+        if (capabilities.subtitleDelay) engine.setSubtitleDelay(subtitleDelayMs)
+    }
+
+    private fun applyPictureSettings() {
+        if (capabilities.videoColor) engine.setVideoColor(videoColor)
+        if (capabilities.subtitleStyle) engine.setSubtitleStyle(subtitleStyle)
+    }
+
+    private fun cancelFade() {
+        fadeJob?.cancel()
+        fadeJob = null
+        fadingOut = false
+    }
+
+    private fun rampFade(target: Float) {
+        fadeJob?.cancel()
+        val start = fadeLevel
+        fadeJob = scope.launch {
+            for (step in 1..FADE_STEPS) {
+                delay(FADE_STEP_MS)
+                fadeLevel = start + (target - start) * step / FADE_STEPS
+                engine.setVolume((volume * fadeLevel).coerceIn(0f, 1f))
+            }
+            fadeLevel = target
+            fadeJob = null
+        }
+    }
+
+    private fun fadeOutThenPause() {
+        fadeJob?.cancel()
+        fadingOut = true
+        val start = fadeLevel
+        fadeJob = scope.launch {
+            for (step in 1..FADE_STEPS) {
+                delay(FADE_STEP_MS)
+                fadeLevel = start * (1f - step.toFloat() / FADE_STEPS)
+                engine.setVolume((volume * fadeLevel).coerceIn(0f, 1f))
+            }
+            if (fadingOut) {
+                engine.setPaused(true)
+                fadingOut = false
+                fadeLevel = 1f
+                engine.setVolume(volume)
+            }
+            fadeJob = null
+        }
+    }
+
+    private fun startPlaying() {
+        cancelFade()
+        if (fadeEnabled) {
+            fadeLevel = 0f
+            engine.setVolume(0f)
+            engine.setPaused(false)
+            rampFade(1f)
+        } else {
+            fadeLevel = 1f
+            engine.setVolume(volume)
+            engine.setPaused(false)
+        }
+    }
 
     private fun unload() {
+        cancelFade()
+        fadeLevel = 1f
         hasItem = false
         loaded = false
         tracks = emptyList()
@@ -281,6 +457,7 @@ class PlayerController(
     fun play() {
         if (resolving) {
             autoplayOnLoad = true
+            playWhenReady = true
             status = PlayStatus.Loading
             return
         }
@@ -294,13 +471,40 @@ class PlayerController(
         system.activateSession()
         if (status == PlayStatus.Ended) seekToMs(0L)
         startPlaying()
+        playWhenReady = true
         status = PlayStatus.Playing
         updateNowPlaying(force = true)
     }
 
+    /** Opens the current item without starting playback (Media3's prepare). */
+    fun prepare() {
+        if (resolving) {
+            autoplayOnLoad = false
+            playWhenReady = false
+            return
+        }
+        if (!hasItem && queue.isNotEmpty()) {
+            if (currentIndex < 0) currentIndex = 0
+            loadCurrent(autoplay = false)
+        }
+    }
+
     fun pause() {
         if (resolving) autoplayOnLoad = false
+        val wasPlaying = status == PlayStatus.Playing || status == PlayStatus.Loading
+        if (fadeEnabled && hasItem && loaded && !resolving && wasPlaying) {
+            playWhenReady = false
+            status = PlayStatus.Paused
+            reportPosition(force = true)
+            updateNowPlaying(force = true)
+            fadeOutThenPause()
+            return
+        }
+        cancelFade()
+        fadeLevel = 1f
+        engine.setVolume(volume)
         engine.setPaused(true)
+        playWhenReady = false
         status = PlayStatus.Paused
         reportPosition(force = true)
         updateNowPlaying(force = true)
@@ -330,14 +534,210 @@ class PlayerController(
 
     fun setVolume(value: Float) {
         volume = value.coerceIn(0f, 1f)
-        engine.setVolume(volume)
+        engine.setVolume((volume * fadeLevel).coerceIn(0f, 1f))
+    }
+
+    fun setFadeEnabled(enabled: Boolean) {
+        if (fadeEnabled == enabled) return
+        fadeEnabled = enabled
+        if (!enabled) {
+            cancelFade()
+            fadeLevel = 1f
+            engine.setVolume(volume)
+        }
+    }
+
+    /** Starts (or restarts) the sleep timer; playback pauses when it runs out. */
+    fun startSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        if (minutes <= 0) return
+        sleepTimerMinutes = minutes
+        sleepRemainingMs = minutes * 60_000L
+        sleepJob = scope.launch {
+            val start = TimeSource.Monotonic.markNow()
+            while (isActive) {
+                val left = minutes * 60_000L - start.elapsedNow().inWholeMilliseconds
+                if (left <= 0L) {
+                    sleepRemainingMs = 0L
+                    sleepTimerMinutes = 0
+                    sleepJob = null
+                    pause()
+                    break
+                }
+                sleepRemainingMs = left
+                delay(minOf(left, 1_000L))
+            }
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        sleepTimerMinutes = 0
+        sleepRemainingMs = 0L
+    }
+
+    fun setSkipIntroOutro(enabled: Boolean) {
+        skipIntroOutro = enabled
+        introHandled = false
+        outroHandled = false
+    }
+
+    fun setSkipSettings(settings: SkipSettings) {
+        skipSettings = settings
+        introHandled = false
+        outroHandled = false
+    }
+
+    /** Intro / outro windows of the current video for the skip chips; null for music, live streams or no item. */
+    fun skipWindows(): SkipWindows? {
+        val track = currentTrack ?: return null
+        if (!track.isVideo || track.live != null) return null
+        return SkipRules.windows(track, skipSettings, durationMs)
     }
 
     fun selectTrack(trackId: Int, subtitle: Boolean) = engine.selectTrack(trackId, subtitle)
 
     fun setSubtitleDelay(ms: Long) {
         subtitleDelayMs = ms
-        engine.setSubtitleDelay(ms)
+        if (capabilities.subtitleDelay) engine.setSubtitleDelay(ms)
+    }
+
+    fun setAudioDelay(ms: Long) {
+        audioDelayMs = ms
+        if (capabilities.audioDelay) engine.setAudioDelay(ms)
+    }
+
+    fun setChannelMode(mode: Int) {
+        channelMode = mode.coerceIn(ChannelMode.AUTO, ChannelMode.MONO)
+        if (capabilities.audioChannels) engine.setChannelMode(channelMode)
+    }
+
+    fun setVideoColor(color: VideoColor) {
+        videoColor = color
+        if (capabilities.videoColor) engine.setVideoColor(color)
+    }
+
+    fun setSubtitleStyle(style: SubtitleStyle) {
+        subtitleStyle = style
+        if (capabilities.subtitleStyle) engine.setSubtitleStyle(style)
+    }
+
+    /** Selects the primary and secondary subtitle tracks by [PlayerTrack.trackId]; 0 means none. */
+    fun selectSubtitles(primaryTrackId: Int, secondaryTrackId: Int) {
+        engine.selectSubtitles(primaryTrackId, secondaryTrackId)
+    }
+
+    fun setDecoderMode(mode: Int) {
+        decoderMode = mode.coerceIn(DecoderChoice.HARDWARE, DecoderChoice.SOFTWARE)
+        if (capabilities.decoderChoice) engine.setDecoderMode(decoderMode)
+    }
+
+    fun addExternalSubtitle(url: String, language: String? = null) {
+        if (capabilities.externalSubtitles) engine.addExternalSubtitle(url, language)
+    }
+
+    /** Loads the saved music or video play mode into [playMode]. */
+    fun loadPlayMode(store: KeyValueStore, music: Boolean) {
+        playMode = if (music) {
+            PlaybackModes.readMusic(store).queueMode
+        } else {
+            PlaybackModes.queueMode(PlaybackModes.readVideo(store))
+        }
+    }
+
+    /** Saves the current [playMode] under the music or video preference (Android's key names). */
+    fun savePlayMode(store: KeyValueStore, music: Boolean) {
+        if (music) {
+            PlaybackModes.writeMusic(store, MusicPlayMode.fromQueueMode(playMode))
+        } else {
+            PlaybackModes.writeVideo(store, PlaybackModes.videoPlayMode(playMode))
+        }
+    }
+
+    /**
+     * Replaces the playing item, e.g. the same network song resolved at another quality. Position, play state,
+     * and the rest of the queue stay as they are.
+     */
+    fun replaceCurrent(
+        track: PlayerItem,
+        positionMs: Long = this.positionMs,
+        autoplay: Boolean = status == PlayStatus.Playing || status == PlayStatus.Loading,
+    ) {
+        if (currentIndex !in queue.indices) return
+        queue = queue.toMutableList().apply { set(currentIndex, track) }
+        loadCurrent(autoplay, positionMs.coerceAtLeast(0L))
+    }
+
+    /** Inserts tracks at [index] (Media3's addMediaItems); the playing item is not interrupted. */
+    fun insertTracks(index: Int, tracks: List<PlayerItem>) {
+        val clean = tracks.filter { it.url.isNotBlank() }
+        if (clean.isEmpty()) return
+        if (queue.isEmpty()) {
+            queue = clean
+            currentIndex = 0
+            if (playMode == QueueMode.Shuffle) shuffleOrder.reset(queue.size, currentIndex)
+            return
+        }
+        val at = index.coerceIn(0, queue.size)
+        queue = queue.toMutableList().apply { addAll(at, clean) }
+        if (currentIndex >= at) currentIndex += clean.size
+        resetShuffleIfNeeded()
+    }
+
+    /** Replaces one queue entry (Media3's replaceMediaItem) without touching the rest of the queue. */
+    fun replaceTrackAt(index: Int, track: PlayerItem) {
+        if (index !in queue.indices) return
+        if (index == currentIndex) {
+            replaceCurrent(track, positionMs = positionMs, autoplay = playWhenReady)
+        } else {
+            queue = queue.toMutableList().apply { set(index, track) }
+        }
+    }
+
+    /** Moves the range [from] until [to] to [newIndex] (Media3's moveMediaItems), keeping the playing item. */
+    fun moveTracks(from: Int, to: Int, newIndex: Int) {
+        if (from !in queue.indices || to <= from || to > queue.size) return
+        val count = to - from
+        if (newIndex !in 0..(queue.size - count) || newIndex == from) return
+        val list = queue.toMutableList()
+        val moved = list.subList(from, to).toList()
+        list.subList(from, to).clear()
+        list.addAll(newIndex, moved)
+        queue = list
+        val old = currentIndex
+        currentIndex = when {
+            old in from until to -> newIndex + (old - from)
+            else -> {
+                val afterRemoval = if (old < from) old else old - count
+                if (afterRemoval >= newIndex) afterRemoval + count else afterRemoval
+            }
+        }
+        resetShuffleIfNeeded()
+    }
+
+    /** Loads (or seeks within) the queue entry at [index]; Media3's seekTo(index, position). */
+    fun seekToQueueIndex(index: Int, positionMs: Long = 0L, autoplay: Boolean = playWhenReady) {
+        if (index !in queue.indices) return
+        if (index == currentIndex) {
+            if (positionMs > 0L) seekToMs(positionMs) else if (positionMs == 0L) seekToMs(0L)
+            if (autoplay && status != PlayStatus.Playing) play()
+            if (!autoplay && status == PlayStatus.Playing) pause()
+            return
+        }
+        currentIndex = index
+        if (playMode == QueueMode.Shuffle) shuffleOrder.reset(queue.size, currentIndex)
+        loadCurrent(autoplay, positionMs.coerceAtLeast(0L))
+    }
+
+    /** Refines whether the current item is a video once the engine has read its tracks. */
+    fun setCurrentTrackIsVideo(isVideo: Boolean) {
+        if (currentIndex !in queue.indices) return
+        val item = queue[currentIndex]
+        if (item.isVideo == isVideo) return
+        val updated = item.copy(isVideo = isVideo)
+        queue = queue.toMutableList().apply { set(currentIndex, updated) }
+        if (loadedTrack?.id == updated.id) loadedTrack = updated
     }
 
     fun cyclePlayMode() {
@@ -358,7 +758,9 @@ class PlayerController(
             seekToMs(0L)
             return
         }
-        val target = PlayerQueue.previousIndex(playMode, currentIndex, queue.size)
+        // Music shuffle keeps a permutation (every song once); a video playlist picks a random other video, as on Android.
+        val shuffle = if (loadedTrack?.isVideo == true) null else shuffleOrder
+        val target = PlayerQueue.previousIndex(playMode, currentIndex, queue.size, shuffle)
         if (target != currentIndex && target in queue.indices) {
             currentIndex = target
             loadCurrent(autoplay = true)
@@ -377,20 +779,33 @@ class PlayerController(
             if (playMode == QueueMode.RepeatOne || (loadedTrack?.isVideo == true && settings.loopVideo)) {
                 seekToMs(0L)
                 startPlaying()
+                playWhenReady = true
                 status = PlayStatus.Playing
             } else if (playMode == QueueMode.RepeatAll) {
                 seekToMs(0L)
                 startPlaying()
+                playWhenReady = true
                 status = PlayStatus.Playing
             } else {
+                playWhenReady = false
                 status = PlayStatus.Ended
                 reportPosition(force = true)
                 updateNowPlaying(force = true)
             }
             return
         }
-        val target = PlayerQueue.nextIndex(playMode, currentIndex, queue.size, fromEnd)
+        // A video in "stop after playing" mode ends after the current item; the next item is still reachable by hand.
+        if (fromEnd && playMode == QueueMode.Sequential && loadedTrack?.isVideo == true) {
+            playWhenReady = false
+            status = PlayStatus.Ended
+            reportPosition(force = true)
+            updateNowPlaying(force = true)
+            return
+        }
+        val shuffle = if (loadedTrack?.isVideo == true) null else shuffleOrder
+        val target = PlayerQueue.nextIndex(playMode, currentIndex, queue.size, fromEnd, shuffle)
         if (target == null || target !in queue.indices) {
+            playWhenReady = false
             status = PlayStatus.Ended
             reportPosition(force = true)
             updateNowPlaying(force = true)
@@ -405,10 +820,12 @@ class PlayerController(
         if (playMode == QueueMode.RepeatOne || (queue.size == 1 && loadedTrack?.isVideo == true && settings.loopVideo)) {
             seekToMs(0L)
             startPlaying()
+            playWhenReady = true
             status = PlayStatus.Playing
             return
         }
         if (!settings.autoPlayNext && queue.size > 1 && playMode != QueueMode.RepeatAll) {
+            playWhenReady = false
             status = PlayStatus.Ended
             updateNowPlaying(force = true)
             return
@@ -420,6 +837,7 @@ class PlayerController(
         if (from !in queue.indices || to !in queue.indices || from == to) return
         queue = queue.toMutableList().apply { add(to, removeAt(from)) }
         currentIndex = movedPlaybackIndex(currentIndex, from, to)
+        resetShuffleIfNeeded()
     }
 
     fun removeTracks(indices: Set<Int>) {
@@ -434,6 +852,7 @@ class PlayerController(
             return
         }
         currentIndex = (old - indices.count { it in 0 until old }).coerceIn(0, remaining.lastIndex)
+        resetShuffleIfNeeded()
         if (old in indices) loadCurrent(autoplay = keepPlaying)
     }
 
@@ -453,6 +872,7 @@ class PlayerController(
             currentIndex = currentIndex.coerceAtMost(queue.lastIndex)
             loadCurrent(autoplay = keepPlaying)
         }
+        resetShuffleIfNeeded()
     }
 
     fun stop() {
@@ -461,11 +881,22 @@ class PlayerController(
         reportPosition(force = true)
         loadedTrack = null
         unload()
+        playWhenReady = false
         status = PlayStatus.Idle
         positionMs = 0L
         durationMs = 0L
         failure = null
+        buffering = false
+        bufferedMs = 0L
         system.clearNowPlaying()
+    }
+
+    /** Empties the queue as well as stopping (Media3's setMediaItems(empty)). */
+    fun clearQueue() {
+        stop()
+        queue = emptyList()
+        currentIndex = -1
+        loadedTrack = null
     }
 
     private val events = object : PlayerEngineListener {
@@ -484,6 +915,7 @@ class PlayerController(
             }
             reportPosition(force = false)
             updateNowPlaying(force = false)
+            applyAutoSkip(ms)
         }
 
         override fun onDuration(ms: Long) {
@@ -492,6 +924,7 @@ class PlayerController(
 
         override fun onBuffered(ms: Long) {
             bufferedMs = ms
+            onChange?.invoke()
         }
 
         override fun onVideoInfo(width: Int, height: Int, codec: String?, dolbyVision: Boolean, atmos: Boolean) {
@@ -499,6 +932,9 @@ class PlayerController(
         }
 
         override fun onState(paused: Boolean, buffering: Boolean) {
+            this@PlayerController.buffering = buffering && !paused &&
+                status != PlayStatus.Idle && status != PlayStatus.Ended && status != PlayStatus.Failed
+            if (fadingOut) return
             if (!loaded || status == PlayStatus.Failed || (status == PlayStatus.Ended && paused)) return
             val next = when {
                 paused -> PlayStatus.Paused
@@ -509,6 +945,7 @@ class PlayerController(
                 status = next
                 updateNowPlaying(force = true)
             }
+            onChange?.invoke()
         }
 
         override fun onEnded() = handleEnded()
@@ -516,12 +953,17 @@ class PlayerController(
         override fun onError(error: PlayerError) {
             hasItem = false
             loaded = false
+            buffering = false
+            playWhenReady = false
             status = PlayStatus.Failed
             failure = error
+            onChange?.invoke()
+            onPlaybackFailed?.invoke(loadedTrack ?: currentTrack, error)
         }
 
         override fun onTracks(tracks: List<PlayerTrack>) {
             this@PlayerController.tracks = tracks
+            onChange?.invoke()
         }
 
         override fun onInterruption(began: Boolean, shouldResume: Boolean) {
@@ -558,10 +1000,53 @@ class PlayerController(
             track.title, track.artist.orEmpty(), durationMs, positionMs,
             if (status == PlayStatus.Playing) speed else 0f,
         )
+        onChange?.invoke()
     }
 
     fun release() {
+        cancelSleepTimer()
+        cancelFade()
         unload()
         engine.listener = null
+    }
+
+    private fun resetShuffleIfNeeded() {
+        if (playMode == QueueMode.Shuffle && currentIndex in queue.indices) {
+            shuffleOrder.reset(queue.size, currentIndex)
+        }
+    }
+
+    /** Automatic intro / outro skipping, once per item, with the same rules as Android's video player. */
+    private fun applyAutoSkip(ms: Long) {
+        if (!skipIntroOutro) return
+        val track = loadedTrack ?: return
+        if (!track.isVideo || track.live != null) return
+        if (durationMs <= 0L || status == PlayStatus.Idle || status == PlayStatus.Ended || status == PlayStatus.Failed) {
+            return
+        }
+        val windows = SkipRules.windows(track, skipSettings, durationMs)
+        if (!introHandled) {
+            if (windows.introEndMs > 0L) {
+                if (ms >= windows.introEndMs) {
+                    introHandled = true
+                } else if (ms >= windows.introStartMs) {
+                    introHandled = true
+                    seekToMs(windows.introEndMs)
+                    return
+                }
+            } else {
+                introHandled = true
+            }
+        }
+        val outroAt = windows.outroAtMs
+        if (!outroHandled && outroAt != null && ms >= outroAt) {
+            outroHandled = true
+            advance(fromEnd = true)
+        }
+    }
+
+    private companion object {
+        const val FADE_STEPS = 15
+        const val FADE_STEP_MS = 20L
     }
 }

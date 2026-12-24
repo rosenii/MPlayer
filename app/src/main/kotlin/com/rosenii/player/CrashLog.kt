@@ -22,7 +22,7 @@ object CrashLog {
 
     fun install(context: Context) {
         dir = context.applicationContext.filesDir
-        AppLog.install(context)
+        AppLog.install(AndroidLogStorage(context))
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { File(dir, FATAL_FILE).writeText(format("FATAL on ${thread.name}", error) + recentEvents()) }

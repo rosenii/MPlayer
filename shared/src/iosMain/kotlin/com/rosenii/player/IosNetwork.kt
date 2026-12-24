@@ -20,6 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import com.rosenii.player.library.LocalMediaTypes
@@ -203,6 +205,7 @@ internal suspend fun iosHttp(
     headers: Map<String, String> = emptyMap(),
     body: String? = null,
     timeoutSeconds: Double = 20.0,
+    data: NSData? = null,
 ): IosHttpResponse = suspendCancellableCoroutine { continuation ->
     val nsUrl = iosUrl(url)
     if (nsUrl == null) {
@@ -213,7 +216,9 @@ internal suspend fun iosHttp(
     request.setHTTPMethod(method)
     request.setTimeoutInterval(timeoutSeconds)
     headers.forEach { (key, value) -> request.setValue(value, key) }
-    if (body != null) {
+    if (data != null) {
+        request.setHTTPBody(data)
+    } else if (body != null) {
         request.setHTTPBody(body.asNsString().dataUsingEncoding(NSUTF8StringEncoding))
     }
     val session = PlayerEngineBridge.trust?.session ?: NSURLSession.sharedSession
@@ -240,6 +245,20 @@ internal suspend fun iosHttp(
     }
     continuation.invokeOnCancellation { task.cancel() }
     task.resume()
+}
+
+internal fun ByteArray.toNSData(): NSData =
+    if (isEmpty()) NSData() else usePinned { pinned ->
+        NSData.create(bytes = pinned.addressOf(0), length = size.toULong())
+    }
+
+/** Full WebDAV URL of [path] (relative to the source root); directories end with a slash. */
+internal fun iosWebDavUrl(source: IosNetworkSource, path: String, directory: Boolean): String {
+    val root = (listOf(source.address.trimEnd('/')) +
+        source.rootPath.split('/').filter { it.isNotEmpty() }.map(::percentEncode))
+        .joinToString("/")
+    val suffix = if (path.isEmpty()) "" else "/${encodePath(path)}"
+    return root + suffix + if (directory) "/" else ""
 }
 
 @Suppress("CAST_NEVER_SUCCEEDS")
@@ -331,19 +350,40 @@ private fun openListClient(source: IosNetworkSource): OpenListClient {
         password = source.password,
         sessionKey = "$base|${source.username}|${source.password.hashCode()}",
         rootPath = source.rootPath,
-        http = OpenListHttp { url, json, token ->
-            val headers = mapOf("Content-Type" to "application/json") +
-                if (token != null) mapOf("Authorization" to token) else emptyMap()
-            val response = try {
-                iosHttp(url, "POST", headers, json)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: RemoteException) {
-                throw e
-            } catch (e: Exception) {
-                throw RemoteException(RemoteException.Reason.Network, e.message, e)
+        http = object : OpenListHttp {
+            override suspend fun post(url: String, json: String, token: String?): OpenListHttpResponse {
+                val headers = mapOf("Content-Type" to "application/json") +
+                    if (token != null) mapOf("Authorization" to token) else emptyMap()
+                val response = try {
+                    iosHttp(url, "POST", headers, json)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: RemoteException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw RemoteException(RemoteException.Reason.Network, e.message, e)
+                }
+                return OpenListHttpResponse(response.status, response.text)
             }
-            OpenListHttpResponse(response.status, response.text)
+
+            override suspend fun put(
+                url: String,
+                headers: Map<String, String>,
+                mimeType: String?,
+                data: ByteArray,
+            ): OpenListHttpResponse {
+                val all = headers + ("Content-Type" to (mimeType ?: "application/octet-stream"))
+                val response = try {
+                    iosHttp(url, "PUT", all, data = data.toNSData(), timeoutSeconds = 120.0)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: RemoteException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw RemoteException(RemoteException.Reason.Network, e.message, e)
+                }
+                return OpenListHttpResponse(response.status, response.text)
+            }
         },
     )
 }

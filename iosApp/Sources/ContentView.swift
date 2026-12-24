@@ -17,6 +17,9 @@ struct ComposeView: UIViewControllerRepresentable {
 struct ContentView: View {
     var body: some View {
         ComposeView()
+            .onOpenURL { url in
+                IosExternalOpen.shared.open(url: url)
+            }
             .ignoresSafeArea(.keyboard) // Compose handles the keyboard itself
             .ignoresSafeArea(.all)      // edge to edge; Compose applies the safe-area insets
             // Never let the black window show through if the Compose view is ever inset.

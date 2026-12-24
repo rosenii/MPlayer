@@ -17,8 +17,16 @@ import kotlinx.serialization.json.put
 class OpenListHttpResponse(val status: Int, val body: String?)
 
 /** The HTTP stack of a platform. Throws [RemoteException] (Network / Certificate) when there is no answer. */
-fun interface OpenListHttp {
+interface OpenListHttp {
     suspend fun post(url: String, json: String, token: String?): OpenListHttpResponse
+
+    /** Upload body to [url] with [headers]; default unsupported for stacks that only serve JSON calls. */
+    suspend fun put(
+        url: String,
+        headers: Map<String, String>,
+        mimeType: String?,
+        data: ByteArray,
+    ): OpenListHttpResponse = throw RemoteException(RemoteException.Reason.Unsupported)
 }
 
 /** One entry of a directory. [sign] authorizes its download link. */
@@ -138,6 +146,29 @@ class OpenListClient(
 
     suspend fun createFolder(absolutePath: String) {
         call("mkdir", buildJsonObject { put("path", absolutePath) })
+    }
+
+    /** `PUT /api/fs/put` with the target relative path in the encoded `File-Path` header and the bytes as body. */
+    suspend fun upload(relativePath: String, mimeType: String?, data: ByteArray) {
+        val target = absolutePath(relativePath)
+        val parent = target.substringBeforeLast('/', "")
+        var retried = false
+        while (true) {
+            val token = token()
+            val headers = buildMap {
+                put("File-Path", formEncode(target).replace("+", "%20"))
+                if (token != null) put("Authorization", token)
+                passwordFor(parent).takeIf { it.isNotEmpty() }?.let { put("Password", it) }
+            }
+            val reply = parse(http.put(base + "/api/fs/put", headers, mimeType, data))
+            if (reply.code == 401 && token != null && !retried) {
+                forgetToken()
+                retried = true
+                continue
+            }
+            reply.requireOk()
+            return
+        }
     }
 
     /** The token to send, logging in first if needed; null for a guest. */

@@ -152,3 +152,105 @@
 - 播放：mpv 不能按指纹放行，所以受信任服务器的链接经 `PinnedRelay.swift`（只监听 127.0.0.1，路径带随机令牌）转发，指纹仍由 `NativeTrust` 校验；其他链接 mpv 照常直连并校验。
 - 投屏中继也按指纹放行。AirPlay 直连和 FTPS 未支持；外挂字幕若另行加载，不经中继。
 - 真机重点：播放、拖动进度、暂停几分钟后继续、切后台、大文件内存占用、指纹不匹配时应播放失败。
+
+## 播放器接口扩展（阶段 3 第一步，2026-12-23）
+
+- `PlayerEngine` 增加能力标记 `PlayerCapabilities`，菜单按标记显示音频延迟、声道、取色、字幕样式、字幕延迟、
+  副字幕、外挂字幕和解码器选项；两端不再各自判断平台。
+- 新增引擎操作：音频延迟、声道模式、视频调色、字幕样式、主/副字幕轨道选择、解码器选择和添加外挂字幕。
+  `PlayerController` 持有这些设置并在每次打开新媒体后重新应用；状态快照补充 `bufferedMs` 和 `buffering`。
+- Android：`Media3PlayerEngine` 通过 `AudioTweakProcessor` 和 PlaybackService 的回调接入这些操作，
+  `AudioTweakProcessor` 移到 `shared/androidMain`；补上缓冲进度回报。字幕样式仍由 Android 的 Compose 字幕层
+  绘制，Media3 也不支持字幕延迟，因此这两项能力在 Android 引擎标记为 false。
+- iOS：`MPVPlayerEngine` 实现全部接口，mpv 属性映射经 `MpvPlayerBridge` 调用 `commonMain` 的
+  `MpvOptions`，不重复实现；iOS 的副字幕和解码器切换不支持，标记为 false。iOS 播放页改用控制器设置音频延迟、
+  声道、取色和字幕样式。
+- `DecoderChoice` 的键和取值移到 `commonMain`，两端共用。
+- 验证边界：共享 Android 目标已编译；Android 应用和 iOS（Kotlin/Swift）尚未本地编译，Android 播放页仍未切到
+  `PlayerController`（后续阶段完成）。
+
+## 控制器对齐安卓行为（阶段 3 第二步，2026-12-23）
+
+- 播放模式：新增共享 `MusicPlayMode`、`VideoPlayMode` 和 `PlaybackModes`，读写安卓原有键
+  `music_play_mode` / `video_play_mode`。Android 的应用层改用共享读写；iOS 在每次播放前按音乐 / 视频读取并保存
+  模式，视频菜单改成安卓同款四项（单一循环、列表循环、随机播放、播完即止）。
+- 随机顺序：`ShuffleOrder` 生成从当前项开始的随机排列，音乐随机播放会把整队各放一遍再重复；视频随机仍按安卓
+  的“随机另一集”处理。播完即止模式下，视频播放结束停在当前项，手动下一首仍可切换。
+- 切换音质保持进度：`PlayerController.replaceCurrent` 替换当前队列项并保留位置、播放状态和其余队列，供两端音质
+  切换调用。
+- 淡入淡出：`PlayerController.setFadeEnabled` 在播放 / 暂停时按安卓的 15 步 × 20ms 斜坡控制音量，和用户音量相乘；
+  Android 的旧 `FadingPlayer` 要等播放服务切到控制器时再删除。
+- 睡眠定时：移到控制器，持有时长、剩余毫秒和四舍五入的剩余分钟，结束后暂停；iOS 删除自己的定时循环。
+- 跳过片头片尾：`SkipRules` 解析固定时长和来源标记，`PlayerController` 在播放位置更新时自动跳过并保留手动跳过
+  规则；iOS 删除自己的自动跳过循环，手动跳过按钮改用共享规则。退出播放页后仍由控制器继续生效。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS（Kotlin/Swift）尚未在 macOS/CI 编译。Android 播放页与
+  PlaybackService 仍未切到 `PlayerController`，上面这些行为要在阶段 3 第三步接通后才在 Android 生效。
+
+## Android 播放服务切到控制器（阶段 3 第三步，2026-12-24）
+
+- `PlaybackService` 现在由 `PlayerController` 持有播放队列，`Media3PlayerEngine` 只把当前项交给 ExoPlayer 解码和
+  渲染；`ControllerPlayer`（`SimpleBasePlayer`）把控制器状态包装成 Media3 `Player` 交给 `MediaSession`，界面仍是
+  原来的 `MediaController`，所以这一步不改页面。
+- 队列的 set / add / move / replace / remove、播放、暂停、拖动、播放模式、音量、倍速都经适配层转给控制器；
+  轨道选择、视频 Surface 和音轨/字幕轨道仍直接转发给 ExoPlayer。睡眠定时、跳过片头片尾、淡入淡出、随机顺序、
+  播完即止和切换音质保持进度现在在 Android 的这条链路上生效。
+- Media3 设置或音频输出要求重建 ExoPlayer 时，`Media3PlayerEngine.replacePlayer` 把当前项、位置和播放状态带到
+  新播放器，`ControllerPlayer.updateEnginePlayer` 跟随新的 ExoPlayer；旧 `FadingPlayer` / `MusicQueueLoop`
+  （及旧的懒解析队列跳过监听）不再挂到播放器上，改由控制器的淡入淡出和 `onPlaybackFailed` 处理。
+- 尚未在真机验证：通知栏、锁屏、蓝牙/耳机线控、后台播放、画中画、投屏、切歌/队列拖动、播放模式、重建播放器
+  与 Media3 设置页；iOS 本轮未改动、未编译。下一步才是把播放页抽到 `commonMain`。
+
+## 阶段 3 收尾：共享视频场景与 iOS 功能（2026-12-24）
+
+- `commonMain/ui/VideoPlayerScene.kt`：两端视频播放页共用的场景层（全屏黑底、尺寸约束、手势层、视频 Surface 槽、
+  字幕/弹幕等覆盖层槽、控制层槽）。Android 与 iOS 的 `PlayerScreen` 都改用它；平台仍各自保留页面状态、菜单和
+  专属弹窗，完整页面壳尚未完全迁入 `commonMain`（D3 后续）。
+- iOS 副字幕：`MPVPlayerEngine` 声明支持副字幕，`selectSubtitles` 同时设置 `sid` 与 `secondary-sid`；iOS 视频菜单
+  增加副字幕开关和副字幕轨道选择，轨道选择经共享 `PlayerController.selectSubtitles` 下传。
+- iOS 音量：视频菜单不再使用固定 5 档音量选择；音量使用共享播放器底部的连续音量滑条/面板。
+- iOS 音质切换：`PlayerItem` 增加 `resolveQuality`，MusicFree 插件搜索结果带上切音质回调；iOS 音乐页显示共享
+  音质胶囊和档位菜单，切换后通过 `PlayerController.replaceCurrent` 保持播放进度，失败给出提示。
+- 验证边界：共享 Android 目标与 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 播放页迁移完成（D3，2026-12-24）
+
+- 新增共享 `SharedVideoPlayerPage`（`commonMain/ui/VideoPlayerPage.kt`）：页面状态、共享控制层、视频菜单、音轨/字幕
+  轨选择、声道/延迟、字幕样式、取色、跳过、睡眠定时、信息、画幅和返回/队列/收藏入口都在 commonMain；平台只通过槽
+  传入视频 Surface、手势 Host、顶部/底部平台按钮、额外菜单/弹窗（Android 投屏、分享、画中画、弹幕、解码器，iOS
+  投屏、画中画、队列/歌单面板等）。
+- Android：`PlaybackService` 把 `PlayerController` 暴露给同进程界面（`AndroidPlayback`），视频页由
+  `AndroidVideoPlayerScreen` 调用共享页面；旧 `PlayerScreen` 的视频布局只作为服务未就绪时的回退，音乐页仍保留。
+  `Media3PlayerEngine` 增加字幕轨道映射，共享页的副字幕/音轨选择同样可驱动 Media3。
+- iOS：`IosPlayerScreen` 的视频布局改为调用共享页面；旧 `IosVideoPlayerContent` 暂作为未使用的回退代码保留。
+- 共享 `VideoAspect` / `videoFrame` 与 `PlayerPageController`（控件显隐/交互计数）取代了两端各自的页面滚动逻辑。
+- 真机重点：Android 投屏/画中画/分享/弹幕/解码器/Cast 与音乐页回归、系统通知/锁屏/耳机线控；iOS 副字幕、
+  音质切换、投屏/画中画和退出全屏。
+
+## 阶段 4 开始：打开方式与调试日志（2026-12-24）
+
+- 调试日志核心 `commonMain/AppLog.kt`：分类记录、JSONL 文件格式、地址脱敏、复制导出和时间格式统一；平台只提供
+  `AppLogStorage`（文件读写、开关持久化、设备信息）。Android 的 `AndroidLogStorage` 保留原有 `app-log.jsonl`
+  格式与后台写入；iOS 新增 `IosLogStorage`，记录写到 Application Support 的同一文件名，开关沿用
+  `debug_log_enabled`。
+- `DebugScreen` 移到 `commonMain`，复制动作由平台提供（Android 剪贴板 / iOS `UIPasteboard`）；iOS 设置页重新显示
+  调试入口并新增 `Route.Debug`。iOS 启动时安装 `NSSetUncaughtExceptionHandler` 把崩溃写入日志（不含信号崩溃）。
+- 打开方式：共享 `ExternalOpen` / `ExternalItem` 模型；Android 的 Intent 处理改用它。iOS 在 `ContentView` 的
+  `.onOpenURL` 接住文件或链接，文件经安全作用域授权后导入媒体库并播放，http(s) 链接按流播放；`project.yml`
+  增加 `CFBundleDocumentTypes`（Audio / Video）。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：订阅源聚合搜索（2026-12-24）
+
+- `SubscriptionSearch.kt` 从 `app` 移到 `commonMain`：分组搜索、去抖、分站点超时、全部/站点标签、分页加载、
+  海报结果与站点健康状态过滤统一；VOD 数据接口改为注入 `(VodSiteEntry, VodLabels) -> EmbyBackend`，平台各自提供
+  `VodProvider`（Android 走 `AndroidSourcePlatform`，iOS 走 `IosSourcePlatform`）。
+- Android：`MainShell` 传入 `shellContext` 的 `VodProvider` 工厂，`siteFavorite` / `subscriptionSearchGroups` 改为共享，
+  `NetworkPage` 不再保留重复实现。
+- iOS：`IosMainShell` 的搜索在「订阅源 → 站点」（Pro）时可打开，按站点健康状态组装分组，结果打开对应
+  `Route.Vod`；`ShellSearchOverlay` 使用 tabbed 头部。
+- 健康检查：iOS 进入「站点/IPTV」页或无缓存地打开订阅搜索时会自动探测（与 Android 的自动补检一致；结果仍是内存态，
+  按站点签名失效）；正在进行的探测不会因页面切换被误标失败。
+- iOS 远程上传与新建文件夹：`RemoteBrowser` 增加可移植的 `upload(bytes)`；`IosRemoteProvider` 为 WebDAV（MKCOL / PUT）
+  和 OpenList（`/api/fs/mkdir` / `/api/fs/put`）实现，SMB/FTP 仍不支持；iOS 新增文档选择器与 `IosRemoteUploads`
+  （进度/失败重试/完成后刷新）并接入共享 `RemoteBrowserPage` 的「添加」菜单。
+- 验证边界：共享 Android 目标和 Android 应用已编译；iOS Kotlin/Swift 未在 macOS/CI 编译，真机未验证。

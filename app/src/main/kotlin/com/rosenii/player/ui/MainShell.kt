@@ -564,7 +564,10 @@ fun MainShell(
                 SubscriptionSearchResults(
                     query = query,
                     state = searchList,
-                    groups = subscriptionSearchGroups(networkState, privateKeys),
+                    groups = subscriptionSearchGroups(networkState.subscriptions, networkState::siteStatus, privateKeys),
+                    providerFor = { site, labels ->
+                        com.rosenii.player.network.VodProvider(shellContext, site.site, site.spider, labels)
+                    },
                     onOpen = { site, item ->
                         dismissSearchInput()
                         onOpenVodResult(site, item.id)

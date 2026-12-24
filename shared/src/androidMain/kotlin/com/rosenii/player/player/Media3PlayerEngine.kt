@@ -2,8 +2,11 @@ package com.rosenii.player.player
 
 import android.os.Handler
 import android.os.Looper
+import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -13,20 +16,46 @@ import androidx.media3.common.Tracks
  * [PlayerEngine] over a Media3 [Player] that the caller creates and releases. Use it on the main thread.
  * Audio focus and "becoming noisy" are left to the Player, so the interruption callbacks are never sent.
  * [registerHeaders] hands per-item HTTP headers to the app's network stack.
+ *
+ * The engine does not own the player's renderers: [audioTweak] must be the processor installed in the player's
+ * audio sink, and the callbacks are the PlaybackService operations that rebuild effects, select subtitles or
+ * re-create the video codec. A missing hook leaves the matching [capabilities] flag false.
  */
 class Media3PlayerEngine(
-    private val player: Player,
+    player: Player,
     private val registerHeaders: (url: String, headers: Map<String, String>) -> Unit,
+    private val audioTweak: AudioTweakProcessor? = null,
+    private val onVideoColor: ((VideoColor) -> Unit)? = null,
+    private val onSelectSubtitles: ((primary: Int, secondary: Int) -> Unit)? = null,
+    private val onDecoderMode: ((Int) -> Unit)? = null,
 ) : PlayerEngine {
     override var listener: PlayerEngineListener? = null
+    private var player: Player = player
+
+    override val capabilities = PlayerCapabilities(
+        audioDelay = audioTweak != null,
+        audioChannels = audioTweak != null,
+        videoColor = onVideoColor != null,
+        // The style is applied by Android's Compose subtitle overlay; Media3 itself cannot delay subtitles.
+        subtitleStyle = true,
+        subtitleDelay = false,
+        secondarySubtitles = onSelectSubtitles != null,
+        externalSubtitles = true,
+        decoderChoice = onDecoderMode != null,
+    )
 
     private val handler = Handler(Looper.getMainLooper())
     private var groups: List<Tracks.Group> = emptyList()
     private var loaded = false
+    private var currentItem: MediaItem? = null
+    private val externalSubtitles = mutableListOf<MediaItem.SubtitleConfiguration>()
 
     private val tick = object : Runnable {
         override fun run() {
-            if (loaded) listener?.onPosition(player.currentPosition)
+            if (loaded) {
+                listener?.onPosition(player.currentPosition)
+                listener?.onBuffered(player.bufferedPosition)
+            }
             handler.postDelayed(this, 250L)
         }
     }
@@ -82,6 +111,7 @@ class Media3PlayerEngine(
 
     override fun load(media: PlayerMedia) {
         loaded = false
+        externalSubtitles.clear()
         val headers = media.headers.associate { it.substringBefore(':').trim() to it.substringAfter(':').trim() }
         if (headers.isNotEmpty()) registerHeaders(media.url, headers)
         // Overrides and disabled types belong to the previous file.
@@ -90,13 +120,23 @@ class Media3PlayerEngine(
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .build()
-        player.setMediaItem(MediaItem.fromUri(media.url), media.startMs)
+        val metadata = MediaMetadata.Builder()
+            .setTitle(media.title.takeIf { it.isNotBlank() })
+            .setArtist(media.artist)
+            .setAlbumTitle(media.album)
+            .setArtworkUri(media.artworkUrl?.let(Uri::parse))
+            .build()
+        val item = MediaItem.Builder().setUri(media.url).setMediaMetadata(metadata).build()
+        currentItem = item
+        player.setMediaItem(item, media.startMs)
         player.playWhenReady = !media.paused
         player.prepare()
     }
 
     override fun stop() {
         loaded = false
+        currentItem = null
+        externalSubtitles.clear()
         player.stop()
         player.clearMediaItems()
     }
@@ -122,10 +162,88 @@ class Media3PlayerEngine(
     /** Media3 has no subtitle delay; this does nothing. */
     override fun setSubtitleDelay(ms: Long) = Unit
 
+    override fun setAudioDelay(ms: Long) {
+        audioTweak?.delayMs = ms
+    }
+
+    override fun setChannelMode(mode: Int) {
+        audioTweak?.channelMode = mode
+    }
+
+    override fun setVideoColor(color: VideoColor) {
+        onVideoColor?.invoke(color)
+    }
+
+    /** The Android UI draws and styles subtitles itself (see SubtitleOverlay). */
+    override fun setSubtitleStyle(style: SubtitleStyle) = Unit
+
+    override fun selectSubtitles(primaryTrackId: Int, secondaryTrackId: Int) {
+        onSelectSubtitles?.invoke(primaryTrackId, secondaryTrackId)
+    }
+
+    /** Maps a [PlayerTrack.trackId] of a subtitle group to the service's index among supported text groups, or -1. */
+    fun textGroupIndex(trackId: Int): Int {
+        if (trackId <= 0) return -1
+        val mediaGroup = groups.getOrNull(trackId - 1)?.takeIf { it.type == C.TRACK_TYPE_TEXT }?.mediaTrackGroup
+            ?: return -1
+        return player.currentTracks.groups
+            .filter { it.type == C.TRACK_TYPE_TEXT && it.length > 0 && it.isTrackSupported(0) }
+            .indexOfFirst { it.mediaTrackGroup == mediaGroup }
+    }
+
+    override fun setDecoderMode(mode: Int) {
+        onDecoderMode?.invoke(mode)
+    }
+
+    override fun addExternalSubtitle(url: String, language: String?) {
+        val config = MediaItem.SubtitleConfiguration.Builder(Uri.parse(url))
+            .apply {
+                val mime = when (url.substringBefore('?').substringAfterLast('.', "").lowercase()) {
+                    "srt" -> MimeTypes.APPLICATION_SUBRIP
+                    "vtt" -> MimeTypes.TEXT_VTT
+                    "ass", "ssa" -> MimeTypes.TEXT_SSA
+                    else -> null
+                }
+                if (mime != null) setMimeType(mime)
+                if (language != null) setLanguage(language)
+            }
+            .build()
+        externalSubtitles += config
+        val item = currentItem ?: return
+        val next = item.buildUpon().setSubtitleConfigurations(externalSubtitles).build()
+        currentItem = next
+        val position = player.currentPosition
+        val playWhenReady = player.playWhenReady
+        player.setMediaItem(next, position)
+        player.playWhenReady = playWhenReady
+        player.prepare()
+    }
+
     /** Detaches from the Player without releasing it. */
     fun release() {
         handler.removeCallbacks(tick)
         player.removeListener(events)
         listener = null
+    }
+
+    /**
+     * Swaps the underlying player when the service rebuilds it (Settings → Media3 or Audio output).
+     * The current item starts again at the same position and play state; the listener stays attached.
+     */
+    fun replacePlayer(newPlayer: Player) {
+        val old = player
+        val item = currentItem
+        val position = if (item != null) old.currentPosition else 0L
+        val playWhenReady = old.playWhenReady
+        old.removeListener(events)
+        player = newPlayer
+        groups = emptyList()
+        loaded = false
+        newPlayer.addListener(events)
+        if (item != null) {
+            newPlayer.setMediaItem(item, position)
+            newPlayer.playWhenReady = playWhenReady
+            newPlayer.prepare()
+        }
     }
 }

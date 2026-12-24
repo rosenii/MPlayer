@@ -1,7 +1,9 @@
 package com.rosenii.player
 
 import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
-import com.rosenii.player.player.SkipSettings
+import com.rosenii.player.player.SkipRules
+import com.rosenii.player.player.PlaybackModes
+import com.rosenii.player.player.VideoPlayMode
 import com.rosenii.player.player.PREF_CHANNEL_MODE
 import androidx.compose.foundation.layout.width
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
@@ -23,10 +25,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.rosenii.player.player.ChannelMode
 import com.rosenii.player.player.SubtitleStyle
 import com.rosenii.player.player.VideoColor
-import com.rosenii.player.player.audioTweakOptions
 import com.rosenii.player.player.mpvCodecLabel
 import com.rosenii.player.player.mpvOptions
-import com.rosenii.player.player.mpvShader
 import com.rosenii.player.player.namesAtmos
 import com.rosenii.player.player.namesDolbyVision
 import com.rosenii.player.ui.ColorEqualizerDialog
@@ -74,8 +74,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,6 +110,7 @@ import com.rosenii.player.ui.PlayerInfo
 import com.rosenii.player.ui.PlayerInfoSheet
 import com.rosenii.player.ui.PlayerSpeedChoices
 import com.rosenii.player.ui.QualityCapsuleHeight
+import com.rosenii.player.ui.QualityButtonLabel
 import com.rosenii.player.ui.SleepCustomDialog
 import com.rosenii.player.ui.SleepMenu
 import com.rosenii.player.ui.SleepTimerIconSize
@@ -137,6 +140,9 @@ import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.SharedVideoControls
+import com.rosenii.player.ui.SharedVideoPlayerScene
+import com.rosenii.player.ui.PlayerPageController
+import com.rosenii.player.ui.SharedVideoPlayerPage
 import com.rosenii.player.ui.TimedText
 import com.rosenii.player.ui.parseLyrics
 import com.rosenii.player.ui.firstLyrics
@@ -146,6 +152,8 @@ import com.rosenii.player.ui.formatDuration
 import org.jetbrains.compose.resources.stringResource
 import platform.UIKit.UIApplication
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -195,7 +203,6 @@ private enum class IosVideoAspect(val ratio: Float? = null, val label: String? =
 }
 
 private val IosSpeeds = PlayerSpeedChoices
-private val IosVolumes = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
 
 @Composable
 private fun playModeLabel(mode: QueueMode): String = stringResource(
@@ -224,7 +231,10 @@ fun IosPlayerScreen(
     var showLyricsOffset by remember { mutableStateOf(false) }
     var showAudioTrack by remember(track?.id) { mutableStateOf(false) }
     var showSubtitleTrack by remember(track?.id) { mutableStateOf(false) }
+    var showSecondaryTrack by remember(track?.id) { mutableStateOf(false) }
     var showSubtitleDelay by remember(track?.id) { mutableStateOf(false) }
+    var primarySubtitleId by remember(track?.id) { mutableIntStateOf(0) }
+    var secondarySubtitleId by remember(track?.id) { mutableIntStateOf(0) }
     var showInfo by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var scrubbing by remember(track?.id) { mutableStateOf<Float?>(null) }
@@ -248,7 +258,8 @@ fun IosPlayerScreen(
     var showChannelMode by remember { mutableStateOf(false) }
     var showAudioDelay by remember { mutableStateOf(false) }
     LaunchedEffect(track?.id, channelMode, audioDelayMs) {
-        PlayerEngineBridge.video?.setProperties(audioTweakOptions(channelMode, audioDelayMs))
+        playback.setChannelMode(channelMode)
+        playback.setAudioDelay(audioDelayMs)
     }
 
     if (track == null) {
@@ -312,6 +323,10 @@ fun IosPlayerScreen(
     }
 
     val musicLayout = !track.isVideo || state.audioOnly
+    if (!musicLayout) {
+        IosSharedVideoPage(state, track, local, onBack)
+        return
+    }
     Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
     if (musicLayout) {
         IosMusicPlayerContent(
@@ -328,7 +343,7 @@ fun IosPlayerScreen(
             onQueueClick = { showQueue = !showQueue },
             onSleep = { showSleep = !showSleep },
             onMode = { showMode = !showMode },
-            remainingSleep = state.remainingMinutes,
+            remainingSleep = playback.sleepRemainingMinutes,
             onlineLyrics = onlineLyrics,
             lyricsOffsetMs = lyricsOffsetMs,
             onSpeed = { showSpeed = !showSpeed },
@@ -358,7 +373,6 @@ fun IosPlayerScreen(
                 gestureState = gestureState,
                 subtitleStyle = subtitleStyle,
                 videoColor = videoColor,
-                skipIntroOutro = skipIntroOutro,
             )
         }
     }
@@ -388,22 +402,46 @@ fun IosPlayerScreen(
     val labels = playerMenuLabels()
     val audio = playback.tracks.filter { !it.isSubtitle }
     val subtitles = playback.tracks.filter { it.isSubtitle }
+    LaunchedEffect(
+        track.id,
+        subtitles.map { it.trackId },
+        subtitleStyle.primaryOn,
+        subtitleStyle.secondaryOn,
+        primarySubtitleId,
+        secondarySubtitleId,
+    ) {
+        if (subtitles.isEmpty()) {
+            primarySubtitleId = 0
+            secondarySubtitleId = 0
+        } else {
+            if (subtitles.none { it.trackId == primarySubtitleId }) {
+                primarySubtitleId = subtitles.firstOrNull { it.selected }?.trackId ?: subtitles.first().trackId
+            }
+            if (secondarySubtitleId == primarySubtitleId || subtitles.none { it.trackId == secondarySubtitleId }) {
+                secondarySubtitleId = subtitles.firstOrNull { it.trackId != primarySubtitleId }?.trackId ?: 0
+            }
+        }
+        playback.selectSubtitles(
+            if (subtitleStyle.primaryOn) primarySubtitleId else 0,
+            if (subtitleStyle.secondaryOn) secondarySubtitleId else 0,
+        )
+    }
     val audioTrackLink = if (audio.size > 1) {
         MenuLink(audio.firstOrNull { it.selected }?.label) { showMore = false; showAudioTrack = true }
     } else {
         null
     }
     val noSubtitle = stringResource(Res.string.subtitle_none)
-    val timerMinutes = state.sleepTimer?.minutes
+    val timerMinutes = playback.sleepTimerMinutes.takeIf { it > 0 }
     val sleepMenu = SleepMenu(
         minuteLabels = SleepTimerMinutes.map { stringResource(Res.string.music_sleep_minutes, it) },
         selectedMinutes = timerMinutes,
-        onStart = { state.sleepTimer = IosAppState.SleepTimer(it) },
+        onStart = { playback.startSleepTimer(it) },
         onCustom = { showMore = false; showSleepCustom = true },
-        onCancel = { state.sleepTimer = null },
+        onCancel = { playback.cancelSleepTimer() },
     )
-    val sleepSummary = if (timerMinutes != null && state.remainingMinutes > 0) {
-        stringResource(Res.string.music_sleep_running, state.remainingMinutes)
+    val sleepSummary = if (timerMinutes != null && playback.sleepRemainingMinutes > 0) {
+        stringResource(Res.string.music_sleep_running, playback.sleepRemainingMinutes)
     } else {
         null
     }
@@ -419,6 +457,7 @@ fun IosPlayerScreen(
         stringResource(Res.string.audio_channels_mono),
     )
     val proLocked = stringResource(Res.string.pro_locked_toast)
+    val caps = playback.capabilities
 
     // Controls, menus and dialogs over video are always dark, like Android's player.
     PlayerTheme(dark = !musicLayout) {
@@ -447,33 +486,77 @@ fun IosPlayerScreen(
                     else -> mode.label.orEmpty()
                 }
             }
-            val modes = QueueMode.entries.map { playModeLabel(it) }
+            val videoMode = PlaybackModes.videoPlayMode(playback.playMode)
+            val modes = VideoPlayMode.entries.map { mode ->
+                stringResource(
+                    when (mode) {
+                        VideoPlayMode.RepeatOne -> Res.string.player_mode_repeat_one
+                        VideoPlayMode.RepeatAll -> Res.string.player_mode_repeat_all
+                        VideoPlayMode.Shuffle -> Res.string.player_mode_shuffle
+                        VideoPlayMode.Stop -> Res.string.player_mode_stop
+                    },
+                )
+            }
             videoMoreEntries(
                 labels,
                 VideoMoreMenu(
                     aspect = MenuPicker(aspects, videoAspect.ordinal) { videoAspect = IosVideoAspect.entries[it] },
                     audioTrack = audioTrackLink,
-                    audioChannels = MenuLink(channelNames[channelMode]) { showMore = false; showChannelMode = true },
-                    audioDelay = MenuLink(signedMs(audioDelayMs)) { showMore = false; showAudioDelay = true },
+                    audioChannels = if (caps.audioChannels) {
+                        MenuLink(channelNames[channelMode]) { showMore = false; showChannelMode = true }
+                    } else {
+                        null
+                    },
+                    audioDelay = if (caps.audioDelay) {
+                        MenuLink(signedMs(audioDelayMs)) { showMore = false; showAudioDelay = true }
+                    } else {
+                        null
+                    },
                     primarySubtitle = if (subtitles.isEmpty()) {
                         null
                     } else {
                         MenuToggle(subtitleStyle.primaryOn) {
                             subtitleStyle = subtitleStyle.copy(primaryOn = !subtitleStyle.primaryOn)
                             subtitleStyle.save(state.store)
+                            playback.setSubtitleStyle(subtitleStyle)
                         }
                     },
-                    subtitleStyle = MenuLink {
-                        showMore = false
-                        if (state.misc.proUnlocked) showSubtitleStyle = true else state.toast = IosToast(proLocked)
+                    secondarySubtitle = if (!caps.secondarySubtitles || subtitles.isEmpty()) {
+                        null
+                    } else {
+                        MenuToggle(subtitleStyle.secondaryOn) {
+                            subtitleStyle = subtitleStyle.copy(secondaryOn = !subtitleStyle.secondaryOn)
+                            subtitleStyle.save(state.store)
+                            playback.setSubtitleStyle(subtitleStyle)
+                        }
                     },
-                    colorEqualizer = MenuLink { showMore = false; showColor = true },
+                    subtitleStyle = if (caps.subtitleStyle) {
+                        MenuLink {
+                            showMore = false
+                            if (state.misc.proUnlocked) showSubtitleStyle = true else state.toast = IosToast(proLocked)
+                        }
+                    } else {
+                        null
+                    },
+                    colorEqualizer = if (caps.videoColor) {
+                        MenuLink { showMore = false; showColor = true }
+                    } else {
+                        null
+                    },
                     primaryTrack = if (subtitles.isEmpty()) {
                         null
                     } else {
-                        MenuLink(subtitles.firstOrNull { it.selected }?.label ?: noSubtitle) {
+                        MenuLink(subtitles.firstOrNull { it.trackId == primarySubtitleId }?.label ?: noSubtitle) {
                             showMore = false
                             showSubtitleTrack = true
+                        }
+                    },
+                    secondaryTrack = if (!caps.secondarySubtitles || subtitles.isEmpty()) {
+                        null
+                    } else {
+                        MenuLink(subtitles.firstOrNull { it.trackId == secondarySubtitleId }?.label ?: noSubtitle) {
+                            showMore = false
+                            showSecondaryTrack = true
                         }
                     },
                     subtitleDelay = if (subtitles.isEmpty()) {
@@ -485,11 +568,11 @@ fun IosPlayerScreen(
                         gestureState.forgetSpeedToggle()
                         playback.setSpeed(IosSpeeds[it])
                     },
-                    volume = MenuPicker(
-                        IosVolumes.map { "${(it * 100).toInt()}%" },
-                        IosVolumes.indexOfFirst { kotlin.math.abs(it - playback.volume) < 0.01f },
-                    ) { playback.setVolume(IosVolumes[it]) },
-                    playMode = MenuPicker(modes, playback.playMode.ordinal) { playback.playMode = QueueMode.entries[it] },
+                    playMode = MenuPicker(modes, videoMode.ordinal) { index ->
+                        val mode = VideoPlayMode.entries[index]
+                        playback.playMode = PlaybackModes.queueMode(mode)
+                        PlaybackModes.writeVideo(state.store, mode)
+                    },
                     keepScreenOn = MenuToggle(state.playbackSettings.keepScreenOn) {
                         state.updatePlaybackSettings(state.playbackSettings.copy(keepScreenOn = !state.playbackSettings.keepScreenOn))
                     },
@@ -500,6 +583,7 @@ fun IosPlayerScreen(
                         MenuToggle(skipIntroOutro) {
                             skipIntroOutro = !skipIntroOutro
                             state.store.edit().putBoolean(PREF_SKIP_INTRO_OUTRO, skipIntroOutro).apply()
+                            playback.setSkipIntroOutro(skipIntroOutro)
                         }
                     },
                     loopVideo = MenuToggle(state.playbackSettings.loopVideo) {
@@ -579,6 +663,7 @@ fun IosPlayerScreen(
                     },
                     entries = choiceEntries(PlayMode.entries.map { it.label() }, playMode.ordinal) {
                         playback.playMode = PlayMode.entries[it].toIosPlayMode()
+                        playback.savePlayMode(state.store, music = true)
                         showMode = false
                     },
                     backdrop = backdrop,
@@ -612,7 +697,7 @@ fun IosPlayerScreen(
             onDismiss = { showSleepCustom = false },
             backdrop = backdrop,
             onConfirm = { minutes ->
-                state.sleepTimer = IosAppState.SleepTimer(minutes)
+                playback.startSleepTimer(minutes)
                 showSleepCustom = false
             },
         )
@@ -664,6 +749,7 @@ fun IosPlayerScreen(
             onStyleChange = {
                 subtitleStyle = it
                 it.save(state.store)
+                playback.setSubtitleStyle(it)
             },
         )
         ColorEqualizerDialog(
@@ -674,7 +760,7 @@ fun IosPlayerScreen(
             onColorChange = { videoColor = it },
             onCommit = {
                 videoColor.save(state.store)
-                PlayerEngineBridge.video?.setShader(videoColor.mpvShader())
+                playback.setVideoColor(videoColor)
             },
         )
         ChoiceDialog(
@@ -693,12 +779,28 @@ fun IosPlayerScreen(
             show = showSubtitleTrack,
             onDismiss = { showSubtitleTrack = false },
             backdrop = backdrop,
-            title = labels.subtitles,
-            options = listOf(noSubtitle) + subtitles.map { it.label },
-            selectedIndex = subtitles.indexOfFirst { it.selected } + 1,
+            title = labels.primaryTrack,
+            options = subtitles.map { it.label },
+            selectedIndex = subtitles.indexOfFirst { it.trackId == primarySubtitleId },
             onSelect = { index ->
-                playback.selectTrack(subtitles.getOrNull(index - 1)?.trackId ?: 0, true)
+                val id = subtitles.getOrNull(index)?.trackId ?: 0
+                if (id == secondarySubtitleId) secondarySubtitleId = primarySubtitleId
+                primarySubtitleId = id
                 showSubtitleTrack = false
+            },
+        )
+        ChoiceDialog(
+            show = showSecondaryTrack,
+            onDismiss = { showSecondaryTrack = false },
+            backdrop = backdrop,
+            title = labels.secondaryTrack,
+            options = subtitles.map { it.label },
+            selectedIndex = subtitles.indexOfFirst { it.trackId == secondarySubtitleId },
+            onSelect = { index ->
+                val id = subtitles.getOrNull(index)?.trackId ?: 0
+                if (id == primarySubtitleId) primarySubtitleId = secondarySubtitleId
+                secondarySubtitleId = id
+                showSecondaryTrack = false
             },
         )
         PlayerInfoSheet(
@@ -856,7 +958,6 @@ private fun IosVideoPlayerContent(
     gestureState: VideoGestureState,
     subtitleStyle: SubtitleStyle,
     videoColor: VideoColor,
-    skipIntroOutro: Boolean,
 ) {
     val playback = state.playback
     val gestureSettings = remember { GestureSettings.read(state.store) }
@@ -886,7 +987,7 @@ private fun IosVideoPlayerContent(
     }
     DisposableEffect(Unit) { onDispose { gestureState.reset { playback.setSpeed(it) } } }
     IosPictureTransform(gestureState)
-    LaunchedEffect(Unit) { PlayerEngineBridge.video?.setShader(videoColor.mpvShader()) }
+    LaunchedEffect(Unit) { playback.setVideoColor(videoColor) }
     val haptic = LocalHapticFeedback.current
     var lastSliderSecond by remember { mutableStateOf(-1L) }
     val info = playback.videoInfo
@@ -903,16 +1004,12 @@ private fun IosVideoPlayerContent(
     val live = track.live
     val hasPlaylist = live == null && playback.queue.size > 1
     val videoQueue = rememberVideoQueue(playback)
-    val trimmable = playback.durationMs >= SkipSettings.MIN_DURATION_MS
-    val fixedIntroMs = if (trimmable) state.playbackSettings.skipIntroSec * 1000L else 0L
-    val fixedOutroMs = if (trimmable) state.playbackSettings.skipOutroSec * 1000L else 0L
-    val introStartMs = track.skipIntroStartMs ?: 0L
-    val introEndMs = track.skipIntroEndMs ?: fixedIntroMs
-    val outroStartMs = track.creditsStartMs ?: if (fixedOutroMs > 0L) playback.durationMs - fixedOutroMs else 0L
-    val canSkipIntro = introEndMs > 0L && playback.positionMs >= introStartMs &&
-        playback.positionMs < introEndMs && playback.durationMs > introEndMs + 1_000L
-    val canSkipOutro = outroStartMs > 0L && playback.durationMs > outroStartMs + 1_000L &&
-        playback.positionMs < outroStartMs
+    val skipWindows = playback.skipWindows()
+    val introEndMs = skipWindows?.introEndMs ?: 0L
+    val canSkipIntro = skipWindows != null &&
+        SkipRules.canSkipIntro(playback.positionMs, playback.durationMs, skipWindows)
+    val canSkipOutro = skipWindows != null &&
+        SkipRules.canSkipOutro(playback.positionMs, playback.durationMs, skipWindows)
     val skipIntroLabel = if (track.skipIntroEndMs != null) {
         stringResource(Res.string.skip_intro)
     } else {
@@ -923,50 +1020,6 @@ private fun IosVideoPlayerContent(
     } else {
         stringResource(Res.string.skip_outro) + " -${state.playbackSettings.skipOutroSec}s"
     }
-    // Automatic skipping, only while the more menu's switch is on, with the same rules as Android: the source's own
-    // markers when preferred and present, otherwise the fixed durations on long enough videos.
-    LaunchedEffect(skipIntroOutro, track.id) {
-        if (!skipIntroOutro || track.live != null) return@LaunchedEffect
-        val skip = state.playbackSettings
-        val introEnd = if (skip.skipPreferSource) track.skipIntroEndMs else null
-        val introStart = if (skip.skipPreferSource) track.skipIntroStartMs ?: 0L else 0L
-        val creditsStart = if (skip.skipPreferSource) track.creditsStartMs else null
-        val introMs = skip.skipIntroSec * 1000L
-        val outroMs = skip.skipOutroSec * 1000L
-        var introHandled = false
-        var outroHandled = false
-        while (true) {
-            delay(500L)
-            if (playback.currentTrack?.id != track.id) break
-            val total = playback.durationMs
-            val now = playback.positionMs
-            // A position of 0 also means "not reported yet": acting on it would override a resume position.
-            if (total <= 0L || now <= 0L || playback.status != PlayStatus.Playing) continue
-            val longEnough = total >= SkipSettings.MIN_DURATION_MS
-            if (!introHandled) {
-                if (introEnd != null) {
-                    if (now >= introEnd) {
-                        introHandled = true
-                    } else if (now >= introStart) {
-                        introHandled = true
-                        playback.seekToMs(introEnd)
-                        continue
-                    }
-                } else {
-                    introHandled = true
-                    if (longEnough && introMs > 0L && now < introMs) {
-                        playback.seekToMs(introMs)
-                        continue
-                    }
-                }
-            }
-            val outroAt = creditsStart ?: if (longEnough && outroMs > 0L) total - outroMs else null
-            if (!outroHandled && outroAt != null && now >= outroAt) {
-                outroHandled = true
-                playback.seekToMs(total)
-            }
-        }
-    }
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         val landscape = maxWidth > maxHeight
         // Subtitles move up while the control bar is on screen so it never covers them.
@@ -975,28 +1028,26 @@ private fun IosVideoPlayerContent(
         LaunchedEffect(subtitleStyle, liftFraction, track.id) {
             PlayerEngineBridge.video?.setProperties(subtitleStyle.mpvOptions(liftFraction))
         }
-        BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val ratio = aspect.ratio
-            if (ratio == null) {
-                IosVideoSurface(
-                    aspect = aspect.gravity,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Box(modifier = Modifier.aspectRatio(ratio), contentAlignment = Alignment.Center) {
+        SharedVideoPlayerScene(
+            sceneModifier = Modifier.fillMaxSize().videoGestures(gestureState, gestureSettings, gestureHost),
+            surface = {
+                val ratio = aspect.ratio
+                if (ratio == null) {
                     IosVideoSurface(
-                        aspect = 0,
+                        aspect = aspect.gravity,
                         modifier = Modifier.fillMaxSize(),
                     )
+                } else {
+                    Box(modifier = Modifier.aspectRatio(ratio), contentAlignment = Alignment.Center) {
+                        IosVideoSurface(
+                            aspect = 0,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .videoGestures(gestureState, gestureSettings, gestureHost),
-        )
-        SharedVideoControls(
+            },
+            content = {
+            SharedVideoControls(
             title = track.title,
             isPlaying = isPlaying,
             isLoading = playback.status == PlayStatus.Loading,
@@ -1146,16 +1197,184 @@ private fun IosVideoPlayerContent(
             onSkipIntro = if (canSkipIntro) ({ playback.seekToMs(introEndMs) }) else null,
             skipOutroLabel = if (canSkipOutro) skipOutroLabel else null,
             onSkipOutro = if (canSkipOutro) ({ playback.seekToMs(playback.durationMs) }) else null,
+            )
+            IosCastSheet(state, track, playback, showCast) { showCast = false }
+            gestureState.hud?.let { current ->
+                GestureHudPill(
+                    hud = current,
+                    backdrop = null,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(top = 72.dp),
+                )
+            }
+            },
         )
-        IosCastSheet(state, track, playback, showCast) { showCast = false }
-        gestureState.hud?.let { current ->
-            GestureHudPill(
-                hud = current,
-                backdrop = null,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(top = 72.dp),
+    }
+}
+
+@Composable
+private fun IosSharedVideoPage(
+    state: IosAppState,
+    track: PlayerItem,
+    local: LocalMedia?,
+    onBack: () -> Unit,
+) {
+    val playback = state.playback
+    val page = remember { PlayerPageController() }
+    val gestureState = rememberVideoGestureState()
+    val gestureSettings = remember { GestureSettings.read(state.store) }
+    val brightness = rememberIosBrightness()
+    val gestureHost = remember(playback, brightness) {
+        IosGestureHost(
+            playback,
+            brightness,
+            onToggleControls = { page.toggleControls() },
+            interaction = { page.touch() },
+        )
+    }
+    DisposableEffect(Unit) { onDispose { gestureState.reset { playback.setSpeed(it) } } }
+    IosPictureTransform(gestureState)
+    var rotated by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { if (rotated) PlayerEngineBridge.video?.setLandscape(false) } }
+    var showQueue by remember { mutableStateOf(false) }
+    var showPlaylistPicker by remember { mutableStateOf(false) }
+    var showCast by remember { mutableStateOf(false) }
+    val videoQueue = rememberVideoQueue(playback)
+    val live = track.live
+    val backdrop = rememberLayerBackdrop()
+    val castLabel = stringResource(Res.string.cast_title)
+    val pipLabel = stringResource(Res.string.player_pip)
+    val pipFailed = stringResource(Res.string.ios_pip_failed)
+    val proLocked = stringResource(Res.string.pro_locked_toast)
+    val info = PlayerInfo(
+        title = track.title,
+        artist = track.artist ?: stringResource(Res.string.ios_no_metadata),
+        album = track.album ?: stringResource(Res.string.ios_no_metadata),
+        duration = formatDuration(if (playback.durationMs > 0L) playback.durationMs else track.durationMs),
+        source = if (local != null) local.folder.ifEmpty { local.folderName } else stringResource(Res.string.ios_stream_title),
+        size = local?.let { formatFileSize(it.sizeBytes) },
+        fileName = local?.fileName,
+    )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+        val landscape = maxWidth > maxHeight
+        val liftFraction = if (page.controlsVisible) 88.dp / maxHeight else 0f
+        LaunchedEffect(playback.subtitleStyle, liftFraction, track.id) {
+            PlayerEngineBridge.video?.setProperties(playback.subtitleStyle.mpvOptions(liftFraction))
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            SharedVideoPlayerPage(
+                playback = playback,
+                track = track,
+                gestureState = gestureState,
+                gestureSettings = gestureSettings,
+                gestureHost = gestureHost,
+                page = page,
+                landscape = landscape,
+                onRotate = {
+                    page.touch()
+                    rotated = !landscape
+                    PlayerEngineBridge.video?.setLandscape(!landscape)
+                },
+                onBack = onBack,
+                playlist = videoQueue,
+                onPlaylistSelect = { entry -> entry.key.toIntOrNull()?.let(playback::playIndex) },
+                videoSurface = { aspect ->
+                    val ratio = aspect.ratio
+                    if (ratio == null) {
+                        IosVideoSurface(aspect = aspect.gravity, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Box(modifier = Modifier.aspectRatio(ratio), contentAlignment = Alignment.Center) {
+                            IosVideoSurface(aspect = 0, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                },
+                extraTopActions = {
+                    ControlButton(
+                        solid = false,
+                        icon = MiuixIcons.Symbol.ScreenCasting,
+                        description = castLabel,
+                        backdrop = null,
+                        onClick = {
+                            page.touch()
+                            showCast = true
+                        },
+                    )
+                },
+                bottomTrailing = {
+                    val video = PlayerEngineBridge.video
+                    if (video != null && video.pictureInPictureSupported()) {
+                        Spacer(Modifier.width(8.dp))
+                        ControlButton(
+                            solid = false,
+                            icon = MiuixIcons.Symbol.SmallWindow,
+                            description = pipLabel,
+                            backdrop = null,
+                            onClick = {
+                                page.touch()
+                                video.startPictureInPicture(
+                                    object : PictureInPictureListener {
+                                        override fun onFailed() {
+                                            state.toast = IosToast(pipFailed)
+                                        }
+                                    },
+                                )
+                            },
+                        )
+                    }
+                },
+                livePanel = { dismiss ->
+                    if (live != null) {
+                        com.rosenii.player.ui.LiveChannelPanel(
+                            session = live,
+                            onSelect = { index ->
+                                page.touch()
+                                playback.selectLive(index)
+                                dismiss()
+                            },
+                            onNextSource = {
+                                val count = live.channel?.urls?.size ?: 0
+                                if (count > 1) playback.selectLive(live.index, (live.sourceIndex + 1) % count)
+                            },
+                            onDismiss = dismiss,
+                        )
+                    }
+                },
+                audioOnly = state.audioOnly,
+                onListenOnly = { state.audioOnly = it },
+                proUnlocked = state.misc.proUnlocked,
+                onProLocked = { state.toast = IosToast(proLocked) },
+                keepScreenOn = state.playbackSettings.keepScreenOn,
+                onKeepScreenOnChange = {
+                    state.updatePlaybackSettings(state.playbackSettings.copy(keepScreenOn = it))
+                },
+                loopVideo = state.playbackSettings.loopVideo,
+                onLoopVideoChange = {
+                    state.updatePlaybackSettings(state.playbackSettings.copy(loopVideo = it))
+                },
+                onQueueClick = { showQueue = true },
+                onAddToPlaylist = if (track.localFileName != null) { { showPlaylistPicker = true } } else null,
+                info = info,
+                defaultAspect = state.playbackSettings.defaultAspect,
+                onSaveChannelMode = { state.store.edit().putInt(PREF_CHANNEL_MODE, it).apply() },
+                onSaveSkipSwitch = { state.store.edit().putBoolean(PREF_SKIP_INTRO_OUTRO, it).apply() },
+                onSaveSubtitleStyle = { it.save(state.store) },
+                onSaveVideoColor = { it.save(state.store) },
+                onSavePlayMode = { PlaybackModes.writeVideo(state.store, it) },
+            )
+            IosQueueSheet(
+                show = showQueue && live == null,
+                backdrop = backdrop,
+                playback = playback,
+                onDismiss = { showQueue = false },
+            )
+            IosCastSheet(state, track, playback, showCast) { showCast = false }
+            IosAddToPlaylist(
+                state = state,
+                fileName = track.localFileName.takeIf { showPlaylistPicker },
+                backdrop = backdrop,
+                onDismiss = { showPlaylistPicker = false },
             )
         }
     }
@@ -1264,6 +1483,24 @@ private fun IosMusicPlayerContent(
         if (playback.speed % 1f == 0f) "${playback.speed.toInt()}x" else "${playback.speed}x"
     }
     val playMode = playback.playMode.toSharedPlayMode()
+    val qualityLevels = SettingsKeys.QUALITY_LEVELS
+    val qualityLabels = listOf(
+        Res.string.music_quality_low,
+        Res.string.music_quality_standard,
+        Res.string.music_quality_high,
+        Res.string.music_quality_super,
+        Res.string.music_quality_lossless,
+    ).map { stringResource(it) }
+    val qualitySwitchable = track.resolveQuality != null
+    val qualityAnchor = rememberGlassPopupAnchor()
+    var chosenLevel by remember(track.id) {
+        mutableStateOf(qualityLevels.getOrElse(state.misc.netMusicQuality) { SettingsKeys.DEFAULT_QUALITY })
+    }
+    var showQuality by remember(track.id) { mutableStateOf(false) }
+    var qualityBusy by remember(track.id) { mutableStateOf(false) }
+    val qualityFailed = stringResource(Res.string.music_quality_failed)
+    val qualityScope = rememberCoroutineScope()
+    Box(modifier = Modifier.fillMaxSize()) {
     MusicPlayerScreen(
         title = track.title,
         info = info,
@@ -1301,11 +1538,20 @@ private fun IosMusicPlayerContent(
         isFavorite = isFavorite,
         onToggleFavorite = toggleFavorite,
         playMode = playMode,
-        onPlayModeChange = { playback.playMode = it.toIosPlayMode() },
+        onPlayModeChange = {
+            playback.playMode = it.toIosPlayMode()
+            playback.savePlayMode(state.store, music = true)
+        },
         speedText = speedLabel,
         onSpeedClick = onSpeed,
         speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
         speedContentModifier = Modifier.glassPopupAnchorContent(speedAnchor),
+        quality = null,
+        qualityLabel = qualityLabels.getOrNull(qualityLevels.indexOf(chosenLevel)),
+        qualityAlways = qualitySwitchable,
+        onQualityClick = { if (!qualityBusy) showQuality = !showQuality },
+        qualityButtonModifier = Modifier.glassPopupAnchor(qualityAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
+        qualityContentModifier = Modifier.glassPopupAnchorContent(qualityAnchor),
         sleepTimerVisible = remainingSleep > 0,
         onSleepTimerClick = onSleep,
         sleepButtonModifier = Modifier.glassPopupAnchor(sleepAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
@@ -1321,6 +1567,55 @@ private fun IosMusicPlayerContent(
         darkTheme = isDark,
         onClose = onBack,
     )
+    if (qualitySwitchable) {
+        GlassIconDropdownMenu(
+            show = showQuality,
+            onDismissRequest = { showQuality = false },
+            anchor = qualityAnchor,
+            anchorContent = {
+                QualityButtonLabel(
+                    quality = null,
+                    onColor = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.glassPopupAnchorContent(qualityAnchor),
+                    labelOverride = qualityLabels.getOrNull(qualityLevels.indexOf(chosenLevel)),
+                )
+            },
+            entries = choiceEntries(qualityLabels, qualityLevels.indexOf(chosenLevel).coerceAtLeast(0)) { index ->
+                val level = qualityLevels.getOrNull(index) ?: return@choiceEntries
+                if (level == chosenLevel) {
+                    showQuality = false
+                    return@choiceEntries
+                }
+                if (!qualityBusy) {
+                    qualityBusy = true
+                    qualityScope.launch {
+                        val next = try {
+                            track.resolveQuality?.invoke(level)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        qualityBusy = false
+                        if (next != null) {
+                            if (playback.currentTrack?.id == track.id) {
+                                chosenLevel = level
+                                showQuality = false
+                                playback.replaceCurrent(next, playback.positionMs)
+                            }
+                        } else {
+                            state.toast = IosToast(qualityFailed)
+                        }
+                    }
+                }
+            },
+            backdrop = backdrop,
+            visuals = GlassPopupDefaults.visuals(style = AppGlass.style(isDark)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            collapseOnSelection = true,
+        )
+    }
+    }
 }
 
 @Composable

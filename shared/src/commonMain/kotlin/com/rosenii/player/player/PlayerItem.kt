@@ -36,5 +36,6 @@ data class PlayerItem(
     val pluginLyric: (suspend () -> String?)? = null,
     /** Set on a queued online song whose stream address is only asked for when it is played. */
     val resolve: (suspend () -> String)? = null,
+    /** Resolves the same online song at another quality level ("low" / "standard" / "high" / "super" / "lossless"). */
+    val resolveQuality: (suspend (level: String) -> PlayerItem?)? = null,
 )
-

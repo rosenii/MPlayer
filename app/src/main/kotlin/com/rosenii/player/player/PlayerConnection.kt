@@ -23,6 +23,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.rosenii.player.PlaybackService
+import com.rosenii.player.SharedPreferencesStore
 import com.rosenii.player.network.SearchSongs
 
 /**
@@ -95,31 +96,14 @@ private fun Player.resetPlayMode() {
     repeatMode = Player.REPEAT_MODE_OFF
 }
 
-/** The music play mode the user last chose (shuffle / in order / repeat one), kept across restarts. */
-object MusicPlayMode {
-    const val PREF = "music_play_mode"
-    const val SEQUENTIAL = 0
-    const val SHUFFLE = 1
-    const val REPEAT_ONE = 2
-
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
-
-    fun saved(context: Context): Int = prefs(context).getInt(PREF, SEQUENTIAL).coerceIn(SEQUENTIAL, REPEAT_ONE)
-
-    fun save(context: Context, mode: Int) {
-        prefs(context).edit().putInt(PREF, mode.coerceIn(SEQUENTIAL, REPEAT_ONE)).apply()
-    }
-}
-
 /** A freshly started music queue plays in the mode the user chose last, instead of falling back to in order. */
 private fun Player.applyMusicPlayMode(context: Context) {
-    when (MusicPlayMode.saved(context)) {
-        MusicPlayMode.SHUFFLE -> {
+    when (PlaybackModes.readMusic(SharedPreferencesStore(context))) {
+        MusicPlayMode.Shuffle -> {
             shuffleModeEnabled = true
             repeatMode = Player.REPEAT_MODE_ALL
         }
-        MusicPlayMode.REPEAT_ONE -> {
+        MusicPlayMode.RepeatOne -> {
             shuffleModeEnabled = false
             repeatMode = Player.REPEAT_MODE_ONE
         }

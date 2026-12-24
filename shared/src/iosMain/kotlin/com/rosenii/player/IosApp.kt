@@ -53,6 +53,7 @@ import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.LocalMedia
 import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.library.LocalRecents
+import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.library.pickMediaFiles
 import com.rosenii.player.library.pickPhotoVideos
 import com.rosenii.player.library.pickSubscriptionFile
@@ -60,6 +61,8 @@ import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodLive
 import com.rosenii.player.network.VodSite
+import com.rosenii.player.network.VodSiteStatus
+import com.rosenii.player.network.toggleId
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.HomeSwitcherSheet
@@ -86,6 +89,11 @@ import com.rosenii.player.ui.pages.NetworkAddMenu
 import com.rosenii.player.ui.pages.NetworkMoreMenu
 import com.rosenii.player.ui.pages.NetworkSourceEditor
 import com.rosenii.player.ui.pages.AboutScreen
+import com.rosenii.player.ui.pages.DebugScreen
+import com.rosenii.player.ui.pages.SubscriptionSearchResults
+import com.rosenii.player.ui.pages.subscriptionSearchGroups
+import com.rosenii.player.ui.pages.SourceStatus
+import com.rosenii.player.ui.pages.NetworkKey
 import com.rosenii.player.ui.pages.CommonAboutLibs
 import com.rosenii.player.ui.pages.BrowsePage
 import com.rosenii.player.ui.pages.HomePage
@@ -105,6 +113,7 @@ import org.jetbrains.compose.resources.stringResource
 import platform.Foundation.NSBundle
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSURL
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -211,22 +220,6 @@ fun IosApp() {
         )
     }
 
-    // Sleep timer: runs above the navigation stack so leaving the player page does not cancel it.
-    val timer = state.sleepTimer
-    LaunchedEffect(timer) {
-        state.remainingMinutes = timer?.minutes ?: 0
-        if (timer == null) return@LaunchedEffect
-        while (state.sleepTimer === timer) {
-            val left = timer.remainingMs
-            state.remainingMinutes = ((left + 59_999L) / 60_000L).toInt()
-            if (left == 0L) {
-                state.sleepTimer = null
-                playback.pause()
-                break
-            }
-            delay(minOf(left, 1_000L))
-        }
-    }
     EmbyProgressReporter(state)
 
     // Video stops in background unless the user enabled background playback; coming back re-scans Files imports.
@@ -284,6 +277,33 @@ fun IosApp() {
             },
             openPlayer = { openRoute(Route.Player) },
         )
+        val openFailed = stringResource(Res.string.remote_play_failed)
+        val external = IosExternalOpen.pending
+        LaunchedEffect(external) {
+            val request = external ?: return@LaunchedEffect
+            IosExternalOpen.consume()
+            val first = request.items.firstOrNull() ?: return@LaunchedEffect
+            val url = NSURL.URLWithString(first.uri) ?: return@LaunchedEffect
+            if (url.scheme == "file") {
+                val scoped = url.startAccessingSecurityScopedResource()
+                val imported = MediaStorage.importFile(url, move = false)
+                if (scoped) url.stopAccessingSecurityScopedResource()
+                if (imported) {
+                    state.reloadLibrary()
+                    val name = url.lastPathComponent
+                    state.library.firstOrNull { it.fileName == name }?.let { media ->
+                        state.open(media)
+                        openRoute(Route.Player)
+                    }
+                } else {
+                    state.toast = IosToast(openFailed)
+                }
+            } else if (url.scheme == "http" || url.scheme == "https") {
+                val name = url.lastPathComponent?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Stream"
+                state.playStream(first.uri, first.title ?: name, isVideo = first.mime?.startsWith("video", ignoreCase = true) == true)
+                openRoute(Route.Player)
+            }
+        }
 
         val authReason = stringResource(Res.string.private_auth_subtitle)
         val authUnavailable = stringResource(Res.string.private_auth_unavailable)
@@ -344,6 +364,7 @@ fun IosApp() {
                             onOpenGestureSettings = { openRoute(Route.PlayerGestures) },
                             onOpenGlassAppearance = { openRoute(Route.GlassAppearance) },
                             onOpenAbout = { openRoute(Route.About) },
+                            onOpenDebug = { openRoute(Route.Debug) },
                             onOpenPlayer = { openRoute(Route.Player) },
                             aggregateHome = { bottomPadding -> IosAggregateHome(state, browseNavigation, bottomPadding) },
                             onOpenVodTitle = { site, itemId -> openRoute(Route.Vod(site, itemId)) },
@@ -431,6 +452,16 @@ fun IosApp() {
                                 com.rosenii.player.ui.GestureSettings.write(state.store, it)
                             },
                             onBack = popRoute,
+                        )
+                    }
+                    entry<Route.Debug> {
+                        val copied = stringResource(Res.string.debug_copied)
+                        DebugScreen(
+                            onBack = popRoute,
+                            onCopy = { text ->
+                                platform.UIKit.UIPasteboard.generalPasteboard.string = text
+                                state.toast = IosToast(copied)
+                            },
                         )
                     }
                     entry<Route.ProConfig> {
@@ -572,6 +603,7 @@ private fun IosMainShell(
     onOpenGestureSettings: () -> Unit,
     onOpenGlassAppearance: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenDebug: () -> Unit,
     onOpenPlayer: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -594,6 +626,11 @@ private fun IosMainShell(
     var searchTarget by rememberSaveable { mutableIntStateOf(Destination.Home.ordinal) }
     var searchKindName by rememberSaveable { mutableStateOf<String?>(null) }
     val searchList = rememberLazyListState()
+    LaunchedEffect(searchExpanded, searchTarget) {
+        if (searchExpanded && searchTarget == Destination.Network.ordinal) {
+            state.network.subscriptions.probeSubscriptions(live = false)
+        }
+    }
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
     // The result list stays composed while a result opens, but the keyboard must go away.
     val focusManager = LocalFocusManager.current
@@ -660,9 +697,11 @@ private fun IosMainShell(
     // A video played as audio only does not count, as on Android.
     val musicHomeBar = homeTabIsPage && homeKind == LibraryKind.Music && nowPlaying != null && !nowPlaying.isVideo
     val musicBar = rememberShellMusicBar(musicHomeBar)
-    // The 聚合 page has its own search button.
+    // The 聚合 page has its own search button. The Network tab searches the subscriptions' sites (Pro).
+    val networkSearch = destination == Destination.Network &&
+        state.network.subscriptions.tab == 1 && state.network.subscriptions.subTab == 0 && proUnlocked
     val searchAvailable = destination == Destination.Home && !(homeTabIsPage && homeKind == LibraryKind.Aggregate) ||
-        destination == Destination.Browse
+        destination == Destination.Browse || networkSearch
     val coverMode = searchAvailable && nowPlaying != null && !musicHomeBar
     val openSearch: () -> Unit = {
         searchTarget = destination.ordinal
@@ -911,6 +950,7 @@ private fun IosMainShell(
                                 onOpenGestureSettings = onOpenGestureSettings,
                                 onOpenGlassAppearance = onOpenGlassAppearance,
                                 onOpenAbout = onOpenAbout,
+                                onOpenDebug = onOpenDebug,
                                 onClearLibrary = { state.deleteAllMedia() },
                             )
                         }
@@ -986,7 +1026,43 @@ private fun IosMainShell(
             kind = LibraryKind.entries.firstOrNull { it.name == searchKindName },
             list = searchList,
             blurEnabled = blurEnabled,
+            tabbed = searchTarget == Destination.Network.ordinal,
         ) { query ->
+            if (searchTarget == Destination.Network.ordinal) {
+                val model = state.network.subscriptions
+                val groups = subscriptionSearchGroups(
+                    subscriptions = model.entries,
+                    siteStatus = { site ->
+                        model.siteHealth[NetworkKey(site.subscriptionId, site.site.toggleId)]?.let { status ->
+                            when (status) {
+                                SourceStatus.Connected -> VodSiteStatus.Available
+                                SourceStatus.Failed -> VodSiteStatus.Unavailable
+                            }
+                        }
+                    },
+                    privateKeys = emptySet(),
+                )
+                SubscriptionSearchResults(
+                    query = query,
+                    state = searchList,
+                    groups = groups,
+                    providerFor = { site, labels ->
+                        com.rosenii.player.network.VodProvider(
+                            com.rosenii.player.IosSourcePlatform,
+                            site.site,
+                            site.spider,
+                            labels,
+                        )
+                    },
+                    onOpen = { site, item ->
+                        searchExpanded = false
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        onOpenVodTitle(site.name, item.id)
+                    },
+                )
+                return@ShellSearchOverlay
+            }
             val searchKind = LibraryKind.entries.firstOrNull { it.name == searchKindName }
             val searchLibrary = if (searchKind != null) state.toSharedLibrary().scopedTo(searchKind) else state.toSharedLibrary()
             val searchLayout = if (searchKind != null) {

@@ -52,6 +52,19 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
 
     var listener: PlayerEngineListener?
 
+    var capabilities: PlayerCapabilities {
+        PlayerCapabilities(
+            audioDelay: true,
+            audioChannels: true,
+            videoColor: true,
+            subtitleStyle: true,
+            subtitleDelay: true,
+            secondarySubtitles: true,
+            externalSubtitles: true,
+            decoderChoice: false
+        )
+    }
+
     private let view = MPVVideoView()
     private var mpv: OpaquePointer?
     private let events = DispatchQueue(label: "MPlayer.mpv.events", qos: .userInitiated)
@@ -61,6 +74,8 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
     private var lastBufferedMs: Int64 = -1        // events queue only
     private var videoSuspended = false
     private var pip: PictureInPictureSession?
+    private var audioDelayMs: Int64 = 0
+    private var channelMode: Int32 = 0
 
     private override init() {
         super.init()
@@ -187,6 +202,7 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
         set("sub-delay", "0")
         set("aid", "auto")
         set("sid", "auto")
+        set("secondary-sid", "no")
         let result = command(["loadfile", url, "replace"])
         guard result >= 0 else { listener?.onError(error: PlayerError(kind: .source, message: String(cString: mpv_error_string(result)))); return }
         currentEntry = int("playlist/0/id") ?? -1
@@ -211,6 +227,45 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
     func selectTrack(trackId: Int32, subtitle: Bool) { set(subtitle ? "sid" : "aid", trackId > 0 ? String(trackId) : "no") }
 
     func setSubtitleDelay(ms: Int64) { set("sub-delay", String(Double(ms) / 1000)) }
+
+    func setAudioDelay(ms: Int64) {
+        audioDelayMs = ms
+        applyAudioTweak()
+    }
+
+    func setChannelMode(mode: Int32) {
+        channelMode = mode
+        applyAudioTweak()
+    }
+
+    private func applyAudioTweak() {
+        _ = core()
+        setProperties(MpvPlayerBridge.shared.audioTweak(channelMode: channelMode, delayMs: audioDelayMs))
+    }
+
+    func setVideoColor(color: VideoColor) {
+        _ = core()
+        setShader(source: MpvPlayerBridge.shared.videoShader(color: color))
+    }
+
+    func setSubtitleStyle(style: SubtitleStyle) {
+        _ = core()
+        setProperties(MpvPlayerBridge.shared.subtitleStyle(style: style, lift: 0))
+    }
+
+    func selectSubtitles(primaryTrackId: Int32, secondaryTrackId: Int32) {
+        set("sid", primaryTrackId > 0 ? String(primaryTrackId) : "no")
+        set("secondary-sid", secondaryTrackId > 0 ? String(secondaryTrackId) : "no")
+    }
+
+    func setDecoderMode(mode: Int32) {
+        // mpv chooses its decoder itself (hwdec); the app does not switch it per file.
+    }
+
+    func addExternalSubtitle(url: String, language: String?) {
+        guard core() != nil else { return }
+        command(["sub-add", url, "auto", language ?? "auto"])
+    }
 
     func setAspect(mode: Int32) {
         _ = core()

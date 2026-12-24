@@ -5,11 +5,12 @@ import com.rosenii.player.library.isReplayableStream
 import com.rosenii.player.ui.folderSiblings
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
+import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
+import com.rosenii.player.player.SkipSettings
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import kotlin.time.TimeSource
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.library.LibraryKind
@@ -31,6 +32,10 @@ import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.ui.LayoutSettings
 import com.rosenii.player.ui.HomePages
 import com.rosenii.player.ui.ThemeMode
+import com.rosenii.player.player.ChannelMode
+import com.rosenii.player.player.PREF_CHANNEL_MODE
+import com.rosenii.player.player.SubtitleStyle
+import com.rosenii.player.player.VideoColor
 import platform.Foundation.NSDate
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.timeIntervalSince1970
@@ -63,6 +68,13 @@ class IosAppState(
     // Before anything below reads a setting.
     init {
         migrateIosSettingsKeys(store)
+        // Apply the saved player settings through the shared controller, same meaning as on Android.
+        playback.setChannelMode(store.getInt(PREF_CHANNEL_MODE, ChannelMode.AUTO).coerceIn(0, 2))
+        playback.setVideoColor(VideoColor.read(store))
+        playback.setSubtitleStyle(SubtitleStyle.read(store))
+        playback.setSkipIntroOutro(store.getBoolean(PREF_SKIP_INTRO_OUTRO, false))
+        playback.setSkipSettings(SkipSettings.read(store))
+        playback.loadPlayMode(store, music = true)
     }
 
     /** The rest of the Settings rows (M Pro, search/music choices, home page …), persisted like Android's. */
@@ -150,13 +162,6 @@ class IosAppState(
 
     /** Video is rendered as audio only ("Listen only"). Reset whenever a new queue starts. */
     var audioOnly by mutableStateOf(false)
-
-    class SleepTimer(val minutes: Int) {
-        private val start = TimeSource.Monotonic.markNow()
-        val remainingMs get() = (minutes * 60_000L - start.elapsedNow().inWholeMilliseconds).coerceAtLeast(0L)
-    }
-    var sleepTimer by mutableStateOf<SleepTimer?>(null)
-    var remainingMinutes by mutableIntStateOf(0)
 
     init {
         // Older iOS builds stored only the current home page (ios_home_page) while custom Home did not work; keep
@@ -290,6 +295,7 @@ class IosAppState(
         playbackSettings = next
         playback.settings = next
         IosPlaybackSettings.write(store, next)
+        playback.setSkipSettings(SkipSettings.read(store))
         if (filterChanged) reloadLibrary()
     }
 
@@ -319,6 +325,7 @@ class IosAppState(
         }
         val isVideo = queueClean.getOrNull(index)?.toIosTrack()?.isVideo == true
         audioOnly = false
+        playback.loadPlayMode(store, music = !isVideo)
         playback.setSpeed(startSpeed(isVideo))
         // Remembered positions are for video only: music always starts from the beginning, as on Android.
         playback.playQueue(queueClean.map { it.toIosTrack() }, index, if (isVideo) startMs else 0L)
@@ -349,6 +356,7 @@ class IosAppState(
     /** Plays a tapped search result as Settings → 搜索结果加入播放列表 says; [followers] are the other loaded results. */
     fun playSearchResult(track: PlayerItem, followers: List<PlayerItem>) {
         audioOnly = false
+        playback.loadPlayMode(store, music = !track.isVideo)
         playback.setSpeed(playbackSettings.defaultSpeed)
         when (misc.searchQueueMode) {
             SEARCH_QUEUE_NEW_LIST -> playback.playQueue(listOf(track) + followers, 0)
@@ -364,12 +372,15 @@ class IosAppState(
     fun playQueue(tracks: List<PlayerItem>, index: Int, startMs: Long = 0L) {
         if (tracks.isEmpty()) return
         audioOnly = false
-        playback.setSpeed(startSpeed(tracks.getOrNull(index)?.isVideo == true))
+        val isVideo = tracks.getOrNull(index)?.isVideo == true
+        playback.loadPlayMode(store, music = !isVideo)
+        playback.setSpeed(startSpeed(isVideo))
         playback.playQueue(tracks, index, startMs)
     }
 
     fun playStream(url: String, title: String, isVideo: Boolean) {
         audioOnly = false
+        playback.loadPlayMode(store, music = !isVideo)
         playback.setSpeed(startSpeed(isVideo))
         playback.playQueue(listOf(remoteIosTrack(url, title, isVideo)), 0)
     }

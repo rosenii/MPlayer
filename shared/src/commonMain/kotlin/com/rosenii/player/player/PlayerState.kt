@@ -14,4 +14,7 @@ data class PlayerState(
     val volume: Float,
     val tracks: List<PlayerTrack>,
     val error: PlayerError?,
+    val bufferedMs: Long = 0L,
+    /** The engine is waiting for data while the item is open. */
+    val buffering: Boolean = false,
 )

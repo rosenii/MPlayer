@@ -141,14 +141,35 @@ fun IosMusicSearchResults(
     // A plugin song; its stream address is asked for when it is played.
     fun audioTrack(payload: IosAudioPayload): PlayerItem {
         val entry = payload.song.entry
-        return remoteIosTrack(entry.uri, entry.title, false, entry.artist).copy(
+        fun withQuality(item: PlayerItem): PlayerItem = item.copy(
+            resolveQuality = { level ->
+                val media = state.network.musicClient.media(payload.source, payload.item, listOf(level))
+                if (media == null) {
+                    null
+                } else {
+                    withQuality(
+                        remoteIosTrack(entry.uri, entry.title, false, entry.artist).copy(
+                            url = media.url,
+                            headers = media.headers.map { "${it.key}: ${it.value}" },
+                            album = entry.album,
+                            durationMs = entry.durationMs,
+                            artworkUrl = coverAddress(payload.song.coverUrl),
+                            metaKey = "net:${entry.uri}",
+                            pluginLyric = { state.network.musicClient.lyric(payload.source, payload.item) },
+                            resolve = null,
+                        ),
+                    )
+                }
+            },
+        )
+        return withQuality(remoteIosTrack(entry.uri, entry.title, false, entry.artist).copy(
             album = entry.album,
             durationMs = entry.durationMs,
             artworkUrl = coverAddress(payload.song.coverUrl),
             metaKey = "net:${entry.uri}",
             pluginLyric = { state.network.musicClient.lyric(payload.source, payload.item) },
             resolve = { state.network.musicClient.resolve(payload.source, payload.item) },
-        )
+        ))
     }
     // Resolves the tapped one first, so a failure leaves the queue as it was.
     suspend fun resolved(track: PlayerItem): PlayerItem? = try {

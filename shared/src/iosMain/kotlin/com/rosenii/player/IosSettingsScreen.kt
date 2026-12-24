@@ -70,6 +70,7 @@ fun IosSettingsPage(
     onOpenGestureSettings: () -> Unit,
     onOpenGlassAppearance: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenDebug: () -> Unit,
     onClearLibrary: () -> Unit,
 ) {
     val misc = state.misc
@@ -127,7 +128,7 @@ fun IosSettingsPage(
         backgroundPlayback = playback.backgroundPlayback,
         filterShortAudio = playback.filterShortAudio,
         media3Enabled = misc.media3Enabled,
-        debugEnabled = misc.debugEnabled,
+        debugEnabled = AppLog.enabled,
     )
     val actions = object : SharedSettingsActions(misc.proUnlocked, state.layout, state::updateLayout, choices, saveChoices) {
         override fun onProLocked() {
@@ -157,8 +158,7 @@ fun IosSettingsPage(
         override fun onOpenAudioOutput() = Unit
         // Not rendered on iOS (see IosSettingsCapabilities).
         override fun onOpenMedia3Settings() = Unit
-        // Not rendered on iOS (see IosSettingsCapabilities).
-        override fun onOpenDebug() = Unit
+        override fun onOpenDebug() = onOpenDebug.invoke()
     }
 
     SharedSettingsPage(
@@ -244,7 +244,7 @@ fun IosSettingsPage(
 
 /**
  * iOS supports the local library, the libmpv player, subscriptions and the shared appearance/layout choices.
- * Android-only engine rows (Media3, Surface/Texture rendering, PiP, audio output, debug log, APK cache,
+ * Android-only engine rows (Media3, Surface/Texture rendering, PiP, audio output, APK cache,
  * spider pop-up guard, custom DNS, private space and its home-pull switch) are not rendered at all, instead of
  * opening an explanatory dialog.
  */
@@ -268,5 +268,5 @@ val IosSettingsCapabilities = SettingsCapabilities(
     privateHideMode = false,
     audioOutput = false,
     media3 = false,
-    debug = false,
+    debug = true,
 )

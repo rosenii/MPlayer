@@ -1,10 +1,5 @@
 package com.rosenii.player.ui.pages
 
-import android.content.ClipData
-import com.rosenii.player.ui.AppGlass
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -31,18 +26,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.AppLog
-import com.rosenii.player.R
+import com.rosenii.player.resources.*
+import com.rosenii.player.ui.AppGlass
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.ShellHost
 import kotlinx.coroutines.Dispatchers
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -78,8 +74,7 @@ private const val COLLAPSED_LINES = 4
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DebugScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
+fun DebugScreen(onBack: () -> Unit, onCopy: (String) -> Unit) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = AppGlass.style(isDark)
     val blurEnabled = isRuntimeShaderSupported()
@@ -95,7 +90,7 @@ fun DebugScreen(onBack: () -> Unit) {
     var entries by remember { mutableStateOf<List<AppLog.Entry>?>(null) }
     val revision = AppLog.revision
     LaunchedEffect(revision) {
-        entries = withContext(Dispatchers.IO) { AppLog.entries() }
+        entries = withContext(Dispatchers.Default) { AppLog.entries() }
     }
     val all = entries.orEmpty()
 
@@ -109,23 +104,17 @@ fun DebugScreen(onBack: () -> Unit) {
     var showClear by remember { mutableStateOf(false) }
 
     val filterLabels = buildList {
-        add(stringResource(R.string.debug_filter_all, all.size))
+        add(stringResource(Res.string.debug_filter_all, all.size))
         categories.forEach { add(stringResource(categoryLabel(it), all.count { e -> e.category == it })) }
     }
-    val copiedToast = stringResource(R.string.debug_copied)
-
-    fun copy(text: String) {
-        (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-            ?.setPrimaryClip(ClipData.newPlainText("log", text))
-        Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
-    }
+    fun copy(text: String) = onCopy(text)
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 GlassTopAppBar(
-                    title = stringResource(R.string.debug_title),
+                    title = stringResource(Res.string.debug_title),
                     isContentScrolled = contentUnderTopBar.value,
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
@@ -135,7 +124,7 @@ fun DebugScreen(onBack: () -> Unit) {
                         GlassIconButton(onClick = onBack) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
-                                contentDescription = stringResource(R.string.player_back),
+                                contentDescription = stringResource(Res.string.player_back),
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
                             )
@@ -155,33 +144,33 @@ fun DebugScreen(onBack: () -> Unit) {
                         item(key = "switch") {
                             Card(modifier = cardModifier) {
                                 SwitchPreference(
-                                    title = stringResource(R.string.debug_record),
-                                    summary = stringResource(R.string.debug_record_summary),
+                                    title = stringResource(Res.string.debug_record),
+                                    summary = stringResource(Res.string.debug_record_summary),
                                     checked = AppLog.enabled,
-                                    onCheckedChange = { AppLog.setEnabled(context, it) },
+                                    onCheckedChange = { AppLog.setEnabled(it) },
                                 )
                             }
                         }
-                        item(key = "switch-hint") { Footer(stringResource(R.string.debug_footer)) }
+                        item(key = "switch-hint") { Footer(stringResource(Res.string.debug_footer)) }
 
                         // ---- Log ----------------------------------------------------------------------------
-                        item(key = "log-title") { SmallTitle(text = stringResource(R.string.debug_section_log)) }
+                        item(key = "log-title") { SmallTitle(text = stringResource(Res.string.debug_section_log)) }
                         item(key = "log-actions") {
                             Card(modifier = cardModifier) {
                                 GlassDropdownPreference(
-                                    title = stringResource(R.string.debug_filter),
+                                    title = stringResource(Res.string.debug_filter),
                                     items = filterLabels,
                                     selectedIndex = filter,
                                     onSelectedIndexChange = { filter = it },
                                     backdrop = backdrop,
                                 )
                                 ArrowPreference(
-                                    title = stringResource(R.string.debug_copy_all),
-                                    summary = stringResource(R.string.debug_copy_all_summary),
+                                    title = stringResource(Res.string.debug_copy_all),
+                                    summary = stringResource(Res.string.debug_copy_all_summary),
                                     onClick = { if (shown.isNotEmpty()) copy(AppLog.export(shown)) },
                                 )
                                 ArrowPreference(
-                                    title = stringResource(R.string.debug_clear),
+                                    title = stringResource(Res.string.debug_clear),
                                     onClick = { if (all.isNotEmpty()) showClear = true },
                                 )
                             }
@@ -190,14 +179,14 @@ fun DebugScreen(onBack: () -> Unit) {
                         if (entries != null && shown.isEmpty()) {
                             item(key = "empty") {
                                 Text(
-                                    text = stringResource(R.string.debug_empty),
+                                    text = stringResource(Res.string.debug_empty),
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     fontSize = MiuixTheme.textStyles.body2.fontSize,
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = PageHorizontalPadding, vertical = 24.dp),
                                 )
                             }
                         } else if (shown.isNotEmpty()) {
-                            item(key = "log-hint") { Footer(stringResource(R.string.debug_hint)) }
+                            item(key = "log-hint") { Footer(stringResource(Res.string.debug_hint)) }
                         }
 
                         items(
@@ -218,7 +207,7 @@ fun DebugScreen(onBack: () -> Unit) {
                             )
                         }
                         if (shown.size > MAX_SHOWN) {
-                            item(key = "more") { Footer(stringResource(R.string.debug_truncated, MAX_SHOWN)) }
+                            item(key = "more") { Footer(stringResource(Res.string.debug_truncated, MAX_SHOWN)) }
                         }
                     }
                 }
@@ -230,12 +219,12 @@ fun DebugScreen(onBack: () -> Unit) {
             show = showClear,
             onDismissRequest = { showClear = false },
             backdrop = backdrop,
-            title = stringResource(R.string.debug_clear),
-            summary = stringResource(R.string.debug_clear_confirm),
+            title = stringResource(Res.string.debug_clear),
+            summary = stringResource(Res.string.debug_clear_confirm),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlassDialogButton(onClick = { showClear = false }, modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.action_cancel), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
                 }
                 GlassDialogButton(
                     onClick = {
@@ -245,7 +234,7 @@ fun DebugScreen(onBack: () -> Unit) {
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(text = stringResource(R.string.debug_clear), style = MiuixTheme.textStyles.button)
+                    Text(text = stringResource(Res.string.debug_clear), style = MiuixTheme.textStyles.button)
                 }
             }
         }
@@ -295,17 +284,17 @@ private fun LogCard(entry: AppLog.Entry, open: Boolean, modifier: Modifier) {
     }
 }
 
-private fun categoryName(category: AppLog.Category): Int = when (category) {
-    AppLog.Category.Crash -> R.string.debug_cat_crash
-    AppLog.Category.Playback -> R.string.debug_cat_playback
-    AppLog.Category.Other -> R.string.debug_cat_other
+private fun categoryName(category: AppLog.Category): StringResource = when (category) {
+    AppLog.Category.Crash -> Res.string.debug_cat_crash
+    AppLog.Category.Playback -> Res.string.debug_cat_playback
+    AppLog.Category.Other -> Res.string.debug_cat_other
 }
 
 /** The filter's entry for [category]: its name with the number of records (a format string). */
-private fun categoryLabel(category: AppLog.Category): Int = when (category) {
-    AppLog.Category.Crash -> R.string.debug_filter_crash
-    AppLog.Category.Playback -> R.string.debug_filter_playback
-    AppLog.Category.Other -> R.string.debug_filter_other
+private fun categoryLabel(category: AppLog.Category): StringResource = when (category) {
+    AppLog.Category.Crash -> Res.string.debug_filter_crash
+    AppLog.Category.Playback -> Res.string.debug_filter_playback
+    AppLog.Category.Other -> Res.string.debug_filter_other
 }
 
 private fun categoryColor(category: AppLog.Category): Color = when (category) {

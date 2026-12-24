@@ -316,6 +316,8 @@ fun MusicPlayerScreen(
     speedContentModifier: Modifier,
     /** Sound quality of the song; null (standard quality) hides the quality button. */
     quality: AudioQuality? = null,
+    /** Label override for a network quality level (low / standard / high / super / lossless). */
+    qualityLabel: String? = null,
     /** Show the button even for standard quality (labelled "Standard"): a music-source song can switch level there. */
     qualityAlways: Boolean = false,
     onQualityClick: () -> Unit = {},
@@ -909,7 +911,12 @@ fun MusicPlayerScreen(
             stroke = AppGlass.buttonStroke(),
             shape = AppGlass.shape((QualityCapsuleHeight) / 2),
         ) {
-                            QualityButtonLabel(quality = quality, onColor = onColor, modifier = qualityContentModifier)
+                            QualityButtonLabel(
+                                quality = quality,
+                                onColor = onColor,
+                                modifier = qualityContentModifier,
+                                labelOverride = qualityLabel,
+                            )
                         }
                     }
                     // Play mode: always there, so on its own it sits exactly in the middle.
@@ -1338,9 +1345,14 @@ fun qualityText(quality: AudioQuality?, standard: String): String = when (qualit
 
 /** The text inside the bottom-centre quality button; also the anchor content the quality menu cross-fades from. */
 @Composable
-fun QualityButtonLabel(quality: AudioQuality?, onColor: Color, modifier: Modifier = Modifier) {
+fun QualityButtonLabel(
+    quality: AudioQuality?,
+    onColor: Color,
+    modifier: Modifier = Modifier,
+    labelOverride: String? = null,
+) {
     Text(
-        text = qualityText(quality, stringResource(Res.string.music_quality_standard)),
+        text = labelOverride ?: qualityText(quality, stringResource(Res.string.music_quality_standard)),
         color = quality?.color ?: onColor.copy(alpha = 0.85f),
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,

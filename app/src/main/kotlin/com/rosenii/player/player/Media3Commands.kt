@@ -118,13 +118,6 @@ object AudioSessionHolder {
     var id = 0
 }
 
-/** Preference key (in the shared "settings" file) and values of the player menu's decoder choice. */
-object DecoderChoice {
-    const val PREF = "video_decoder"
-    const val HARDWARE = 0
-    const val SOFTWARE = 1
-}
-
 /** Sets the channel mode ([ChannelMode]) and audio delay of the playback service. */
 fun Player.applyAudioTweaks(channelMode: Int, delayMs: Long) {
     val controller = this as? MediaController ?: return

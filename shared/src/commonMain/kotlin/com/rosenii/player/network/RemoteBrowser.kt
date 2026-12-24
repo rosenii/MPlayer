@@ -101,6 +101,11 @@ interface RemoteBrowser {
     suspend fun createFolder(directory: String, name: String) {
         throw RemoteException(RemoteException.Reason.Unsupported)
     }
+
+    /** Uploads one file's [data] (portable path; Android's [RemoteProvider] keeps its streaming overload). */
+    suspend fun upload(directory: String, name: String, mimeType: String?, data: ByteArray) {
+        throw RemoteException(RemoteException.Reason.Unsupported)
+    }
 }
 
 /** Case-insensitive "natural" order, so "Episode 2" sorts before "Episode 10". */

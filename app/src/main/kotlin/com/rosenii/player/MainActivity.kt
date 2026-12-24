@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
             else -> multipleOf(intent)
         }
         if (uris.isEmpty()) return null
-        val items = uris.distinct().map { ExternalItem(it, titleOf(it), mimeOf(it)) }
+        val items = uris.distinct().map { ExternalItem(it.toString(), titleOf(it), mimeOf(it)) }
         return ExternalOpen(items)
     }
 
@@ -171,9 +171,3 @@ class MainActivity : ComponentActivity() {
         const val ACTION_OPEN_PLAYER = "com.rosenii.player.action.OPEN_PLAYER"
     }
 }
-
-/** One file or address another app handed over; [mime] is what its provider says it is (null when unknown). */
-class ExternalItem(val uri: Uri, val title: String?, val mime: String?)
-
-/** What another app opened with / shared to this one: one item, or several (they play as a queue). A new instance is a new request. */
-class ExternalOpen(val items: List<ExternalItem>)

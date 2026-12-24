@@ -1056,21 +1056,21 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         handledExternal = request
         val first = request.items.firstOrNull() ?: return@LaunchedEffect
         if (request.items.size == 1) {
-            val target = first.uri.toString()
+            val target = first.uri
             startMedia(target, first.title, history.positionFor(target))
         } else {
             // Several shared files play one after another, starting with the first.
             val queue = request.items.mapIndexed { index, item ->
-                val name = item.title ?: item.uri.lastPathSegment.orEmpty()
+                val name = item.title ?: Uri.parse(item.uri).lastPathSegment.orEmpty()
                 MediaEntry(
-                    id = -1L - index, uri = item.uri.toString(), fileName = name, title = name, artist = null, album = null,
+                    id = -1L - index, uri = item.uri, fileName = name, title = name, artist = null, album = null,
                     durationMs = 0L, dateAddedMs = 0L, sizeBytes = 0L, mimeType = item.mime, folderPath = "", folderName = "",
                     isVideo = item.mime?.startsWith("video", ignoreCase = true) == true,
                 )
             }
             if (embyPlayback != null) embyPlayback = null
             videoPlaylist = null
-            pendingPlay = PlayRequest(first.uri, first.title, 0L, queue = queue)
+            pendingPlay = PlayRequest(Uri.parse(first.uri), first.title, 0L, queue = queue)
             openRoute(Route.Player)
             requestNotificationPermission()
         }
@@ -1615,7 +1615,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     if (p != null && pendingPlay == null && p.currentMediaItem != null) {
                         p.shuffleModeEnabled = true
                         p.repeatMode = Player.REPEAT_MODE_ALL
-                        com.rosenii.player.player.MusicPlayMode.save(context, com.rosenii.player.player.MusicPlayMode.SHUFFLE)
+                        com.rosenii.player.player.PlaybackModes.writeMusic(
+                            SharedPreferencesStore(context),
+                            com.rosenii.player.player.MusicPlayMode.Shuffle,
+                        )
                         return@launch
                     }
                     delay(250)
@@ -3188,7 +3191,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.Debug> {
-                    DebugScreen(onBack = popRoute)
+                    DebugScreen(
+                        onBack = popRoute,
+                        onCopy = { text ->
+                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+                                ?.setPrimaryClip(android.content.ClipData.newPlainText("log", text))
+                            Toast.makeText(context, context.getString(R.string.debug_copied), Toast.LENGTH_SHORT).show()
+                        },
+                    )
                 }
 
                 entry<Route.About> {

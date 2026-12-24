@@ -91,7 +91,9 @@ class OpenListProvider(private val endpoint: OpenListEndpoint) : RemoteProvider 
         password = endpoint.password,
         sessionKey = endpoint.sessionKey,
         rootPath = endpoint.rootPath,
-        http = OpenListHttp(::post),
+        http = object : OpenListHttp {
+            override suspend fun post(url: String, json: String, token: String?) = this@OpenListProvider.post(url, json, token)
+        },
     )
 
     private val browser = OpenListBrowser(api) { path, sign -> endpoint.downloadUrl(path, sign).toString() }
