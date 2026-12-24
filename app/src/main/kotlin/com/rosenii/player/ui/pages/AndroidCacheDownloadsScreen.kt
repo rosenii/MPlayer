@@ -17,18 +17,28 @@ import kotlinx.coroutines.withContext
 
 /** Android side of the shared [VideoDownloads]: the existing MediaStore downloader behind the common model. */
 class AndroidVideoDownloads(private val context: Context) : VideoDownloads {
-    init {
-        VideoDownloader.load(context.applicationContext)
-    }
+    private fun ensureLoaded() = VideoDownloader.load(context.applicationContext)
 
     override val tasks: List<VideoDownloadTask>
-        get() = VideoDownloader.tasks.map { it.toShared() }
+        get() {
+            ensureLoaded()
+            return VideoDownloader.tasks.map { it.toShared() }
+        }
 
-    override fun taskFor(url: String): VideoDownloadTask? = VideoDownloader.taskFor(url)?.toShared()
+    override fun taskFor(url: String): VideoDownloadTask? {
+        ensureLoaded()
+        return VideoDownloader.taskFor(url)?.toShared()
+    }
 
-    override fun start(url: String, title: String) = VideoDownloader.start(context, url, title)
+    override fun start(url: String, title: String) {
+        ensureLoaded()
+        VideoDownloader.start(context, url, title)
+    }
 
-    override fun remove(id: String, deleteFile: Boolean) = VideoDownloader.remove(context, id, deleteFile)
+    override fun remove(id: String, deleteFile: Boolean) {
+        ensureLoaded()
+        VideoDownloader.remove(context, id, deleteFile)
+    }
 
     private fun VideoDownloader.Task.toShared() = VideoDownloadTask(
         id = id,

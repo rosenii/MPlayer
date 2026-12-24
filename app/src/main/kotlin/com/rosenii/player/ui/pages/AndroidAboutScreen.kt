@@ -24,7 +24,6 @@ private val AndroidAboutLibs = CommonAboutLibs + listOf(
     AboutLib("Apache Commons Net", "commons-net", "Apache-2.0", "https://commons.apache.org/proper/commons-net/"),
     AboutLib("Gson", "gson", "Apache-2.0", "https://github.com/google/gson"),
     AboutLib("QuickJS (wrapper-android)", "quickjs", "QuickJS: MIT", "https://github.com/HarlonWang/quickjs-android"),
-    AboutLib("AndroidSVG", "androidsvg", "Apache-2.0", "https://github.com/BigBadaboom/androidsvg"),
     AboutLib("AndroidHiddenApiBypass", "hiddenapibypass", "Apache-2.0", "https://github.com/LSPosed/AndroidHiddenApiBypass"),
 )
 

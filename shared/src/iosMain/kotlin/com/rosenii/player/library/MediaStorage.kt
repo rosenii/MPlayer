@@ -36,6 +36,7 @@ import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
 import platform.Foundation.timeIntervalSince1970
+import platform.Foundation.writeToFile
 
 /**
  * The imported library is the folder Documents/Media. Scanning it is the whole index, so files (and folders) dropped in

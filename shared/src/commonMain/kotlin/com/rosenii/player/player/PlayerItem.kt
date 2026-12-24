@@ -38,6 +38,8 @@ data class PlayerItem(
     val pluginComments: (suspend (page: Int) -> com.rosenii.player.network.CommentPage?)? = null,
     /** Finds the plugin's artist page for a music-source song's artist; null for other songs. */
     val pluginArtist: (suspend (name: String) -> com.rosenii.player.network.PluginSheet?)? = null,
+    /** The music-source site key ("audio:<source key>") of a plugin song; null for other songs. */
+    val pluginSiteKey: String? = null,
     /** Set on a queued online song whose stream address is only asked for when it is played. */
     val resolve: (suspend () -> String)? = null,
     /** Resolves the same online song at another quality level ("low" / "standard" / "high" / "super" / "lossless"). */

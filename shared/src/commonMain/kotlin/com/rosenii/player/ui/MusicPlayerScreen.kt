@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.sp
 import com.rosenii.player.resources.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
@@ -341,6 +343,8 @@ fun MusicPlayerScreen(
     moreContentModifier: Modifier,
     /** Opens the artist's works page; null when the song has none (only music-source songs do), and the name is plain text. */
     onArtistClick: (() -> Unit)? = null,
+    /** The artist page this song opens; bound as the expansion source so the page unfolds from the artist name. */
+    artistSourceRoute: NavKey? = null,
     backdrop: Backdrop?,
     backdropModifier: Modifier,
     darkTheme: Boolean,
@@ -452,13 +456,31 @@ fun MusicPlayerScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (artist != null) {
+                    val artistModifier = if (onArtistClick != null) {
+                        Modifier
+                            .clickable(onClick = onArtistClick)
+                            .then(
+                                if (artistSourceRoute != null) {
+                                    Modifier.navTransitionSource(
+                                        route = artistSourceRoute,
+                                        cornerRadius = 10.dp,
+                                        containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                        sourceKey = "player-artist",
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                    } else {
+                        Modifier
+                    }
                     Text(
                         text = artist,
                         color = accentLight,
                         fontSize = if (queueMode || lyricsMode) 17.sp else 18.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = if (onArtistClick != null) Modifier.clickable(onClick = onArtistClick) else Modifier,
+                        modifier = artistModifier,
                     )
                 }
             }

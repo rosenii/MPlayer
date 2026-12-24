@@ -15,7 +15,7 @@ import com.rosenii.player.network.VideoDownloadState
 import com.rosenii.player.network.VideoDownloadTask
 import com.rosenii.player.network.VideoDownloads
 import com.rosenii.player.SettingsKeys
-import platform.Foundation.NSData
+import platform.Foundation.*
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CancellationException

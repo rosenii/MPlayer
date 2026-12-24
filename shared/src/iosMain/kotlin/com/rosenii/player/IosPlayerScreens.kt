@@ -40,6 +40,8 @@ import com.rosenii.player.ui.SubtitleStyleDialog
 import com.rosenii.player.ui.VideoBadges
 import com.rosenii.player.ui.VideoGestureState
 import com.rosenii.player.ui.VideoTags
+import com.rosenii.player.ui.Route
+import com.rosenii.player.network.AUDIO_SITE_PREFIX
 import com.rosenii.player.ui.rememberVideoGestureState
 import com.rosenii.player.ui.videoGestures
 import com.rosenii.player.ui.LiveBadgeRow
@@ -238,7 +240,7 @@ private fun playModeLabel(mode: QueueMode): String = stringResource(
 fun IosPlayerScreen(
     state: IosAppState,
     onBack: () -> Unit,
-    onOpenArtist: ((com.rosenii.player.network.PluginSheet) -> Unit)? = null,
+    onOpenArtist: ((Route.DiscoverList) -> Unit)? = null,
 ) {
     val playback = state.playback
     val track = playback.currentTrack
@@ -424,30 +426,30 @@ fun IosPlayerScreen(
     }
     Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
     if (musicLayout) {
-        val artistClick: (() -> Unit)? = track.pluginArtist?.let { loader ->
-            val name = track.artist
-            if (name.isNullOrBlank() || onOpenArtist == null) {
-                null
-            } else {
-                {
-                    metaScope.launch {
-                        val sheet = try {
-                            loader(name)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (sheet != null) onOpenArtist(sheet)
-                    }
-                }
+        val artistName = track.artist?.takeIf { it.isNotBlank() }
+        val artistRoute = if (track.pluginArtist != null && artistName != null) {
+            track.pluginSiteKey?.let { siteKey ->
+                Route.DiscoverList(
+                    sourceKey = siteKey.removePrefix(AUDIO_SITE_PREFIX),
+                    topList = false,
+                    id = artistName,
+                    artist = true,
+                )
             }
+        } else {
+            null
+        }
+        val artistClick: (() -> Unit)? = if (onOpenArtist != null && artistRoute != null) {
+            { onOpenArtist(artistRoute) }
+        } else {
+            null
         }
         IosMusicPlayerContent(
             state = state,
             track = track,
             metaKey = metaKey,
             onArtistClick = artistClick,
+            artistSourceRoute = artistRoute,
             artwork = artwork,
             timedLines = timedLines,
             songLyrics = songLyrics,
@@ -1642,6 +1644,7 @@ private fun IosMusicPlayerContent(
     track: PlayerItem,
     metaKey: String?,
     onArtistClick: (() -> Unit)? = null,
+    artistSourceRoute: Route? = null,
     artwork: platform.Foundation.NSData?,
     timedLines: List<TimedTextLine>,
     songLyrics: LyricsState.Ready?,
@@ -1832,6 +1835,7 @@ private fun IosMusicPlayerContent(
         isFavorite = isFavorite,
         onToggleFavorite = toggleFavorite,
         onArtistClick = onArtistClick,
+        artistSourceRoute = artistSourceRoute,
         onDownload = downloadUrl?.let { url ->
             {
                 downloadScope.launch {

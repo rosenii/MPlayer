@@ -59,9 +59,14 @@ object AppLog {
     /** Whether new records are being written. On by default: a crash cannot be logged after the fact. */
     val enabled: Boolean get() = recordingState
 
-    fun install(storage: AppLogStorage) {
+    fun install(storage: AppLogStorage, loadNow: Boolean = true) {
         this.storage = storage
-        recordingState = storage.loadEnabled()
+        if (loadNow) recordingState = storage.loadEnabled()
+    }
+
+    /** Applies the persisted recording switch; call after the first frame (or once prefs are loaded). */
+    fun loadEnabled() {
+        recordingState = storage?.loadEnabled() ?: true
     }
 
     fun setEnabled(on: Boolean) {

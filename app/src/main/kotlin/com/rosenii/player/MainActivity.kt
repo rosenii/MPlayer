@@ -37,6 +37,8 @@ import com.rosenii.player.ui.pages.LocalFavoriteArtwork
 import com.rosenii.player.ui.pages.AndroidMusicCache
 import com.rosenii.player.ui.pages.AndroidVideoDownloads
 import com.rosenii.player.ui.MPlayerApp
+import com.rosenii.player.ui.AppGlass
+import com.rosenii.player.ui.load
 
 class MainActivity : ComponentActivity() {
     /** Bumped every time the media notification asks to open the player; the UI reacts to each change. */
@@ -84,13 +86,21 @@ class MainActivity : ComponentActivity() {
                 MPlayerApp(openPlayerRequest = openPlayerRequest, externalOpen = externalOpen)
             }
         }
-        if (savedInstanceState == null) showLastCrash()
         // The deferred start-up work (see StartupTasks) begins once the first frame is on screen.
         val decor = window.decorView
         decor.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 decor.viewTreeObserver.removeOnPreDrawListener(this)
-                if (savedInstanceState == null) decor.post { logColdStart(createdAt) }
+                decor.post {
+                    // Loaded after the first frame: reading these prefs on the main thread before composition
+                    // made the cold start wait for disk + XML parsing.
+                    runCatching { AppGlass.load(applicationContext) }
+                    runCatching { AppLog.loadEnabled() }
+                    if (savedInstanceState == null) {
+                        logColdStart(createdAt)
+                        showLastCrash()
+                    }
+                }
                 decor.post { StartupTasks.runAfterFirstFrame(applicationContext, delayMs = 1_500L) }
                 return true
             }

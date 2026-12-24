@@ -21,6 +21,8 @@ import com.rosenii.player.library.ListenRecord
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.ui.pages.ListenHistoryScreen
 import com.rosenii.player.ui.pages.PlaylistsScreen
+import com.rosenii.player.ui.pages.PlaylistImportFailure
+import com.rosenii.player.ui.pages.PlaylistImportResult
 import com.rosenii.player.ui.pages.PlaylistDetailScreen
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.MediaManageDialog
@@ -192,6 +194,29 @@ fun IosPlaylistsScreen(
             val playlist = state.collections.addPlaylist(result.name, result.coverUrl, result.songs, result.sourceUrl)
             alertScope.launch {
                 state.toast = IosToast(getString(Res.string.playlists_import_done, playlist.songs.size))
+            }
+        },
+        onRefresh = { playlist, result ->
+            when (result) {
+                is PlaylistImportResult.Success -> {
+                    val updated = state.collections.refreshPlaylist(
+                        playlist.id, result.coverUrl, result.songs, result.sourceUrl,
+                    )
+                    val count = updated?.songs?.count { it.kind == FavoriteKind.NetworkSong } ?: result.songs.size
+                    alertScope.launch {
+                        state.toast = IosToast(getString(Res.string.playlists_import_done, count))
+                    }
+                }
+                is PlaylistImportResult.Failed -> {
+                    val message = when (result.reason) {
+                        PlaylistImportFailure.NoLink -> Res.string.playlists_import_no_link
+                        PlaylistImportFailure.NoSource -> Res.string.playlists_import_no_source
+                        PlaylistImportFailure.NoSongs -> Res.string.playlists_import_no_songs
+                    }
+                    alertScope.launch {
+                        state.toast = IosToast(getString(message))
+                    }
+                }
             }
         },
         onRename = state.collections::renamePlaylist,

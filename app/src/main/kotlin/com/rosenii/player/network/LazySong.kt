@@ -175,21 +175,31 @@ object LazySong {
         val cacheKey = NetworkMusicCache.keyForItem(info.siteKey, info.itemId, level)
         // A song that is completely in the network music cache replays from it: no plugin / site is asked (works offline).
         NetworkMusicCache.cachedStream(context, cacheKey)?.let { cached ->
+            // Repair entries cached before their metadata was saved, so the cache page has a real title / cover.
+            NetworkMusicCache.writeInfo(context, cacheKey, info, info.title, info.artist)
             PlayHeaders.register(cached.url, cached.headers)
             return cached
         }
         val (audio, vod) = lists(context)
         if (plugin) {
-            val source = MusicPluginEngine.sourceOf(info.siteKey, audio)
-                ?: throw ResolveException("音源已被移除或停用：${info.title}")
-            val song = MusicPluginEngine.songFromFavorite(source, info.itemId, info.title, info.artist, info.coverUrl, info.extra)
-            val media = MusicPluginEngine.resolve(song, null, level)
-                ?: throw ResolveException("音源没有返回链接：${info.title}")
+            val resolved = MusicPluginEngine.resolveFavorite(
+                siteKey = info.siteKey,
+                itemId = info.itemId,
+                title = info.title,
+                artist = info.artist,
+                coverUrl = info.coverUrl,
+                extra = info.extra,
+                sources = audio,
+                quality = null,
+                preferred = level,
+            ) ?: throw ResolveException("音源已被移除或停用：${info.title}")
+            val media = resolved.media
             NetworkMusicCache.rememberStream(context, cacheKey, media)
             PlayHeaders.register(media.url, media.headers)
-            val resolved = info.copy(siteName = source.name, quality = level)
-            SearchSongs.register(media.url, resolved)
-            NetSongMeta.prefetch(context, resolved)
+            val resolvedInfo = info.copy(siteName = resolved.source.name, quality = level)
+            NetworkMusicCache.writeInfo(context, cacheKey, resolvedInfo, resolvedInfo.title, resolvedInfo.artist)
+            SearchSongs.register(media.url, resolvedInfo)
+            NetSongMeta.prefetch(context, resolvedInfo)
             return media
         }
         val site = vod.firstOrNull { it.bindKey == info.siteKey }
@@ -204,6 +214,7 @@ object LazySong {
         SearchSongs.register(url, resolved)
         NetworkMusicCache.keyForSong(resolved)?.let { key ->
             NetworkMusicCache.rememberStream(context, key, media)
+            NetworkMusicCache.writeInfo(context, key, resolved, resolved.title, resolved.artist)
             NetSongMeta.prefetch(context, resolved)
         }
         return media

@@ -13,9 +13,9 @@ import androidx.compose.runtime.setValue
 import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.library.pickDocumentFiles
 import com.rosenii.player.network.RemoteBrowser
-import com.rosenii.player.network.RemoteUploadFailure
-import com.rosenii.player.network.RemoteUploadStatus
-import com.rosenii.player.network.RemoteUploads
+import com.rosenii.player.ui.pages.RemoteUploadFailure
+import com.rosenii.player.ui.pages.RemoteUploadStatus
+import com.rosenii.player.ui.pages.RemoteUploads
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

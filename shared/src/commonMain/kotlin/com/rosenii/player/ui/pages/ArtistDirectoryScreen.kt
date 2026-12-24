@@ -35,10 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import com.rosenii.player.resources.*
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -147,7 +147,8 @@ fun ArtistDirectoryScreen(
     )
     val columns = 3
     val gap = 12.dp
-    val cardWidth: Dp = (minOf(LocalConfiguration.current.screenWidthDp, 600).dp - PageHorizontalPadding * 2 - gap * (columns - 1)) / columns
+    val screenWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val cardWidth: Dp = (minOf(screenWidth, 600.dp) - PageHorizontalPadding * 2 - gap * (columns - 1)) / columns
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
         Scaffold(

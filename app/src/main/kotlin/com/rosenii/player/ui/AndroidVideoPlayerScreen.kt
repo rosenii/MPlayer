@@ -129,7 +129,7 @@ fun AndroidVideoPlayerScreen(
         onDrawUnderlay = { if (solidBackdrop) drawRect(VideoSolidButtonColor) },
     )
 
-    val hasVideo = controller.currentTrack?.isVideo == true
+    val hasVideo = controller.currentTrack?.isVideo == true || controller.videoInfo != null
     val videoRatio = controller.videoInfo?.let { info ->
         if (info.width > 0 && info.height > 0) info.width.toFloat() / info.height else 16f / 9f
     } ?: (16f / 9f)

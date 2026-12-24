@@ -78,6 +78,9 @@ class AppCollectionsState(
     fun addPlaylist(name: String, coverUrl: String?, songs: List<FavoriteItem>, sourceUrl: String): Playlist =
         playlists.add(name, coverUrl, songs, sourceUrl)
 
+    fun refreshPlaylist(id: Long, coverUrl: String?, songs: List<FavoriteItem>, sourceUrl: String): Playlist? =
+        playlists.refreshImported(id, coverUrl, songs, sourceUrl)
+
     fun renamePlaylist(id: Long, name: String) = playlists.rename(id, name)
 
     fun deletePlaylist(id: Long) = playlists.delete(id)

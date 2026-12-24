@@ -23,6 +23,10 @@ import com.rosenii.player.player.PlayerMedia
 import com.rosenii.player.player.PlayerSystem
 import com.rosenii.player.player.QueueMode
 import com.rosenii.player.player.QueueRules
+import com.rosenii.player.ui.Route
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -247,5 +251,57 @@ class SharedCoreTest {
         assertEquals(detail.item, decodedDetail?.item)
         assertEquals(detail.episodes.single(), decodedDetail?.episodes?.single())
         assertEquals(detail.selectedSeason, decodedDetail?.selectedSeason)
+    }
+
+    @Test
+    fun importedPlaylistRefreshKeepsLocalSongs() {
+        val store = PlaylistStore(MemoryPlaylistStorage())
+        val imported = FavoriteItem(
+            kind = FavoriteKind.NetworkSong,
+            name = "Old Song",
+            target = "1",
+            siteKey = "audio:1:plugin",
+            extra = "{}",
+        )
+        val local = FavoriteItem(kind = FavoriteKind.LocalMedia, name = "Local", target = "content://local")
+        val playlist = store.add("Imported", null, listOf(imported, local), "https://music.163.com/playlist?id=1")
+        val replacement = FavoriteItem(
+            kind = FavoriteKind.NetworkSong,
+            name = "New Song",
+            target = "2",
+            siteKey = "audio:2:other",
+            extra = "{}",
+        )
+        val updated = store.refreshImported(
+            playlist.id,
+            "https://img.test/cover.jpg",
+            listOf(replacement),
+            "https://music.163.com/playlist?id=1",
+        )
+        assertEquals(listOf("New Song", "Local"), updated?.songs?.map { it.name })
+        assertEquals("https://img.test/cover.jpg", updated?.coverUrl)
+        assertEquals(playlist.id, updated?.id)
+        assertEquals("Imported", updated?.name)
+    }
+
+    @Test
+    fun routesSerialiseForProcessRestore() {
+        val route: Route = Route.DiscoverList(
+            sourceKey = "12:netease",
+            topList = false,
+            id = "Artist",
+            artist = true,
+        )
+        assertEquals(route, Json.decodeFromString(Route.serializer(), Json.encodeToString(Route.serializer(), route)))
+        assertEquals(
+            Route.Library(com.rosenii.player.library.LibraryKind.Videos, "/folder"),
+            Json.decodeFromString(
+                Route.serializer(),
+                Json.encodeToString(
+                    Route.serializer(),
+                    Route.Library(com.rosenii.player.library.LibraryKind.Videos, "/folder"),
+                ),
+            ),
+        )
     }
 }

@@ -38,7 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.rememberSettingsStore
 import com.rosenii.player.resources.*
@@ -144,7 +145,8 @@ fun ImagesScreen(
         ImagesView.write(store, updated)
     }
 
-    val defaultColumns = if (LocalConfiguration.current.screenWidthDp >= 600) 5 else 3
+    val screenWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val defaultColumns = if (screenWidth >= 600.dp) 5 else 3
     // Pictures per row: pinch the grid to change it (1..16); the choice is remembered.
     var columns by remember { mutableStateOf(ImagesView.loadColumns(store, defaultColumns)) }
     val gap = when {

@@ -30,11 +30,25 @@ fun androidPlaybackItem(
         "content", "file" -> uri.lastPathSegment?.substringAfterLast('/')
         else -> url.substringBefore('?').substringBefore('#').substringAfterLast('/').takeIf { it.isNotEmpty() }
     }
-    val video = isVideo ?: (fileName?.let { LocalMediaTypes.isVideo(it) } == true)
+    val byName = fileName?.let { LocalMediaTypes.isVideo(it) }
+    val byMime = if (scheme == "content" && byName == null) {
+        runCatching { context.contentResolver.getType(uri) }.getOrNull()?.let { type ->
+            when {
+                type.startsWith("video/") -> true
+                type.startsWith("audio/") -> false
+                else -> null
+            }
+        }
+    } else {
+        null
+    }
+    val video = isVideo ?: byName ?: byMime ?: false
     val info = SearchSongs.find(url)
     val network = networkMusic || info != null
     val cacheKey = if (network) NetworkMusicCache.keyForStream(uri) else null
-    if (cacheKey != null && !LazySong.isLazy(uri)) {
+    // Lazy placeholders also carry the full SearchSongInfo, so save it now: this is the title / cover the cache page
+    // shows when the song is played (and for queued songs that never went through a non-lazy item).
+    if (cacheKey != null) {
         runCatching {
             NetworkMusicCache.writeInfo(context.applicationContext, cacheKey, info, title.orEmpty(), artist)
         }
@@ -52,6 +66,9 @@ fun androidPlaybackItem(
         networkMusic = network,
         cacheKey = cacheKey,
         mimeType = PlayMime.of(url),
+        pluginSiteKey = info?.siteKey?.takeIf {
+            it.startsWith(com.rosenii.player.network.AUDIO_SITE_PREFIX)
+        },
     )
 }
 

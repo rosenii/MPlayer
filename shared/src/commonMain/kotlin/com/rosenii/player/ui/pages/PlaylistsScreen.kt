@@ -5,6 +5,7 @@ import com.rosenii.player.ui.AppGlass
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import com.rosenii.player.ui.Route
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +47,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -100,6 +103,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Sort1
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -149,6 +153,8 @@ fun PlaylistsScreen(
     /** Null where importing is not available: Add then goes straight to the new-playlist dialog. */
     importer: PlaylistImportService?,
     onImported: (PlaylistImportResult.Success) -> Unit,
+    /** A URL-imported playlist's refresh button: the caller updates the store with the new result. */
+    onRefresh: ((Playlist, PlaylistImportResult) -> Unit)? = null,
     onRename: (Long, String) -> Unit,
     onDelete: (Long) -> Unit,
     /** The Discover playlists / charts / albums the user favorited; shown under the user's own playlists. */
@@ -162,6 +168,8 @@ fun PlaylistsScreen(
     var managing by remember { mutableStateOf<Playlist?>(null) }
     var renaming by remember { mutableStateOf<Playlist?>(null) }
     var deleting by remember { mutableStateOf<Playlist?>(null) }
+    var refreshingIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val refreshScope = rememberCoroutineScope()
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
     val searchList = rememberLazyListState()
@@ -172,6 +180,26 @@ fun PlaylistsScreen(
 
     val sorted = remember(playlists, view) {
         playlists.sortedFor(view, added = { it.createdAt }, name = { it.name })
+    }
+    val refreshPlaylist: ((Playlist) -> Unit)? = if (importer != null && onRefresh != null) {
+        { playlist ->
+            if (playlist.sourceUrl.isNotBlank() && playlist.id !in refreshingIds) {
+                refreshingIds = refreshingIds + playlist.id
+                refreshScope.launch {
+                    val result = try {
+                        importer.import(playlist.sourceUrl)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        PlaylistImportResult.Failed(PlaylistImportFailure.NoSongs)
+                    }
+                    refreshingIds = refreshingIds - playlist.id
+                    onRefresh(playlist, result)
+                }
+            }
+        }
+    } else {
+        null
     }
 
     val sortedFavorites = remember(favoriteSheets, view) {
@@ -293,6 +321,8 @@ fun PlaylistsScreen(
                                 playlists = sorted,
                                 layout = fileLayout,
                                 importer = importer,
+                                onRefresh = refreshPlaylist,
+                                refreshingIds = refreshingIds,
                                 onClick = onOpen,
                                 onLongClick = { managing = it },
                             )
@@ -406,6 +436,8 @@ fun PlaylistsScreen(
                         PlaylistRowCard(
                             playlist = playlist,
                             importer = importer,
+                            onRefresh = if (playlist.sourceUrl.isNotBlank()) refreshPlaylist else null,
+                            refreshing = playlist.id in refreshingIds,
                             sourceKey = "playlist-search-${playlist.id}",
                             onClick = {
                                 dismissSearchInput()
@@ -522,12 +554,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.playlistItems(
     playlists: List<Playlist>,
     layout: FileLayout,
     importer: PlaylistImportService?,
+    onRefresh: ((Playlist) -> Unit)?,
+    refreshingIds: Set<Long>,
     onClick: (Playlist) -> Unit,
     onLongClick: (Playlist) -> Unit,
 ) {
     when (layout) {
         FileLayout.List -> items(playlists, key = { "playlist-${it.id}" }) { playlist ->
-            PlaylistRowCard(playlist = playlist, importer = importer, onClick = { onClick(playlist) }, onLongClick = { onLongClick(playlist) })
+            PlaylistRowCard(
+                playlist = playlist,
+                importer = importer,
+                onClick = { onClick(playlist) },
+                onLongClick = { onLongClick(playlist) },
+                onRefresh = if (playlist.sourceUrl.isNotBlank()) onRefresh else null,
+                refreshing = playlist.id in refreshingIds,
+            )
         }
 
         FileLayout.Grid -> items(
@@ -545,6 +586,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.playlistItems(
                     PlaylistGridCard(
                         playlist = playlist,
                         importer = importer,
+                        onRefresh = if (playlist.sourceUrl.isNotBlank()) onRefresh else null,
+                        refreshing = playlist.id in refreshingIds,
                         onClick = { onClick(playlist) },
                         onLongClick = { onLongClick(playlist) },
                         modifier = Modifier.weight(1f),
@@ -662,6 +705,8 @@ private fun PlaylistRowCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    onRefresh: ((Playlist) -> Unit)? = null,
+    refreshing: Boolean = false,
     sourceKey: String = "playlist-row-${playlist.id}",
 ) {
     Card(
@@ -679,38 +724,48 @@ private fun PlaylistRowCard(
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PlaylistCover(playlist = playlist, modifier = Modifier.size(56.dp), cornerRadius = 10.dp)
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(
-                    text = playlist.name,
-                    color = MiuixTheme.colorScheme.onBackground,
-                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = pluralStringResource(Res.plurals.media_count_music, playlist.songs.size, playlist.songs.size),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlaylistCover(playlist = playlist, modifier = Modifier.size(56.dp), cornerRadius = 10.dp)
+                Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 32.dp)) {
+                    Text(
+                        text = playlist.name,
+                        color = MiuixTheme.colorScheme.onBackground,
+                        fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = pluralStringResource(Res.plurals.media_count_music, playlist.songs.size, playlist.songs.size),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // The import source only, at the card's bottom right.
+                    val source = remember(playlist.sourceUrl) { importer?.sourceLabel(playlist.sourceUrl) }
+                    if (source != null) {
+                        Text(
+                            text = source,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            fontSize = MiuixTheme.textStyles.body2.fontSize,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        )
+                    }
+                }
             }
-            // An imported playlist names the platform it came from, at the card's right edge.
-            val source = remember(playlist.sourceUrl) { importer?.sourceLabel(playlist.sourceUrl) }
-            if (source != null) {
-                Text(
-                    text = source,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp).widthIn(max = 96.dp),
+            if (onRefresh != null) {
+                RefreshOverlay(
+                    refreshing = refreshing,
+                    onClick = { onRefresh(playlist) },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                 )
             }
         }
@@ -723,6 +778,8 @@ private fun PlaylistGridCard(
     importer: PlaylistImportService?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onRefresh: ((Playlist) -> Unit)? = null,
+    refreshing: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -739,11 +796,20 @@ private fun PlaylistGridCard(
         onLongPress = onLongClick,
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
-            PlaylistCover(
-                playlist = playlist,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                cornerRadius = 10.dp,
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                PlaylistCover(
+                    playlist = playlist,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                    cornerRadius = 10.dp,
+                )
+                if (onRefresh != null) {
+                    RefreshOverlay(
+                        refreshing = refreshing,
+                        onClick = { onRefresh(playlist) },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                    )
+                }
+            }
             Text(
                 text = playlist.name,
                 color = MiuixTheme.colorScheme.onBackground,
@@ -774,6 +840,34 @@ private fun PlaylistGridCard(
                     )
                 }
             }
+        }
+    }
+}
+
+/** The refresh button at a imported playlist card's top right. */
+@Composable
+private fun RefreshOverlay(
+    refreshing: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .clickable(enabled = !refreshing, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (refreshing) {
+            InfiniteProgressIndicator(modifier = Modifier.size(18.dp))
+        } else {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                contentDescription = stringResource(Res.string.network_refresh),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

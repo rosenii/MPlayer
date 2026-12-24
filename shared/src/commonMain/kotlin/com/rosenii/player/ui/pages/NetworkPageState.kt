@@ -26,6 +26,7 @@ import com.rosenii.player.network.VodSiteStatus
 import com.rosenii.player.network.toggleId
 import com.rosenii.player.ui.PageView
 import com.rosenii.player.ui.sortedFor
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -45,6 +46,9 @@ interface NetworkPagePlatform {
 
     /** True when stored subscriptions must be read after the first frame (Android). */
     val deferSubscriptionLoad: Boolean
+
+    /** Dispatcher for blocking storage reads (Android uses IO; iOS's in-memory stores need no special one). */
+    val backgroundDispatcher: CoroutineDispatcher get() = Dispatchers.Default
 
     /** What is known synchronously when the page state is made (iOS already has its in-memory stores). */
     fun currentSources(): List<NetworkSource>
@@ -248,12 +252,12 @@ class NetworkPageState(
         val sourceRevision = platform.sourceRevision
         val subscriptionRevision = platform.subscriptionRevision
         val storedSources = if (platform.deferSourceLoad) {
-            withContext(Dispatchers.IO) { platform.loadSourcesInitial() }
+            withContext(platform.backgroundDispatcher) { platform.loadSourcesInitial() }
         } else {
             sources
         }
         val storedSubscriptions = if (platform.deferSubscriptionLoad) {
-            withContext(Dispatchers.IO) { platform.loadStoredSubscriptions() }
+            withContext(platform.backgroundDispatcher) { platform.loadStoredSubscriptions() }
         } else {
             null
         }

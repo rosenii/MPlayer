@@ -286,7 +286,13 @@ object MusicPluginEngine {
      * bare item cannot be resolved, the song is searched in the same plugin by name and artist, and the search hit
      * (a real plugin item) is resolved instead.
      */
-    suspend fun resolve(song: AudioSong, quality: String? = null, preferred: String = "standard"): PluginMedia? {
+    suspend fun resolve(
+        song: AudioSong,
+        quality: String? = null,
+        preferred: String = "standard",
+        /** Also search by title when the stored item already has a plugin shape (used when switching sources). */
+        forceSearch: Boolean = false,
+    ): PluginMedia? {
         var failure: MusicPluginException? = null
         val direct = try {
             resolveItem(song, quality, preferred)
@@ -295,7 +301,7 @@ object MusicPluginEngine {
             null
         }
         if (direct != null) return direct
-        val hit = if (hasPluginShape(song)) null else findPluginItem(song)
+        val hit = if (!forceSearch && hasPluginShape(song)) null else findPluginItem(song)
         if (hit == null) {
             failure?.let { throw it }
             return null
@@ -412,6 +418,47 @@ object MusicPluginEngine {
                 coverUrl?.let { put("artwork", it) }
             }
         return audioSongOf(source, item) ?: audioSongOf(source, bare)!!
+    }
+
+    data class ResolvedFavorite(val source: AudioSource, val media: PluginMedia)
+
+    /**
+     * Resolves a playlist / favorite song without binding it to one music source: the source encoded in [siteKey]
+     * (the imported platform's preferred source) is tried first; when it was removed, disabled or fails, the other
+     * enabled sources are searched by title / artist. [siteKey] itself is left unchanged so the song's cache key and
+     * playlist identity stay stable.
+     */
+    suspend fun resolveFavorite(
+        siteKey: String,
+        itemId: String,
+        title: String,
+        artist: String?,
+        coverUrl: String?,
+        extra: String,
+        sources: List<AudioSource>,
+        quality: String? = null,
+        preferred: String = "standard",
+    ): ResolvedFavorite? {
+        if (sources.isEmpty()) return null
+        val preferredKey = if (isMusicAudioSiteKey(siteKey)) siteKey.removePrefix(AUDIO_SITE_PREFIX) else ""
+        val ordered = buildList {
+            sources.firstOrNull { it.key == preferredKey }?.let(::add)
+            sources.filterTo(this) { it.key != preferredKey }
+        }
+        var lastFailure: Exception? = null
+        for (source in ordered) {
+            val song = songFromFavorite(source, itemId, title, artist, coverUrl, extra)
+            try {
+                val media = resolve(song, quality, preferred, forceSearch = source.key != preferredKey)
+                if (media != null) return ResolvedFavorite(source, media)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastFailure = e
+            }
+        }
+        lastFailure?.let { throw it }
+        return null
     }
 
     /** The plugin's script: downloaded once per address (kept in memory), or the pasted text of its subscription. */

@@ -1,6 +1,9 @@
 package com.rosenii.player.library
 
+import kotlinx.serialization.Serializable
+
 /** The three entry points of the local media library. */
+@Serializable
 enum class LibraryKind {
     Videos,
     Music,

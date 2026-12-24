@@ -11,3 +11,16 @@ HSPLandroidx/media3/session/**;->**(**)**
 Landroidx/media3/session/**;
 HSPLandroidx/media3/common/**;->**(**)**
 Landroidx/media3/common/**;
+# Compose, activity and lifecycle are on every cold start path (setContent, composition, first frame).
+HSPLandroidx/compose/runtime/**;->**(**)**
+Landroidx/compose/runtime/**;
+HSPLandroidx/compose/ui/**;->**(**)**
+Landroidx/compose/ui/**;
+HSPLandroidx/compose/foundation/**;->**(**)**
+Landroidx/compose/foundation/**;
+HSPLandroidx/activity/**;->**(**)**
+Landroidx/activity/**;
+HSPLandroidx/lifecycle/**;->**(**)**
+Landroidx/lifecycle/**;
+HSPLkotlinx/coroutines/**;->**(**)**
+Lkotlinx/coroutines/**;

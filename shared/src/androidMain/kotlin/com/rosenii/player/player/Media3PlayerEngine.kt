@@ -153,20 +153,22 @@ class Media3PlayerEngine(
     private fun videoCodecName(mime: String?, codecs: String?): String? {
         val c = codecs?.lowercase().orEmpty()
         return when (mime?.lowercase()) {
-            "video/hevc" -> "HEVC"
-            "video/avc" -> "AVC"
-            "video/av01" -> "AV1"
-            "video/x-vnd.on2.vp9" -> "VP9"
-            "video/x-vnd.on2.vp8" -> "VP8"
-            "video/mp4v-es" -> "MPEG-4"
-            "video/3gpp" -> "H.263"
-            "video/mpeg2" -> "MPEG-2"
-            "video/mpeg" -> "MPEG-1"
-            "video/wvc1", "video/x-ms-wmv" -> "VC-1"
+            // The shared video page formats these through mpvCodecLabel, which expects mpv's short names.
+            "video/hevc" -> "hevc"
+            "video/avc" -> "h264"
+            "video/av01" -> "av1"
+            "video/x-vnd.on2.vp9" -> "vp9"
+            "video/x-vnd.on2.vp8" -> "vp8"
+            "video/mp4v-es" -> "mpeg4"
+            "video/3gpp" -> "h263"
+            "video/mpeg2" -> "mpeg2video"
+            "video/mpeg" -> "mpeg1video"
+            "video/wvc1" -> "vc1"
+            "video/x-ms-wmv" -> "wmv3"
             "video/dolby-vision" -> when {
-                c.startsWith("dvh1") || c.startsWith("dvhe") -> "HEVC"
-                c.startsWith("dav1") -> "AV1"
-                c.startsWith("dvav") || c.startsWith("dva1") -> "AVC"
+                c.startsWith("dvh1") || c.startsWith("dvhe") -> "hevc"
+                c.startsWith("dav1") -> "av1"
+                c.startsWith("dvav") || c.startsWith("dva1") -> "h264"
                 else -> null
             }
             else -> null

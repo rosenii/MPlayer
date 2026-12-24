@@ -273,7 +273,9 @@ fun PlayerScreen(
         }
         return
     }
-    if (sharedController.currentTrack?.isVideo == true) {
+    // Some streams hand over a URL that cannot be classified before the decoder opens it; the engine's video
+    // info then confirms a video and switches away from the music screen.
+    if (sharedController.currentTrack?.isVideo == true || sharedController.videoInfo != null) {
         MiuixTheme(controller = controller) {
             AndroidVideoPlayerScreen(
                 controller = sharedController,
@@ -1736,6 +1738,16 @@ private fun PlayerContent(
                     } else {
                         null
                     }
+                val artistRoute = if (pluginSong && searchSong != null && artistName != null) {
+                    Route.DiscoverList(
+                        sourceKey = searchSong.siteKey.removePrefix(com.rosenii.player.network.AUDIO_SITE_PREFIX),
+                        topList = false,
+                        id = artistName,
+                        artist = true,
+                    )
+                } else {
+                    null
+                }
                 MusicPlayerScreen(
                     title = musicTitle,
                     info = trackInfo,
@@ -1891,6 +1903,7 @@ private fun PlayerContent(
                     backdropModifier = Modifier.layerBackdrop(backdrop),
                     darkTheme = appDark,
                     onArtistClick = artistClick,
+                    artistSourceRoute = artistRoute,
                     onClose = onClose,
                 )
                 if (onAddToPlaylist != null && playlistSong != null) {

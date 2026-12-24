@@ -97,6 +97,7 @@ class AndroidNetworkPagePlatform(context: Context) : NetworkPagePlatform {
 
     override val deferSourceLoad = true
     override val deferSubscriptionLoad = true
+    override val backgroundDispatcher = Dispatchers.IO
     override fun currentSources(): List<NetworkSource> = emptyList()
     override suspend fun loadSourcesInitial(): List<NetworkSource> = withContext(Dispatchers.IO) { sourceStore.load() }
     override fun loadSourcesNow(): List<NetworkSource> = sourceStore.load()

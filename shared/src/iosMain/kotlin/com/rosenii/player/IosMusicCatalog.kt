@@ -59,7 +59,7 @@ internal class IosMusicCatalogApi(private val state: IosAppState) : MusicCatalog
     override suspend fun sheetSongs(sheet: PluginSheet, page: Int): CatalogPage {
         val source = sheet.source
         val client = state.network.musicClient
-        val result: PluginItemPage? = when {
+        val result = when {
             sheet.isArtist && sheet.raw.isNotBlank() ->
                 call { client.catalogArtistWorks(load(source), sheet.raw, page) }
 

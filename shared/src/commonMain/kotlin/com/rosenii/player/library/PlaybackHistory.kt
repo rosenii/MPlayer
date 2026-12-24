@@ -25,8 +25,10 @@ class PlaybackHistory(
     private val storeKey: String = KEY_ENTRIES,
     /** For a streamed (http) entry: an id that stays the same while its signed address changes; null = use the address. */
     private val streamIdentity: (String) -> String? = { null },
+    /** Entries parsed ahead of time on a background thread; null reads them now. */
+    initialEntries: List<RecentPlay>? = null,
 ) {
-    var entries by mutableStateOf(loadAndMigrate())
+    var entries by mutableStateOf(initialEntries ?: loadAndMigrate())
         private set
 
     /**

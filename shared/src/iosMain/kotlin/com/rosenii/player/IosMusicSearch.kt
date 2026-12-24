@@ -154,7 +154,7 @@ fun IosMusicSearchResults(
         }
         val loadArtist: suspend (String) -> com.rosenii.player.network.PluginSheet? = { name ->
             try {
-                com.rosenii.player.network.MusicCatalog.artistSheet(payload.source, name)
+                com.rosenii.player.network.MusicCatalog.artistSheet(payload.song.source, name)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -187,6 +187,7 @@ fun IosMusicSearchResults(
                             durationMs = entry.durationMs,
                             artworkUrl = coverAddress(payload.song.coverUrl),
                             metaKey = "net:${entry.uri}",
+                            pluginSiteKey = siteKey,
                             pluginLyric = { state.network.musicClient.lyric(payload.source, payload.item) },
                             pluginComments = loadComments,
                             pluginArtist = loadArtist,
@@ -201,6 +202,7 @@ fun IosMusicSearchResults(
             durationMs = entry.durationMs,
             artworkUrl = coverAddress(payload.song.coverUrl),
             metaKey = "net:${entry.uri}",
+            pluginSiteKey = siteKey,
             pluginLyric = { state.network.musicClient.lyric(payload.source, payload.item) },
             pluginComments = loadComments,
             pluginArtist = loadArtist,

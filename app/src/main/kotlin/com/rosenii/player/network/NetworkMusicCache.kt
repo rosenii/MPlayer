@@ -334,24 +334,37 @@ object NetworkMusicCache {
             val bytes = spans.sumOf { it.length }
             val total = ContentMetadata.getContentLength(c.getContentMetadata(key))
             val full = total > 0L && c.isCached(key, 0L, total)
-            val info = readInfo(context, key)
             val stream = readMeta(context, key, "stream")
                 ?.let { runCatching { JSONObject(it.toString(Charsets.UTF_8)).optString("url") }.getOrNull() }
                 ?.takeIf { it.isNotBlank() }
                 ?: key.removePrefix(KEY_PREFIX).takeIf { it.startsWith("http") }
-            val fallback = key.removePrefix(KEY_PREFIX).substringAfterLast('/').substringBefore('?').ifBlank { key }
+            val info = readInfo(context, key)
+            val registered = if (info == null && stream != null) SearchSongs.find(stream) else null
+            val fallback = if (key.startsWith("${KEY_PREFIX}song:")) {
+                // Old entries may lack `.info`: never show the plugin URL / quality as the song title.
+                val rest = key.removePrefix("${KEY_PREFIX}song:")
+                val itemId = rest.substringBeforeLast(':', rest).substringAfterLast(':')
+                itemId.ifBlank { "未知歌曲" }
+            } else {
+                key.removePrefix(KEY_PREFIX).substringAfterLast('/').substringBefore('?').ifBlank { key }
+            }
+            val coverFile = metaFile(context, key, "cover").takeIf { it.isFile }?.let { Uri.fromFile(it).toString() }
             CachedSong(
                 key = key,
-                title = info?.optString("title").orEmpty().ifBlank { runCatching { Uri.decode(fallback) }.getOrDefault(fallback) },
-                artist = info?.optString("artist").orEmpty(),
+                title = info?.optString("title").orEmpty()
+                    .ifBlank { registered?.title.orEmpty() }
+                    .ifBlank { runCatching { Uri.decode(fallback) }.getOrDefault(fallback) },
+                artist = info?.optString("artist").orEmpty().ifBlank { registered?.artist.orEmpty() },
                 bytes = bytes,
                 fullyCached = full,
                 streamUrl = stream,
-                siteKey = info?.optString("siteKey").orEmpty(),
-                itemId = info?.optString("itemId").orEmpty(),
-                quality = info?.optString("quality").orEmpty(),
-                extra = info?.optString("extra").orEmpty(),
-                coverUrl = info?.optString("coverUrl")?.takeIf { it.isNotBlank() },
+                siteKey = info?.optString("siteKey").orEmpty().ifBlank { registered?.siteKey.orEmpty() },
+                itemId = info?.optString("itemId").orEmpty().ifBlank { registered?.itemId.orEmpty() },
+                quality = info?.optString("quality").orEmpty().ifBlank { registered?.quality.orEmpty() },
+                extra = info?.optString("extra").orEmpty().ifBlank { registered?.extra.orEmpty() },
+                coverUrl = info?.optString("coverUrl")?.takeIf { it.isNotBlank() }
+                    ?: registered?.coverUrl
+                    ?: coverFile,
             ) to spans.maxOf { it.lastTouchTimestamp }
         }.sortedByDescending { it.second }.map { it.first }
     }

@@ -6,6 +6,7 @@ import com.rosenii.player.network.OpenListBrowser
 import com.rosenii.player.network.OpenListClient
 import com.rosenii.player.network.OpenListHttp
 import com.rosenii.player.network.OpenListHttpResponse
+import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.SkipMarkers
 import com.rosenii.player.network.normalizeOpenListAddress
@@ -377,7 +378,7 @@ internal fun webDavBrowser(source: IosNetworkSource): WebDavBrowser {
 
 private fun openListBase(source: IosNetworkSource) = normalizeOpenListAddress(source.address).trimEnd('/')
 
-private fun openListClient(source: IosNetworkSource): OpenListClient {
+internal fun openListClient(source: IosNetworkSource): OpenListClient {
     val base = openListBase(source)
     return OpenListClient(
         base = base,

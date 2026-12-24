@@ -107,6 +107,22 @@ class PlaylistStore(private val storage: PlaylistStorage) {
         if (fresh.isEmpty()) playlist else playlist.copy(songs = playlist.songs + fresh)
     }
 
+    /**
+     * Replaces the songs that came from [sourceUrl] with a fresh import while keeping songs the user added by hand
+     * (local files / favorites) and the playlist's own name and id.
+     */
+    fun refreshImported(id: Long, coverUrl: String?, songs: List<FavoriteItem>, sourceUrl: String): Playlist? {
+        update(id) { playlist ->
+            val local = playlist.songs.filter { it.kind != FavoriteKind.NetworkSong }
+            playlist.copy(
+                coverUrl = coverUrl?.takeIf { it.isNotBlank() } ?: playlist.coverUrl,
+                sourceUrl = sourceUrl.ifBlank { playlist.sourceUrl },
+                songs = (songs + local).distinctBy { it.key },
+            )
+        }
+        return get(id)
+    }
+
     fun removeSong(id: Long, songKey: String) = update(id) { playlist ->
         playlist.copy(songs = playlist.songs.filterNot { it.key == songKey })
     }

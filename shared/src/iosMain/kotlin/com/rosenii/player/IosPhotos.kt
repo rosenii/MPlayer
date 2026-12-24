@@ -15,16 +15,19 @@ import kotlinx.coroutines.withContext
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
 import platform.Foundation.NSURL
+import platform.Foundation.dataWithContentsOfFile
 import platform.Foundation.timeIntervalSince1970
 import platform.Photos.PHAsset
 import platform.Photos.PHAssetChangeRequest
 import platform.Photos.PHAssetResource
 import platform.Photos.PHImageManager
-import platform.Photos.PHImageContentMode
-import platform.Photos.PHImageRequestOptionsDeliveryMode
-import platform.Photos.PHImageRequestOptionsResizeMode
-import platform.Photos.PHAssetMediaType
-import platform.Photos.PHAuthorizationStatus
+import platform.Photos.PHAssetMediaTypeImage
+import platform.Photos.PHAuthorizationStatusAuthorized
+import platform.Photos.PHAuthorizationStatusLimited
+import platform.Photos.PHImageContentModeAspectFill
+import platform.Photos.PHImageContentModeAspectFit
+import platform.Photos.PHImageRequestOptionsDeliveryModeHighQualityFormat
+import platform.Photos.PHImageRequestOptionsResizeModeFast
 import platform.Photos.PHImageRequestOptions
 import platform.Photos.PHPhotoLibrary
 import platform.UIKit.UIImageJPEGRepresentation
@@ -41,20 +44,20 @@ import kotlin.coroutines.resume
 object IosPhotos {
     fun hasAccess(): Boolean {
         val status = PHPhotoLibrary.authorizationStatus()
-        return status == PHAuthorizationStatus.PHAuthorizationStatusAuthorized || status == PHAuthorizationStatus.PHAuthorizationStatusLimited
+        return status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited
     }
 
     /** Asks for read access to Photos; the answer is delivered on the main queue. */
     fun requestAccess(onResult: (Boolean) -> Unit) {
         PHPhotoLibrary.requestAuthorization { status ->
-            val granted = status == PHAuthorizationStatus.PHAuthorizationStatusAuthorized || status == PHAuthorizationStatus.PHAuthorizationStatusLimited
+            val granted = status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited
             dispatch_async(dispatch_get_main_queue()) { onResult(granted) }
         }
     }
 
     /** Every picture of the Photos library, newest first, leaving out [excluded] (`ph://…`) addresses. */
     fun loadImages(excluded: Set<String> = emptySet()): List<MediaEntry> {
-        val result = PHAsset.fetchAssetsWithMediaType(PHAssetMediaType.PHAssetMediaTypeImage, null)
+        val result = PHAsset.fetchAssetsWithMediaType(PHAssetMediaTypeImage, null)
         val count = result.count.toInt()
         val out = ArrayList<MediaEntry>(count)
         for (index in 0 until count) {
@@ -100,7 +103,7 @@ object IosPhotos {
         suspendCancellableCoroutine { continuation ->
             PHPhotoLibrary.sharedPhotoLibrary().performChanges(
                 {
-                    PHAssetChangeRequest.deleteAssetsWithLocalIdentifiers(ids)
+                    PHAssetChangeRequest.deleteAssets(PHAsset.fetchAssetsWithLocalIdentifiers(ids, null))
                 },
                 { _, _ ->
                     if (continuation.isActive) continuation.resume(Unit)
@@ -126,15 +129,15 @@ object IosMediaImageLoader : MediaImageLoader {
         val asset = PHAsset.fetchAssetsWithLocalIdentifiers(listOf(id), null).firstObject as? PHAsset ?: return null
         return suspendCancellableCoroutine { continuation ->
             val options = PHImageRequestOptions().apply {
-                deliveryMode = PHImageRequestOptionsDeliveryMode.PHImageRequestOptionsDeliveryModeHighQualityFormat
-                resizeMode = PHImageRequestOptionsResizeMode.PHImageRequestOptionsResizeModeFast
+                deliveryMode = PHImageRequestOptionsDeliveryModeHighQualityFormat
+                resizeMode = PHImageRequestOptionsResizeModeFast
                 networkAccessAllowed = true
                 synchronous = false
             }
             PHImageManager.defaultManager().requestImageForAsset(
                 asset,
                 CGSizeMake(px.toDouble(), px.toDouble()),
-                if (fill) PHImageContentMode.PHImageContentModeAspectFill else PHImageContentMode.PHImageContentModeAspectFit,
+                if (fill) PHImageContentModeAspectFill else PHImageContentModeAspectFit,
                 options,
             ) { image, _ ->
                 if (!continuation.isActive) return@requestImageForAsset

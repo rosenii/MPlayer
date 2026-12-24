@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +89,8 @@ fun DiscoverListScreen(
     onMessage: (String) -> Unit = {},
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     bottomBar: @Composable (Backdrop, () -> Unit, DiscoverBarSearch) -> Unit = { _, _, _ -> },
+    /** Rebuilds the page after process death, when the opened sheet is gone from [DiscoverCache]. */
+    recoverSheet: (suspend () -> PluginSheet?)? = null,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val style = AppGlass.style(isDark)
@@ -137,18 +138,27 @@ fun DiscoverListScreen(
     var shown by remember(sheet) { mutableStateOf(sheet) }
 
     LaunchedEffect(sheet) {
-        if (sheet == null) return@LaunchedEffect
         var target = sheet
-        if (sheet.isArtist && sheet.raw.isBlank()) {
+        if (target == null) {
             target = try {
-                MusicCatalog.artistSheet(sheet.source, sheet.title)
+                recoverSheet?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                sheet
+                null
             }
-            shown = target
         }
+        if (target == null) return@LaunchedEffect
+        if (target.isArtist && target.raw.isBlank()) {
+            target = try {
+                MusicCatalog.artistSheet(target.source, target.title)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                target
+            }
+        }
+        shown = target
         state = try {
             val first = MusicCatalog.sheetSongs(target, 1)
             AudioSearch.Done(first.songs, if (first.isEnd) MoreResults.End else MoreResults.Idle)
@@ -255,12 +265,13 @@ fun DiscoverListScreen(
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(listState, scrollBehavior, innerPadding) {
-                        if (sheet == null || network == null) {
+                        val currentSheet = shown ?: sheet
+                        if (currentSheet == null || network == null) {
                             item(key = "gone") { NetworkInfoCard(stringResource(Res.string.discover_failed)) }
                         } else {
                             item(key = "header") {
                                 SheetHeader(
-                                    sheet = shown ?: sheet,
+                                    sheet = currentSheet,
                                     songs = (state as? AudioSearch.Done)?.songs.orEmpty(),
                                     hasMore = (state as? AudioSearch.Done)?.more.let { it != null && it != MoreResults.End },
                                     onPlay = { songs, shuffle ->
@@ -273,7 +284,7 @@ fun DiscoverListScreen(
                                     },
                                 )
                             }
-                            audioSourceResults(sheet.source, shownState, FileLayout.List, network, ::loadMore) { song, siblings ->
+                            audioSourceResults(currentSheet.source, shownState, FileLayout.List, network, ::loadMore) { song, siblings ->
                                 network.playAudio(song, siblings)
                             }
                         }

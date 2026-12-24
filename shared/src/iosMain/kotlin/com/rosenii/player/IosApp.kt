@@ -10,6 +10,8 @@ import com.rosenii.player.ui.rememberShellMusicBar
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
@@ -369,6 +371,7 @@ fun IosApp() {
             openPlayer = { openRoute(Route.Player) },
         )
         val openFailed = stringResource(Res.string.remote_play_failed)
+        val discoverFailed = stringResource(Res.string.discover_failed)
         val external = IosExternalOpen.pending
         LaunchedEffect(external) {
             val request = external ?: return@LaunchedEffect
@@ -568,9 +571,15 @@ fun IosApp() {
                             IosPlayerScreen(
                                 state = state,
                                 onBack = popRoute,
-                                onOpenArtist = { sheet ->
-                                    DiscoverCache.open(sheet)
-                                    openRoute(Route.DiscoverList(sheet.source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
+                                onOpenArtist = { route ->
+                                    val source = AudioSources.list(state.network.subscriptions.entries)
+                                        .firstOrNull { it.key == route.sourceKey }
+                                    if (source == null) {
+                                        state.toast = IosToast(discoverFailed)
+                                    } else {
+                                        DiscoverCache.open(MusicCatalog.namedArtistSheet(source, route.id))
+                                        openRoute(route)
+                                    }
                                 },
                             )
                         }
@@ -713,7 +722,10 @@ fun IosApp() {
                             subscriptions,
                             message,
                         )
-                        val base = minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp, 480).dp
+                        val screenWidth = with(LocalDensity.current) {
+                            LocalWindowInfo.current.containerSize.width.toDp()
+                        }
+                        val base = minOf(screenWidth, 480.dp)
                         val openList: (PluginSheet) -> Unit = { sheet ->
                             DiscoverCache.open(sheet)
                             openRoute(Route.DiscoverList(sheet.source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
@@ -733,7 +745,7 @@ fun IosApp() {
                             onOpenVod = { site, path -> openRoute(Route.Vod(site.name, path)) },
                             isFavorite = { state.collections.isFavoriteKey(it) },
                             onToggleFavorite = { item -> state.collections.setItem(item, !state.collections.isFavoriteKey(item.key)) },
-                            onOpenIptv = { entry, path -> openRoute(Route.Iptv("${entry.name}|${entry.url}", path)) },
+                            onOpenIptv = { entry, path -> openRoute(Route.Iptv("${entry.name}|${entry.live.url}", path)) },
                             onPlayAudio = playShelfAudio,
                             loadSources = { AudioSources.list(state.network.subscriptions.entries) },
                             bottomBar = { backdrop, onSearch, onPlaylists ->
@@ -753,7 +765,7 @@ fun IosApp() {
                                     { state.collections.isFavoriteKey(it) },
                                     { item -> state.collections.setItem(item, !state.collections.isFavoriteKey(item.key)) },
                                     { site, path -> openRoute(Route.Vod(site.name, path)) },
-                                    { entry, path -> openRoute(Route.Iptv("${entry.name}|${entry.url}", path)) },
+                                    { entry, path -> openRoute(Route.Iptv("${entry.name}|${entry.live.url}", path)) },
                                     { _, _, _ -> },
                                     playShelfAudio,
                                     openList,
@@ -781,6 +793,17 @@ fun IosApp() {
                     entry<Route.DiscoverList>(transition = NavTransitions.Expansion) { route ->
                         DiscoverListScreen(
                             sheet = DiscoverCache.opened(route.sourceKey, route.topList, route.id, route.artist, route.album),
+                            recoverSheet = {
+                                val source = AudioSources.list(state.network.subscriptions.entries)
+                                    .firstOrNull { it.key == route.sourceKey } ?: return@DiscoverListScreen null
+                                if (route.artist) {
+                                    MusicCatalog.namedArtistSheet(source, route.id)
+                                } else if (route.topList) {
+                                    MusicCatalog.topLists(source)?.firstOrNull { it.id == route.id }
+                                } else {
+                                    MusicCatalog.recommendSheets(source)?.firstOrNull { it.id == route.id }
+                                }
+                            },
                             onBack = popRoute,
                             isFavorite = { shown -> state.collections.isFavoriteKey(shown.toDiscoverFavorite().key) },
                             onSetFavorite = { shown, favorite -> state.collections.setItem(shown.toDiscoverFavorite(), favorite) },
@@ -859,7 +882,6 @@ fun IosApp() {
                 }
     }
     }
-}
 }
 
 /** The tabbed shell: glass top bar, current tab page, floating player bar and the glass navigation bar. */
@@ -974,7 +996,7 @@ private fun IosMainShell(
             (state.library.firstOrNull { it.fileName == recent.uri }?.uri ?: recent.uri) to recent.updatedAt
         }
     }
-    val addedAt = remember(state.library) { state.library.associate { it.uri to it.addedAtMs } }
+    val addedAt = remember(state.library) { state.library.associate { it.uri to it.dateAddedMs } }
     val homeRecent = remember(state.history.entries, state.library, homeView) {
         state.sharedRecent().sortedFor(
             homeView,

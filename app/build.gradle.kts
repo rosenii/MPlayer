@@ -16,8 +16,8 @@ android {
         applicationId = "com.rosenii.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1340
-        versionName = "1.3.4"
+        versionCode = 1330
+        versionName = "1.3.3"
         // The versions of the components, for About → Third-party licenses: read from the version catalog so the page
         // can never disagree with what was built (key=version pairs, parsed in AboutScreen.kt).
         val componentVersions = listOf(
@@ -30,7 +30,6 @@ android {
             "okhttp" to libs.versions.okhttp.get(),
             "smbj" to libs.versions.smbj.get(),
             "commons-net" to libs.versions.commons.net.get(),
-            "androidsvg" to libs.versions.androidsvg.get(),
             "gson" to libs.versions.gson.get(),
             "quickjs" to libs.versions.quickjs.get(),
             "hiddenapibypass" to libs.versions.hiddenapibypass.get(),
@@ -133,8 +132,6 @@ dependencies {
     implementation(libs.smbj)
     // FTP/FTPS client for FTP network sources.
     implementation(libs.commons.net)
-    // SVG renderer for the Dolby Vision / Atmos badges on video cards.
-    implementation(libs.androidsvg)
     // Host-provided library for VOD spider jars (they reference com.google.gson.Gson but do not bundle it).
     implementation(libs.gson)
     // QuickJS runs the MusicFree plugin scripts (音源订阅) for the music search's 音源 tab.

@@ -16,8 +16,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.network.AudioSources
+import com.rosenii.player.network.AudioSource
+import com.rosenii.player.network.AUDIO_SITE_PREFIX
 import com.rosenii.player.network.MusicCatalog
 import com.rosenii.player.network.AudioSong
+import com.rosenii.player.network.PluginMedia
+import com.rosenii.player.network.audioSongFromFavorite
 import com.rosenii.player.network.audioSongOf
 import com.rosenii.player.network.audioSiteKeyOf
 import com.rosenii.player.network.isMusicAudioSiteKey
@@ -427,43 +431,137 @@ class IosAppState(
     /** A queued song of a music source as a player item, resolved when it is played (playlists / favorites). */
     fun networkFavoriteTrack(item: FavoriteItem): PlayerItem? {
         if (item.kind != FavoriteKind.NetworkSong || !isMusicAudioSiteKey(item.siteKey)) return null
-        val source = musicAudioSourceOf(item.siteKey, AudioSources.list(network.subscriptions.entries)) ?: return null
-        val raw = runCatching { Json.parseToJsonElement(item.extra) as? JsonObject }.getOrNull() ?: return null
-        val song = audioSongOf(source, raw)
+        val sources = AudioSources.list(network.subscriptions.entries)
+        val preferred = musicAudioSourceOf(item.siteKey, sources)
+        val preferredSong = preferred?.let { source ->
+            runCatching {
+                audioSongFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra)
+            }.getOrNull()
+        }
+        val preferredRaw = preferredSong?.let {
+            runCatching { Json.parseToJsonElement(it.raw) as? JsonObject }.getOrNull()
+        }
         val client = network.musicClient
         val cacheKey = IosMusicCache.keyOf(item.siteKey, item.target, "standard")
-        val siteKey = item.siteKey
-        val songTitle = item.name
-        val songArtist = item.artist ?: song?.artist
-        val songRaw = song?.raw ?: item.extra
-        val songCover = item.thumbnailUri ?: song?.coverUrl
-        return remoteIosTrack(item.key, item.name, false, item.artist ?: song?.artist).copy(
+        return remoteIosTrack(item.key, item.name, false, item.artist ?: preferredSong?.artist).copy(
             id = item.key,
-            album = song?.album,
-            durationMs = song?.durationMs ?: 0L,
-            artworkUrl = item.thumbnailUri ?: song?.coverUrl,
+            album = preferredSong?.album,
+            durationMs = preferredSong?.durationMs ?: 0L,
+            artworkUrl = item.thumbnailUri ?: preferredSong?.coverUrl,
             metaKey = "net:${item.key}",
-            pluginLyric = { safePluginCall { client.lyric(client.load(source), raw) } },
-            pluginComments = { page -> safePluginCall { client.comments(client.load(source), raw, page) } },
-            pluginArtist = { name -> safePluginCall { MusicCatalog.artistSheet(source, name) } },
+            pluginSiteKey = item.siteKey,
+            pluginLyric = if (preferred != null && preferredRaw != null) {
+                { safePluginCall { client.lyric(client.load(preferred), preferredRaw) } }
+            } else {
+                null
+            },
+            pluginComments = if (preferred != null && preferredRaw != null) {
+                { page -> safePluginCall { client.comments(client.load(preferred), preferredRaw, page) } }
+            } else {
+                null
+            },
+            pluginArtist = if (preferred != null) {
+                { name -> safePluginCall { MusicCatalog.artistSheet(preferred, name) } }
+            } else {
+                null
+            },
             resolve = {
                 IosMusicCache.cachedUrl(cacheKey) ?: run {
-                    val media = client.media(
-                        client.load(source),
-                        raw,
-                        listOf("standard", "high", "low", "super"),
+                    val resolved = resolveFavoriteMedia(item) ?: error("No music source could resolve this song")
+                    val media = resolved.second
+                    val song = resolved.first
+                    IosMusicCache.startCaching(
+                        cacheKey,
+                        item.name,
+                        item.artist ?: song.artist,
+                        media,
+                        item.siteKey,
+                        item.target,
+                        "standard",
+                        song.raw,
+                        item.thumbnailUri ?: song.coverUrl,
                     )
-                    if (media != null) {
-                        IosMusicCache.startCaching(
-                            cacheKey, songTitle, songArtist, media, siteKey, item.target, "standard", songRaw, songCover,
-                        )
-                        media.url
-                    } else {
-                        client.resolve(client.load(source), raw)
-                    }
+                    media.url
                 }
             },
         )
+    }
+
+    private fun normalizedTitle(text: String): String =
+        text.lowercase().filter { it.isLetterOrDigit() }
+
+    /**
+     * Resolves a playlist / favorite song without binding it to one source: the source in [FavoriteItem.siteKey]
+     * first, then every other enabled source searched by title and artist.
+     */
+    private suspend fun resolveFavoriteMedia(item: FavoriteItem): Pair<AudioSong, PluginMedia>? {
+        val sources = AudioSources.list(network.subscriptions.entries)
+        if (sources.isEmpty()) return null
+        val preferredKey = item.siteKey.removePrefix(AUDIO_SITE_PREFIX)
+        val ordered = buildList {
+            sources.firstOrNull { it.key == preferredKey }?.let(::add)
+            sources.filterTo(this) { it.key != preferredKey }
+        }
+        val client = network.musicClient
+        val qualities = listOf("standard", "high", "low", "super")
+        val queries = listOf(
+            listOfNotNull(item.name.takeIf { it.isNotBlank() }, item.artist?.takeIf { it.isNotBlank() }).joinToString(" "),
+            item.name,
+        ).filter { it.isNotBlank() }.distinct()
+        val wantedTitle = normalizedTitle(item.name)
+        for (source in ordered) {
+            val loaded = try {
+                client.load(source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                continue
+            }
+            if (source.key == preferredKey) {
+                val song = runCatching {
+                    audioSongFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra)
+                }.getOrNull()
+                val raw = song?.let {
+                    runCatching { Json.parseToJsonElement(it.raw) as? JsonObject }.getOrNull()
+                }
+                if (song != null && raw != null) {
+                    val media = try {
+                        client.media(loaded, raw, qualities)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (media != null) return song to media
+                }
+            }
+            for (query in queries) {
+                val page = try {
+                    client.search(loaded, query, 1)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    continue
+                }
+                val hit = page.songs.firstOrNull {
+                    normalizedTitle(it.entry.title) == wantedTitle || wantedTitle.isEmpty()
+                } ?: continue
+                val media = try {
+                    client.media(loaded, hit.raw, qualities)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (media != null) {
+                    val song = audioSongOf(source, hit.raw) ?: audioSongFromFavorite(
+                        source, hit.id, hit.entry.title, hit.entry.artist, hit.entry.artwork, hit.raw.toString(),
+                    )
+                    return song to media
+                }
+            }
+        }
+        return null
     }
 
     /** A song of a music source as a player item, resolved through its plugin when it is played. */
@@ -478,6 +576,7 @@ class IosAppState(
             durationMs = song.durationMs,
             artworkUrl = song.coverUrl,
             metaKey = "net:${song.entry.uri}",
+            pluginSiteKey = siteKey,
             pluginLyric = { if (raw == null) null else safePluginCall { client.lyric(client.load(source), raw) } },
             pluginComments = { page ->
                 if (raw == null) null else safePluginCall { client.comments(client.load(source), raw, page) }

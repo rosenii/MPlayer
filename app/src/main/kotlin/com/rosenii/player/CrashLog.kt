@@ -22,7 +22,9 @@ object CrashLog {
 
     fun install(context: Context) {
         dir = context.applicationContext.filesDir
-        AppLog.install(AndroidLogStorage(context))
+        // The "logging enabled" preference is read after the first frame: this runs before the first screen and
+        // must not wait for SharedPreferences to load.
+        AppLog.install(AndroidLogStorage(context), loadNow = false)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { File(dir, FATAL_FILE).writeText(format("FATAL on ${thread.name}", error) + recentEvents()) }

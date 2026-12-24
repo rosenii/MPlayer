@@ -27,7 +27,9 @@ class PlayerApplication : SpiderAwareApplication() {
 
     override fun onCreate() {
         super.onCreate()
-        AppGlass.load(this)
+        // Start loading all preference files first; the other startup work below only creates threads/objects and
+        // must not read settings synchronously (AppGlass and the log switch are loaded after the first frame).
+        preloadPreferences()
         com.rosenii.player.ui.ArtworkStores.disk = object : com.rosenii.player.ui.ArtworkStore {
             private val cache = com.rosenii.player.network.EmbyCache
 
@@ -52,7 +54,7 @@ class PlayerApplication : SpiderAwareApplication() {
         // The first screen reads these from the main thread: the favorites are parsed, and the preferences files
         // that it opens are loaded from disk, in the background meanwhile.
         com.rosenii.player.library.FavoritesWarmup.prewarm(this)
-        preloadPreferences()
+        com.rosenii.player.library.PlaybackHistoryWarmup.prewarm(this)
         // Everything else (DNS choice, subscription rules, spider guards, plugin cache folder) waits for the first frame.
         StartupTasks.scheduleFallback(this)
     }

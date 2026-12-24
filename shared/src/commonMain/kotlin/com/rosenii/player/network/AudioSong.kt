@@ -1,9 +1,12 @@
 package com.rosenii.player.network
 
 import com.rosenii.player.library.MediaEntry
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** One song found by a music-source (MusicFree) plugin; [raw] is the plugin's own item, handed back to it to resolve the stream. */
 data class AudioSong(
@@ -33,6 +36,30 @@ fun audioSongOf(source: AudioSource, item: JsonObject): AudioSong? {
         raw = item.toString(),
         entry = entry,
     )
+}
+
+/**
+ * A favorite / playlist song as a plugin item of [source]. The stored player item is used when it has one; otherwise
+ * a bare `{id, title, artist, artwork}` is built, so a song imported from another platform can still be searched in
+ * this source by title and artist.
+ */
+fun audioSongFromFavorite(
+    source: AudioSource,
+    id: String,
+    title: String,
+    artist: String?,
+    coverUrl: String?,
+    extra: String,
+): AudioSong {
+    val stored = runCatching { Json.parseToJsonElement(extra) as? JsonObject }.getOrNull()
+    val bare = buildJsonObject {
+        put("id", id)
+        put("title", title)
+        artist?.let { put("artist", it) }
+        coverUrl?.let { put("artwork", it) }
+    }
+    return (stored?.let { audioSongOf(source, it) } ?: audioSongOf(source, bare))
+        ?: error("Missing song id")
 }
 
 /** The songs of one search page of the source [source]. */

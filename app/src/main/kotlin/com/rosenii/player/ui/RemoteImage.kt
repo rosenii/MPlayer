@@ -2,6 +2,7 @@ package com.rosenii.player.ui
 
 import com.rosenii.player.network.fetch
 import android.content.Context
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -33,6 +34,7 @@ import com.rosenii.player.network.EmbyCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.File
 
 /**
  * A cover loaded from a plain URL (no source provider), e.g. the cover of a favorited site song. Shares the
@@ -125,17 +127,18 @@ private fun decodeArtwork(bytes: ByteArray): Bitmap? {
 
 /** Android implementation of the shared [RemoteImageLoader]: HTTP with the app's image cache, decoded off the UI thread. */
 class AndroidRemoteImageLoader(private val context: Context) : RemoteImageLoader {
-    init {
-        EmbyCache.init(context.applicationContext)
-    }
-
     override suspend fun load(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
-        val bytes = EmbyCache.readImage(url) ?: runCatching {
-            val request = okhttp3.Request.Builder().url(url).build()
-            com.rosenii.player.network.HttpClients.forPin("").newCall(request).fetch { response ->
-                if (response.isSuccessful) response.body?.bytes() else null
-            }
-        }.getOrNull()?.also { EmbyCache.writeImage(url, it) } ?: return@withContext null
+        EmbyCache.init(context.applicationContext)
+        val bytes = if (url.startsWith("file://")) {
+            runCatching { Uri.parse(url).path?.let { File(it).readBytes() } }.getOrNull()
+        } else {
+            EmbyCache.readImage(url) ?: runCatching {
+                val request = okhttp3.Request.Builder().url(url).build()
+                com.rosenii.player.network.HttpClients.forPin("").newCall(request).fetch { response ->
+                    if (response.isSuccessful) response.body?.bytes() else null
+                }
+            }.getOrNull()?.also { EmbyCache.writeImage(url, it) }
+        } ?: return@withContext null
         runCatching { decodeArtwork(bytes)?.asImageBitmap() }.getOrNull()
     }
 }

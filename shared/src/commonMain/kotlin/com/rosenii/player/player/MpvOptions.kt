@@ -69,16 +69,16 @@ private val NameAtmos = Regex("(?i)atmos")
 
 /** mpv's `video-format` as the short codec name shown on the badges. */
 fun mpvCodecLabel(format: String?): String? = when (format?.lowercase()) {
-    "hevc" -> "HEVC"
-    "h264" -> "AVC"
+    "hevc", "h265" -> "HEVC"
+    "h264", "avc" -> "AVC"
     "av1" -> "AV1"
     "vp9" -> "VP9"
     "vp8" -> "VP8"
-    "mpeg4" -> "MPEG-4"
-    "h263" -> "H.263"
-    "mpeg2video" -> "MPEG-2"
-    "mpeg1video" -> "MPEG-1"
-    "vc1", "wmv3" -> "VC-1"
+    "mpeg4", "mpeg-4" -> "MPEG-4"
+    "h263", "h.263" -> "H.263"
+    "mpeg2video", "mpeg-2" -> "MPEG-2"
+    "mpeg1video", "mpeg-1" -> "MPEG-1"
+    "vc1", "wmv3", "vc-1" -> "VC-1"
     else -> null
 }
 

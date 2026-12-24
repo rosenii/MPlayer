@@ -68,8 +68,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -198,7 +198,8 @@ fun DiscoverScreen(
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
     }
     // Card sizes follow the screen width, capped so landscape and tablets don't get giant cards.
-    val base = minOf(LocalConfiguration.current.screenWidthDp, 480).dp
+    val screenWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val base = minOf(screenWidth, 480.dp)
 
     // Music sources are subscriptions, which M Pro gates.
     val unlocked = LocalProUnlocked.current

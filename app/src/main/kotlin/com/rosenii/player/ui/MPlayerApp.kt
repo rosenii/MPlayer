@@ -78,6 +78,7 @@ import com.rosenii.player.library.PlaylistStore
 import com.rosenii.player.library.favoriteKey
 import com.rosenii.player.library.networkSongKey
 import com.rosenii.player.library.LibraryKind
+import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.PRIVATE_ROOT
@@ -163,6 +164,8 @@ import com.rosenii.player.ui.pages.DiscoverScreen
 import com.rosenii.player.ui.pages.ListenHistoryScreen
 import com.rosenii.player.ui.pages.AndroidPlaylistDetail
 import com.rosenii.player.ui.pages.PlaylistsScreen
+import com.rosenii.player.ui.pages.PlaylistImportFailure
+import com.rosenii.player.ui.pages.PlaylistImportResult
 import com.rosenii.player.ui.pages.GestureSettingsScreen
 import com.rosenii.player.ui.pages.GlassAppearanceScreen
 import com.rosenii.player.ui.pages.Media3SettingsScreen
@@ -261,6 +264,8 @@ private data class PlayRequest(
     val continueIfPlaying: Boolean = false,
     /** A song streamed from the network (a music source): it goes through the network music cache. */
     val networkAudio: Boolean = false,
+    /** Whether this is video; null lets the player infer it from the library entry / file name / MIME type. */
+    val isVideo: Boolean? = null,
 )
 
 /** One active Emby playback, so watch position can be written back to the server's Continue Watching. */
@@ -769,12 +774,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 val info = SearchSongs.find(current)
                 val network = request.networkAudio || info != null
                 val music = isMusicUri(context, current, publicLibrary) || request.networkAudio || info != null
-                val mediaVideo = publicLibrary.items.firstOrNull { it.uri == current }?.isVideo
+                val queued = request.queue?.firstOrNull { it.uri == current }
+                val mediaVideo = queued?.isVideo ?: publicLibrary.items.firstOrNull { it.uri == current }?.isVideo
+                val video = request.isVideo ?: mediaVideo ?: (liveRef.value != null)
                 val item = androidPlaybackItem(
                     context = context,
                     uri = request.uri,
                     title = request.title,
-                    isVideo = mediaVideo ?: liveRef.value != null,
+                    isVideo = video,
                     networkMusic = network,
                 ).let { built -> liveRef.value?.let { built.copy(live = it) } ?: built }
                 if (music) c.loadPlayMode(SharedPreferencesStore(prefs), music = true) else c.playMode = QueueMode.Sequential
@@ -934,12 +941,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         durationMs: Long = 0L,
         // Network sources hand in their own list; a library video gets the other videos of its folder.
         playlist: VideoPlaylist? = null,
+        isVideo: Boolean? = null,
     ) {
         // Starting anything other than the armed Emby item ends its progress session.
         if (embyPlayback != null && embyPlayback?.url != uri) embyPlayback = null
         val position = resumeStartFor(uri, startPositionMs, durationMs)
         videoPlaylist = playlist ?: localVideoPlaylist(publicLibrary, uri, history)
-        pendingPlay = PlayRequest(Uri.parse(uri), title, position)
+        pendingPlay = PlayRequest(Uri.parse(uri), title, position, isVideo = isVideo)
         // Push right away, while the pressed card is still the active expansion source; the page shows a
         // black loading surface until the pending playback has been handed to the player.
         openRoute(Route.Player)
@@ -1042,6 +1050,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     title = item.name,
                     startPositionMs = history.positionFor(item.target),
                     durationMs = mediaLibrary.library.items.firstOrNull { it.uri == item.target }?.durationMs ?: 0L,
+                    isVideo = mediaLibrary.library.items.firstOrNull { it.uri == item.target }?.isVideo,
                 )
             }
 
@@ -1139,7 +1148,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 playSessionId = UUID.randomUUID().toString(),
                             )
                         }
-                        startMedia(url, item.name, history.positionFor(url))
+                        startMedia(url, item.name, history.positionFor(url), isVideo = LocalMediaTypes.isVideo(item.name))
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -1161,7 +1170,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         ) {
             Toast.makeText(context, queuedNextText, Toast.LENGTH_SHORT).show()
         } else {
-            startMedia(entry.uri, entry.title, 0L, entry.durationMs)
+            startMedia(entry.uri, entry.title, 0L, entry.durationMs, isVideo = entry.isVideo)
         }
     }
     val playAll: (List<MediaEntry>) -> Unit = { list ->
@@ -1196,7 +1205,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     // Settings → Cache and downloads: a downloaded video plays like any local one; a cached song replays from the
     // network music cache (registered under its own identity so the player finds its cached audio).
-    val playLocalVideo: (String, String) -> Unit = { uri, title -> startMedia(uri, title, 0L) }
+    val playLocalVideo: (String, String) -> Unit = { uri, title -> startMedia(uri, title, 0L, isVideo = true) }
     val playCachedSong: (CachedMusicSong) -> Unit = cached@{ song ->
         val url = song.streamUrl ?: return@cached
         if (song.siteKey.isNotBlank()) {
@@ -1352,7 +1361,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 } else {
                     // Not a music site after all: whatever it hands out plays like any other video.
                     resolvingPlay = false
-                    startMedia(url, song.item.name, history.positionFor(url))
+                    startMedia(url, song.item.name, history.positionFor(url), isVideo = true)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1798,19 +1807,68 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     return@launch
                 }
                 if (MusicPluginEngine.isAudioSiteKey(item.siteKey)) {
-                    // A song of a music source (plugin): rebuilt from the favorite and resolved by its plugin again.
-                    val source = withContext(Dispatchers.IO) {
-                        MusicPluginEngine.sourceOf(item.siteKey, AudioSources.list(SubscriptionStore(context).load()))
+                    // A song of a music source (plugin): try its own source first, then the other enabled ones.
+                    val level = com.rosenii.player.network.NetMusicQuality.level(context)
+                    val sources = withContext(Dispatchers.IO) {
+                        AudioSources.list(SubscriptionStore(context).load())
                     }
-                    if (source == null) {
+                    val resolved = MusicPluginEngine.resolveFavorite(
+                        siteKey = item.siteKey,
+                        itemId = item.target,
+                        title = item.name,
+                        artist = item.artist,
+                        coverUrl = item.thumbnailUri,
+                        extra = item.extra,
+                        sources = sources,
+                        quality = null,
+                        preferred = level,
+                    )
+                    if (resolved == null) {
                         Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
                         abandonResolving()
                         return@launch
                     }
-                    resolveAndPlayAudio(
-                        MusicPluginEngine.songFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra),
-                        false,
+                    val media = resolved.media
+                    PlayHeaders.register(media.url, media.headers)
+                    val info = SearchSongInfo(
+                        siteKey = item.siteKey,
+                        siteName = resolved.source.name,
+                        itemId = item.target,
+                        title = item.name,
+                        artist = item.artist,
+                        coverUrl = item.thumbnailUri,
+                        durationMs = 0L,
+                        extra = item.extra,
+                        quality = level,
                     )
+                    val cacheKey = com.rosenii.player.network.NetworkMusicCache.songKey(
+                        item.siteKey, item.target, level,
+                    )
+                    withContext(Dispatchers.IO) {
+                        com.rosenii.player.network.NetworkMusicCache.rememberStream(context, cacheKey, media)
+                        com.rosenii.player.network.NetworkMusicCache.writeInfo(
+                            context, cacheKey, info, info.title, info.artist,
+                        )
+                    }
+                    SearchSongs.register(media.url, info)
+                    com.rosenii.player.network.NetSongMeta.prefetch(context, info)
+                    val entry = MediaEntry(
+                        id = item.target.hashCode().toLong(),
+                        uri = media.url,
+                        fileName = item.name,
+                        title = item.name,
+                        artist = item.artist,
+                        album = null,
+                        durationMs = 0L,
+                        dateAddedMs = 0L,
+                        sizeBytes = 0L,
+                        mimeType = null,
+                        folderPath = "",
+                        folderName = "",
+                        isVideo = false,
+                    )
+                    playSearchedSong(entry, false)
+                    resolvingPlay = false
                     lastNetStart[0]?.let { queueFavoriteFollowers(followers, it) }
                     return@launch
                 }
@@ -1921,6 +1979,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 title = tapped.title,
                 startPositionMs = history.positionFor(tapped.uri),
                 durationMs = tapped.durationMs,
+                isVideo = tapped.isVideo,
             )
         } else {
             playFavoriteMusic(entries.mapNotNull(::asFavorite).distinctBy { it.key }, start)
@@ -1955,27 +2014,45 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     false
                 } else {
                     try {
-                        val source = withContext(Dispatchers.IO) {
-                            MusicPluginEngine.sourceOf(info.siteKey, AudioSources.list(SubscriptionStore(context).load()))
-                        }
                         val cacheKey = com.rosenii.player.network.NetworkMusicCache.songKey(info.siteKey, info.itemId, level)
-                        val media = withContext(Dispatchers.IO) {
+                        val cached = withContext(Dispatchers.IO) {
                             com.rosenii.player.network.NetworkMusicCache.cachedStream(context, cacheKey)
-                        } ?: source?.let {
-                            MusicPluginEngine.resolve(
-                                MusicPluginEngine.songFromFavorite(it, info.itemId, info.title, info.artist, info.coverUrl, info.extra),
-                                level,
-                            )?.also { resolved ->
-                                withContext(Dispatchers.IO) {
-                                    com.rosenii.player.network.NetworkMusicCache.rememberStream(context, cacheKey, resolved)
-                                }
-                            }
                         }
+                        val resolved = if (cached == null) {
+                            val sources = withContext(Dispatchers.IO) {
+                                AudioSources.list(SubscriptionStore(context).load())
+                            }
+                            MusicPluginEngine.resolveFavorite(
+                                siteKey = info.siteKey,
+                                itemId = info.itemId,
+                                title = info.title,
+                                artist = info.artist,
+                                coverUrl = info.coverUrl,
+                                extra = info.extra,
+                                sources = sources,
+                                quality = level,
+                                preferred = level,
+                            )
+                        } else {
+                            null
+                        }
+                        val media = cached ?: resolved?.media
                         if (media == null) {
                             false
                         } else {
                             PlayHeaders.register(media.url, media.headers)
-                            val switched = info.copy(quality = level)
+                            val switched = info.copy(
+                                siteName = resolved?.source?.name ?: info.siteName,
+                                quality = level,
+                            )
+                            if (resolved != null) {
+                                withContext(Dispatchers.IO) {
+                                    com.rosenii.player.network.NetworkMusicCache.rememberStream(context, cacheKey, media)
+                                    com.rosenii.player.network.NetworkMusicCache.writeInfo(
+                                        context, cacheKey, switched, switched.title, switched.artist,
+                                    )
+                                }
+                            }
                             SearchSongs.register(media.url, switched)
                             com.rosenii.player.network.NetSongMeta.prefetch(context, switched)
                             c.replaceCurrent(
@@ -2390,7 +2467,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
             },
             onPlay = { _, url, name, _, queue ->
-                startMedia(url, name, history.positionFor(url), playlist = queue?.videoPlaylist(siteSourceId))
+                startMedia(url, name, history.positionFor(url), playlist = queue?.videoPlaylist(siteSourceId), isVideo = true)
             },
             // Songs of a music site open the music player; the songs after the tapped one join its queue.
             onPlayAudio = playSourceAudio,
@@ -2451,7 +2528,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         url = url,
                         playSessionId = UUID.randomUUID().toString(),
                     )
-                    startMedia(url, name, startMs, playlist = queue?.videoPlaylist(source.id))
+                    startMedia(url, name, startMs, playlist = queue?.videoPlaylist(source.id), isVideo = true)
                 },
                 initialPath = path,
                 favoriteOf = { item ->
@@ -2548,6 +2625,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     title = entry.title,
                     startPositionMs = history.positionFor(entry.uri),
                     durationMs = entry.durationMs,
+                    isVideo = entry.isVideo,
                 )
             },
             onRenameMedia = { entry, newName ->
@@ -2685,6 +2763,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 title = entry.title,
                                 startPositionMs = history.positionFor(entry.uri),
                                 durationMs = entry.durationMs,
+                                isVideo = entry.isVideo,
                             )
                         },
                         onPlayRecent = { entry ->
@@ -2693,12 +2772,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 title = entry.title,
                                 startPositionMs = entry.positionMs,
                                 durationMs = entry.durationMs,
+                                isVideo = entry.isVideo,
                             )
                         },
                         onRemoveRecent = { entry -> history.remove(entry.uri) },
                         onOpenFile = { filePicker.launch(arrayOf("video/*", "audio/*")) },
                         onPlayStream = { url ->
-                            startMedia(url, url, 0L)
+                            startMedia(url, url, 0L, isVideo = true)
                         },
                         onOpenNetworkSource = { source ->
                             remoteSources[source.id] = source
@@ -2769,6 +2849,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     LaunchedEffect(pendingPlay, resolvingPlay) {
                         if (pendingPlay == null && !resolvingPlay) pendingMusic = null
                     }
+                    // A restored player page whose queue is gone (the process was killed while it was in the background)
+                    // has nothing to show; return to the page below instead of leaving a blank screen.
+                    LaunchedEffect(servicePlayback, pendingPlay, resolvingPlay) {
+                        if (Route.Player in backStack && pendingPlay == null && !resolvingPlay) {
+                            val c = servicePlayback
+                            if (c != null && c.queue.isEmpty()) routes.remove(Route.Player)
+                        }
+                    }
                     val pendingSong = pendingMusic
                     if (pendingPlay != null || resolvingPlay) {
                         // The route expands from the clicked card while playback is still being handed to
@@ -2796,21 +2884,20 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             playlist = videoPlaylist,
                             onPlaylistSelect = switchPlaylistVideo,
                             onOpenArtist = { song, name ->
-                                // The artist's works page of the song's own music source; the player makes way for it.
-                                scope.launch {
-                                    val source = withContext(Dispatchers.IO) {
-                                        MusicPluginEngine.sourceOf(song.siteKey, AudioSources.list(SubscriptionStore(context).load()))
-                                    }
-                                    if (source == null) {
-                                        Toast.makeText(context, R.string.discover_failed, Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        // Open at once with the bare name; the page looks up the plugin's own artist
-                                        // (avatar, id) in the background instead of making the tap wait for that search.
-                                        val sheet = MusicPluginEngine.namedArtistSheet(source, name)
-                                        DiscoverCache.open(sheet)
-                                        closePlayer()
-                                        openRoute(Route.DiscoverList(source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
-                                    }
+                                // Keep the player below the artist page while it expands from the artist label.
+                                val sourceKey = song.siteKey.removePrefix(com.rosenii.player.network.AUDIO_SITE_PREFIX)
+                                val source = MusicPluginEngine.sourceOf(
+                                    song.siteKey,
+                                    AudioSources.list(SubscriptionStore(context).load()),
+                                )
+                                if (source == null) {
+                                    Toast.makeText(context, R.string.discover_failed, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    // Open at once with the bare name; the page looks up the plugin's own artist
+                                    // (avatar, id) in the background instead of making the tap wait for that search.
+                                    val sheet = MusicPluginEngine.namedArtistSheet(source, name)
+                                    DiscoverCache.open(sheet)
+                                    openRoute(Route.DiscoverList(sourceKey, false, name, artist = true))
                                 }
                             },
                             onOpenAlbum = { song, album, artist ->
@@ -2927,7 +3014,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                     }
                                     embyPlayback = null
                                     liveSession = LiveSession(listEntry.name, channels, index)
-                                    pendingPlay = PlayRequest(Uri.parse(url), channels[index].name, 0L)
+                                    pendingPlay = PlayRequest(Uri.parse(url), channels[index].name, 0L, isVideo = true)
                                     openRoute(Route.Player)
                                     requestNotificationPermission()
                                 }
@@ -2939,7 +3026,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     )
                 }
 
-                entry<Route.DiscoverArtists> {
+                entry<Route.DiscoverArtists>(transition = NavTransitions.Expansion) {
                     ArtistDirectoryScreen(
                         onBack = popRoute,
                         onOpenArtist = { sheet ->
@@ -2953,9 +3040,24 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     )
                 }
 
-                entry<Route.DiscoverList> { route ->
+                entry<Route.DiscoverList>(transition = NavTransitions.Expansion) { route ->
                     DiscoverListScreen(
                         sheet = DiscoverCache.opened(route.sourceKey, route.topList, route.id, route.artist, route.album),
+                        recoverSheet = {
+                            val source = withContext(Dispatchers.IO) {
+                                AudioSources.list(SubscriptionStore(context).load())
+                                    .firstOrNull { it.key == route.sourceKey }
+                            } ?: return@DiscoverListScreen null
+                            if (route.artist) {
+                                com.rosenii.player.network.MusicCatalog.namedArtistSheet(source, route.id)
+                            } else if (route.topList) {
+                                com.rosenii.player.network.MusicCatalog.topLists(source)
+                                    ?.firstOrNull { it.id == route.id }
+                            } else {
+                                com.rosenii.player.network.MusicCatalog.recommendSheets(source)
+                                    ?.firstOrNull { it.id == route.id }
+                            }
+                        },
                         onBack = popRoute,
                         isFavorite = { shown -> favoritesStore.isFavorite(shown.toDiscoverFavorite().key) },
                         onSetFavorite = { shown, favorite -> favoritesStore.setFavorite(shown.toDiscoverFavorite(), favorite) },
@@ -2984,6 +3086,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 title = entry.title,
                                 startPositionMs = history.positionFor(entry.uri),
                                 durationMs = entry.durationMs,
+                                isVideo = entry.isVideo,
                             )
                         },
                         onPlayMusicQueue = playHistoryMusic,
@@ -3012,6 +3115,30 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 Toast.LENGTH_SHORT,
                             ).show()
                         },
+                        onRefresh = { playlist, result ->
+                            when (result) {
+                                is PlaylistImportResult.Success -> {
+                                    val updated = playlistStore.refreshImported(
+                                        playlist.id, result.coverUrl, result.songs, result.sourceUrl,
+                                    )
+                                    val count = updated?.songs?.count { it.kind == FavoriteKind.NetworkSong }
+                                        ?: result.songs.size
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.playlists_import_done, count),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                                is PlaylistImportResult.Failed -> {
+                                    val message = when (result.reason) {
+                                        PlaylistImportFailure.NoLink -> R.string.playlists_import_no_link
+                                        PlaylistImportFailure.NoSource -> R.string.playlists_import_no_source
+                                        PlaylistImportFailure.NoSongs -> R.string.playlists_import_no_songs
+                                    }
+                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
                         onRename = { id, name -> playlistStore.rename(id, name) },
                         onDelete = { id -> playlistStore.delete(id) },
                         favoriteSheets = publicFavorites.filter { it.kind == FavoriteKind.DiscoverSheet },
@@ -3031,17 +3158,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 context.toastProLocked()
                                 return@playNext
                             }
-                            scope.launch {
-                                val source = withContext(Dispatchers.IO) {
-                                    MusicPluginEngine.sourceOf(item.siteKey, AudioSources.list(SubscriptionStore(context).load()))
-                                }
-                                if (source == null) {
-                                    Toast.makeText(context, sourceMissing, Toast.LENGTH_SHORT).show()
-                                } else {
-                                    musicAudioPlayNext(
-                                        MusicPluginEngine.songFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra),
-                                    )
-                                }
+                            val c = servicePlayback
+                            if (c != null && queueIsMusic(c) && c.hasActiveQueue()) {
+                                val level = com.rosenii.player.network.NetMusicQuality.level(context)
+                                c.playNext(listOf(lazyQueueItem(item, level).toPlayerItem(context)))
+                                Toast.makeText(context, queuedNextText, Toast.LENGTH_SHORT).show()
+                            } else {
+                                netSongStay[0] = true
+                                netSongOpener[0]?.invoke(item, emptyList())
                             }
                         },
                         onRemoveSong = { key -> playlistStore.removeSong(route.id, key) },
@@ -3192,6 +3316,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 title = entry.title,
                                 startPositionMs = history.positionFor(entry.uri),
                                 durationMs = entry.durationMs,
+                                isVideo = entry.isVideo,
                             )
                         },
                         onOpenItem = openFavorite,
@@ -3201,13 +3326,26 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.Vod>(transition = NavTransitions.Expansion) { route ->
-                    val siteEntry = vodSites[route.site]
-                    if (siteEntry != null) vodSitePage(siteEntry, route.path, false, 0.dp)
+                    val siteEntry = vodSites[route.site] ?: remember(route.site) {
+                        runCatching {
+                            VodAggregate.sites(SubscriptionStore(context).load()).firstOrNull { it.name == route.site }
+                        }.getOrNull()
+                    }
+                    if (siteEntry != null) {
+                        SideEffect { vodSites[siteEntry.name] = siteEntry }
+                        vodSitePage(siteEntry, route.path, false, 0.dp)
+                    }
                 }
 
                 entry<Route.Iptv>(transition = NavTransitions.Expansion) { route ->
-                    val listEntry = iptvLists[route.key]
+                    val listEntry = iptvLists[route.key] ?: remember(route.key) {
+                        runCatching {
+                            VodAggregate.lives(SubscriptionStore(context).load())
+                                .firstOrNull { VodLiveChecker.key(it) == route.key }
+                        }.getOrNull()
+                    }
                     if (listEntry != null) {
+                        SideEffect { iptvLists[route.key] = listEntry }
                         val ungrouped = stringResource(R.string.iptv_ungrouped)
                         val provider = remember(listEntry, ungrouped) { IptvProvider(listEntry.live, ungrouped) }
                         val siteSwitcher = if (route.path.isBlank()) {
@@ -3259,7 +3397,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                     }
                                     embyPlayback = null
                                     liveSession = LiveSession(listEntry.name, channels, index)
-                                    pendingPlay = PlayRequest(Uri.parse(url), name, 0L)
+                                    pendingPlay = PlayRequest(Uri.parse(url), name, 0L, isVideo = true)
                                     openRoute(Route.Player)
                                     requestNotificationPermission()
                                 }
@@ -3271,9 +3409,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.Remote>(transition = NavTransitions.Expansion) { route ->
-                    val source = remoteSources[route.sourceId]
+                    val source = remoteSources[route.sourceId] ?: remember(route.sourceId) {
+                        runCatching {
+                            NetworkSourceStore(context).load().firstOrNull { it.id == route.sourceId }
+                        }.getOrNull()
+                    }
                     val provider = source?.let { remember(it) { createRemoteProvider(it) } }
                     if (source != null && provider != null) {
+                        SideEffect { remoteSources[source.id] = source }
                         val emby = provider as? EmbyProvider
                         if (source.type == NetworkSourceType.Emby && emby != null) {
                             embySourcePage(source, emby, route.path, false, 0.dp)
@@ -3294,7 +3437,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                                 },
                                 onBack = popRoute,
                                 onOpenFolder = { folderPath -> openRoute(Route.Remote(source.id, folderPath)) },
-                                onPlay = { url, name, playlist -> startMedia(url, name, history.positionFor(url), playlist = playlist) },
+                                onPlay = { url, name, playlist -> startMedia(url, name, history.positionFor(url), playlist = playlist, isVideo = true) },
                                 onPlayAudioQueue = playRemoteQueue,
                                 onViewImages = openImageViewer,
                                 certificateTrusted = source.trustedCertSha256.isNotEmpty(),

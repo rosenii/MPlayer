@@ -17,8 +17,8 @@ import java.util.concurrent.Executors
 /** Android's log file, its capped writes and the platform strings of the export header. */
 class AndroidLogStorage(context: Context) : AppLogStorage {
     private val app = context.applicationContext
-    private val file = File(File(app.filesDir, "logs").apply { mkdirs() }, FILE_NAME)
-    private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val file by lazy { File(File(app.filesDir, "logs").apply { mkdirs() }, FILE_NAME) }
+    private val prefs by lazy { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private val lock = Any()
     private val writer = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "app-log-writer").apply { isDaemon = true }

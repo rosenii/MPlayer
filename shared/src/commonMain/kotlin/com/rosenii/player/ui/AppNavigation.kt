@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import com.rosenii.player.library.LibraryKind
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
+import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 
@@ -20,8 +21,8 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitions
  * shows is platform-specific. Keeping the stack operations here gives both shells the same push / pop / return rules.
  */
 @Stable
-class AppRouteStack internal constructor() {
-    internal val navStack: SnapshotStateList<NavKey> = navBackStackOf(Route.Main)
+class AppRouteStack internal constructor(initial: SnapshotStateList<NavKey>? = null) {
+    internal val navStack: SnapshotStateList<NavKey> = initial ?: navBackStackOf(Route.Main)
 
     /** The stack handed to miuix-nav's NavDisplay. */
     val backStack: SnapshotStateList<NavKey> get() = navStack
@@ -89,7 +90,27 @@ class AppRouteStack internal constructor() {
 }
 
 @Composable
-fun rememberAppRouteStack(): AppRouteStack = remember { AppRouteStack() }
+fun rememberAppRouteStack(): AppRouteStack {
+    // Persists the stack across Activity / view-controller recreation and process death. The saver needs every
+    // route to be @Serializable; see Route.kt.
+    val saved = rememberNavBackStack<Route>(Route.Main)
+    return remember(saved) {
+        // Pages whose content only lives in memory (or behind the biometric prompt) cannot be restored safely.
+        saved.removeAll { it is Route.Private || it is Route.ImageViewer }
+        if (saved.firstOrNull() != Route.Main) {
+            val existing = saved.indexOf(Route.Main)
+            if (existing >= 0) {
+                while (saved.lastIndex > existing) saved.removeAt(saved.lastIndex)
+                while (saved.size > 1) saved.removeAt(0)
+            } else {
+                saved.add(0, Route.Main)
+            }
+        }
+        // Duplicate routes at the root (older saved data) would give two entries the same content key.
+        while (saved.drop(1).any { it == Route.Main }) saved.removeAt(saved.lastIndexOf(Route.Main))
+        AppRouteStack(saved)
+    }
+}
 
 /** The default page transition, keeping two layers below the top composed (shared by both platforms). */
 val KeepPagesBelowTransition: NavTransition = object : NavTransition by NavTransitions.MiuixDefault {
