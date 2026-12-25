@@ -240,7 +240,7 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
 
     private func applyAudioTweak() {
         _ = core()
-        setProperties(MpvPlayerBridge.shared.audioTweak(channelMode: channelMode, delayMs: audioDelayMs))
+        setProperties(properties: MpvPlayerBridge.shared.audioTweak(channelMode: channelMode, delayMs: audioDelayMs))
     }
 
     func setVideoColor(color: VideoColor) {
@@ -250,7 +250,7 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
 
     func setSubtitleStyle(style: SubtitleStyle) {
         _ = core()
-        setProperties(MpvPlayerBridge.shared.subtitleStyle(style: style, lift: 0))
+        setProperties(properties: MpvPlayerBridge.shared.subtitleStyle(style: style, lift: 0))
     }
 
     func selectSubtitles(primaryTrackId: Int32, secondaryTrackId: Int32) {

@@ -6,9 +6,9 @@ import shared
 final class NativeHlsCrypto: NSObject, HlsCryptoBridge {
     static let shared = NativeHlsCrypto()
 
-    func decryptAes128Cbc(data: NSData, key: NSData, iv: NSData) -> NSData? {
-        guard key.length == kCCKeySizeAES128, iv.length == kCCBlockSizeAES128, data.length > 0 else { return nil }
-        var output = Data(count: data.length + kCCBlockSizeAES128)
+    func decryptAes128Cbc(data: Data, key: Data, iv: Data) -> Data? {
+        guard key.count == kCCKeySizeAES128, iv.count == kCCBlockSizeAES128, !data.isEmpty else { return nil }
+        var output = Data(count: data.count + kCCBlockSizeAES128)
         var outLength = 0
         let status: CCCryptorStatus = output.withUnsafeMutableBytes { outBytes in
             data.withUnsafeBytes { dataBytes in
@@ -22,7 +22,7 @@ final class NativeHlsCrypto: NSObject, HlsCryptoBridge {
                             kCCKeySizeAES128,
                             ivBytes.baseAddress,
                             dataBytes.baseAddress,
-                            data.length,
+                            data.count,
                             outBytes.baseAddress,
                             outBytes.count,
                             &outLength
@@ -32,6 +32,6 @@ final class NativeHlsCrypto: NSObject, HlsCryptoBridge {
             }
         }
         guard status == kCCSuccess else { return nil }
-        return Data(output.prefix(outLength)) as NSData
+        return Data(output.prefix(outLength))
     }
 }
