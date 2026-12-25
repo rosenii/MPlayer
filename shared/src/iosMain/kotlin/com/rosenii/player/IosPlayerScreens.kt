@@ -421,7 +421,10 @@ fun IosPlayerScreen(
         onDispose { UIApplication.sharedApplication.idleTimerDisabled = IosCastSession.relaying }
     }
     if (!musicLayout) {
-        IosSharedVideoPage(state, track, local, onBack)
+        // The video controls and menus are always dark, whatever the app theme is (same as Android's video page).
+        MiuixTheme(controller = remember { ThemeController(ColorSchemeMode.Dark) }) {
+            IosSharedVideoPage(state, track, local, onBack)
+        }
         return
     }
     Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {

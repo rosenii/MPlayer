@@ -982,7 +982,8 @@ private fun IosMainShell(
     // The 聚合 page has its own search button. The Network tab searches the subscriptions' sites (Pro).
     val networkSearch = destination == Destination.Network &&
         networkState.tab == 1 && networkState.subTab == 0 && proUnlocked
-    val searchAvailable = destination == Destination.Home && !(homeTabIsPage && (homeKind == LibraryKind.Aggregate || homeKind == LibraryKind.Emby)) ||
+    val searchAvailable = destination == Destination.Home &&
+        !(homeTabIsPage && (homeKind == LibraryKind.Aggregate || homeKind == LibraryKind.Emby || homeKind == LibraryKind.Images)) ||
         destination == Destination.Browse || networkSearch
     val coverMode = searchAvailable && nowPlaying != null && !musicHomeBar
     val openSearch: () -> Unit = {
@@ -1307,7 +1308,7 @@ private fun IosMainShell(
             kind = search.kind,
             list = searchList,
             blurEnabled = blurEnabled,
-            tabbed = search.target == Destination.Network,
+            tabbed = search.target == Destination.Network || (search.target == Destination.Home && search.kind == LibraryKind.Music),
         ) { query ->
             if (search.target == Destination.Network) {
                 val model = state.network.subscriptions
@@ -1340,6 +1341,37 @@ private fun IosMainShell(
                         focusManager.clearFocus()
                         keyboardController?.hide()
                         onOpenVodTitle(site.name, item.id)
+                    },
+                )
+                return@ShellSearchOverlay
+            }
+            if (search.target == Destination.Home && search.kind == LibraryKind.Music) {
+                val musicLibrary = remember(query, state.library) {
+                    state.toSharedLibrary().scopedTo(LibraryKind.Music)
+                }
+                IosMusicSearchResults(
+                    state = state,
+                    query = query,
+                    listState = searchList,
+                    layout = state.layout.layoutFor(ViewPage.Music),
+                    library = musicLibrary,
+                    onPlayLocal = { entry ->
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        state.library.firstOrNull { it.uri == entry.uri }?.let { media ->
+                            state.open(
+                                media,
+                                musicLibrary.search(query).mapNotNull { found ->
+                                    state.library.firstOrNull { it.uri == found.uri }
+                                },
+                            )
+                            onOpenPlayer()
+                        }
+                    },
+                    onOpenPlayer = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        onOpenPlayer()
                     },
                 )
                 return@ShellSearchOverlay

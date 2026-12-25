@@ -290,11 +290,11 @@ fun IosMusicSearchResults(
             override fun startAudio(song: IosAudioPayload, siblings: List<IosAudioPayload>) {
                 val followers = others(song, siblings).map(::audioTrack)
                 state.searchPlayJob?.cancel()
-                state.searchPlayJob = scope.launch {
-                    val track = resolved(audioTrack(song)) ?: return@launch
-                    state.playSearchResult(track, followers)
-                    onOpenPlayer()
-                }
+                state.searchPlayJob = null
+                // Open the player at once, as Android does: the player's own loading state shows the song while
+                // PlayerController resolves its stream, instead of keeping the user on the results page.
+                state.playSearchResult(audioTrack(song), followers)
+                onOpenPlayer()
             }
 
             override fun queueSite(song: NetworkSong) {
