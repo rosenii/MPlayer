@@ -1,6 +1,7 @@
 package com.rosenii.player.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -25,7 +26,8 @@ fun SharedAppRouteHost(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     cornerClipRadius: Dp = 0.dp,
-    overlays: @Composable () -> Unit = {},
+    /** Overlay content is placed above the root Box, so it gets its scope (for `Modifier.align`). */
+    overlays: @Composable BoxScope.() -> Unit = {},
     entries: NavEntryBuilder.() -> Unit,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
