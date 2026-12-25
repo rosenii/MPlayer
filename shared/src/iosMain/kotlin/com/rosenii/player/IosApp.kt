@@ -355,13 +355,22 @@ fun IosApp() {
     MiuixTheme(controller = controller) {
         // Sniffing rules and ad hosts of the subscriptions.
         LaunchedEffect(state.network.subscriptions.entries) { applySniffSettings(state.network.subscriptions.entries) }
-        val popRoute: () -> Unit = {
-            if (backStack.lastOrNull() is Route.Player) {
-                val track = playback.currentTrack
-                if (track?.isVideo == true && !state.audioOnly && !state.playbackSettings.backgroundPlayback) {
-                    playback.pause()
+        // Leaving a video pauses it; a streamed video is also stopped and unloaded, so it cannot keep buffering /
+        // playing in the background once the video page is closed (same rule as Android's stopVideoOnExit).
+        val stopVideoOnExit: () -> Unit = {
+            val c = state.playback
+            val track = c.currentTrack
+            if (track?.isVideo == true) {
+                c.pause()
+                val streamed = track.localPath == null && !track.url.startsWith("file:", ignoreCase = true)
+                if (streamed) {
+                    c.stop()
+                    c.clearQueue()
                 }
             }
+        }
+        val popRoute: () -> Unit = {
+            if (backStack.lastOrNull() is Route.Player) stopVideoOnExit()
             routes.pop()
         }
         val browseNavigation = IosBrowseNavigation(
@@ -566,6 +575,17 @@ fun IosApp() {
                         )
                     }
                     entry<Route.Player>(transition = NavTransitions.Expansion) {
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                // System back pops the route without popRoute; a page opened on top of the player
+                                // disposes this entry too and must not stop the video.
+                                if (Route.Player !in backStack) {
+                                    stopVideoOnExit()
+                                } else if (state.playback.currentTrack?.isVideo == true) {
+                                    state.playback.pause()
+                                }
+                            }
+                        }
                         // Bottom sheets are shown by a Scaffold; without one the player's buttons seem dead.
                         Scaffold { _ ->
                             IosPlayerScreen(
