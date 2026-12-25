@@ -118,8 +118,49 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
         (runtime.invoke(source.script, "getMusicInfo", buildJsonArray { add(item) }) as? JsonObject)
             ?.let { pluginCoverUrl(it.text("artwork").orEmpty()) }
 
-    /** The stream of [item] at the first of [qualities] the plugin has; null when it has none. */
-    suspend fun media(source: Source, item: JsonObject, qualities: List<String>): PluginMedia? {
+    /**
+     * The stream of [item] at the first of [qualities] the plugin has; null when it has none.
+     *
+     * An aggregating plugin (a script that uses `_src`) only plays the items of its own search: an item imported
+     * from a platform playlist, or an old favorite, can carry a plain platform id without `_src`. Calling
+     * `getMediaSource` with such an item fails (and some plugins remember that failure for a minute), so a song
+     * from outside the plugin, or one without `_src`, is searched for again and resolved through the plugin's own
+     * hit. The same fallback runs when a direct call returns or throws nothing useful.
+     *
+     * [searchFirst] skips the direct attempt entirely (used when the stored item belongs to another source).
+     */
+    suspend fun media(
+        source: Source,
+        item: JsonObject,
+        qualities: List<String>,
+        searchFirst: Boolean = false,
+    ): PluginMedia? {
+        val aggregated = source.script.contains("_src")
+        val skippedDirect = searchFirst || (aggregated && !hasSource(item))
+        var failure: Exception? = null
+        // A bare item of an aggregating plugin must not reach getMediaSource first: its negative cache would
+        // then also reject the real item found by the search below.
+        if (!skippedDirect) {
+            try {
+                mediaOnce(source, item, qualities)?.let { return it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+            }
+        }
+        val title = item.text("title") ?: item.text("name")
+        if (!title.isNullOrBlank()) {
+            val (found, searchFailure) = mediaFromSearch(source, item, title, qualities, aggregated)
+            if (found != null) return found
+            if (failure == null) failure = searchFailure
+        }
+        failure?.let { throw it }
+        if (skippedDirect) throw IllegalStateException("音源条目缺少插件信息，且未搜索到可播放结果")
+        return null
+    }
+
+    private suspend fun mediaOnce(source: Source, item: JsonObject, qualities: List<String>): PluginMedia? {
         val args = buildJsonArray {
             add(item)
             add(buildJsonArray { qualities.forEach { add(it) } })
@@ -132,6 +173,74 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
         }
         result.text("userAgent")?.let { headers["User-Agent"] = it }
         return PluginMedia(if (url.startsWith("//")) "https:$url" else url, headers)
+    }
+
+    /** True when the item carries at least one sub-source of an aggregating plugin. */
+    private fun hasSource(item: JsonObject): Boolean {
+        val source = item["_src"] as? JsonObject ?: return false
+        return source.isNotEmpty()
+    }
+
+    private fun normName(text: String?): String =
+        text.orEmpty().lowercase().filter { it.isLetterOrDigit() }
+
+    /** The best matching search hit of the same plugin resolved at [qualities], or null. */
+    private suspend fun mediaFromSearch(
+        source: Source,
+        item: JsonObject,
+        title: String,
+        qualities: List<String>,
+        aggregated: Boolean,
+    ): Pair<PluginMedia?, Exception?> {
+        val wanted = normName(title)
+        if (wanted.isEmpty()) return null to null
+        val artistText = item.text("artist")
+        val artists = pluginArtistNames(artistText).map(::normName).filter { it.isNotEmpty() }
+        val durationMs = (item.text("duration")?.toDoubleOrNull() ?: 0.0).times(1000).toLong()
+        val queries = listOf(
+            listOfNotNull(title, pluginArtistNames(artistText).firstOrNull()).joinToString(" "),
+            title,
+        ).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        var failure: Exception? = null
+        val tried = HashSet<String>()
+        for (query in queries) {
+            val page = try {
+                search(source, query, 1)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+                continue
+            }
+            val matches = page.songs
+                .filter { normName(it.entry.title) == wanted }
+                .mapNotNull { song ->
+                    val hitArtists = pluginArtistNames(song.entry.artist).map(::normName).filter { it.isNotEmpty() }
+                    val matchesArtist = artists.isEmpty() || hitArtists.any { h -> artists.any { a -> a in h || h in a } }
+                    // A hit whose artist does not match at all is usually another song with the same title.
+                    if (!matchesArtist && hitArtists.isNotEmpty()) return@mapNotNull null
+                    val artistScore = if (matchesArtist) 0 else 1
+                    val durationScore = if (durationMs > 0 && song.entry.durationMs > 0 &&
+                        kotlin.math.abs(durationMs - song.entry.durationMs) > 5_000
+                    ) 1 else 0
+                    // A hit that still lacks the aggregating shape cannot play; keep it last as a last resort.
+                    val shapeScore = if (aggregated && !hasSource(song.raw)) 10 else 0
+                    song to (artistScore + durationScore + shapeScore)
+                }
+                .sortedBy { (_, score) -> score }
+                .map { (song, _) -> song }
+            for (song in matches.take(3)) {
+                if (!tried.add(song.raw.toString())) continue
+                try {
+                    mediaOnce(source, song.raw, qualities)?.let { return it to null }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failure = e
+                }
+            }
+        }
+        return null to failure
     }
 
     /** The stream address only, for players that take no request headers. */

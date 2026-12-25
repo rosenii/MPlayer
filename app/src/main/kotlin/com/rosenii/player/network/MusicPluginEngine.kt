@@ -19,8 +19,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
@@ -292,73 +290,18 @@ object MusicPluginEngine {
         preferred: String = "standard",
         /** Also search by title when the stored item already has a plugin shape (used when switching sources). */
         forceSearch: Boolean = false,
+    ): PluginMedia? = resolveItem(song, quality, preferred, searchFirst = forceSearch)
+
+    private suspend fun resolveItem(
+        song: AudioSong,
+        quality: String?,
+        preferred: String,
+        searchFirst: Boolean = false,
     ): PluginMedia? {
-        var failure: MusicPluginException? = null
-        val direct = try {
-            resolveItem(song, quality, preferred)
-        } catch (e: MusicPluginException) {
-            failure = e
-            null
-        }
-        if (direct != null) return direct
-        val hit = if (!forceSearch && hasPluginShape(song)) null else findPluginItem(song)
-        if (hit == null) {
-            failure?.let { throw it }
-            return null
-        }
-        AppLog.playback("音源取链：《${song.title}》的条目缺少插件信息，改用搜索结果", "${song.source.name}: ${song.id} -> ${hit.id}")
-        return resolveItem(hit, quality, preferred)
-    }
-
-    /** True when the song's item has what an aggregating plugin keeps (`_src`), i.e. came from the plugin itself. */
-    private fun hasPluginShape(song: AudioSong): Boolean =
-        runCatching { JSONObject(song.raw).has("_src") }.getOrDefault(false)
-
-    private fun normName(text: String?): String =
-        text.orEmpty().lowercase().filter { it.isLetterOrDigit() }
-
-    /** The plugin's own search hit for [song] (same title, a matching artist and length), or null. */
-    private suspend fun findPluginItem(song: AudioSong): AudioSong? {
-        val title = normName(song.title)
-        if (title.isEmpty()) return null
-        val artists = artistNames(song.artist).map(::normName).filter { it.isNotEmpty() }
-        val queries = listOf(
-            listOfNotNull(song.title, artistNames(song.artist).firstOrNull()).joinToString(" "),
-            song.title,
-        ).distinct()
-        for (query in queries) {
-            val songs = try {
-                search(song.source, query, 1).songs
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                continue
-            }
-            val sameTitle = songs.filter { normName(it.title) == title }
-            val ranked = sameTitle.sortedBy { hit ->
-                val hitArtists = artistNames(hit.artist).map(::normName)
-                val artistScore = if (artists.isEmpty() || hitArtists.any { h -> artists.any { a -> a in h || h in a } }) 0 else 2
-                val durationScore = if (song.durationMs > 0 && hit.durationMs > 0 &&
-                    kotlin.math.abs(song.durationMs - hit.durationMs) > 5_000
-                ) 1 else 0
-                artistScore + durationScore
-            }
-            val best = ranked.firstOrNull() ?: continue
-            // A hit whose artist does not match at all is another song of the same name.
-            val hitArtists = artistNames(best.artist).map(::normName)
-            if (artists.isNotEmpty() && hitArtists.isNotEmpty() &&
-                hitArtists.none { h -> artists.any { a -> a in h || h in a } }
-            ) continue
-            return best
-        }
-        return null
-    }
-
-    private suspend fun resolveItem(song: AudioSong, quality: String?, preferred: String): PluginMedia? {
         val trace = StringBuilder()
         val media = try {
             shared(song.source, RESOLVE_TIMEOUT_MS, trace) { client, plugin ->
-                client.media(plugin, itemOf(song.raw), qualityOrder(quality, preferred))
+                client.media(plugin, itemOf(song.raw), qualityOrder(quality, preferred), searchFirst = searchFirst)
             }
         } catch (e: MusicPluginException) {
             AppLog.playback("音源取链失败：${song.source.name}《${song.title}》", "${e.message}\n$trace")
@@ -405,20 +348,8 @@ object MusicPluginEngine {
     fun sourceOf(siteKey: String, sources: List<AudioSource>): AudioSource? = musicAudioSourceOf(siteKey, sources)
 
     /** Rebuilds a favorited song: from the plugin's own item when it was kept, else from what a favorite shows. */
-    fun songFromFavorite(source: AudioSource, id: String, title: String, artist: String?, coverUrl: String?, extra: String): AudioSong {
-        val bare = buildJsonObject {
-            put("id", id)
-            put("title", title)
-        }
-        val item = runCatching { Json.parseToJsonElement(extra) as? JsonObject }.getOrNull()
-            ?: buildJsonObject {
-                put("id", id)
-                put("title", title)
-                artist?.let { put("artist", it) }
-                coverUrl?.let { put("artwork", it) }
-            }
-        return audioSongOf(source, item) ?: audioSongOf(source, bare)!!
-    }
+    fun songFromFavorite(source: AudioSource, id: String, title: String, artist: String?, coverUrl: String?, extra: String): AudioSong =
+        audioSongFromFavorite(source, id, title, artist, coverUrl, extra)
 
     data class ResolvedFavorite(val source: AudioSource, val media: PluginMedia)
 

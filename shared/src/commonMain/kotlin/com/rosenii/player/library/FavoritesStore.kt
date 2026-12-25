@@ -20,9 +20,28 @@ class FavoritesStore(
     private val store: KeyValueStore,
     private val storeKey: String = KEY_ITEMS,
     preloaded: List<FavoriteItem>? = null,
+    /**
+     * Start empty while the stored list is parsed on another thread ([adoptLoaded] delivers it). Until then
+     * nothing is written back, so the stored favorites cannot be overwritten before they are read.
+     */
+    deferLoad: Boolean = false,
 ) {
-    var items by mutableStateOf(preloaded ?: parseStored(store.getString(storeKey, null)))
+    private var loaded = preloaded != null || !deferLoad
+
+    var items by mutableStateOf(
+        preloaded ?: if (deferLoad) emptyList() else parseStored(store.getString(storeKey, null)),
+    )
         private set
+
+    /** Delivers a list parsed on a background thread, keeping anything added in the meantime. */
+    fun adoptLoaded(stored: List<FavoriteItem>) {
+        if (loaded) return
+        val known = stored.mapTo(HashSet()) { it.key }
+        val madeMeanwhile = items.filter { it.key !in known }
+        items = madeMeanwhile + stored
+        loaded = true
+        if (madeMeanwhile.isNotEmpty()) persist()
+    }
 
     fun isFavorite(key: String): Boolean = items.any { it.key == key }
 
@@ -78,6 +97,8 @@ class FavoritesStore(
     }
 
     private fun persist() {
+        // A deferred load has not merged the stored list yet; writing now would drop it.
+        if (!loaded) return
         val array = JsonArray(
             items.map { item ->
                 buildJsonObject {

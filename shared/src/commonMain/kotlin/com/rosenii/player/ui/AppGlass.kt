@@ -276,8 +276,12 @@ object AppGlass {
     }
 
     /** The template style in effect: Miuix's pick for the theme, or the one chosen in 基础样式. */
-    fun baseStyle(isDark: Boolean): GlassStyle =
-        GlassTemplates.styles.firstOrNull { it.id == styleTplState }?.style ?: GlassDefaults.style(isDark)
+    fun baseStyle(isDark: Boolean): GlassStyle {
+        // Touching GlassTemplates (and with it the Miuix style presets) on the first frame is measurable on a cold
+        // start. "auto" is the default and needs none of them: keep the presets lazy until a template is chosen.
+        if (styleTplState == "auto") return GlassDefaults.style(isDark)
+        return GlassTemplates.styles.firstOrNull { it.id == styleTplState }?.style ?: GlassDefaults.style(isDark)
+    }
 
     internal fun transformStyle(base: GlassStyle, p: GlassParams, solid: Boolean, isDark: Boolean): GlassStyle {
         if (solid) {
@@ -346,7 +350,11 @@ object AppGlass {
         val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
         // Bars, buttons, menus, dialogs and sheets are drawn from a material, not from the style, so a chosen
         // 基础样式 is turned into the material's blur and colour layers.
-        val template = GlassTemplates.styles.firstOrNull { it.id == styleTplState }?.style
+        val template = if (styleTplState == "auto") {
+            null
+        } else {
+            GlassTemplates.styles.firstOrNull { it.id == styleTplState }?.style
+        }
         return remember(base, p, isSolid, surface, o, template, isDark) {
             if (isSolid) {
                 GlassMaterial(0.dp, GlassColorLayer(surface.copy(alpha = 1f), GlassColorBlendMode.SrcOver))

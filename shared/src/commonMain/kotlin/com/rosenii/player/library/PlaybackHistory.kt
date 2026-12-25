@@ -27,9 +27,27 @@ class PlaybackHistory(
     private val streamIdentity: (String) -> String? = { null },
     /** Entries parsed ahead of time on a background thread; null reads them now. */
     initialEntries: List<RecentPlay>? = null,
+    /**
+     * Start empty while the stored history is parsed on another thread ([adoptLoaded] delivers it). Nothing is
+     * written back until then, so the stored history cannot be overwritten before it is read.
+     */
+    deferLoad: Boolean = false,
 ) {
-    var entries by mutableStateOf(initialEntries ?: loadAndMigrate())
+    private var loaded = initialEntries != null || !deferLoad
+
+    var entries by mutableStateOf(
+        initialEntries ?: if (deferLoad) emptyList() else loadAndMigrate(),
+    )
         private set
+
+    /** Delivers entries parsed on a background thread, keeping anything recorded since the load began. */
+    fun adoptLoaded(stored: List<RecentPlay>) {
+        if (loaded) return
+        val current = entries
+        entries = if (current.isEmpty()) stored else dedupe(current + stored)
+        loaded = true
+        if (current.isNotEmpty()) persist()
+    }
 
     /**
      * A music-source song is resolved to a different (signed) stream address on every play, so its address cannot
@@ -267,6 +285,8 @@ class PlaybackHistory(
     )
 
     private fun persist() {
+        // A deferred load has not merged the stored history yet; writing now would drop it.
+        if (!loaded) return
         store.edit().putString(storeKey, toJson(entries).toString()).apply()
     }
 

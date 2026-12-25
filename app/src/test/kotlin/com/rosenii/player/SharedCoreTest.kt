@@ -8,11 +8,15 @@ import com.rosenii.player.library.FavoritesStore
 import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.library.PlaylistStorage
 import com.rosenii.player.library.PlaylistStore
+import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.network.EmbyCacheCodec
 import com.rosenii.player.network.EmbyDetail
 import com.rosenii.player.network.EmbyHome
 import com.rosenii.player.network.EmbyItem
 import com.rosenii.player.network.EmbySection
+import com.rosenii.player.network.MusicFreeClient
+import com.rosenii.player.network.MusicFreeInvocation
+import com.rosenii.player.network.MusicFreeRuntime
 import com.rosenii.player.player.PlayNextStep
 import com.rosenii.player.player.PlayStatus
 import com.rosenii.player.player.PlayerController
@@ -27,8 +31,15 @@ import com.rosenii.player.ui.Route
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -303,5 +314,113 @@ class SharedCoreTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun aggregateMusicItemWithoutSrcIsSearchedBeforeResolving() = runBlocking {
+        val calls = ArrayList<String>()
+        val runtime = MusicFreeRuntime { _, method, args ->
+            calls += method
+            when (method) {
+                "search" -> buildJsonArray {
+                    add(
+                        buildJsonObject {
+                            put("id", "1329840961")
+                            put("title", "想你和我们的以后")
+                            put("artist", "某人")
+                            put("_src", buildJsonObject { put("netease", buildJsonObject { put("id", "1329840961") }) })
+                        },
+                    )
+                }
+
+                MusicFreeInvocation.RESOLVE_MEDIA -> {
+                    // A bare platform item must never reach getMediaSource: an aggregating plugin would fail and
+                    // cache the failure for a minute, which would also reject the real search hit afterwards.
+                    assertTrue(args[0].jsonObject["_src"] is JsonObject)
+                    buildJsonObject { put("url", "https://example.invalid/song.mp3") }
+                }
+
+                else -> error("unexpected method $method")
+            }
+        }
+        val client = MusicFreeClient(runtime) { error("offline") }
+        val source = MusicFreeClient.Source(
+            "1:plugin",
+            "module.exports = { getMediaSource: async (item) => ({ url: item._src ? 'ok' : '' }), search: async () => [] }",
+        )
+        val item = buildJsonObject {
+            put("id", "1329840961")
+            put("title", "想你和我们的以后")
+            put("artist", "某人")
+        }
+        val media = client.media(source, item, listOf("standard"))
+        assertEquals("https://example.invalid/song.mp3", media?.url)
+        assertEquals(listOf("search", MusicFreeInvocation.RESOLVE_MEDIA), calls)
+    }
+
+    @Test
+    fun failedDirectResolutionFallsBackToSearchHit() = runBlocking {
+        val calls = ArrayList<String>()
+        var direct = true
+        val runtime = MusicFreeRuntime { _, method, args ->
+            calls += method
+            when (method) {
+                "search" -> buildJsonArray {
+                    add(buildJsonObject { put("id", "2"); put("title", "Song"); put("artist", "Artist") })
+                }
+
+                MusicFreeInvocation.RESOLVE_MEDIA -> {
+                    if (direct) {
+                        direct = false
+                        error("no stream")
+                    }
+                    assertEquals("2", args[0].jsonObject["id"].toString().trim('"'))
+                    buildJsonObject { put("url", "https://example.invalid/fallback.mp3") }
+                }
+
+                else -> error("unexpected method $method")
+            }
+        }
+        val client = MusicFreeClient(runtime) { error("offline") }
+        val source = MusicFreeClient.Source("1:direct", "module.exports = { getMediaSource: async () => null }")
+        val item = buildJsonObject { put("id", "1"); put("title", "Song"); put("artist", "Artist") }
+        val media = client.media(source, item, listOf("standard"))
+        assertEquals("https://example.invalid/fallback.mp3", media?.url)
+        assertEquals(
+            listOf(MusicFreeInvocation.RESOLVE_MEDIA, "search", MusicFreeInvocation.RESOLVE_MEDIA),
+            calls,
+        )
+    }
+
+    @Test
+    fun deferredStoresKeepChangesMadeBeforeTheirLoadFinishes() {
+        val store = MemoryStore()
+        val favorites = FavoritesStore(store, "fav", deferLoad = true)
+        val added = FavoriteItem(kind = FavoriteKind.LocalMedia, name = "New", target = "new")
+        favorites.add(added)
+        assertTrue(store.contains("fav").not())
+        val stored = FavoriteItem(kind = FavoriteKind.LocalMedia, name = "Stored", target = "stored")
+        favorites.adoptLoaded(listOf(stored))
+        assertTrue(favorites.isFavorite(added.key))
+        assertTrue(favorites.isFavorite(stored.key))
+        assertTrue(store.contains("fav"))
+
+        val history = PlaybackHistory(store, storeKey = "history", deferLoad = true)
+        history.markOpened("new", "New", null, now = 2_000L)
+        history.adoptLoaded(
+            listOf(
+                RecentPlay(
+                    uri = "old",
+                    title = "Old",
+                    isVideo = false,
+                    durationMs = 10_000L,
+                    positionMs = 3_000L,
+                    updatedAt = 1_000L,
+                ),
+            ),
+        )
+        assertEquals(3_000L, history.positionFor("old"))
+        assertTrue(history.entries.any { it.uri == "new" })
+        assertTrue(store.contains("history"))
     }
 }

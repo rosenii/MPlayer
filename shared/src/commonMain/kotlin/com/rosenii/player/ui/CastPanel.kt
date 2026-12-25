@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -78,6 +79,9 @@ fun SharedCastSheet(
     /** iOS only: null hides the AirPlay row. */
     onAirPlay: (() -> Unit)? = null,
 ) {
+    // The sheet is only kept in the tree while it is shown: its glass overlay needs a Scaffold above it, and a
+    // transparent one left behind would be composed on top of the player all the time.
+    if (!show) return
     val scope = rememberCoroutineScope()
     var devices by remember { mutableStateOf(emptyList<CastDevice>()) }
     var searching by remember { mutableStateOf(false) }
@@ -98,115 +102,119 @@ fun SharedCastSheet(
     val accent = MiuixTheme.colorScheme.primary
     val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
-    GlassBottomSheet(
-        material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),
-        show = show,
-        onDismissRequest = onDismiss,
-        backdrop = backdrop,
-        title = stringResource(Res.string.cast_title),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (searching) {
-                        stringResource(Res.string.cast_searching)
-                    } else {
-                        stringResource(Res.string.cast_found, devices.size)
-                    },
-                    color = secondary,
-                    fontSize = 15.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable(enabled = !searching) {
-                            if (canSearch) refreshKey++ else onRequestAccess()
-                        },
-                    contentAlignment = Alignment.Center,
+    // GlassBottomSheet renders into the nearest Scaffold; the video player page has none of its own (unlike the
+    // main shell), so the sheet supplies a transparent one. Without it the sheet was composed but never drawn.
+    ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
+        GlassBottomSheet(
+            material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),
+            show = true,
+            onDismissRequest = onDismiss,
+            backdrop = backdrop,
+            title = stringResource(Res.string.cast_title),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = CastRefreshIcon,
-                        contentDescription = stringResource(Res.string.cast_refresh),
-                        tint = if (searching) secondary.copy(alpha = 0.4f) else secondary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 72.dp, max = 220.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                if (devices.isEmpty()) {
                     Text(
-                        text = when {
-                            denied -> stringResource(Res.string.cast_permission_denied)
-                            searching -> stringResource(Res.string.cast_searching_lan)
-                            else -> stringResource(Res.string.cast_none)
+                        text = if (searching) {
+                            stringResource(Res.string.cast_searching)
+                        } else {
+                            stringResource(Res.string.cast_found, devices.size)
                         },
                         color = secondary,
                         fontSize = 15.sp,
-                        modifier = Modifier.padding(vertical = 16.dp),
+                        modifier = Modifier.weight(1f),
                     )
-                } else {
-                    devices.forEach { device ->
-                        BasicComponent(
-                            title = device.name,
-                            summary = device.model.takeIf { it.isNotBlank() },
-                            enabled = !sending,
-                            onClick = {
-                                sending = true
-                                scope.launch {
-                                    try {
-                                        onPick(device)
-                                    } finally {
-                                        sending = false
-                                    }
-                                }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(enabled = !searching) {
+                                if (canSearch) refreshKey++ else onRequestAccess()
                             },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = CastRefreshIcon,
+                            contentDescription = stringResource(Res.string.cast_refresh),
+                            tint = if (searching) secondary.copy(alpha = 0.4f) else secondary,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
-            }
-            if (onAirPlay != null) {
-                BasicComponent(
-                    title = "AirPlay",
-                    summary = stringResource(Res.string.ios_airplay_summary),
-                    enabled = !sending,
-                    onClick = onAirPlay,
-                )
-            }
-            Spacer(Modifier.size(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CastOption(
-                    icon = CastMirrorIcon,
-                    title = stringResource(Res.string.cast_mirror),
-                    summary = stringResource(Res.string.cast_mirror_summary),
-                    tint = accent,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onMirror()
-                        onDismiss()
-                    },
-                )
-                CastOption(
-                    icon = CastExternalIcon,
-                    title = stringResource(Res.string.cast_external),
-                    summary = stringResource(Res.string.cast_external_summary),
-                    tint = accent,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onExternal()
-                        onDismiss()
-                    },
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 72.dp, max = 220.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    if (devices.isEmpty()) {
+                        Text(
+                            text = when {
+                                denied -> stringResource(Res.string.cast_permission_denied)
+                                searching -> stringResource(Res.string.cast_searching_lan)
+                                else -> stringResource(Res.string.cast_none)
+                            },
+                            color = secondary,
+                            fontSize = 15.sp,
+                            modifier = Modifier.padding(vertical = 16.dp),
+                        )
+                    } else {
+                        devices.forEach { device ->
+                            BasicComponent(
+                                title = device.name,
+                                summary = device.model.takeIf { it.isNotBlank() },
+                                enabled = !sending,
+                                onClick = {
+                                    sending = true
+                                    scope.launch {
+                                        try {
+                                            onPick(device)
+                                        } finally {
+                                            sending = false
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                if (onAirPlay != null) {
+                    BasicComponent(
+                        title = "AirPlay",
+                        summary = stringResource(Res.string.ios_airplay_summary),
+                        enabled = !sending,
+                        onClick = onAirPlay,
+                    )
+                }
+                Spacer(Modifier.size(16.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CastOption(
+                        icon = CastMirrorIcon,
+                        title = stringResource(Res.string.cast_mirror),
+                        summary = stringResource(Res.string.cast_mirror_summary),
+                        tint = accent,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onMirror()
+                            onDismiss()
+                        },
+                    )
+                    CastOption(
+                        icon = CastExternalIcon,
+                        title = stringResource(Res.string.cast_external),
+                        summary = stringResource(Res.string.cast_external_summary),
+                        tint = accent,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onExternal()
+                            onDismiss()
+                        },
+                    )
+                }
             }
         }
     }

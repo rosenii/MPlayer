@@ -47,7 +47,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -724,48 +723,49 @@ private fun PlaylistRowCard(
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlaylistCover(playlist = playlist, modifier = Modifier.size(56.dp), cornerRadius = 10.dp)
-                Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 32.dp)) {
-                    Text(
-                        text = playlist.name,
-                        color = MiuixTheme.colorScheme.onBackground,
-                        fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = pluralStringResource(Res.plurals.media_count_music, playlist.songs.size, playlist.songs.size),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // The import source only, at the card's bottom right.
-                    val source = remember(playlist.sourceUrl) { importer?.sourceLabel(playlist.sourceUrl) }
-                    if (source != null) {
-                        Text(
-                            text = source,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            fontSize = MiuixTheme.textStyles.body2.fontSize,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                        )
-                    }
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlaylistCover(playlist = playlist, modifier = Modifier.size(56.dp), cornerRadius = 10.dp)
+            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(
+                    text = playlist.name,
+                    color = MiuixTheme.colorScheme.onBackground,
+                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = pluralStringResource(
+                        Res.plurals.media_count_music,
+                        playlist.songs.size,
+                        playlist.songs.size,
+                    ),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // Source and refresh stay on the same line as the title / count, at the card's right edge.
+            val source = remember(playlist.sourceUrl) { importer?.sourceLabel(playlist.sourceUrl) }
+            if (source != null) {
+                Text(
+                    text = source,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp).widthIn(max = 96.dp),
+                )
             }
             if (onRefresh != null) {
                 RefreshOverlay(
                     refreshing = refreshing,
                     onClick = { onRefresh(playlist) },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                    modifier = Modifier.padding(start = if (source != null) 8.dp else 0.dp),
                 )
             }
         }
