@@ -423,4 +423,24 @@ class SharedCoreTest {
         assertTrue(history.entries.any { it.uri == "new" })
         assertTrue(store.contains("history"))
     }
+
+    @Test
+    fun nextOnlineTrackIsResolvedWhileTheCurrentOnePlays() = runBlocking {
+        val engine = FakeEngine()
+        val controller = PlayerController(engine, FakeSystem(), CoroutineScope(Dispatchers.Unconfined))
+        val first = track("first")
+        var resolveCalls = 0
+        val second = track("second").copy(
+            resolve = {
+                resolveCalls++
+                "https://example.invalid/second-resolved"
+            },
+        )
+        controller.playQueue(listOf(first, second), 0)
+        assertEquals(1, resolveCalls)
+        controller.next()
+        assertEquals(1, resolveCalls)
+        assertTrue(engine.loaded.contains("https://example.invalid/second-resolved"))
+        controller.release()
+    }
 }

@@ -114,6 +114,7 @@ import com.rosenii.player.player.hasActiveQueue
 import com.rosenii.player.player.QueueMode
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayStatus
+import com.rosenii.player.player.PlaybackQueueScope
 import com.rosenii.player.player.toPlayerItem
 import com.rosenii.player.player.TrackKind
 import com.rosenii.player.player.QueueItem
@@ -243,9 +244,6 @@ private fun sameMedia(a: String?, b: String?): Boolean {
 }
 
 private const val LIVE_MAX_RETRIES = 6
-
-/** The next batch of a music source is loaded when this many songs (the playing one included) are left in the queue. */
-private const val AUDIO_FEED_REMAINING = 3
 
 /** How many queued songs are handed to the player in one go when a long list is added to the play queue. */
 private const val QUEUE_APPEND_CHUNK = 150
@@ -1245,7 +1243,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // Songs resolved after the player started: queued right behind the playing one (in order). The player may
     // still be loading the first song, so a few retries.
     val appendToQueue: (List<MediaEntry>) -> Unit = { list ->
-        scope.launch {
+        PlaybackQueueScope.launch {
             repeat(20) {
                 val c = servicePlayback
                 if (c != null && c.hasActiveQueue()) {
@@ -1696,7 +1694,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         favoriteQueueJob[0]?.cancel()
         val list = if (proSettings.unlocked) followers else followers.filter { it.kind == FavoriteKind.LocalMedia }
         if (list.isNotEmpty()) {
-            favoriteQueueJob[0] = scope.launch {
+            favoriteQueueJob[0] = PlaybackQueueScope.launch {
                 val byUri = mediaLibrary.library.items.associateBy { it.uri }
                 val level = com.rosenii.player.network.NetMusicQuality.level(context)
                 val items = list.mapNotNull { item ->
@@ -1749,7 +1747,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val musicQueueRemainingPages: (PluginSheet, Int, List<AudioSong>) -> Unit = { sheet, loadedPage, played ->
         val anchor = played.firstOrNull()
         if (anchor != null) {
-            scope.launch {
+            PlaybackQueueScope.launch {
                 val known = played.mapTo(HashSet()) { it.id }
                 var page = loadedPage
                 while (page < QUEUE_MAX_PAGES) {
@@ -2188,23 +2186,6 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
             queueAllAudio = { songs -> latestMusicAudioQueueAll(songs) },
             queueRemainingPages = { sheet, page, played -> latestMusicQueueRemaining(sheet, page, played) },
         )
-    }
-
-    // A music source's queue is fed a batch at a time: when the songs left in the queue run low, the next batch
-    // is resolved in the background and added to the end (see AudioFeed).
-    LaunchedEffect(servicePlayback) {
-        val c = servicePlayback ?: return@LaunchedEffect
-        var lastId: String? = null
-        while (isActive) {
-            delay(250)
-            val track = c.currentTrack
-            if (track?.id != lastId) {
-                lastId = track?.id
-                if (AudioFeed.owns(track?.url) && c.queue.size - c.currentIndex <= AUDIO_FEED_REMAINING) {
-                    AudioFeed.loadNext(appendToQueue)
-                }
-            }
-        }
     }
 
     // Picking another video in the player's playlist: resolve its URL, then replace what the player is playing.

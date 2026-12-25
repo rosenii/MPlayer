@@ -21,6 +21,8 @@ import kotlinx.coroutines.withContext
  */
 object AudioFeed {
     const val BATCH = 30
+    /** The next batch is fetched when this many songs (the playing one included) are left in the queue. */
+    const val REMAINING = 3
     private const val PARALLEL = 4
     private const val MAX_EMPTY_BATCHES = 3
 

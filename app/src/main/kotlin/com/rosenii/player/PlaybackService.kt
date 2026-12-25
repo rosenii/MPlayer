@@ -44,6 +44,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.rosenii.player.network.HttpClients
+import com.rosenii.player.network.AudioFeed
 import com.rosenii.player.network.LazySong
 import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetSongMeta
@@ -65,6 +66,8 @@ import com.rosenii.player.player.DecoderMode
 import com.rosenii.player.player.Media3PlayerEngine
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.PlayerController
+import com.rosenii.player.player.androidPlaybackItem
+import com.rosenii.player.player.hasActiveQueue
 import com.rosenii.player.player.ProSettings
 import com.rosenii.player.player.SkipSettings
 import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
@@ -80,6 +83,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -141,6 +145,8 @@ class PlaybackService : MediaSessionService() {
     private var subtitleSelector: SubtitleTrackSelector? = null
     private var wantPrimary: TrackGroup? = null
     private var wantSecondary: TrackGroup? = null
+    /** Runs queue work that must continue while the activity is in the background. */
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppLocale.wrap(base))
@@ -196,6 +202,52 @@ class PlaybackService : MediaSessionService() {
         // The UI no longer binds with a MediaController, so register the session ourselves: the service then shows
         // the media notification and handles media buttons for it without any external controller connection.
         addSession(builtSession)
+        startMusicFeedPump()
+    }
+
+    /**
+     * Keeps a music site's queue fed: when the songs left in the queue run low, the next batch of the same list is
+     * resolved and appended. This used to run in the activity's composition, so it stopped as soon as the app was
+     * in the background (or the activity was gone) even though the playback service was still playing.
+     */
+    private fun startMusicFeedPump() {
+        serviceScope.launch {
+            var lastId: String? = null
+            while (true) {
+                delay(250)
+                val c = controller ?: continue
+                val track = c.currentTrack
+                if (track?.id == lastId) continue
+                lastId = track?.id
+                if (!c.hasActiveQueue() || !AudioFeed.owns(track?.url)) continue
+                if (c.queue.size - c.currentIndex > AudioFeed.REMAINING) continue
+                AudioFeed.loadNext { entries -> appendFeedEntries(entries) }
+            }
+        }
+    }
+
+    private fun appendFeedEntries(entries: List<com.rosenii.player.library.MediaEntry>) {
+        if (entries.isEmpty()) return
+        serviceScope.launch {
+            repeat(20) {
+                val c = controller
+                if (c != null && c.hasActiveQueue()) {
+                    c.append(
+                        entries.map {
+                            androidPlaybackItem(
+                                this@PlaybackService,
+                                Uri.parse(it.uri),
+                                it.title,
+                                it.artist,
+                                isVideo = it.isVideo,
+                            )
+                        },
+                    )
+                    return@launch
+                }
+                delay(500)
+            }
+        }
     }
 
     private fun createController(player: ExoPlayer): PlayerController {
@@ -612,6 +664,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         coverScope.cancel()
+        serviceScope.cancel()
         closeSession()
         session?.let { active ->
             removeSession(active)

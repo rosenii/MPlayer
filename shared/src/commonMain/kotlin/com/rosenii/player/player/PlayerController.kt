@@ -56,6 +56,7 @@ class PlayerController(
             if (value == QueueMode.Shuffle && currentIndex in queue.indices) {
                 shuffleOrder.reset(queue.size, currentIndex)
             }
+            prefetchNext()
         }
 
     private val shuffleOrder = ShuffleOrder()
@@ -193,6 +194,9 @@ class PlayerController(
     private var heardMs = 0L
     private var listenClockJob: Job? = null
     private var resolveJob: Job? = null
+    private var prefetchJob: Job? = null
+    private var prefetchId: String? = null
+    private var prefetchedUrl: String? = null
     private var resolving = false
 
     /** Headers ("Name: value") an address needs, asked when it is opened: a lazy item's are only known by then. */
@@ -312,6 +316,7 @@ class PlayerController(
             }
         }
         resetShuffleIfNeeded()
+        prefetchNext()
     }
 
     /** Adds [tracks] to the end; those already queued are skipped. */
@@ -323,12 +328,21 @@ class PlayerController(
         } else {
             queue = queue + QueueRules.freshIndices(queue.map { it.id }, clean.map { it.id }).map { clean[it] }
             resetShuffleIfNeeded()
+            prefetchNext()
         }
     }
 
     private fun loadCurrent(autoplay: Boolean, startMs: Long = 0L, resolvedUrl: String? = null) {
         val track = currentTrack ?: return
         resolveJob?.cancel()
+        // A prefetch of another song is stale as soon as this one is opened; the prefetch of this song is kept so it
+        // can be awaited below instead of asking the plugin / site twice.
+        if (prefetchId != track.id) {
+            prefetchJob?.cancel()
+            prefetchJob = null
+            prefetchId = null
+            prefetchedUrl = null
+        }
         resolving = false
         reportPosition(force = true)
         loadedTrack = track
@@ -341,6 +355,14 @@ class PlayerController(
         fadeLevel = 1f
         val resolve = track.resolve
         if (resolve != null && resolvedUrl == null) {
+            val alreadyResolved = prefetchedUrl?.takeIf { prefetchId == track.id }
+            if (alreadyResolved != null) {
+                prefetchedUrl = null
+                prefetchId = null
+                prefetchJob = null
+                loadCurrent(autoplay, startMs, alreadyResolved)
+                return
+            }
             unload()
             resolving = true
             autoplayOnLoad = autoplay
@@ -349,9 +371,19 @@ class PlayerController(
             status = PlayStatus.Loading
             positionMs = 0L
             durationMs = track.durationMs
+            val runningPrefetch = prefetchJob?.takeIf { prefetchId == track.id && it.isActive }
             resolveJob = scope.launch {
                 val url = try {
-                    resolve()
+                    if (runningPrefetch != null) {
+                        runningPrefetch.join()
+                        prefetchJob = null
+                        val ready = prefetchedUrl?.takeIf { prefetchId == track.id }
+                        prefetchedUrl = null
+                        prefetchId = null
+                        ready ?: resolve()
+                    } else {
+                        resolve()
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -409,6 +441,44 @@ class PlayerController(
         applyAudioOutput()
         applyPictureSettings()
         updateNowPlaying(force = true)
+        prefetchNext()
+    }
+
+    /**
+     * Resolves the stream of the song that will play next while the current one is still playing. Online songs
+     * (especially on iOS, where the app may be suspended as soon as the audio stops) then start without first
+     * waiting for their network lookup in the background.
+     */
+    private fun prefetchNext() {
+        val track = loadedTrack ?: currentTrack ?: return
+        if (track.isVideo || track.live != null || queue.size <= 1) return
+        if (playMode == QueueMode.RepeatOne) return
+        if (!settings.autoPlayNext && playMode != QueueMode.RepeatAll) return
+        val shuffle = if (track.isVideo) null else shuffleOrder
+        val targetIndex = PlayerQueue.nextIndex(
+            playMode, currentIndex, queue.size, fromEnd = true, shuffle = shuffle,
+        ) ?: return
+        if (targetIndex == currentIndex || targetIndex !in queue.indices) return
+        val next = queue[targetIndex]
+        val resolve = next.resolve ?: return
+        // The same song is already prefetched or being prefetched: keep that result instead of asking again.
+        if (prefetchId == next.id && (prefetchedUrl != null || prefetchJob?.isActive == true)) return
+        prefetchJob?.cancel()
+        prefetchedUrl = null
+        prefetchId = next.id
+        prefetchJob = scope.launch {
+            val url = try {
+                resolve()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (prefetchId == next.id) {
+                prefetchedUrl = url
+                prefetchJob = null
+            }
+        }
     }
 
     private fun applyAudioOutput() {
@@ -732,6 +802,7 @@ class PlayerController(
         queue = queue.toMutableList().apply { addAll(at, clean) }
         if (currentIndex >= at) currentIndex += clean.size
         resetShuffleIfNeeded()
+        prefetchNext()
     }
 
     /** Replaces one queue entry (Media3's replaceMediaItem) without touching the rest of the queue. */
@@ -741,6 +812,7 @@ class PlayerController(
             replaceCurrent(track, positionMs = positionMs, autoplay = playWhenReady)
         } else {
             queue = queue.toMutableList().apply { set(index, track) }
+            prefetchNext()
         }
     }
 
@@ -890,6 +962,7 @@ class PlayerController(
         queue = queue.toMutableList().apply { add(to, removeAt(from)) }
         currentIndex = movedPlaybackIndex(currentIndex, from, to)
         resetShuffleIfNeeded()
+        prefetchNext()
     }
 
     fun removeTracks(indices: Set<Int>) {
@@ -906,6 +979,7 @@ class PlayerController(
         currentIndex = (old - indices.count { it in 0 until old }).coerceIn(0, remaining.lastIndex)
         resetShuffleIfNeeded()
         if (old in indices) loadCurrent(autoplay = keepPlaying)
+        prefetchNext()
     }
 
     fun removeAt(index: Int) {
@@ -925,10 +999,15 @@ class PlayerController(
             loadCurrent(autoplay = keepPlaying)
         }
         resetShuffleIfNeeded()
+        prefetchNext()
     }
 
     fun stop() {
         resolveJob?.cancel()
+        prefetchJob?.cancel()
+        prefetchJob = null
+        prefetchId = null
+        prefetchedUrl = null
         resolving = false
         reportPosition(force = true)
         loadedTrack = null
@@ -1056,6 +1135,10 @@ class PlayerController(
         cancelFade()
         listenClockJob?.cancel()
         listenClockJob = null
+        prefetchJob?.cancel()
+        prefetchJob = null
+        prefetchId = null
+        prefetchedUrl = null
         unload()
         engine.listener = null
     }
