@@ -1,7 +1,5 @@
 package com.rosenii.player.ui
 
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,26 +21,37 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
-import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.toFavorite
 import com.rosenii.player.network.AudioSong
 import com.rosenii.player.network.AudioSource
-import com.rosenii.player.network.AudioSources
-import com.rosenii.player.network.MusicPluginEngine
-import com.rosenii.player.network.SubscriptionStore
+import com.rosenii.player.network.MusicCatalog
+import com.rosenii.player.network.audioSiteKeyOf
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.playlists_add_already
+import com.rosenii.player.resources.playlists_add_button
+import com.rosenii.player.resources.playlists_add_empty_favorites
+import com.rosenii.player.resources.playlists_add_empty_local
+import com.rosenii.player.resources.playlists_add_load_more
+import com.rosenii.player.resources.playlists_add_no_source
+import com.rosenii.player.resources.playlists_add_search_failed
+import com.rosenii.player.resources.playlists_add_search_hint
+import com.rosenii.player.resources.playlists_add_search_none
+import com.rosenii.player.resources.playlists_add_search_prompt
+import com.rosenii.player.resources.playlists_add_source
+import com.rosenii.player.resources.playlists_add_tab_favorites
+import com.rosenii.player.resources.playlists_add_tab_local
+import com.rosenii.player.resources.playlists_add_tab_search
+import com.rosenii.player.resources.playlists_add_title
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -72,7 +83,7 @@ private fun AudioSong.toPlaylistSong() = FavoriteItem(
     name = title,
     target = id,
     thumbnailUri = coverUrl,
-    siteKey = MusicPluginEngine.siteKeyOf(source),
+    siteKey = audioSiteKeyOf(source),
     artist = artist,
     extra = raw,
 )
@@ -82,6 +93,9 @@ private fun AudioSong.toPlaylistSong() = FavoriteItem(
  * 收藏 (the favorite songs) and 搜索 (a music source's search, whose field appears under the tabs). Ticks are kept
  * while switching tabs; the button at the bottom adds everything ticked. Songs the playlist already holds are shown
  * ticked and cannot be picked again.
+ *
+ * Shared by Android and iOS; the platform supplies the enabled music sources and the media library. The search uses
+ * the shared [MusicCatalog], so both platforms resolve the same plugin results.
  */
 @Composable
 fun PlaylistAddSheet(
@@ -90,13 +104,14 @@ fun PlaylistAddSheet(
     backdrop: Backdrop,
     library: MediaLibrary,
     favorites: List<FavoriteItem>,
+    sources: List<AudioSource>,
     /** [FavoriteItem.key]s of the songs the playlist already has. */
     existingKeys: Set<String>,
     onAdd: (List<FavoriteItem>) -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val proUnlocked = LocalProUnlocked.current
+    val enabledSources = if (proUnlocked) sources else emptyList()
 
     var tab by remember { mutableIntStateOf(TAB_LOCAL) }
     val picked = remember { mutableStateMapOf<String, FavoriteItem>() }
@@ -113,8 +128,7 @@ fun PlaylistAddSheet(
         favorites.filter { (it.kind == FavoriteKind.LocalMedia && !it.isVideo) || it.kind == FavoriteKind.NetworkSong }
     }
 
-    // Search state: read when the tab is first opened.
-    var sources by remember { mutableStateOf<List<AudioSource>?>(null) }
+    // Search state: read when the tab is opened.
     var sourceIndex by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<AudioSong>>(emptyList()) }
@@ -123,22 +137,13 @@ fun PlaylistAddSheet(
     var searching by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val searchJob = remember { arrayOfNulls<Job>(1) }
-
-    LaunchedEffect(show, tab) {
-        if (!show || tab != TAB_SEARCH || sources != null) return@LaunchedEffect
-        sources = if (proUnlocked) {
-            withContext(Dispatchers.IO) { AudioSources.list(SubscriptionStore(context).load()) }
-        } else {
-            emptyList()
-        }
-    }
-    val source = sources?.let { it.getOrNull(sourceIndex.coerceIn(0, (it.size - 1).coerceAtLeast(0))) }
+    val source = enabledSources.getOrNull(sourceIndex.coerceIn(0, (enabledSources.size - 1).coerceAtLeast(0)))
 
     suspend fun runSearch(from: AudioSource, text: String, wanted: Int) {
         searching = true
         failed = false
         try {
-            val answer = MusicPluginEngine.search(from, text, wanted)
+            val answer = MusicCatalog.search(from, text, wanted)
             results = if (wanted == 1) answer.songs else (results + answer.songs).distinctBy { it.entry.uri }
             page = wanted
             isEnd = answer.isEnd || answer.songs.isEmpty()
@@ -169,18 +174,19 @@ fun PlaylistAddSheet(
     }
 
     GlassBottomSheet(
-        material = AppGlass.sheetMaterial(), stroke = AppGlass.sheetStroke(),
+        material = AppGlass.sheetMaterial(),
+        stroke = AppGlass.sheetStroke(),
         show = show,
         onDismissRequest = onDismiss,
         backdrop = backdrop,
-        title = stringResource(R.string.playlists_add_title),
+        title = stringResource(Res.string.playlists_add_title),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
             GlassTabRow(
                 tabs = listOf(
-                    stringResource(R.string.playlists_add_tab_local),
-                    stringResource(R.string.playlists_add_tab_favorites),
-                    stringResource(R.string.playlists_add_tab_search),
+                    stringResource(Res.string.playlists_add_tab_local),
+                    stringResource(Res.string.playlists_add_tab_favorites),
+                    stringResource(Res.string.playlists_add_tab_search),
                 ),
                 selectedIndex = tab,
                 onSelect = { tab = it },
@@ -194,37 +200,32 @@ fun PlaylistAddSheet(
             when (tab) {
                 TAB_LOCAL -> SongPickList(
                     songs = localSongs,
-                    emptyText = stringResource(R.string.playlists_add_empty_local),
+                    emptyText = stringResource(Res.string.playlists_add_empty_local),
                     picked = picked,
                     existingKeys = existingKeys,
                 )
 
                 TAB_FAVORITES -> SongPickList(
                     songs = favoriteSongs,
-                    emptyText = stringResource(R.string.playlists_add_empty_favorites),
+                    emptyText = stringResource(Res.string.playlists_add_empty_favorites),
                     picked = picked,
                     existingKeys = existingKeys,
                 )
 
                 else -> {
                     // The search field slides in under the tabs.
-                    val list = sources
+                    val list = enabledSources
                     when {
-                        list == null -> Box(
-                            modifier = Modifier.fillMaxWidth().height(ListHeight),
-                            contentAlignment = Alignment.Center,
-                        ) { InfiniteProgressIndicator() }
-
                         list.isEmpty() || source == null -> Box(
                             modifier = Modifier.fillMaxWidth().height(ListHeight),
                             contentAlignment = Alignment.Center,
-                        ) { HintText(stringResource(R.string.playlists_add_no_source)) }
+                        ) { HintText(stringResource(Res.string.playlists_add_no_source)) }
 
                         else -> {
                             if (list.size > 1) {
                                 Card(modifier = Modifier.padding(bottom = 8.dp)) {
                                     GlassDropdownPreference(
-                                        title = stringResource(R.string.playlists_add_source),
+                                        title = stringResource(Res.string.playlists_add_source),
                                         items = list.map { it.name },
                                         selectedIndex = list.indexOf(source),
                                         onSelectedIndexChange = { sourceIndex = it },
@@ -235,7 +236,7 @@ fun PlaylistAddSheet(
                             TextField(
                                 value = query,
                                 onValueChange = { query = it },
-                                label = stringResource(R.string.playlists_add_search_hint),
+                                label = stringResource(Res.string.playlists_add_search_hint),
                                 singleLine = true,
                                 maxLines = 1,
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -254,9 +255,9 @@ fun PlaylistAddSheet(
                                     HintText(
                                         stringResource(
                                             when {
-                                                failed -> R.string.playlists_add_search_failed
-                                                query.isBlank() -> R.string.playlists_add_search_prompt
-                                                else -> R.string.playlists_add_search_none
+                                                failed -> Res.string.playlists_add_search_failed
+                                                query.isBlank() -> Res.string.playlists_add_search_prompt
+                                                else -> Res.string.playlists_add_search_none
                                             },
                                         ),
                                     )
@@ -277,12 +278,15 @@ fun PlaylistAddSheet(
                                     }
                                     if (!isEnd) {
                                         item(key = "more") {
-                                            Box(modifier = Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                                            Box(
+                                                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
                                                 if (searching) {
                                                     InfiniteProgressIndicator()
                                                 } else {
                                                     TextButton(
-                                                        text = stringResource(R.string.playlists_add_load_more),
+                                                        text = stringResource(Res.string.playlists_add_load_more),
                                                         onClick = {
                                                             val from = source
                                                             searchJob[0]?.cancel()
@@ -302,7 +306,7 @@ fun PlaylistAddSheet(
 
             Spacer(Modifier.height(12.dp))
             TextButton(
-                text = stringResource(R.string.playlists_add_button, picked.size),
+                text = stringResource(Res.string.playlists_add_button, picked.size),
                 onClick = {
                     val chosen = picked.values.toList()
                     if (chosen.isNotEmpty()) onAdd(chosen)
@@ -334,7 +338,9 @@ private fun SongPickList(
     existingKeys: Set<String>,
 ) {
     if (songs.isEmpty()) {
-        Box(modifier = Modifier.fillMaxWidth().height(ListHeight), contentAlignment = Alignment.Center) { HintText(emptyText) }
+        Box(modifier = Modifier.fillMaxWidth().height(ListHeight), contentAlignment = Alignment.Center) {
+            HintText(emptyText)
+        }
         return
     }
     LazyColumn(modifier = Modifier.fillMaxWidth().height(ListHeight)) {
@@ -371,13 +377,13 @@ private fun PickRow(
         }
     }
     val start: (@Composable () -> Unit)? = if (showCover) {
-        { CoverUrlImage(url = cover, modifier = Modifier.padding(end = 12.dp).size(44.dp), cornerRadius = 8.dp) }
+        { RemoteImage(url = cover, modifier = Modifier.padding(end = 12.dp).size(44.dp), cornerRadius = 8.dp) }
     } else {
         null
     }
     BasicComponent(
         title = title,
-        summary = if (already) stringResource(R.string.playlists_add_already) else summary,
+        summary = if (already) stringResource(Res.string.playlists_add_already) else summary,
         startAction = start,
         endActions = {
             Checkbox(state = if (checked) ToggleableState.On else ToggleableState.Off, onClick = { toggle() })

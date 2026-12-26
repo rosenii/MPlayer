@@ -18,6 +18,18 @@ object SettingsKeys {
     /** Lowest to highest; the stored value of [NET_MUSIC_QUALITY] is one of these names. */
     val QUALITY_LEVELS = listOf("low", "standard", "high", "super", "lossless")
     const val DEFAULT_QUALITY = "standard"
+
+    /** The quality stored at [index], falling back to standard for an unknown value. */
+    fun qualityAt(index: Int): String =
+        QUALITY_LEVELS.getOrNull(index) ?: DEFAULT_QUALITY
+
+    /** [preferred] first, then the other levels by distance from it (the lower one first on a tie). */
+    fun qualityFallbackOrder(preferred: String): List<String> {
+        val at = QUALITY_LEVELS.indexOf(preferred).takeIf { it >= 0 } ?: QUALITY_LEVELS.indexOf(DEFAULT_QUALITY)
+        return QUALITY_LEVELS.withIndex()
+            .sortedWith(compareBy({ kotlin.math.abs(it.index - at) }, { it.index }))
+            .map { it.value }
+    }
 }
 
 /**

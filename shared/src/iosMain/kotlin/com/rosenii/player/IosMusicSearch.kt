@@ -229,18 +229,19 @@ fun IosMusicSearchResults(
             pluginComments = loadComments,
             pluginArtist = loadArtist,
             resolve = {
-                val cacheKey = IosMusicCache.keyOf(siteKey, payload.song.id, "standard")
+                val quality = SettingsKeys.qualityAt(state.misc.netMusicQuality)
+                val cacheKey = IosMusicCache.keyOf(siteKey, payload.song.id, quality)
                 IosMusicCache.cachedUrl(cacheKey) ?: run {
                     val media = state.network.musicClient.media(
                         payload.source,
                         payload.item,
-                        listOf("standard", "high", "low", "super"),
+                        SettingsKeys.qualityFallbackOrder(quality),
                     )
                     if (media == null) {
                         state.network.musicClient.resolve(payload.source, payload.item)
                     } else {
                         IosMusicCache.startCaching(
-                            cacheKey, entry.title, entry.artist, media, siteKey, payload.song.id, "standard",
+                            cacheKey, entry.title, entry.artist, media, siteKey, payload.song.id, quality,
                             payload.song.raw, payload.song.coverUrl,
                         )
                         media.url

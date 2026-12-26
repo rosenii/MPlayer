@@ -183,6 +183,10 @@ class IosAppState(
 
     val proUnlocked: Boolean get() = misc.proUnlocked
     val activeHome: LibraryKind? get() = homePages.active
+    /** The Emby source shown while Emby is the Home page; -1 when none was chosen yet. */
+    val homeEmbySource: Long get() = preferences.homeEmbySource
+
+    fun updateHomeEmbySource(id: Long) = preferences.updateHomeEmbySource(id)
 
     var playbackSettings by mutableStateOf(IosPlaybackSettings.read(store))
         private set
@@ -293,6 +297,21 @@ class IosAppState(
             store.edit().putBoolean(KEY_HOME_CURRENT_RESET, true).apply()
         }
         playback.settings = playbackSettings
+        // Switching to another video in the player playlist / next / previous resumes where it was left, as on
+        // Android's switchPlaylistVideo. Music always starts from the beginning; a position at the very end is ignored.
+        playback.startPositionFor = { track ->
+            if (!track.isVideo || track.live != null || !playbackSettings.resumePlayback) {
+                0L
+            } else {
+                val remembered = when {
+                    track.resumeKey != null -> history.positionForVod(track.resumeKey)
+                    track.localFileName != null -> history.localPosition(track.localFileName)
+                    else -> history.positionForStream(track.url)
+                }
+                val duration = track.durationMs
+                if (remembered <= 0L || (duration > 0L && remembered >= duration - 5_000L)) 0L else remembered
+            }
+        }
         // History recording is hooked to the controller by the shared playback state.
         playbackState.attach(playback)
     }
@@ -448,7 +467,8 @@ class IosAppState(
             runCatching { Json.parseToJsonElement(it.raw) as? JsonObject }.getOrNull()
         }
         val client = network.musicClient
-        val cacheKey = IosMusicCache.keyOf(item.siteKey, item.target, "standard")
+        val quality = SettingsKeys.qualityAt(misc.netMusicQuality)
+        val cacheKey = IosMusicCache.keyOf(item.siteKey, item.target, quality)
         return remoteIosTrack(item.key, item.name, false, item.artist ?: preferredSong?.artist).copy(
             id = item.key,
             favoriteItem = item,
@@ -484,7 +504,7 @@ class IosAppState(
                         media,
                         item.siteKey,
                         item.target,
-                        "standard",
+                        quality,
                         song.raw,
                         item.thumbnailUri ?: song.coverUrl,
                     )
@@ -553,7 +573,7 @@ class IosAppState(
             sources.filterTo(this) { it.key != preferredKey }
         }
         val client = network.musicClient
-        val qualities = listOf("standard", "high", "low", "super")
+        val qualities = SettingsKeys.qualityFallbackOrder(SettingsKeys.qualityAt(misc.netMusicQuality))
         val queries = listOf(
             listOfNotNull(item.name.takeIf { it.isNotBlank() }, item.artist?.takeIf { it.isNotBlank() }).joinToString(" "),
             item.name,
@@ -618,7 +638,8 @@ class IosAppState(
     fun audioSongTrack(source: AudioSource, song: AudioSong): PlayerItem {
         val raw = runCatching { Json.parseToJsonElement(song.raw) as? JsonObject }.getOrNull()
         val client = network.musicClient
-        val cacheKey = IosMusicCache.keyOf(audioSiteKeyOf(source), song.id, "standard")
+        val quality = SettingsKeys.qualityAt(misc.netMusicQuality)
+        val cacheKey = IosMusicCache.keyOf(audioSiteKeyOf(source), song.id, quality)
         val siteKey = audioSiteKeyOf(source)
         val favorite = FavoriteItem(
             kind = FavoriteKind.NetworkSong,
@@ -648,11 +669,11 @@ class IosAppState(
                     val media = client.media(
                         client.load(source),
                         item,
-                        listOf("standard", "high", "low", "super"),
+                        SettingsKeys.qualityFallbackOrder(quality),
                     )
                     if (media != null) {
                         IosMusicCache.startCaching(
-                            cacheKey, song.title, song.artist, media, siteKey, song.id, "standard", song.raw, song.coverUrl,
+                            cacheKey, song.title, song.artist, media, siteKey, song.id, quality, song.raw, song.coverUrl,
                         )
                         media.url
                     } else {
@@ -769,7 +790,9 @@ fun IosAppState.sharedFavorites(): List<FavoriteItem> {
     val byName = library.associateBy { it.fileName }
     val hiddenNames = privateMedia.mapTo(HashSet()) { it.fileName }
     return collections.favoriteItems.mapNotNull { favorite ->
-        if (favorite.kind == FavoriteKind.LocalMedia) {
+        if (favorite.kind == FavoriteKind.LocalFolder && favorite.target in hidden.folders) {
+            null
+        } else if (favorite.kind == FavoriteKind.LocalMedia) {
             if (favorite.target in hiddenNames) {
                 null
             } else {

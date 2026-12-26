@@ -16,8 +16,8 @@ android {
         applicationId = "com.rosenii.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1403
-        versionName = "1.4.0"
+        versionCode = 1404
+        versionName = "1.3.4"
         // The versions of the components, for About → Third-party licenses: read from the version catalog so the page
         // can never disagree with what was built (key=version pairs, parsed in AboutScreen.kt).
         val componentVersions = listOf(

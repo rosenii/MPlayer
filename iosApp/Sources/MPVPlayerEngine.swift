@@ -123,8 +123,13 @@ final class MPVPlayerEngine: NSObject, PlayerEngine, PlayerVideoOutput {
     // MARK: - PlayerVideoOutput
 
     func setLandscape(landscape: Bool) {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-        let mask: UIInterfaceOrientationMask = landscape ? .landscapeRight : .portrait
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive }
+            ?? scenes.first { $0.activationState == .foregroundInactive }
+            ?? scenes.first
+        guard let scene = scene else { return }
+        // Both landscape directions, matching Android's sensor orientation (the old value forced landscapeRight only).
+        let mask: UIInterfaceOrientationMask = landscape ? .landscape : .portrait
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
     }
 

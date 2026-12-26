@@ -242,6 +242,7 @@ fun IosPlayerScreen(
     state: IosAppState,
     onBack: () -> Unit,
     onOpenArtist: ((Route.DiscoverList) -> Unit)? = null,
+    onOpenAlbum: ((album: String, artist: String?) -> Unit)? = null,
 ) {
     val playback = state.playback
     val track = playback.currentTrack
@@ -603,7 +604,9 @@ fun IosPlayerScreen(
                         icon = playerMenuIcon(MiuixIcons.Symbol.ScreenCasting),
                         onClick = {
                             showMore = false
-                            if (IosMusicCast.device != null) {
+                            if (!state.proUnlocked) {
+                                state.toast = IosToast(proLocked)
+                            } else if (IosMusicCast.device != null) {
                                 castScope.launch {
                                     val resumeAt = IosMusicCast.positionMs
                                     IosMusicCast.stop()
@@ -947,6 +950,32 @@ fun IosPlayerScreen(
                 showSecondaryTrack = false
             },
         )
+        // Only music-source songs have artist / album pages; local files keep plain text.
+        val infoSiteKey = track.pluginSiteKey
+        val infoArtistNames = if (track.pluginArtist != null && infoSiteKey != null) {
+            track.artist.orEmpty().split('、', '/', ',', ';', '|').map { it.trim() }.filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        val infoArtistOpen: ((String) -> Unit)? = if (onOpenArtist != null && infoSiteKey != null && infoArtistNames.isNotEmpty()) {
+            { name ->
+                onOpenArtist(
+                    Route.DiscoverList(
+                        sourceKey = infoSiteKey.removePrefix(AUDIO_SITE_PREFIX),
+                        topList = false,
+                        id = name,
+                        artist = true,
+                    ),
+                )
+            }
+        } else {
+            null
+        }
+        val infoAlbumOpen: ((String) -> Unit)? = if (onOpenAlbum != null && infoSiteKey != null && !track.album.isNullOrBlank()) {
+            { album -> onOpenAlbum(album, track.artist) }
+        } else {
+            null
+        }
         PlayerInfoSheet(
             show = showInfo,
             onDismiss = { showInfo = false },
@@ -954,7 +983,10 @@ fun IosPlayerScreen(
             info = PlayerInfo(
                 title = track.title,
                 artist = track.artist ?: stringResource(Res.string.ios_no_metadata),
+                artistLinks = infoArtistNames,
+                onArtistOpen = infoArtistOpen,
                 album = track.album ?: stringResource(Res.string.ios_no_metadata),
+                onAlbumOpen = infoAlbumOpen,
                 duration = formatDuration(if (playback.durationMs > 0L) playback.durationMs else track.durationMs),
                 source = if (local != null) {
                     local.folderPath.ifEmpty { local.folderName }
@@ -1511,7 +1543,13 @@ private fun IosSharedVideoPage(
                     }
                 },
                 audioOnly = state.audioOnly,
-                onListenOnly = { state.audioOnly = it },
+                onListenOnly = { want ->
+                    if (want && !state.proUnlocked) {
+                        state.toast = IosToast(proLocked)
+                    } else {
+                        state.audioOnly = want
+                    }
+                },
                 proUnlocked = state.misc.proUnlocked,
                 onProLocked = { state.toast = IosToast(proLocked) },
                 keepScreenOn = state.playbackSettings.keepScreenOn,
@@ -1571,7 +1609,7 @@ private fun IosSharedVideoPage(
                                 },
                                 onClick = {
                                     if (shareTask?.state != VideoDownloadState.Downloading && shareTask?.state != VideoDownloadState.Done) {
-                                        videoDownloads?.start(url, track.title)
+                                        videoDownloads?.start(url, track.title, track.headers + IosPlayHeaders.forUrl(url))
                                         state.toast = IosToast(shareDownloadStartedLabel)
                                     }
                                     showShare = false
@@ -1722,7 +1760,9 @@ private fun IosMusicPlayerContent(
         }
     }
     val queueEntries = remember(playback.queue) {
-        playback.queue.map { QueueEntry(key = it.id, uri = it.url, title = it.title, artist = it.artist) }
+        playback.queue.map {
+            QueueEntry(key = it.id, uri = it.url, title = it.title, artist = it.artist, artwork = it.artworkUrl)
+        }
     }
     val localFile = track.localFileName
     val favoriteSong = track.favoriteItem ?: localFile?.let {
@@ -1792,11 +1832,19 @@ private fun IosMusicPlayerContent(
             if (transport == "PLAYING") wasPlaying = true
             if ((transport == "STOPPED" || transport == "NO_MEDIA_PRESENT") && wasPlaying && !IosMusicCast.justPushed) {
                 wasPlaying = false
-                if (playback.currentIndex < playback.queue.lastIndex) {
-                    playback.next()
-                } else {
-                    IosMusicCast.push(target, track, playback.loadedAddress ?: track.url)
-                    wasPlaying = true
+                val address = playback.loadedAddress ?: track.url
+                when {
+                    playback.playMode == QueueMode.RepeatOne -> {
+                        wasPlaying = IosMusicCast.push(target, track, address)
+                    }
+                    playback.queue.size == 1 && playback.playMode == QueueMode.RepeatAll -> {
+                        wasPlaying = IosMusicCast.push(target, track, address)
+                    }
+                    playback.currentIndex < playback.queue.lastIndex -> playback.next()
+                    else -> {
+                        playback.pause()
+                        playback.seekToMs(0L)
+                    }
                 }
             }
         }
@@ -1832,7 +1880,7 @@ private fun IosMusicPlayerContent(
                 playback.toggle()
             }
         },
-        hasNext = playback.currentIndex < playback.queue.lastIndex,
+        hasNext = playback.hasNext,
         onPrevious = playback::previous,
         onNext = playback::next,
         volume = playback.volume,
@@ -1990,7 +2038,9 @@ private fun IosQueueSheet(
                 queue.map { track ->
                     val nth = (seen[track.id] ?: 0) + 1
                     seen[track.id] = nth
-                    com.rosenii.player.ui.QueueEntry("${track.id}#$nth", track.localPath, track.title, track.artist)
+                    com.rosenii.player.ui.QueueEntry(
+                        "${track.id}#$nth", track.localPath, track.title, track.artist, artwork = track.artworkUrl,
+                    )
                 }
             }
             var selecting by remember(show) { mutableStateOf(false) }

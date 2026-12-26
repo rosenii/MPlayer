@@ -28,7 +28,8 @@ interface VideoDownloads {
     /** Newest first. Reading it in a composable recomposes when a task changes. */
     val tasks: List<VideoDownloadTask>
     fun taskFor(url: String): VideoDownloadTask?
-    fun start(url: String, title: String)
+    /** Starts saving [url]; [headers] are the Referer / User-Agent / auth lines the stream was played with. */
+    fun start(url: String, title: String, headers: List<String> = emptyList())
     fun remove(id: String, deleteFile: Boolean = true)
 }
 

@@ -97,6 +97,8 @@ fun FavoritesScreen(
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
     /** Null on platforms without a private space: the Manage dialog then has no such switch. */
     onSetPrivate: ((FavoriteItem, Boolean) -> Unit)? = null,
+    /** Limits the private-space switch to the kinds the platform can actually hide (Android: all). */
+    canSetPrivate: (FavoriteItem) -> Boolean = { true },
     initialTab: Int = 0,
     /** False where folders cannot be favorited: the Folders tab is left out. */
     showFolders: Boolean = true,
@@ -316,8 +318,12 @@ fun FavoritesScreen(
                 if (manageItem != null) onSetFavorite(manageItem, checked)
             },
             privateSpace = manageItem != null && manageItem.key in privateKeys,
-            onPrivateChange = onSetPrivate?.let { setPrivate ->
-                { checked: Boolean -> if (manageItem != null) setPrivate(manageItem, checked) }
+            onPrivateChange = if (manageItem != null && canSetPrivate(manageItem)) {
+                onSetPrivate?.let { setPrivate ->
+                    { checked: Boolean -> setPrivate(manageItem, checked) }
+                }
+            } else {
+                null
             },
         )
     }

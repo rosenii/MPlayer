@@ -1,6 +1,7 @@
 package com.rosenii.player
 
 import com.rosenii.player.ui.pages.resolve
+import com.rosenii.player.player.PlayerItem
 import com.rosenii.player.ui.pages.AggregateSelection
 import com.rosenii.player.ui.pages.AggregateMenu
 import com.rosenii.player.ui.pages.AggregateKind
@@ -44,6 +45,7 @@ import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.pages.siteFavorite
 import com.rosenii.player.network.RemoteMediaKind
+import com.rosenii.player.network.RemoteEntry
 import com.rosenii.player.network.mediaKind
 import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
@@ -190,6 +192,27 @@ fun BoxScope.IosNetworkPage(
     }
 }
 
+/** One playable remote entry as a queue item, with the authentication / range-request details its source needs. */
+internal fun iosRemoteTrack(source: IosNetworkSource, entry: RemoteEntry, url: String): PlayerItem {
+    val track = remoteIosTrack(url, entry.name.substringBeforeLast('.', entry.name), entry.mediaKind == RemoteMediaKind.Video)
+    return when {
+        source.type == IosNetworkType.Smb || source.type == IosNetworkType.Ftp ->
+            track.copy(lanRequest = lanRequest(source, entry.path, entry.sizeBytes))
+        source.type == IosNetworkType.WebDav && (source.username.isNotEmpty() || source.password.isNotEmpty()) ->
+            track.copy(headers = listOf("Authorization: " + basicAuth(source.username, source.password)))
+        else -> track
+    }
+}
+
+/** Resolves a favorited remote file through its source again (the link may be temporary). */
+internal suspend fun iosRemoteFavoriteTrack(source: IosNetworkSource, item: FavoriteItem): PlayerItem? {
+    val provider = IosRemoteProvider(source)
+    val parent = item.target.substringBeforeLast('/', "")
+    val entry = provider.list(parent).firstOrNull { it.path == item.target } ?: return null
+    val url = provider.playbackUrl(entry)
+    return iosRemoteTrack(source, entry, url)
+}
+
 /** iOS side of the shared [RemoteBrowserPage]: folders push a new route; playable files build a stream queue. */
 @Composable
 fun IosRemoteBrowserScreen(
@@ -215,19 +238,13 @@ fun IosRemoteBrowserScreen(
         fileLayout = state.layout.layoutFor(ViewPage.Remote),
         onBack = onBack,
         onOpenFolder = onOpenFolder,
-        onPlay = { file, _, files, _ ->
+        favorites = state.collections.favoriteItems,
+        onSetFavorite = { item, favorite -> state.collections.setItem(item, favorite) },
+        onPlay = { file, url, files, _ ->
             // The queue holds the folder's other files of the same kind: videos with videos, music with music.
             val queue = files.filter { it.mediaKind == file.mediaKind && it.url != null }
             val tracks = queue.map { entry ->
-                val url = entry.url.orEmpty()
-                val track = remoteIosTrack(url, entry.name.substringBeforeLast('.', entry.name), entry.mediaKind == RemoteMediaKind.Video)
-                when {
-                    source.type == IosNetworkType.Smb || source.type == IosNetworkType.Ftp ->
-                        track.copy(lanRequest = lanRequest(source, entry.path, entry.sizeBytes))
-                    source.type == IosNetworkType.WebDav && (source.username.isNotEmpty() || source.password.isNotEmpty()) ->
-                        track.copy(headers = listOf("Authorization: " + basicAuth(source.username, source.password)))
-                    else -> track
-                }
+                iosRemoteTrack(source, entry, if (entry.path == file.path) url else entry.url.orEmpty())
             }
             state.playQueue(tracks, queue.indexOfFirst { it.path == file.path }.coerceAtLeast(0))
             onOpenPlayer()
@@ -236,6 +253,7 @@ fun IosRemoteBrowserScreen(
         formatSize = ::formatFileSize,
         formatDate = { dateFormat.stringFromDate(NSDate.dateWithTimeIntervalSince1970(it / 1000.0)) },
         initialPath = path,
+        certificateTrusted = source.trustedCertSha256.isNotEmpty(),
         onTrustCertificate = { state.network.trustCertificate(source.id, it) },
         hideNonMedia = state.network.subscriptions.hideNonMedia,
         view = state.layout.view(ViewPage.Remote),

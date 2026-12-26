@@ -35,6 +35,16 @@ import kotlin.coroutines.resume
 
 private val iosFileManager get() = platform.Foundation.NSFileManager.defaultManager
 
+/** "Name: value" lines as the plain header map iosHttp / NSMutableURLRequest take. */
+private fun iosHeaderMap(lines: List<String>): Map<String, String> {
+    val result = LinkedHashMap<String, String>()
+    for (line in lines) {
+        val at = line.indexOf(':')
+        if (at > 0) result[line.substring(0, at).trim()] = line.substring(at + 1).trim()
+    }
+    return result
+}
+
 private fun iosCachesDirectory(): String =
     platform.Foundation.NSSearchPathForDirectoriesInDomains(
         platform.Foundation.NSCachesDirectory,
@@ -75,7 +85,7 @@ object IosVideoDownloads : VideoDownloads {
         return list.firstOrNull { it.url == url }
     }
 
-    override fun start(url: String, title: String) {
+    override fun start(url: String, title: String, headers: List<String>) {
         ensureLoaded()
         val id = "v" + url.hashCode().toUInt().toString(16)
         val existing = list.firstOrNull { it.id == id }
@@ -99,9 +109,10 @@ object IosVideoDownloads : VideoDownloads {
         jobs[id] = scope.launch {
             try {
                 val saved = if (VideoDownloadNaming.isHlsUrl(url)) {
-                    runHls(id, url, name)
+                    runHls(id, url, name, headers)
                 } else {
-                    downloadDirect(id, url, name)
+                    val direct = downloadDirect(id, url, name, headers)
+                    if (direct.isHls) runHls(id, url, name, headers) else direct.path ?: error("Download failed")
                 }
                 val bytes = iosFileSize(saved)
                 update(id) {
@@ -216,51 +227,61 @@ object IosVideoDownloads : VideoDownloads {
         iosFileManager.removeItemAtPath(path, error = null)
     }
 
-    private suspend fun downloadDirect(id: String, url: String, title: String): String {
+    private class DirectDownload(val path: String?, val isHls: Boolean = false)
+
+    private suspend fun downloadDirect(id: String, url: String, title: String, headers: List<String>): DirectDownload {
         val nsUrl = iosUrl(url) ?: error("Invalid URL")
         val request = platform.Foundation.NSMutableURLRequest.requestWithURL(nsUrl)
         request.setHTTPMethod("GET")
         request.setTimeoutInterval(120.0)
+        iosHeaderMap(headers).forEach { (name, value) -> request.setValue(value, name) }
         val session = PlayerEngineBridge.trust?.session ?: platform.Foundation.NSURLSession.sharedSession
-        val saved = suspendCancellableCoroutine<String?> { continuation ->
+        val saved = suspendCancellableCoroutine<DirectDownload> { continuation ->
             val task = session.downloadTaskWithRequest(request) { location, response, error ->
                 var saved: String? = null
+                var isHls = false
                 if (error == null && location != null) {
                     val status = (response as? platform.Foundation.NSHTTPURLResponse)?.statusCode?.toInt() ?: 200
                     if (status in 200..299) {
                         val mime = response?.MIMEType
-                        val name = VideoDownloadNaming.safeName(title) + "." + VideoDownloadNaming.extensionOf(
-                            response?.URL?.absoluteString ?: url,
-                            mime,
-                        )
-                        val dest = uniquePath(downloadsDir(), name)
-                        val moved = iosFileManager.moveItemAtURL(
-                            location,
-                            toURL = NSURL.fileURLWithPath(dest),
-                            error = null,
-                        )
-                        if (moved) {
-                            saved = fileUrl(dest)
-                        } else if (iosFileManager.copyItemAtURL(
+                        // An extensionless HLS link is often served as mpegurl only in the response header.
+                        val mimeText = mime.orEmpty().lowercase()
+                        if (mimeText.contains("mpegurl") || mimeText.contains("m3u8")) {
+                            isHls = true
+                        } else {
+                            val name = VideoDownloadNaming.safeName(title) + "." + VideoDownloadNaming.extensionOf(
+                                response?.URL?.absoluteString ?: url,
+                                mime,
+                            )
+                            val dest = uniquePath(downloadsDir(), name)
+                            val moved = iosFileManager.moveItemAtURL(
                                 location,
                                 toURL = NSURL.fileURLWithPath(dest),
                                 error = null,
                             )
-                        ) {
-                            saved = fileUrl(dest)
+                            if (moved) {
+                                saved = fileUrl(dest)
+                            } else if (iosFileManager.copyItemAtURL(
+                                    location,
+                                    toURL = NSURL.fileURLWithPath(dest),
+                                    error = null,
+                                )
+                            ) {
+                                saved = fileUrl(dest)
+                            }
                         }
                     }
                 }
-                if (continuation.isActive) continuation.resume(saved)
+                if (continuation.isActive) continuation.resume(DirectDownload(saved, isHls))
             }
             continuation.invokeOnCancellation { task.cancel() }
             task.resume()
         }
-        return saved ?: error("Download failed")
+        return saved
     }
 
-    private suspend fun fetchText(url: String): String {
-        val response = iosHttp(url, timeoutSeconds = 60.0)
+    private suspend fun fetchText(url: String, headers: Map<String, String> = emptyMap()): String {
+        val response = iosHttp(url, headers = headers, timeoutSeconds = 60.0)
         if (response.status !in 200..299) error("HTTP ${response.status}")
         return response.text
     }
@@ -268,12 +289,13 @@ object IosVideoDownloads : VideoDownloads {
     private fun resolveUrl(base: String, ref: String): String =
         NSURL(string = ref, relativeToURL = NSURL.URLWithString(base))?.absoluteString ?: ref
 
-    private suspend fun runHls(id: String, url: String, title: String): String {
+    private suspend fun runHls(id: String, url: String, title: String, headers: List<String>): String {
+        val requestHeaders = iosHeaderMap(headers)
         var playlistUrl = url
-        var text = fetchText(playlistUrl)
+        var text = fetchText(playlistUrl, requestHeaders)
         HlsPlaylistParser.bestVariant(text, playlistUrl, ::resolveUrl)?.let { variant ->
             playlistUrl = variant
-            text = fetchText(playlistUrl)
+            text = fetchText(playlistUrl, requestHeaders)
         }
         val playlist = HlsPlaylistParser.parseMedia(text, playlistUrl, ::resolveUrl)
         if (playlist.live) error("Live stream")
@@ -283,7 +305,7 @@ object IosVideoDownloads : VideoDownloads {
         val handle = platform.Foundation.NSFileHandle.fileHandleForWritingAtPath(path) ?: error("Cannot write file")
         val keys = HashMap<String, NSData>()
         suspend fun fetchBytes(segmentUrl: String): NSData {
-            val response = iosHttp(segmentUrl, timeoutSeconds = 120.0, decodeText = false)
+            val response = iosHttp(segmentUrl, headers = requestHeaders, timeoutSeconds = 120.0, decodeText = false)
             val data = response.data
             if (response.status !in 200..299 || data == null) error("HTTP ${response.status}")
             return data
@@ -294,7 +316,7 @@ object IosVideoDownloads : VideoDownloads {
                 val keyUrl = segment?.keyUrl
                 if (keyUrl != null) {
                     val key = keys.getOrPut(keyUrl) {
-                        val response = iosHttp(keyUrl, timeoutSeconds = 120.0, decodeText = false)
+                        val response = iosHttp(keyUrl, headers = requestHeaders, timeoutSeconds = 120.0, decodeText = false)
                         val bytes = response.data
                         if (response.status !in 200..299 || bytes == null || bytes.length.toLong() != 16L) {
                             error("Bad HLS key")

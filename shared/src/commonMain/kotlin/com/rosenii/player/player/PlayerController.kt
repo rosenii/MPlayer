@@ -1,5 +1,6 @@
 package com.rosenii.player.player
 
+import com.rosenii.player.AppLog
 import kotlin.jvm.JvmName
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -60,6 +61,13 @@ class PlayerController(
         }
 
     private val shuffleOrder = ShuffleOrder()
+
+    /** Whether a next item can be reached in the current play mode (repeat-all and shuffle wrap at the end). */
+    val hasNext: Boolean
+        get() = currentIndex >= 0 && (
+            currentIndex < queue.lastIndex ||
+                playMode == QueueMode.RepeatAll || playMode == QueueMode.Shuffle
+            )
 
     @set:JvmName("assign_speed")
     var speed by mutableFloatStateOf(1f)
@@ -202,6 +210,9 @@ class PlayerController(
     /** Headers ("Name: value") an address needs, asked when it is opened: a lazy item's are only known by then. */
     var urlHeaders: (String) -> List<String> = { emptyList() }
 
+    /** Remembered start position of a queued item when switching to it manually or advancing (0 = start). */
+    var startPositionFor: ((PlayerItem) -> Long)? = null
+
     /** A queued song's stream address could not be fetched. */
     var onResolveFailed: ((String?) -> Unit)? = null
 
@@ -295,9 +306,12 @@ class PlayerController(
             if (status != PlayStatus.Playing) play()
         } else {
             currentIndex = index
-            loadCurrent(autoplay = true)
+            loadCurrent(autoplay = true, startMs = startMsFor(queue.getOrNull(index)))
         }
     }
+
+    private fun startMsFor(item: PlayerItem?): Long =
+        item?.let { startPositionFor?.invoke(it) }?.coerceAtLeast(0L) ?: 0L
 
     /** Puts [tracks] right after the current item, in order (or starts them when nothing is playing). */
     fun playNext(tracks: List<PlayerItem>) {
@@ -391,6 +405,7 @@ class PlayerController(
                     playWhenReady = false
                     status = PlayStatus.Failed
                     failure = PlayerError(PlayerErrorKind.Source, e.message ?: "Playback failed")
+                    AppLog.playbackError("无法解析播放地址：${track.title}", e)
                     onResolveFailed?.invoke(e.message)
                     return@launch
                 }
@@ -884,7 +899,7 @@ class PlayerController(
         val target = PlayerQueue.previousIndex(playMode, currentIndex, queue.size, shuffle)
         if (target != currentIndex && target in queue.indices) {
             currentIndex = target
-            loadCurrent(autoplay = true)
+            loadCurrent(autoplay = true, startMs = startMsFor(queue.getOrNull(target)))
         } else {
             seekToMs(0L)
         }
@@ -933,7 +948,7 @@ class PlayerController(
             return
         }
         currentIndex = target
-        loadCurrent(autoplay = true)
+        loadCurrent(autoplay = true, startMs = startMsFor(queue.getOrNull(target)))
     }
 
     private fun handleEnded() {
@@ -1084,6 +1099,11 @@ class PlayerController(
             playWhenReady = false
             status = PlayStatus.Failed
             failure = error
+            val failed = loadedTrack ?: currentTrack
+            AppLog.playback(
+                "播放失败：${failed?.title ?: "未知曲目"}",
+                "类型：${error.kind}，${error.message}" + (failed?.url?.let { "\n地址：$it" } ?: ""),
+            )
             onChange?.invoke()
             onPlaybackFailed?.invoke(loadedTrack ?: currentTrack, error)
         }
@@ -1124,7 +1144,7 @@ class PlayerController(
         if (!force && second == lastNowPlayingSecond) return
         lastNowPlayingSecond = second
         system.publishNowPlaying(
-            track.title, track.artist.orEmpty(), durationMs, positionMs,
+            track.title, track.artist.orEmpty(), track.album, durationMs, positionMs,
             if (status == PlayStatus.Playing) speed else 0f,
         )
         onChange?.invoke()

@@ -30,7 +30,7 @@ class AndroidVideoDownloads(private val context: Context) : VideoDownloads {
         return VideoDownloader.taskFor(url)?.toShared()
     }
 
-    override fun start(url: String, title: String) {
+    override fun start(url: String, title: String, headers: List<String>) {
         ensureLoaded()
         VideoDownloader.start(context, url, title)
     }

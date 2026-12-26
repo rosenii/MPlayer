@@ -4,6 +4,7 @@ package com.rosenii.player
 
 import com.rosenii.player.network.EmbyFeaturedPick
 import com.rosenii.player.network.EmbyCacheCodec
+import com.rosenii.player.network.ConfigHeaders
 import androidx.compose.runtime.Composable
 import com.rosenii.player.network.EmbyDetail
 import com.rosenii.player.network.EmbyHome
@@ -43,8 +44,13 @@ internal object IosPlayHeaders {
     }
 
     /** As [com.rosenii.player.player.PlayerItem.headers] lines. */
-    fun forUrl(url: String): List<String> =
-        urlHost(url)?.let { byHost[it] }?.map { (name, value) -> "$name: $value" }.orEmpty()
+    fun forUrl(url: String): List<String> {
+        val host = urlHost(url) ?: return emptyList()
+        val merged = LinkedHashMap<String, String>()
+        merged.putAll(ConfigHeaders.headersForHost(host))
+        byHost[host]?.let(merged::putAll)
+        return merged.map { (name, value) -> "$name: $value" }
+    }
 }
 
 /**

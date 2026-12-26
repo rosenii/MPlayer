@@ -484,3 +484,9 @@
 - 新增 `app/src/test/kotlin/com/rosenii/player/SharedCoreTest.kt`：覆盖队列规则、历史三库/收听计数、收藏歌单改名删除、控制器队列/播放模式、Emby 缓存编解码；CI Android job 运行 `:app:testDebugUnitTest`。
 - iOS：新增共享 `EmbyCacheCodec` 与 `IosBrowseDisk`，`IosBrowseCache` 的 Emby/VOD 浏览结果写入 `Caches/emby_pages` 并可在重启后读回；`IosProScreen` 改用共享微信赞赏二维码图片；CI iOS job 增加 `xcodegen` + `xcodebuild` 模拟器构建，真正编译 Swift app。
 - 验证边界：Android 编译与本地单测通过；iOS Kotlin/Swift 未在 macOS 本地编译，需 CI/真机验证。
+
+## 阶段 4 续：iOS 功能差异复核与补齐（2026-12-26）
+
+完整差异清单见 `docs/ios-android-parity.md`。本轮补齐：iOS 收藏页全部类别、远端浏览收藏与远端文件重播、首页/收藏长按管理、歌单详情导入（`PlaylistAddSheet` 移入 `commonMain`）、订阅源 AI 搜索帮助（`AiSearchHelpSheet` 移入 `commonMain`）、Emby 设为首页与多 Emby 源选择、设置里的音乐效果与默认音质、缓存清理与数量、首页搜索分区、本地歌曲行内“下一首播放”、订阅多选“全部停用”、歌单页 Discover 收藏、媒体/图片设为首页的 Pro 提示与状态、Pro 功能列表/音乐投屏门禁、iOS 视频下载请求头、iOS 播放失败调试日志。
+- 仍待处理（详见清单）：iOS 隐私空间管理简化、订阅源级全局 headers/镜像、WebDAV Digest/地址凭据/默认协议、SMB/FTP/认证图片、MusicFree 脚本缓存与 Cookie、iOS 锁屏封面/专辑、视频列表切换续播与直播重试、自动画中画/分享网址打开、本地音频音质徽标与完整歌曲信息、插件歌曲信息链接与全局音质切换、拼音索引与状态栏图标等。
+- 验证边界：Android 编译、共享源检查与 `:app:testDebugUnitTest` 通过；iOS 未在 macOS/CI 编译，真机未验证。

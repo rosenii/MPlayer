@@ -62,6 +62,8 @@
 48. `stage4-d2-player-controller-ui`：安卓播放页状态与操作迁到共享控制器。`PlayerScreen` / `PlayerContent` 增加 `PlayerController`：音乐页的播放/缓冲/进度/时长/倍速/播放模式/队列/当前曲目状态从控制器读取，播放/暂停、拖动、上一首/下一首、队列点击/移动/删除、倍速、播放模式、睡眠定时、投屏控制、收藏/下载/歌词/评论/画质菜单等操作直接作用于控制器；`readQueue(PlayerController)` 生成队列条目，`MusicPlayerScreen` 仍由共享组件渲染。视频页保持共享 `SharedVideoPlayerPage` 直读控制器，Media3 `Player`（会话 `ControllerPlayer`）只用于 Media3 Surface、轨道选择和流媒体信息/命令桥；Android 编译通过；真机未验证。
 49. `followup-cleanup-tests-ios`：收尾清理、测试与 iOS 补齐。Android `PlayerScreen` 删除旧视频回退布局，删除仅剩回退用途的 `SleepTimer.kt`、`readQueue(Player)` 旧重载与 MediaSession 自定义命令/`onAddMediaItems` 兼容回调；`Media3Commands` 改为直接调用 `AndroidPlayback.commands` 的顶层函数，`CastSheet` 改用控制器；`AndroidVideoPlayerScreen` 的视频轨/比例/听视频状态改读控制器，Media3 `Player` 仅保留 Surface 与轨道选择桥。新增 `app/src/test` 共享核心单测（队列规则、历史三库/收听、收藏歌单、控制器队列与模式、Emby 缓存编解码），CI 增加 `:app:testDebugUnitTest`。iOS：`EmbyCacheCodec` + `IosBrowseDisk` 把 Emby/VOD 浏览缓存落到 Caches 磁盘；`IosProScreen` 使用共享微信赞赏二维码资源（`wechat_reward_qr.png`）；CI 增加 `xcodegen` + `xcodebuild` 构建 iOS app。Android 编译/单测通过；iOS 未在 macOS 编译，真机未验证。
 
+50. `ios-parity-audit`：iOS 功能差异复核与补齐，清单见 `docs/ios-android-parity.md`。补齐 iOS 收藏页全部类别（文件夹、Discover、VOD 站点/标题、IPTV、远端目录/文件）、远端浏览收藏、收藏/首页长按管理、歌单详情导入（`PlaylistAddSheet` 移入 `commonMain`）、订阅源 AI 搜索帮助（`AiSearchHelpSheet` 移入 `commonMain`）、Emby 设为首页及多 Emby 源选择、iOS 设置里的音乐效果与默认音质、缓存清理、首页搜索分区、本地歌曲行内“下一首播放”等。Android 编译通过；iOS 未在 macOS 编译，真机未验证。
+
 说明：
 
 - `jvmCommon` 目前只是 `androidMain` 的附加源码目录，**iOS 用不了**；以后 Windows 目标可以复用。iOS 要共用网络实现，还需把 OkHttp 改为接口注入并移到 `commonMain`。

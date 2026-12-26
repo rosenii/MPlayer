@@ -396,6 +396,7 @@ internal fun IosEmbyPage(
     navigation: IosBrowseNavigation,
     embedded: Boolean = false,
     bottomPadding: Dp = 0.dp,
+    appHome: AppHomeAction? = null,
 ) {
     val provider = remember(source) { embyBackend(source) }
     val host = remember(state) { IosBrowseHost(state) }
@@ -496,5 +497,6 @@ internal fun IosEmbyPage(
         onToggleFavorite = { state.collections.setItem(it, !state.collections.isFavoriteKey(it.key)) },
         embedded = embedded,
         bottomPadding = bottomPadding,
+        appHome = appHome,
     )
 }

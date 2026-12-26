@@ -24,6 +24,8 @@ import com.rosenii.player.ui.pages.PlaylistsScreen
 import com.rosenii.player.ui.pages.PlaylistImportFailure
 import com.rosenii.player.ui.pages.PlaylistImportResult
 import com.rosenii.player.ui.pages.PlaylistDetailScreen
+import com.rosenii.player.ui.PlaylistAddSheet
+import com.rosenii.player.network.AudioSources
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.MediaManageDialog
 import com.rosenii.player.ui.PlaylistPickSheet
@@ -35,17 +37,17 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.blur.Backdrop
 
-/** The shared favorites page, fed with the local files and the Emby titles. */
+/** The shared favorites page, fed with every favorite kind the app stores. */
 @Composable
 fun IosFavoritesScreen(
     state: IosAppState,
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
-    onOpenEmby: (sourceId: Long, itemId: String) -> Unit,
-    onOpenVod: (site: String, itemId: String) -> Unit,
+    onOpenFavorite: (FavoriteItem) -> Unit,
 ) {
     val byPath = state.library.associateBy { it.uri }
     val favorites = state.sharedFavorites().filter { it.kind != FavoriteKind.LocalMedia || it.target in byPath }
+    val proLocked = stringResource(Res.string.pro_locked_toast)
 
     // As on Android: a video brings the other videos of its folder, a song of the Music tab the favorites' queue.
     fun play(start: FavoriteItem, queue: List<FavoriteItem> = emptyList()) {
@@ -76,27 +78,29 @@ fun IosFavoritesScreen(
         fileLayout = state.layout.layoutFor(ViewPage.Home),
         privateKeys = emptySet(),
         onBack = onBack,
-        onOpenFavorite = { item ->
-            if (item.kind == FavoriteKind.EmbyTitle) {
-                onOpenEmby(item.sourceId, item.target)
-            } else if (item.kind == FavoriteKind.VodTitle) {
-                onOpenVod(item.siteKey, item.target)
-            } else {
-                play(item)
-            }
-        },
+        onOpenFavorite = onOpenFavorite,
         onPlayMusicQueue = { queue, start -> play(start, queue) },
         onSetFavorite = { item, favorite ->
-            if (item.kind != FavoriteKind.LocalMedia) {
-                state.collections.setItem(item, favorite)
-            } else {
+            if (item.kind == FavoriteKind.LocalMedia) {
                 byPath[item.target]?.let {
                     if (state.collections.isFavorite(it.fileName) != favorite) state.toggleFavorite(it)
                 }
+            } else {
+                state.collections.setItem(item, favorite)
             }
         },
-        showFolders = false,
-        showMusicSubTabs = false,
+        onSetPrivate = { item, hide ->
+            if (hide) {
+                if (!state.proUnlocked) {
+                    state.toast = IosToast(proLocked)
+                } else if (item.kind == FavoriteKind.LocalFolder) {
+                    state.hideFolder(item.target)
+                } else if (item.kind == FavoriteKind.LocalMedia) {
+                    byPath[item.target]?.let(state::hideMedia)
+                }
+            }
+        },
+        canSetPrivate = { it.kind == FavoriteKind.LocalMedia || it.kind == FavoriteKind.LocalFolder },
     )
 }
 
@@ -192,6 +196,7 @@ fun IosPlaylistsScreen(
     state: IosAppState,
     onBack: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
+    onOpenFavoriteSheet: (FavoriteItem) -> Unit = {},
 ) {
     val byName = state.library.associateBy { it.fileName }
     // For display only: covers need the path, search needs the tags; deleted files are not shown.
@@ -251,10 +256,12 @@ fun IosPlaylistsScreen(
         },
         onRename = state.collections::renamePlaylist,
         onDelete = state.collections::deletePlaylist,
+        favoriteSheets = state.sharedFavorites().filter { it.kind == FavoriteKind.DiscoverSheet },
+        onOpenFavoriteSheet = onOpenFavoriteSheet,
     )
 }
 
-/** The shared playlist page over the local files; iOS has no 导入 sheet yet. */
+/** The shared playlist page over the local files, with the same 导入 sheet as Android. */
 @Composable
 fun IosPlaylistDetailScreen(
     state: IosAppState,
@@ -323,7 +330,34 @@ fun IosPlaylistDetailScreen(
                 state.collections.removePlaylistSong(playlistId, key)
             }
         },
-        importSheet = null,
+        importSheet = { show, sheetBackdrop, dismiss ->
+            val displayedSongs = playlist?.songs.orEmpty()
+            PlaylistAddSheet(
+                show = show,
+                onDismiss = dismiss,
+                backdrop = sheetBackdrop,
+                library = state.toSharedLibrary(),
+                favorites = state.sharedFavorites(),
+                sources = AudioSources.list(state.network.subscriptions.entries),
+                existingKeys = displayedSongs.mapTo(HashSet()) { it.key },
+                onAdd = { picked ->
+                    dismiss()
+                    val mapped = picked.map { item ->
+                        if (item.kind == FavoriteKind.LocalMedia) {
+                            val media = byPath[item.target] ?: state.library.firstOrNull { it.uri == item.target }
+                            item.copy(target = media?.fileName ?: item.target, name = media?.title ?: item.name)
+                        } else {
+                            item
+                        }
+                    }
+                    val stored = state.collections.sharedPlaylists.firstOrNull { it.id == playlistId }?.songs.orEmpty()
+                    val known = stored.mapTo(HashSet()) { it.key }
+                    val fresh = mapped.count { known.add(it.key) }
+                    state.collections.addSongsToPlaylist(playlistId, mapped)
+                    state.toast = IosToast(getString(Res.string.playlists_add_done, fresh))
+                },
+            )
+        },
         bottomBar = { backdrop, search ->
             IosPlayerFloatingBar(
                 state = state,

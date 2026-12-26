@@ -8,7 +8,9 @@ import com.rosenii.player.R
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.Playlist
+import com.rosenii.player.network.AudioSources
 import com.rosenii.player.network.MusicPluginEngine
+import com.rosenii.player.network.SubscriptionStore
 import com.rosenii.player.ui.DiscoverBarSearch
 import com.rosenii.player.ui.DiscoverFloatingBar
 import com.rosenii.player.ui.PlaylistAddSheet
@@ -48,6 +50,7 @@ fun AndroidPlaylistDetail(
                 backdrop = backdrop,
                 library = library,
                 favorites = favorites,
+                sources = AudioSources.list(SubscriptionStore(context).load()),
                 existingKeys = songs.mapTo(HashSet()) { it.key },
                 onAdd = { picked ->
                     onDismiss()

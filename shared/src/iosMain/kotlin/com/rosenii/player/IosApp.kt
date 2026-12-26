@@ -61,7 +61,9 @@ import com.rosenii.player.library.pickSubscriptionFile
 import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.ui.pages.toDiscoverFavorite
+import com.rosenii.player.ui.pages.toPluginSheet
 import com.rosenii.player.ui.pages.DiscoverListScreen
+import com.rosenii.player.ui.pages.AppHomeAction
 import com.rosenii.player.ui.pages.ArtistDirectoryScreen
 import com.rosenii.player.ui.pages.DiscoverCache
 import com.rosenii.player.ui.pages.DiscoverScreen
@@ -69,6 +71,7 @@ import com.rosenii.player.ui.LocalMusicNetworkSearch
 import com.rosenii.player.ui.MusicNetworkSearch
 import com.rosenii.player.network.MusicCatalog
 import com.rosenii.player.network.PluginSheet
+import com.rosenii.player.network.LiveSession
 import com.rosenii.player.ui.pages.VodShelfPopups
 import com.rosenii.player.ui.pages.vodShelfItem
 import com.rosenii.player.ui.pages.VodShelfKind
@@ -80,6 +83,7 @@ import com.rosenii.player.ui.DiscoverBarHost
 import com.rosenii.player.network.VodLabels
 import com.rosenii.player.network.VodProvider
 import com.rosenii.player.network.AudioSources
+import com.rosenii.player.network.musicAudioSourceOf
 import com.rosenii.player.network.VodLive
 import com.rosenii.player.network.VodSite
 import com.rosenii.player.network.VodSiteStatus
@@ -87,6 +91,7 @@ import com.rosenii.player.network.toggleId
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.HomeSwitcherSheet
+import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.AppGlass
 import com.rosenii.player.ui.AppFloatingBar
 import com.rosenii.player.ui.FloatingBarState
@@ -96,6 +101,7 @@ import com.rosenii.player.ui.LayoutSettings
 import com.rosenii.player.ui.LocalMediaArtworkLoader
 import com.rosenii.player.ui.LocalMediaImageLoader
 import com.rosenii.player.ui.LocalMusicCache
+import com.rosenii.player.ui.LocalPlayNext
 import com.rosenii.player.ui.LocalScrubThumbnailSource
 import com.rosenii.player.ui.LocalRemoteImageLoader
 import com.rosenii.player.ui.LocalVideoDownloads
@@ -132,6 +138,7 @@ import com.rosenii.player.ui.pages.NetworkKey
 import com.rosenii.player.ui.pages.CommonAboutLibs
 import com.rosenii.player.ui.pages.BrowsePage
 import com.rosenii.player.ui.pages.HomePage
+import com.rosenii.player.ui.pages.HomeSearchResults
 import com.rosenii.player.ui.pages.LibraryScreenCore
 import com.rosenii.player.ui.pages.LibraryMusicHost
 import com.rosenii.player.ui.pages.MusicSiteBindSheet
@@ -142,9 +149,12 @@ import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.parseDependencyVersions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.getString
 import platform.Foundation.NSBundle
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
@@ -254,6 +264,52 @@ fun IosApp() {
     }
 
     EmbyProgressReporter(state)
+    // A live stream that drops or ends is reconnected a few times, cycling the channel's other sources (as on Android).
+    LaunchedEffect(state.playback) {
+        val jobScope = this
+        var attempts = 0
+        var channelKey = -1
+        var retryJob: Job? = null
+        fun retry() {
+            val session = state.playback.currentTrack?.live ?: return
+            val channel = session.channel ?: return
+            if (session.index != channelKey) {
+                channelKey = session.index
+                attempts = 0
+            }
+            if (retryJob?.isActive == true || attempts >= 6) return
+            attempts++
+            val round = attempts
+            retryJob = jobScope.launch {
+                delay(minOf(2_000L * round, 8_000L))
+                val now = state.playback.currentTrack?.live ?: return@launch
+                if (now.index != session.index) return@launch
+                val next = if (channel.urls.size > 1) (now.sourceIndex + 1) % channel.urls.size else now.sourceIndex
+                val url = channel.urls.getOrNull(next) ?: return@launch
+                state.toast = IosToast(getString(Res.string.live_retrying, round, 6))
+                val updated = now.copy(sourceIndex = next)
+                val track = state.playback.currentTrack?.copy(url = url, id = url, live = updated) ?: return@launch
+                state.playback.playMode = com.rosenii.player.player.QueueMode.Sequential
+                state.playback.playTrack(track, 0L)
+            }
+        }
+        try {
+            while (isActive) {
+                delay(500L)
+                if (state.playback.currentTrack?.live == null) {
+                    attempts = 0
+                    continue
+                }
+                when (state.playback.status) {
+                    PlayStatus.Playing -> attempts = 0
+                    PlayStatus.Failed, PlayStatus.Ended -> retry()
+                    else -> Unit
+                }
+            }
+        } finally {
+            retryJob?.cancel()
+        }
+    }
 
     // Video stops in background unless the user enabled background playback; coming back re-scans Files imports.
     DisposableEffect(playback) {
@@ -277,6 +333,10 @@ fun IosApp() {
             center.removeObserver(background)
             center.removeObserver(active)
         }
+    }
+    // "Listen only" belongs to one video on Android; a new queue item returns to the picture.
+    LaunchedEffect(playback.currentTrack?.id) {
+        if (state.audioOnly) state.audioOnly = false
     }
 
     val backStack = routes.backStack
@@ -352,6 +412,9 @@ fun IosApp() {
         LocalDiscoverBarHost provides discoverBarHost,
         LocalRemoteImageLoader provides IosRemoteImageLoader,
         LocalFavoriteArtwork provides IosFavoriteArtwork,
+        LocalPlayNext provides { entry ->
+            state.playback.playNext(listOf(entry.toIosTrack()))
+        },
         LocalProUnlocked provides state.proUnlocked,
     ) {
     MiuixTheme(controller = controller) {
@@ -383,6 +446,138 @@ fun IosApp() {
         )
         val openFailed = stringResource(Res.string.remote_play_failed)
         val discoverFailed = stringResource(Res.string.discover_failed)
+        val discoverAlbumMissing = stringResource(Res.string.discover_album_missing)
+        val sourceMissing = stringResource(Res.string.favorite_source_missing)
+        val proLocked = stringResource(Res.string.pro_locked_toast)
+        val homeSetToast = stringResource(Res.string.home_page_set_toast)
+        val homeUnsetToast = stringResource(Res.string.home_page_unset_toast)
+        val favoriteScope = rememberCoroutineScope()
+        // The same destinations as Android's openFavorite: local files/folders, Emby/VOD titles, sites,
+        // IPTV lists, Discover pages, music-source songs and remote files all go through this one place.
+        fun openFavorite(item: FavoriteItem) {
+            when (item.kind) {
+                FavoriteKind.LocalMedia -> {
+                    val media = state.library.firstOrNull { it.uri == item.target }
+                    if (media != null) {
+                        state.open(media)
+                        openRoute(Route.Player)
+                    } else {
+                        state.toast = IosToast(sourceMissing)
+                    }
+                }
+                FavoriteKind.LocalFolder -> openRoute(Route.Library(LibraryKind.Folders, item.target))
+                FavoriteKind.NetworkSong -> if (!state.proUnlocked) {
+                    state.toast = IosToast(proLocked)
+                } else {
+                    val track = state.networkFavoriteTrack(item)
+                    if (track != null) {
+                        state.playQueue(listOf(track), 0)
+                        openRoute(Route.Player)
+                    } else {
+                        state.toast = IosToast(sourceMissing)
+                    }
+                }
+                FavoriteKind.DiscoverSheet, FavoriteKind.DiscoverArtist -> if (!state.proUnlocked) {
+                    state.toast = IosToast(proLocked)
+                } else {
+                    val source = AudioSources.list(state.network.subscriptions.entries)
+                        .firstOrNull { it.key == item.siteKey }
+                    if (source == null) {
+                        state.toast = IosToast(sourceMissing)
+                    } else {
+                        val sheet = item.toPluginSheet(source)
+                        DiscoverCache.open(sheet)
+                        openRoute(Route.DiscoverList(source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum))
+                    }
+                }
+                FavoriteKind.VodSite -> if (!state.proUnlocked) {
+                    state.toast = IosToast(proLocked)
+                } else if (VodAggregate.sites(state.network.subscriptions.entries).none { it.name == item.target }) {
+                    state.toast = IosToast(sourceMissing)
+                } else {
+                    openRoute(Route.Vod(item.target, ""))
+                }
+                FavoriteKind.VodLive -> if (!state.proUnlocked) {
+                    state.toast = IosToast(proLocked)
+                } else {
+                    val entry = VodAggregate.lives(state.network.subscriptions.entries)
+                        .firstOrNull { it.live.url == item.target && it.name == item.name }
+                    if (entry == null) {
+                        state.toast = IosToast(sourceMissing)
+                    } else {
+                        openRoute(Route.Iptv("${entry.name}|${entry.live.url}", ""))
+                    }
+                }
+                FavoriteKind.VodTitle -> if (!state.proUnlocked) {
+                    state.toast = IosToast(proLocked)
+                } else if (VodAggregate.sites(state.network.subscriptions.entries).none { it.name == item.siteKey }) {
+                    state.toast = IosToast(sourceMissing)
+                } else {
+                    openRoute(Route.Vod(item.siteKey, item.target))
+                }
+                FavoriteKind.EmbyTitle -> {
+                    val source = state.network.sources.firstOrNull {
+                        it.id == item.sourceId && it.type == IosNetworkType.Emby
+                    }
+                    if (source == null) {
+                        state.toast = IosToast(sourceMissing)
+                    } else {
+                        openRoute(Route.EmbyDetail(item.sourceId, item.target))
+                    }
+                }
+                FavoriteKind.RemoteFolder -> {
+                    val source = state.network.sources.firstOrNull { it.id == item.sourceId }
+                    if (source == null) {
+                        state.toast = IosToast(sourceMissing)
+                    } else {
+                        openRoute(Route.Remote(source.id, item.target))
+                    }
+                }
+                FavoriteKind.RemoteFile -> {
+                    val source = state.network.sources.firstOrNull { it.id == item.sourceId }
+                    if (source == null) {
+                        state.toast = IosToast(sourceMissing)
+                    } else {
+                        favoriteScope.launch {
+                            val track = try {
+                                iosRemoteFavoriteTrack(source, item)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (track != null) {
+                                state.playQueue(listOf(track), 0)
+                                openRoute(Route.Player)
+                            } else {
+                                state.toast = IosToast(openFailed)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 设为应用首页 from an Emby source's home page: only one Emby source is the Home at a time.
+        fun toggleEmbyHome(sourceId: Long) {
+            if (state.activeHome == LibraryKind.Emby && state.homeEmbySource != sourceId) {
+                state.updateHomeEmbySource(sourceId)
+                state.toast = IosToast(homeSetToast)
+            } else if (!state.proUnlocked && state.activeHome != LibraryKind.Emby) {
+                state.toast = IosToast(proLocked)
+            } else {
+                if (state.activeHome != LibraryKind.Emby) state.updateHomeEmbySource(sourceId)
+                state.toggleHomePage(LibraryKind.Emby)
+                state.toast = IosToast(if (state.activeHome == LibraryKind.Emby) homeSetToast else homeUnsetToast)
+            }
+        }
+        fun toggleHome(kind: LibraryKind) {
+            if (!state.proUnlocked && state.activeHome != kind) {
+                state.toast = IosToast(proLocked)
+            } else {
+                state.toggleHomePage(kind)
+                state.toast = IosToast(if (state.activeHome == kind) homeSetToast else homeUnsetToast)
+            }
+        }
         val external = IosExternalOpen.pending
         LaunchedEffect(external) {
             val request = external ?: return@LaunchedEffect
@@ -495,9 +690,23 @@ fun IosApp() {
                             onOpenPlayer = { openRoute(Route.Player) },
                             aggregateHome = { bottomPadding -> IosAggregateHome(state, browseNavigation, bottomPadding) },
                             embyHome = { bottomPadding ->
-                                val source = state.network.sources.firstOrNull { it.type == IosNetworkType.Emby }
+                                val embySources = state.network.sources.filter { it.type == IosNetworkType.Emby }
+                                val source = embySources.firstOrNull { it.id == state.homeEmbySource }
+                                    ?: embySources.firstOrNull()
                                 if (source != null) {
-                                    IosEmbyPage(state, source, "", browseNavigation, embedded = true, bottomPadding = bottomPadding)
+                                    IosEmbyPage(
+                                        state,
+                                        source,
+                                        "",
+                                        browseNavigation,
+                                        embedded = true,
+                                        bottomPadding = bottomPadding,
+                                        appHome = AppHomeAction(
+                                            isAppHome = state.activeHome == LibraryKind.Emby &&
+                                                state.homeEmbySource == source.id,
+                                            onToggle = { toggleEmbyHome(source.id) },
+                                        ),
+                                    )
                                 } else {
                                     Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
                                         Text(
@@ -509,6 +718,7 @@ fun IosApp() {
                             },
                             onOpenVodTitle = { site, itemId -> openRoute(Route.Vod(site, itemId)) },
                             onOpenEmbyTitle = { sourceId, itemId -> openRoute(Route.EmbyDetail(sourceId, itemId)) },
+                            onOpenFavorite = { openFavorite(it) },
                             onOpenFavorites = { openRoute(Route.Favorites(0)) },
                             onOpenHistory = { openRoute(Route.ListenHistory(0)) },
                             onOpenPlaylists = { openRoute(Route.Playlists) },
@@ -605,6 +815,35 @@ fun IosApp() {
                                         openRoute(route)
                                     }
                                 },
+                                onOpenAlbum = { album, artist ->
+                                    val siteKey = state.playback.currentTrack?.pluginSiteKey
+                                    val source = siteKey?.let {
+                                        musicAudioSourceOf(it, AudioSources.list(state.network.subscriptions.entries))
+                                    }
+                                    if (source == null) {
+                                        state.toast = IosToast(discoverFailed)
+                                    } else {
+                                        favoriteScope.launch {
+                                            val sheet = try {
+                                                MusicCatalog.albumSheet(source, album, artist)
+                                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                null
+                                            }
+                                            if (sheet == null) {
+                                                state.toast = IosToast(discoverAlbumMissing)
+                                            } else {
+                                                DiscoverCache.open(sheet)
+                                                openRoute(
+                                                    Route.DiscoverList(
+                                                        source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
                             )
                         }
                     }
@@ -635,7 +874,7 @@ fun IosApp() {
                             onOpenPlaylists = { openRoute(Route.Playlists) },
                             onOpenDiscover = { openRoute(Route.Discover) },
                             onToggleHome = if (route.folderPath == null && route.kind in IosSettingsCapabilities.homeKinds) {
-                                { if (state.proUnlocked) state.toggleHomePage(route.kind) }
+                                { toggleHome(route.kind) }
                             } else {
                                 null
                             },
@@ -713,8 +952,7 @@ fun IosApp() {
                             state = state,
                             onBack = popRoute,
                             onOpenPlayer = { openRoute(Route.Player) },
-                            onOpenEmby = { sourceId, itemId -> openRoute(Route.EmbyDetail(sourceId, itemId)) },
-                            onOpenVod = { site, itemId -> openRoute(Route.Vod(site, itemId)) },
+                            onOpenFavorite = { openFavorite(it) },
                         )
                     }
                     entry<Route.ListenHistory>(transition = NavTransitions.Expansion) {
@@ -790,7 +1028,36 @@ fun IosApp() {
                                     { item -> state.collections.setItem(item, !state.collections.isFavoriteKey(item.key)) },
                                     { site, path -> openRoute(Route.Vod(site.name, path)) },
                                     { entry, path -> openRoute(Route.Iptv("${entry.name}|${entry.live.url}", path)) },
-                                    { _, _, _ -> },
+                                    { listEntry, provider, itemId ->
+                                        if (!state.proUnlocked) {
+                                            state.toast = IosToast(proLocked)
+                                        } else {
+                                            favoriteScope.launch {
+                                                val channels = try {
+                                                    provider.channels()
+                                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                                    throw e
+                                                } catch (_: Exception) {
+                                                    emptyList()
+                                                }
+                                                val index = itemId.removePrefix("ch:").toIntOrNull() ?: -1
+                                                if (index !in channels.indices || channels[index].urls.none { it.isNotBlank() }) {
+                                                    state.toast = IosToast(openFailed)
+                                                } else {
+                                                    val session = LiveSession(listEntry.name, channels, index)
+                                                    val tracks = channels.mapIndexedNotNull { i, channel ->
+                                                        channel.urls.firstOrNull { it.isNotBlank() }?.let { url ->
+                                                            remoteIosTrack(url, channel.name, isVideo = true)
+                                                                .copy(live = session.copy(index = i, sourceIndex = 0))
+                                                        }
+                                                    }
+                                                    val start = tracks.indexOfFirst { it.live?.index == index }.coerceAtLeast(0)
+                                                    state.playQueue(tracks, start)
+                                                    openRoute(Route.Player)
+                                                }
+                                            }
+                                        }
+                                    },
                                     playShelfAudio,
                                     openList,
                                 )
@@ -842,6 +1109,7 @@ fun IosApp() {
                             state = state,
                             onBack = popRoute,
                             onOpenPlaylist = { openRoute(Route.PlaylistDetail(it)) },
+                            onOpenFavoriteSheet = { openFavorite(it) },
                         )
                     }
                     entry<Route.PlaylistDetail>(transition = NavTransitions.Expansion) { route ->
@@ -877,7 +1145,21 @@ fun IosApp() {
                                     onViewImages = openImageViewer,
                                 )
                             } else {
-                                IosEmbyPage(state, source, route.path, browseNavigation)
+                                IosEmbyPage(
+                                    state,
+                                    source,
+                                    route.path,
+                                    browseNavigation,
+                                    appHome = if (route.path.isBlank()) {
+                                        AppHomeAction(
+                                            isAppHome = state.activeHome == LibraryKind.Emby &&
+                                                state.homeEmbySource == source.id,
+                                            onToggle = { toggleEmbyHome(source.id) },
+                                        )
+                                    } else {
+                                        null
+                                    },
+                                )
                             }
                         }
                     }
@@ -931,6 +1213,7 @@ private fun IosMainShell(
     onOpenRemote: (IosNetworkSource) -> Unit,
     onOpenVodSite: (VodSite) -> Unit,
     onOpenLive: (VodLive) -> Unit,
+    onOpenFavorite: (FavoriteItem) -> Unit,
     onMore: (MediaEntry) -> Unit,
     aggregateHome: @Composable (bottomPadding: Dp) -> Unit,
     embyHome: @Composable (bottomPadding: Dp) -> Unit,
@@ -941,6 +1224,10 @@ private fun IosMainShell(
     var showImport by remember { mutableStateOf(false) }
     var showSort by remember { mutableStateOf(false) }
     var showHomeSwitcher by remember { mutableStateOf(false) }
+    var showAiSearchHelp by remember { mutableStateOf(false) }
+    var managingFavorite by remember { mutableStateOf<FavoriteItem?>(null) }
+    val aiSearchCopied = stringResource(Res.string.ai_search_copied)
+    val proLocked = stringResource(Res.string.pro_locked_toast)
     val search = rememberShellSearchState()
     val searchList = rememberLazyListState()
     LaunchedEffect(search.expanded, search.target) {
@@ -1074,6 +1361,7 @@ private fun IosMainShell(
                         moreAnchor = networkState.moreAnchor,
                         onMore = { networkState.showMoreMenu = true },
                     ),
+                    onNetworkHelp = { showAiSearchHelp = true },
                     bottomContent = {
                         if (destination == Destination.Network) {
                             com.rosenii.player.ui.pages.NetworkTabs(
@@ -1168,7 +1456,7 @@ private fun IosMainShell(
                                             onOpenPlaylists = onOpenPlaylists,
                                             onOpenDiscover = onOpenDiscover,
                                             onToggleHome = {
-                                                if (proUnlocked) state.toggleHomePage(homeKind)
+                                                toggleHome(homeKind)
                                             },
                                         )
                                     }
@@ -1202,24 +1490,8 @@ private fun IosMainShell(
                                     }
                                 },
                                 favorites = homeFavorites,
-                                onOpenFavorite = { favorite ->
-                                    if (favorite.kind == FavoriteKind.VodTitle) {
-                                        onOpenVodTitle(favorite.siteKey, favorite.target)
-                                    } else if (favorite.kind == FavoriteKind.EmbyTitle) {
-                                        onOpenEmbyTitle(favorite.sourceId, favorite.target)
-                                    } else if (favorite.kind == FavoriteKind.NetworkSong) {
-                                        state.networkFavoriteTrack(favorite)?.let { track ->
-                                            state.playQueue(listOf(track), 0)
-                                            onOpenPlayer()
-                                        }
-                                    } else state.library.firstOrNull { it.uri == favorite.target }?.let { media ->
-                                        state.open(media)
-                                        onOpenPlayer()
-                                    } ?: if (favorite.isFolder) onOpenLibrary(LibraryKind.Folders) else Unit
-                                },
-                                onManageFavorite = { favorite ->
-                                    state.library.firstOrNull { it.uri == favorite.target }?.let(onMore)
-                                },
+                                onOpenFavorite = onOpenFavorite,
+                                onManageFavorite = { managingFavorite = it },
                                 onOpenAllFavorites = onOpenFavorites,
                                 onOpenPlayHistory = onOpenHistory,
                                 onPullDown = if (state.layout.homePullPrivate && proUnlocked) onOpenPrivate else null,
@@ -1302,6 +1574,57 @@ private fun IosMainShell(
             onDismiss = { showImport = false },
             onFiles = { pickMediaFiles { state.reloadLibrary() } },
             onPhotos = { pickPhotoVideos { state.reloadLibrary() } },
+        )
+
+        AiSearchHelpSheet(
+            show = showAiSearchHelp,
+            onDismiss = { showAiSearchHelp = false },
+            backdrop = backdrop,
+            onCopy = { prompt ->
+                platform.UIKit.UIPasteboard.generalPasteboard.string = prompt
+                state.toast = IosToast(aiSearchCopied)
+            },
+        )
+
+        val managedFavorite = managingFavorite
+        ManageDialog(
+            show = managedFavorite != null,
+            onDismissRequest = { managingFavorite = null },
+            backdrop = backdrop,
+            name = managedFavorite?.name,
+            favorite = managedFavorite != null &&
+                state.sharedFavorites().any { it.key == managedFavorite.key },
+            onFavoriteChange = { checked ->
+                if (managedFavorite != null) {
+                    if (managedFavorite.kind == FavoriteKind.LocalMedia) {
+                        state.library.firstOrNull { it.uri == managedFavorite.target }?.let { media ->
+                            if (state.collections.isFavorite(media.fileName) != checked) state.toggleFavorite(media)
+                        }
+                    } else {
+                        state.collections.setItem(managedFavorite, checked)
+                    }
+                }
+            },
+            privateSpace = false,
+            onPrivateChange = if (managedFavorite?.kind == FavoriteKind.LocalMedia ||
+                managedFavorite?.kind == FavoriteKind.LocalFolder
+            ) {
+                { checked ->
+                    val item = managedFavorite
+                    if (checked && item != null) {
+                        if (!state.proUnlocked) {
+                            state.toast = IosToast(proLocked)
+                        } else if (item.kind == FavoriteKind.LocalFolder) {
+                            state.hideFolder(item.target)
+                        } else {
+                            state.library.firstOrNull { it.uri == item.target }?.let(state::hideMedia)
+                        }
+                        managingFavorite = null
+                    }
+                }
+            } else {
+                null
+            },
         )
 
         if (sortPage != null) {
@@ -1401,6 +1724,44 @@ private fun IosMainShell(
                         focusManager.clearFocus()
                         keyboardController?.hide()
                         onOpenPlayer()
+                    },
+                )
+                return@ShellSearchOverlay
+            }
+            if (search.target == Destination.Home && search.kind == null) {
+                HomeSearchResults(
+                    query = query,
+                    state = searchList,
+                    layout = homeLayout,
+                    library = homeLibrary,
+                    recent = homeRecent,
+                    favorites = homeFavorites,
+                    hasMediaPermission = true,
+                    onPlayRecent = { recent ->
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        state.library.firstOrNull { it.uri == recent.uri }?.let { media ->
+                            state.open(media, explicitStartMs = recent.positionMs)
+                            onOpenPlayer()
+                        }
+                    },
+                    onRemoveRecent = { recent ->
+                        state.library.firstOrNull { it.uri == recent.uri }?.let { media ->
+                            state.history.removeLocal(media.fileName)
+                        }
+                    },
+                    onOpenFavorite = { favorite ->
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        onOpenFavorite(favorite)
+                    },
+                    onPlayMedia = { entry ->
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        state.library.firstOrNull { it.uri == entry.uri }?.let { media ->
+                            state.open(media)
+                            onOpenPlayer()
+                        }
                     },
                 )
                 return@ShellSearchOverlay
@@ -1582,10 +1943,11 @@ private fun IosLibraryContent(
         onOpenDiscover = onOpenDiscover,
         embedded = embedded,
         bottomPadding = bottomPadding,
-        isHomePage = kind in state.homePages.pages,
+        isHomePage = state.activeHome == kind,
         onToggleHomePage = onToggleHome,
         showSearchButton = showSearchButton,
         onOpenSearch = onOpenSearch,
+        onProLocked = { state.toast = IosToast(proLocked) },
         musicHost = musicHost,
         overlays = { overlayBackdrop ->
             if (kind == LibraryKind.Music) {

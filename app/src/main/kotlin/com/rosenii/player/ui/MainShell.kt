@@ -491,6 +491,16 @@ fun MainShell(
             show = showAiSearchHelp,
             onDismiss = { showAiSearchHelp = false },
             backdrop = backdrop,
+            onCopy = { prompt ->
+                val clipboard = shellContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as? android.content.ClipboardManager
+                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("MPlayer", prompt))
+                android.widget.Toast.makeText(
+                    shellContext,
+                    shellContext.getString(R.string.ai_search_copied),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            },
         )
 
         HomeSwitcherSheet(

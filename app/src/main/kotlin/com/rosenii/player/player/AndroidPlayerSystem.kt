@@ -8,6 +8,6 @@ package com.rosenii.player.player
 class AndroidPlayerSystem : PlayerSystem {
     override fun activateSession() = Unit
     override fun reactivateSession() = Unit
-    override fun publishNowPlaying(title: String, artist: String, durationMs: Long, positionMs: Long, rate: Float) = Unit
+    override fun publishNowPlaying(title: String, artist: String, album: String?, durationMs: Long, positionMs: Long, rate: Float) = Unit
     override fun clearNowPlaying() = Unit
 }

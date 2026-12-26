@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -52,6 +55,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.coroutines.launch
 
 /**
  * iOS settings: the same shared settings page as Android, with M Pro, video/music playback, advanced,
@@ -79,10 +83,21 @@ fun IosSettingsPage(
     var showSubtitleStyle by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<IosSettingsNotice?>(null) }
+    val settingsScope = rememberCoroutineScope()
+    var cacheSongs by remember { mutableStateOf<Int?>(null) }
+    var cacheRevision by remember { mutableIntStateOf(0) }
+    LaunchedEffect(state.misc.netMusicCacheMb, cacheRevision) {
+        cacheSongs = if (state.misc.netMusicCacheMb > 0) {
+            runCatching { IosMusicCache.songCount() }.getOrNull()
+        } else {
+            null
+        }
+    }
     val gestureTitle = stringResource(Res.string.gesture_title)
     val subtitleTitle = stringResource(Res.string.subtitle_style)
     val proTitle = stringResource(Res.string.pro_title)
     val proLocked = stringResource(Res.string.pro_locked_toast)
+    val noEmbySource = stringResource(Res.string.settings_custom_home_no_emby)
 
     val playback = state.playbackSettings
     val choices = {
@@ -132,13 +147,27 @@ fun IosSettingsPage(
         filterShortAudio = playback.filterShortAudio,
         media3Enabled = misc.media3Enabled,
         debugEnabled = AppLog.enabled,
+        netMusicCacheSongs = cacheSongs,
     )
     val actions = object : SharedSettingsActions(misc.proUnlocked, state.layout, state::updateLayout, choices, saveChoices) {
         override fun onProLocked() {
             notice = IosSettingsNotice(proTitle, proLocked)
         }
         override fun onOpenPro() = onOpenPro()
-        override fun onPickAppHome(kind: LibraryKind?) = requirePro { state.pickHomePage(kind) }
+        override fun onPickAppHome(kind: LibraryKind?) = requirePro {
+            if (kind == LibraryKind.Emby) {
+                val sources = state.network.sources.filter { it.type == IosNetworkType.Emby }
+                if (sources.none { it.id == state.homeEmbySource }) {
+                    val first = sources.firstOrNull()
+                    if (first == null) {
+                        state.toast = IosToast(noEmbySource)
+                        return@requirePro
+                    }
+                    state.updateHomeEmbySource(first.id)
+                }
+            }
+            state.pickHomePage(kind)
+        }
         // Not rendered on iOS (see IosSettingsCapabilities).
         override fun onRenderModeChange(index: Int) = Unit
         override fun onResumePlaybackChange(enabled: Boolean) {
@@ -157,6 +186,12 @@ fun IosSettingsPage(
         }
         // Not rendered on iOS (see IosSettingsCapabilities).
         override fun onOpenCacheDownloads() = onOpenCacheDownloads()
+        override fun onClearNetMusicCache() {
+            settingsScope.launch {
+                runCatching { IosMusicCache.clearAll() }
+                cacheRevision++
+            }
+        }
         // Not rendered on iOS (see IosSettingsCapabilities).
         override fun onOpenAudioOutput() = Unit
         // Not rendered on iOS (see IosSettingsCapabilities).
@@ -259,10 +294,10 @@ val IosSettingsCapabilities = SettingsCapabilities(
     subtitleStyle = true,
     defaultChannel = true,
     filterShortAudio = true,
-    musicEffects = false,
+    musicEffects = true,
     autoFetchSongMeta = true,
     musicSearchQueueMode = true,
-    netMusicQuality = false,
+    netMusicQuality = true,
     netMusicCache = true,
     cacheDownloads = true,
     spiderPopup = false,

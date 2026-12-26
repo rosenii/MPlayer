@@ -15,8 +15,13 @@ import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
 import com.rosenii.player.library.favoriteKey
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.home_page_set_toast
+import com.rosenii.player.resources.home_page_unset_toast
+import com.rosenii.player.resources.pro_locked_toast
 import com.rosenii.player.ui.ViewerImage
 import com.rosenii.player.ui.pages.ImagesScreen
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,6 +69,9 @@ fun IosImagesScreen(
     val hiddenKeys = remember(state.hiddenPhotos) {
         state.hiddenPhotos.mapTo(HashSet()) { favoriteKey(FavoriteKind.LocalMedia, 0L, it) }
     }
+    val proLocked = stringResource(Res.string.pro_locked_toast)
+    val homeSetToast = stringResource(Res.string.home_page_set_toast)
+    val homeUnsetToast = stringResource(Res.string.home_page_unset_toast)
     fun remove(entries: List<MediaEntry>) {
         if (entries.isEmpty()) return
         scope.launch {
@@ -95,8 +103,14 @@ fun IosImagesScreen(
         onDeleteMediaMany = { remove(it) },
         embedded = embedded,
         bottomPadding = bottomPadding,
-        isHomePage = LibraryKind.Images in state.homePages.pages,
-        onToggleHomePage = { state.toggleHomePage(LibraryKind.Images) },
+        isHomePage = state.activeHome == LibraryKind.Images,
+        onToggleHomePage = {
+            if (!state.proUnlocked && state.activeHome != LibraryKind.Images) {
+                state.toast = IosToast(proLocked)
+            } else {
+                state.toggleHomePage(LibraryKind.Images)
+                state.toast = IosToast(if (state.activeHome == LibraryKind.Images) homeSetToast else homeUnsetToast)
+            }
+        },
     )
 }
-

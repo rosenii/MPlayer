@@ -127,14 +127,16 @@ private class IosPlayerSystem : PlayerSystem {
         AVAudioSession.sharedInstance().setActive(true, error = null)
     }
 
-    override fun publishNowPlaying(title: String, artist: String, durationMs: Long, positionMs: Long, rate: Float) {
-        MPNowPlayingInfoCenter.defaultCenter().nowPlayingInfo = mapOf<Any?, Any?>(
+    override fun publishNowPlaying(title: String, artist: String, album: String?, durationMs: Long, positionMs: Long, rate: Float) {
+        val info = mutableMapOf<Any?, Any?>(
             MPMediaItemPropertyTitle to title,
             MPMediaItemPropertyArtist to artist,
             MPMediaItemPropertyPlaybackDuration to (durationMs / 1000.0),
             MPNowPlayingInfoPropertyElapsedPlaybackTime to (positionMs / 1000.0),
             MPNowPlayingInfoPropertyPlaybackRate to rate.toDouble(),
         )
+        album?.takeIf { it.isNotBlank() }?.let { info[MPMediaItemPropertyAlbumTitle] = it }
+        MPNowPlayingInfoCenter.defaultCenter().nowPlayingInfo = info
     }
 
     override fun clearNowPlaying() {

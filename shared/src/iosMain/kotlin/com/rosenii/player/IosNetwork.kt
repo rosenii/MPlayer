@@ -7,6 +7,7 @@ import com.rosenii.player.network.OpenListClient
 import com.rosenii.player.network.OpenListHttp
 import com.rosenii.player.network.OpenListHttpResponse
 import com.rosenii.player.network.NetworkSource
+import com.rosenii.player.network.ConfigHeaders
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.SkipMarkers
 import com.rosenii.player.network.normalizeOpenListAddress
@@ -14,6 +15,7 @@ import com.rosenii.player.network.WebDavListing
 import com.rosenii.player.network.WebDavBrowser
 import com.rosenii.player.network.WebDavHttp
 import com.rosenii.player.network.WebDavResponse
+import com.rosenii.player.network.WebRules
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -97,7 +99,15 @@ class IosNetworkStore(private val store: KeyValueStore) {
 
     fun save(draft: com.rosenii.player.network.NetworkSource, editingId: Long?) {
         val id = editingId ?: generateSequence(nowMs()) { it + 1 }.first { candidate -> sources.none { it.id == candidate } }
-        val source = draft.copy(id = id, address = normalizeAddress(draft.type, draft.address))
+        val split = splitIosAddressCredentials(draft.address)
+        val withCredentials = draft.copy(
+            username = draft.username.ifBlank { split.username.orEmpty() },
+            password = if (draft.username.isBlank() && split.username != null) split.password.orEmpty() else draft.password,
+        )
+        val source = withCredentials.copy(
+            id = id,
+            address = normalizeAddress(draft.type, split.address),
+        )
         sources = if (editingId == null) listOf(source) + sources else sources.map { if (it.id == id) source else it }
         write()
     }
@@ -122,7 +132,7 @@ class IosNetworkStore(private val store: KeyValueStore) {
         var address = raw.trim().trimEnd('/')
         if (type == IosNetworkType.Ftp) return if ("://" in address) address else "ftp://$address"
         if (type == IosNetworkType.Smb) return if (address.startsWith("smb://", true)) address else "smb://$address"
-        if (type == IosNetworkType.WebDav) return WebDavListing.normalizeAddress(address, "https")
+        if (type == IosNetworkType.WebDav) return WebDavListing.normalizeAddress(address, "http")
         if (!address.startsWith("http://", ignoreCase = true) && !address.startsWith("https://", ignoreCase = true)) {
             address = "http://$address"
         }
@@ -130,14 +140,26 @@ class IosNetworkStore(private val store: KeyValueStore) {
     }
 
     private fun loadSources(): List<IosNetworkSource> {
-        if (store.contains("network_sources_v2")) return repository.load()
+        if (store.contains("network_sources_v2")) return repository.load().map(::sanitizeSource)
         val old = readOld()
-        if (old.isNotEmpty()) {
-            repository.save(old)
+        val sanitized = old.map(::sanitizeSource)
+        if (sanitized.isNotEmpty()) {
+            repository.save(sanitized)
             // The old list holds passwords in plain text.
             store.edit().remove(OLD_KEY).apply()
         }
-        return old
+        return sanitized
+    }
+
+    /** Moves `user:pass@` out of an old address into the credential fields (as Android's providers do). */
+    private fun sanitizeSource(source: IosNetworkSource): IosNetworkSource {
+        val split = splitIosAddressCredentials(source.address)
+        if (split.username == null) return source
+        return source.copy(
+            address = normalizeAddress(source.type, split.address),
+            username = source.username.ifBlank { split.username },
+            password = if (source.username.isBlank()) split.password.orEmpty() else source.password,
+        )
     }
 
     private fun write() {
@@ -186,6 +208,46 @@ private fun netUnescape(value: String): String {
     return out.toString()
 }
 
+private data class IosAddressCredentials(val address: String, val username: String?, val password: String?)
+
+/** Splits `scheme://user:pass@host/path` into the address without user info and the decoded credentials. */
+private fun splitIosAddressCredentials(raw: String): IosAddressCredentials {
+    val schemeAt = raw.indexOf("://")
+    if (schemeAt <= 0) return IosAddressCredentials(raw, null, null)
+    val rest = raw.substring(schemeAt + 3)
+    val authorityEnd = rest.indexOfAny(charArrayOf('/', '?', '#'))
+    val authority = if (authorityEnd >= 0) rest.substring(0, authorityEnd) else rest
+    val at = authority.lastIndexOf('@')
+    if (at <= 0) return IosAddressCredentials(raw, null, null)
+    val userInfo = authority.substring(0, at)
+    val cleanAuthority = authority.substring(at + 1)
+    if (cleanAuthority.isEmpty()) return IosAddressCredentials(raw, null, null)
+    val tail = if (authorityEnd >= 0) rest.substring(authorityEnd) else ""
+    val cleanAddress = raw.substring(0, schemeAt + 3) + cleanAuthority + tail
+    val user = decodeUserInfo(userInfo.substringBefore(':'))
+    val password = if (':' in userInfo) decodeUserInfo(userInfo.substringAfter(':')) else null
+    return IosAddressCredentials(cleanAddress, user, password)
+}
+
+private fun decodeUserInfo(text: String): String {
+    val out = StringBuilder(text.length)
+    var i = 0
+    while (i < text.length) {
+        val c = text[i]
+        if (c == '%' && i + 2 < text.length) {
+            val code = text.substring(i + 1, i + 3).toIntOrNull(16)
+            if (code != null) {
+                out.append(code.toChar())
+                i += 3
+                continue
+            }
+        }
+        out.append(c)
+        i++
+    }
+    return out.toString()
+}
+
 internal class IosHttpResponse(
     val status: Int,
     val data: NSData?,
@@ -229,7 +291,8 @@ internal suspend fun iosHttp(
     /** False for binary downloads: skips decoding the whole body as text. */
     decodeText: Boolean = true,
 ): IosHttpResponse = suspendCancellableCoroutine { continuation ->
-    val nsUrl = iosUrl(url)
+    val requestUrl = mirrorIosUrl(url)
+    val nsUrl = iosUrl(requestUrl)
     if (nsUrl == null) {
         continuation.resumeWith(Result.failure(IllegalArgumentException("Invalid URL: $url")))
         return@suspendCancellableCoroutine
@@ -237,7 +300,11 @@ internal suspend fun iosHttp(
     val request = NSMutableURLRequest.requestWithURL(nsUrl)
     request.setHTTPMethod(method)
     request.setTimeoutInterval(timeoutSeconds)
-    headers.forEach { (key, value) -> request.setValue(value, key) }
+    // Configuration-wide headers first; the caller's own headers (site / source values) win.
+    val mergedHeaders = LinkedHashMap<String, String>()
+    mergedHeaders.putAll(ConfigHeaders.headersForUrl(url))
+    mergedHeaders.putAll(headers)
+    mergedHeaders.forEach { (key, value) -> request.setValue(value, key) }
     if (data != null) {
         request.setHTTPBody(data)
     } else if (body != null) {
@@ -273,7 +340,7 @@ internal suspend fun iosHttp(
                         data,
                         text,
                         response?.MIMEType.orEmpty(),
-                        response?.URL?.absoluteString ?: url,
+                        response?.URL?.absoluteString ?: requestUrl,
                     ),
                 ),
             )
@@ -281,6 +348,22 @@ internal suspend fun iosHttp(
     }
     continuation.invokeOnCancellation { task.cancel() }
     task.resume()
+}
+
+/** Applies a `rules` host mirror to [url] (the Android PlayHeaders interceptor does the same). */
+private fun mirrorIosUrl(url: String): String {
+    val schemeAt = url.indexOf("://")
+    if (schemeAt <= 0) return url
+    val rest = url.substring(schemeAt + 3)
+    val authorityEnd = rest.indexOfAny(charArrayOf('/', '?', '#'))
+    val authority = if (authorityEnd >= 0) rest.substring(0, authorityEnd) else rest
+    if (authority.startsWith("[")) return url
+    val host = authority.substringBefore(':').lowercase()
+    val mirror = WebRules.mirrorOf(host) ?: return url
+    val port = authority.substringAfter(':', "")
+    val newAuthority = if (port.isEmpty()) mirror else "$mirror:$port"
+    val tail = if (authorityEnd >= 0) rest.substring(authorityEnd) else ""
+    return url.substring(0, schemeAt + 3) + newAuthority + tail
 }
 
 internal fun ByteArray.toNSData(): NSData =

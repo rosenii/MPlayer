@@ -10,6 +10,7 @@ import com.rosenii.player.library.PlaylistStorage
 import com.rosenii.player.library.PlaylistStore
 import com.rosenii.player.library.RecentPlay
 import com.rosenii.player.network.EmbyCacheCodec
+import com.rosenii.player.network.ConfigHeaders
 import com.rosenii.player.network.EmbyDetail
 import com.rosenii.player.network.EmbyHome
 import com.rosenii.player.network.EmbyItem
@@ -17,6 +18,7 @@ import com.rosenii.player.network.EmbySection
 import com.rosenii.player.network.MusicFreeClient
 import com.rosenii.player.network.MusicFreeInvocation
 import com.rosenii.player.network.MusicFreeRuntime
+import com.rosenii.player.network.Subscription
 import com.rosenii.player.player.PlayNextStep
 import com.rosenii.player.player.PlayStatus
 import com.rosenii.player.player.PlayerController
@@ -108,7 +110,7 @@ private class FakeEngine : PlayerEngine {
 private class FakeSystem : PlayerSystem {
     override fun activateSession() = Unit
     override fun reactivateSession() = Unit
-    override fun publishNowPlaying(title: String, artist: String, durationMs: Long, positionMs: Long, rate: Float) = Unit
+    override fun publishNowPlaying(title: String, artist: String, album: String?, durationMs: Long, positionMs: Long, rate: Float) = Unit
     override fun clearNowPlaying() = Unit
 }
 
@@ -472,5 +474,33 @@ class SharedCoreTest {
         assertEquals(favorite.extra, entry.extra)
         history.recordListen(track, 2_000L)
         assertEquals(1, history.streamEntries.single().listenCount)
+    }
+
+    @Test
+    fun networkQualityFallbackStartsAtPreferredAndEndsAtNearest() {
+        assertEquals("high", SettingsKeys.qualityAt(2))
+        assertEquals("standard", SettingsKeys.qualityAt(99))
+        assertEquals(
+            listOf("high", "standard", "super", "low", "lossless"),
+            SettingsKeys.qualityFallbackOrder("high"),
+        )
+    }
+
+    @Test
+    fun subscriptionConfigHeadersApplyPerHost() {
+        ConfigHeaders.set(
+            listOf(
+                Subscription(
+                    id = 1L,
+                    name = "test",
+                    address = "https://example.invalid/config.json",
+                    enabled = true,
+                    settings = """{"headers":[{"host":"media.example.com","header":{"User-Agent":"UA","Referer":"https://example.com/"}}]}""",
+                ),
+            ),
+        )
+        assertEquals("UA", ConfigHeaders.headersForHost("media.example.com")["User-Agent"])
+        assertEquals("https://example.com/", ConfigHeaders.headersForUrl("https://media.example.com/a.m3u8")["Referer"])
+        assertTrue(ConfigHeaders.headersForHost("other.example.com").isEmpty())
     }
 }

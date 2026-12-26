@@ -59,6 +59,7 @@ fun NetworkSelectionActions(model: SubscriptionController, sourceIds: List<Long>
     if (!selection.active) return
     val all = model.visibleKeys(sourceIds)
     val children = model.tab == 1 && model.subTab != 2
+    val subscriptions = model.tab == 1 && model.subTab == 2
     val selected = selection.keys.intersect(all)
     SelectionActionBar(visible = true, backdrop = backdrop, selectedCount = selected.size,
         onSelectAll = { selection.select(all, false) }, onInvert = { selection.select(all, true) },
@@ -69,7 +70,17 @@ fun NetworkSelectionActions(model: SubscriptionController, sourceIds: List<Long>
                 model.disableSelected(selected)
                 selection.cancel()
             } else selection.request(all)
-        })
+        },
+        endText = if (subscriptions) stringResource(Res.string.selection_disable_all) else null,
+        onEnd = if (subscriptions) {
+            {
+                model.disableSubscriptions(selected.mapTo(mutableSetOf()) { it.id })
+                selection.cancel()
+            }
+        } else {
+            null
+        },
+    )
     val pending = selection.confirmation.intersect(all)
     SelectionDeleteDialog(show = !children && pending.isNotEmpty(), backdrop = backdrop,
         summary = stringResource(if (model.tab == 0) Res.string.selection_delete_network_summary else Res.string.selection_delete_subscription_summary, pending.size),

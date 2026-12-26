@@ -120,6 +120,7 @@ fun applySniffSettings(subscriptions: List<Subscription>) {
         .mapNotNull { subscription -> subscription.settings?.let(::parseObjectOrNull) }
     WebRules.set(JsonArray(settings.flatMap { it.array("rules").orEmpty() }).toString())
     AdHosts.set(settings.flatMap { it.array("ads").orEmpty() }.map { it.asText() })
+    ConfigHeaders.set(subscriptions)
 }
 
 /** Tells a video stream from the other requests of a sniffed page; both platforms use it. */

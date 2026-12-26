@@ -4,6 +4,6 @@ package com.rosenii.player.player
 interface PlayerSystem {
     fun activateSession()
     fun reactivateSession()
-    fun publishNowPlaying(title: String, artist: String, durationMs: Long, positionMs: Long, rate: Float)
+    fun publishNowPlaying(title: String, artist: String, album: String?, durationMs: Long, positionMs: Long, rate: Float)
     fun clearNowPlaying()
 }
