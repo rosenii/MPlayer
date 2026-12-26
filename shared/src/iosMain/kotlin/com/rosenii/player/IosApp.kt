@@ -1,5 +1,7 @@
 package com.rosenii.player
 
+import androidx.compose.ui.graphics.Color
+import com.rosenii.player.ui.PlayerRouteTransition
 import com.rosenii.player.ui.pages.HiddenRow
 import com.rosenii.player.ui.pages.HiddenPrivatePage
 import com.rosenii.player.library.FavoriteItem
@@ -795,7 +797,7 @@ fun IosApp() {
                             onBack = popRoute,
                         )
                     }
-                    entry<Route.Player>(transition = NavTransitions.Expansion) {
+                    entry<Route.Player>(transition = PlayerRouteTransition) {
                         DisposableEffect(Unit) {
                             onDispose {
                                 // System back pops the route without popRoute; a page opened on top of the player
@@ -808,7 +810,8 @@ fun IosApp() {
                             }
                         }
                         // Bottom sheets are shown by a Scaffold; without one the player's buttons seem dead.
-                        Scaffold { _ ->
+                        // Transparent: the page below shows through while the player is dragged down.
+                        Scaffold(containerColor = Color.Transparent) { _ ->
                             IosPlayerScreen(
                                 state = state,
                                 onBack = popRoute,

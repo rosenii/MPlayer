@@ -2808,7 +2808,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     )
                 }
 
-                entry<Route.Player>(transition = NavTransitions.Expansion) {
+                entry<Route.Player>(transition = PlayerRouteTransition) {
                     val p = player
                     DisposableEffect(Unit) {
                         onDispose {

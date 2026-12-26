@@ -1725,8 +1725,9 @@ private fun PlayerContent(
             BackHandler(enabled = showQueue) { showQueue = false }
             // ShellHost supplies the popup host the glass dialogs (song info, offset) render into;
             // without a Scaffold above them they were composed but never drawn.
-            ShellHost(modifier = modifier.fillMaxSize()) {
-              Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            // No opaque underlay: the page below shows through while the player is dragged down.
+            ShellHost(modifier = modifier.fillMaxSize(), containerColor = Color.Transparent) {
+              Box(modifier = Modifier.fillMaxSize()) {
                 // A music-source song's artist opens that artist's works page; other songs have none.
                 val artistName = MusicPluginEngine.firstArtistName(searchSong?.artist ?: trackInfo?.artist)
                 val artistClick: (() -> Unit)? =

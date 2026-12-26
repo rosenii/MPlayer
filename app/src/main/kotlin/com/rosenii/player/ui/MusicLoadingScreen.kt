@@ -3,7 +3,6 @@ package com.rosenii.player.ui
 import android.content.Context
 import android.media.AudioManager
 import android.net.Uri
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,8 +52,11 @@ internal fun MusicLoadingScreen(
         if (audio == null || max <= 0) 0.5f else audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
     }
     MiuixTheme(controller = controller) {
-        ShellHost(modifier = modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
-            Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        ShellHost(
+            modifier = modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } },
+            containerColor = Color.Transparent,
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 MusicPlayerScreen(
                     title = pending.title,
                     info = trackInfo,

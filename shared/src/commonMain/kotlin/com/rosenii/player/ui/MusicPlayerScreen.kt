@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -1014,7 +1015,13 @@ fun MusicPlayerScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .graphicsLayer { translationY = panY.value }
+            // Clipped: the background glows reach past the player's bounds and would smear over the page that
+            // shows above it while it is dragged down. The top corners round off like a sheet during the drag.
+            .graphicsLayer {
+                translationY = panY.value
+                clip = true
+                shape = if (panY.value > 0f) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RectangleShape
+            }
             .background(accent),
     ) {
         if (!splitPlayer(maxWidth, maxHeight)) {
@@ -1165,9 +1172,21 @@ private fun MusicCover(
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
+                    // Side by side, the top scrim is painted in here so it dissolves with the artwork: a band of
+                    // its own stopped dead at the cover's edge and drew a line down the screen.
+                    if (horizontalFade) drawRect(coverTopScrim(140.dp.toPx()))
                     drawRect(
                         brush = if (horizontalFade) {
-                            Brush.horizontalGradient(0.55f to Color.Black, 1f to Color.Transparent)
+                            // Eased, so neither end of the fade reads as an edge.
+                            Brush.horizontalGradient(
+                                0.40f to Color.Black,
+                                0.55f to Color.Black.copy(alpha = 0.92f),
+                                0.68f to Color.Black.copy(alpha = 0.70f),
+                                0.80f to Color.Black.copy(alpha = 0.40f),
+                                0.90f to Color.Black.copy(alpha = 0.15f),
+                                0.96f to Color.Black.copy(alpha = 0.03f),
+                                1f to Color.Transparent,
+                            )
                         } else {
                             Brush.verticalGradient(0.5f to Color.Black, 1f to Color.Transparent)
                         },
@@ -1198,14 +1217,16 @@ private fun MusicCover(
                 }
             }
         }
-        // Keeps the status bar and handle readable on bright artwork.
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(140.dp)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent))),
-        )
+        // Keeps the status bar and handle readable on bright artwork (full width only; see above for side by side).
+        if (!horizontalFade) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .background(coverTopScrim()),
+            )
+        }
         Column(
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1243,6 +1264,10 @@ private fun MusicCover(
         }
     }
 }
+
+/** Darkens the top of the artwork, fading out by [endY] (the whole drawn height when unspecified). */
+private fun coverTopScrim(endY: Float = Float.POSITIVE_INFINITY): Brush =
+    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent), endY = endY)
 
 /** The small cover shown beside the title while the play queue is open. */
 @Composable

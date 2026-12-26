@@ -463,6 +463,28 @@ class PlaybackService : MediaSessionService() {
             slot++
         }
         SubtitleBus.setSlots(primarySlot, secondarySlot)
+        logSubtitleState(player, primarySlot, secondarySlot)
+    }
+
+    private var lastSubtitleLog = ""
+
+    /** Diagnostics for \"embedded subtitles do not show\": what the file has, what Media3 can read and what is selected. */
+    @OptIn(UnstableApi::class)
+    private fun logSubtitleState(player: ExoPlayer, primarySlot: Int, secondarySlot: Int) {
+        val tracks = player.currentTracks
+        if (tracks.isEmpty) return
+        val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        val lines = text.mapIndexed { index, group ->
+            val f = group.getTrackFormat(0)
+            "#${index + 1} ${f.sampleMimeType} codecs=${f.codecs} lang=${f.language} " +
+                "supported=${group.isTrackSupported(0)} selected=${group.isSelected}"
+        }
+        val detail = (lines.ifEmpty { listOf("播放器没有从文件中读到任何字幕轨") } +
+            "disabled=${C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes} " +
+            "slot=$primarySlot/$secondarySlot").joinToString("\n")
+        if (detail == lastSubtitleLog) return
+        lastSubtitleLog = detail
+        AppLog.playback("字幕轨道", detail)
     }
 
     /** Reorders MediaCodec's decoder list so hardware (or software) decoders are tried first. Nothing is removed. */

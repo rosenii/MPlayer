@@ -1,5 +1,7 @@
 package com.rosenii.player.ui
 
+import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
+import top.yukonga.miuix.kmp.nav.transition.navDirectionalTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
@@ -116,6 +118,17 @@ fun rememberAppRouteStack(): AppRouteStack {
 val KeepPagesBelowTransition: NavTransition = object : NavTransition by NavTransitions.MiuixDefault {
     override val opaqueDepth: Float = 2f
 }
+
+/**
+ * The player page: still expands out of the tapped card / cover, but leaves by sliding down, which is the way
+ * it is dragged away. Shrinking back into the source while dragged flashed an opaque card over the page below.
+ */
+val PlayerRouteTransition: NavTransition = navDirectionalTransition(
+    push = NavTransitions.Expansion,
+    pop = navGraphicsTransition { scope ->
+        translationY = (-scope.relativeDepth).coerceIn(0f, 1f) * scope.layoutSize.height
+    },
+)
 
 /**
  * State of the shell's search overlay: which tab's scope is being searched, which library kind (for a page set as
