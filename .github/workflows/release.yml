@@ -16,11 +16,6 @@ on:
         required: false
         type: boolean
         default: false
-      mpv_only:
-        description: "Only build the experimental arm64 mpv APK (never published)"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -55,7 +50,6 @@ jobs:
 
   android:
     needs: miuix
-    if: ${{ !inputs.mpv_only }}
     env:
       MIUIX_REF: ${{ needs.miuix.outputs.sha }}
       MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
@@ -205,7 +199,6 @@ jobs:
 
   android-mpv:
     needs: miuix
-    if: ${{ inputs.mpv_only }}
     env:
       MIUIX_REF: ${{ needs.miuix.outputs.sha }}
       MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
@@ -297,7 +290,7 @@ jobs:
           VER=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
           test -n "$VER"
           variant=release
-          name="MPlayer-v${VER}-mpv-arm64-v8a"
+          name="MPlayer-v${VER}-arm64-v8a-mpv"
           if [[ "$SIGNED" != true ]]; then variant=debug; name="${name}-debug"; fi
           files=(app/build/outputs/apk/"$variant"/*-arm64-v8a-*.apk)
           [[ ${#files[@]} == 1 && -s "${files[0]}" ]] || { echo '::error::Expected one arm64 APK'; exit 1; }
@@ -305,16 +298,21 @@ jobs:
           mkdir -p dist
           cp "${files[0]}" "dist/${name}.apk"
           echo "name=$name" >> "$GITHUB_OUTPUT"
+          if [[ "$SIGNED" == true && -s app/build/outputs/mapping/release/mapping.txt ]]; then
+            cp app/build/outputs/mapping/release/mapping.txt "dist/mapping-v${VER}-mpv.txt"
+            echo "mapping=dist/mapping-v${VER}-mpv.txt" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Check Compose startup assets
         run: python3 scripts/check-android-assets.py dist/*.apk
 
       - name: Upload mpv R8 mapping
-        if: steps.signing.outputs.ready == 'true'
+        if: steps.apk.outputs.mapping != ''
         uses: actions/upload-artifact@v7
         with:
-          path: app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: warn
+          path: ${{ steps.apk.outputs.mapping }}
+          archive: false
+          if-no-files-found: error
 
       - name: Upload mpv APK
         uses: actions/upload-artifact@v7
@@ -325,7 +323,6 @@ jobs:
 
   ios:
     needs: miuix
-    if: ${{ !inputs.mpv_only }}
     env:
       MIUIX_REF: ${{ needs.miuix.outputs.sha }}
       MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
@@ -476,8 +473,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish Android and iOS together
-    needs: [android, ios]
+    name: Publish Android (Media3, mpv) and iOS together
+    needs: [android, android-mpv, ios]
     if: ${{ success() && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
     runs-on: ubuntu-latest
     permissions:
@@ -504,11 +501,12 @@ jobs:
           path: dist
           merge-multiple: true
           skip-decompress: true
-      - name: Verify both platforms before publishing
+      - name: Verify all three builds before publishing
         run: |
           for abi in universal arm64-v8a armeabi-v7a x86_64; do
             test -s "dist/MPlayer-${TAG}-${abi}.apk"
           done
+          test -s "dist/MPlayer-${TAG}-arm64-v8a-mpv.apk"
           test -s dist/MPlayer-unsigned.ipa
           unzip -tq dist/MPlayer-unsigned.ipa
       - name: Publish one GitHub Release

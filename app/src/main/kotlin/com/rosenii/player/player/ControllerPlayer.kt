@@ -8,6 +8,8 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.TextureView
 import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackGroup
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -142,7 +144,7 @@ class ControllerPlayer(
             playlist += SimpleBasePlayer.MediaItemData.Builder(uid)
                 .setMediaItem(mediaItem)
                 .setMediaMetadata(metadata)
-                .setTracks(if (isCurrent) enginePlayer.currentTracks else Tracks.EMPTY)
+                .setTracks(if (isCurrent) currentTracks() else Tracks.EMPTY)
                 .setDurationUs(if (durationMs > 0L) durationMs * 1000L else C.TIME_UNSET)
                 .setDefaultPositionUs(0L)
                 .setIsSeekable(true)
@@ -176,6 +178,39 @@ class ControllerPlayer(
             builder.setPlayerError(PlaybackException(failure.message.ifBlank { "Playback failed" }, null, code))
         }
         return builder.build()
+    }
+
+    /** ExoPlayer's tracks; while mpv plays a song it has none, so the song's audio stream is described from mpv's. */
+    private fun currentTracks(): Tracks {
+        val own = enginePlayer.currentTracks
+        if (!own.isEmpty || controller.currentTrack?.isVideo == true) return own
+        val audio = controller.tracks.firstOrNull { it.kind == TrackKind.Audio && it.selected } ?: return own
+        val format = Format.Builder()
+            .setSampleMimeType(audioMime(audio.codec))
+            .setSampleRate(audio.sampleRate.takeIf { it > 0 } ?: Format.NO_VALUE)
+            .setChannelCount(audio.channels.takeIf { it > 0 } ?: Format.NO_VALUE)
+            .setAverageBitrate(audio.bitrate.takeIf { it > 0 } ?: Format.NO_VALUE)
+            .setPcmEncoding(
+                when (audio.bitDepth) {
+                    16 -> C.ENCODING_PCM_16BIT
+                    24 -> C.ENCODING_PCM_24BIT
+                    else -> Format.NO_VALUE
+                },
+            )
+            .build()
+        return Tracks(
+            com.google.common.collect.ImmutableList.of(
+                Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)),
+            ),
+        )
+    }
+
+    private fun audioMime(codec: String?): String? = when {
+        codec == null -> null
+        codec == "mp3" -> "audio/mpeg"
+        codec == "aac" -> "audio/mp4a-latm"
+        codec.startsWith("pcm_") -> "audio/raw"
+        else -> "audio/$codec"
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {

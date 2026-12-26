@@ -9,6 +9,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.view.Surface
@@ -20,6 +21,8 @@ import dev.jdtech.mpv.MPVLib.MpvEvent
 import dev.jdtech.mpv.MPVLib.MpvFormat as NativeFormat
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 // Same as PlaybackService's: many VOD / CDN hosts refuse a player's own User-Agent.
 private const val USER_AGENT =
@@ -29,6 +32,13 @@ private const val HWDEC = "mediacodec,mediacodec-copy"
 
 /** The one mpv instance of the process. */
 internal object MpvCore {
+    /**
+     * Every libmpv call runs here. They are synchronous and wait for mpv's core, which can be busy for seconds
+     * (first load of the libraries, creating the GPU context, compiling shaders, opening a decoder), so on the
+     * main thread they froze the page transition.
+     */
+    val thread: Handler by lazy { Handler(HandlerThread("mpv-control").apply { start() }.looper) }
+
     /** Set once the instance is initialised. */
     var lib: MPVLib? = null
 
@@ -53,7 +63,26 @@ internal object MpvCore {
     val hasSurface: Boolean get() = surface != null
     var onSurface: (() -> Unit)? = null
 
+    // The three surface callbacks come from the main thread.
     fun attach(value: Surface) {
+        thread.post { if (value.isValid) bind(value) }
+    }
+
+    fun resize(width: Int, height: Int) {
+        thread.post { lib?.setPropertyString("android-surface-size", "${width}x$height") }
+    }
+
+    /** Waits, because mpv has to let go of the surface before Android destroys it. */
+    fun detach() {
+        val done = CountDownLatch(1)
+        thread.post {
+            unbind()
+            done.countDown()
+        }
+        done.await(2, TimeUnit.SECONDS)
+    }
+
+    private fun bind(value: Surface) {
         surface = value
         val mpv = lib ?: return
         mpv.attachSurface(value)
@@ -62,11 +91,7 @@ internal object MpvCore {
         onSurface?.invoke()
     }
 
-    fun resize(width: Int, height: Int) {
-        lib?.setPropertyString("android-surface-size", "${width}x$height")
-    }
-
-    fun detach() {
+    private fun unbind() {
         surface = null
         val mpv = lib ?: return
         mpv.setPropertyString("vo", "null")
@@ -76,7 +101,7 @@ internal object MpvCore {
 
     /** The view can be created before the first load created mpv. */
     fun reattach() {
-        surface?.let(::attach)
+        surface?.let(::bind)
     }
 }
 
@@ -110,6 +135,9 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
             selectAddedSubtitle = true,
         ),
     )
+
+    /** Only video waits for a surface before it is opened. */
+    var expectsVideo: () -> Boolean = { true }
 
     private val main = Handler(Looper.getMainLooper())
     /** A new instance still waiting for its options; null when an earlier backend already set it up. */
@@ -245,7 +273,7 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
     }
 
     override fun runWhenVideoReady(block: () -> Unit) {
-        if (MpvCore.hasSurface) {
+        if (MpvCore.hasSurface || !expectsVideo()) {
             block()
             return
         }
@@ -256,11 +284,11 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
         }
         pendingOpen = open
         MpvCore.onSurface = { open.run() }
-        main.postDelayed(open, 700L)
+        MpvCore.thread.postDelayed(open, 700L)
     }
 
     override fun cancelVideoReady() {
-        pendingOpen?.let(main::removeCallbacks)
+        pendingOpen?.let(MpvCore.thread::removeCallbacks)
         pendingOpen = null
         MpvCore.onSurface = null
     }
@@ -277,10 +305,13 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
     }
 
-    override fun onPlayRequested() = focus(true)
+    // Audio focus and its callbacks stay on the main thread.
+    override fun onPlayRequested() {
+        main.post { focus(true) }
+    }
 
     override fun onStop() {
-        focus(false)
+        main.post { focus(false) }
         closeFd()
     }
 
@@ -289,25 +320,25 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
         contentFd = null
     }
 
-    // mpv calls these on its own thread; the core is driven from the main thread here.
+    // mpv calls these on its own thread; the core is driven from [MpvCore.thread].
     override fun eventProperty(property: String) {
-        main.post { core.onPropertyChanged(property) }
+        MpvCore.thread.post { core.onPropertyChanged(property) }
     }
 
     override fun eventProperty(property: String, value: Long) = Unit
 
     override fun eventProperty(property: String, value: Double) {
-        main.post { core.onDoubleProperty(property, value) }
+        MpvCore.thread.post { core.onDoubleProperty(property, value) }
     }
 
     override fun eventProperty(property: String, value: Boolean) {
-        main.post { core.onFlagProperty(property, value) }
+        MpvCore.thread.post { core.onFlagProperty(property, value) }
     }
 
     override fun eventProperty(property: String, value: String) = Unit
 
     override fun event(eventId: Int) {
-        main.post {
+        MpvCore.thread.post {
             when (eventId) {
                 MpvEvent.MPV_EVENT_START_FILE -> core.onStartFile()
                 MpvEvent.MPV_EVENT_FILE_LOADED -> core.onFileLoaded()

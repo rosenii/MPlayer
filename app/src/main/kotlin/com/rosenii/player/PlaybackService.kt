@@ -67,6 +67,9 @@ import com.rosenii.player.player.Media3PlayerEngine
 import com.rosenii.player.player.VideoBackend
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.PlayerController
+import com.rosenii.player.network.NetworkMusicCache
+import com.rosenii.player.player.PlayerItem
+import com.rosenii.player.player.PlayerMedia
 import com.rosenii.player.player.androidPlaybackItem
 import com.rosenii.player.player.hasActiveQueue
 import com.rosenii.player.player.ProSettings
@@ -220,6 +223,7 @@ class PlaybackService : MediaSessionService() {
                 val track = c.currentTrack
                 if (track?.id == lastId) continue
                 lastId = track?.id
+                if (track != null) fillCurrentCover(track)
                 if (!c.hasActiveQueue() || !AudioFeed.owns(track?.url)) continue
                 if (c.queue.size - c.currentIndex > AudioFeed.REMAINING) continue
                 AudioFeed.loadNext { entries -> appendFeedEntries(entries) }
@@ -251,6 +255,25 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** Features of the music player that only the Media3 pipeline has (mpv build). */
+    private fun musicNeedsMedia3(media: PlayerMedia): Boolean = with(output) {
+        !audioFocus || replayGain || equalizer || reverb || compressor || sampleRate != 0 || usbExclusive ||
+            preferredOutputId >= 0 ||
+            (!media.cacheKey.isNullOrEmpty() && NetworkMusicCache.limitMb(this@PlaybackService) > 0)
+    }
+
+    /** CoverFiller only sees what ExoPlayer plays; this covers the song mpv is playing. */
+    private fun fillCurrentCover(track: PlayerItem) {
+        if (!VideoBackend.musicOnMpv || track.isVideo || track.artworkUrl != null) return
+        val info = SearchSongs.find(track.url) ?: return
+        coverScope.launch {
+            val file = coverLimit.withPermit { NetSongMeta.coverFile(applicationContext, info) } ?: return@launch
+            serviceScope.launch {
+                if (controller?.currentTrack?.id == track.id) controller?.updateCurrentArtwork(Uri.fromFile(file).toString())
+            }
+        }
+    }
+
     private fun createController(player: ExoPlayer): PlayerController {
         val engine = Media3PlayerEngine(
             player = player,
@@ -267,7 +290,12 @@ class PlaybackService : MediaSessionService() {
         )
         this.engine = engine
         var current: PlayerController? = null
-        val routed = VideoBackend.wrap(this, engine) { current?.currentTrack?.isVideo == true }
+        val routed = VideoBackend.wrap(
+            this,
+            engine,
+            isVideo = { current?.currentTrack?.isVideo == true },
+            musicNeedsMedia3 = ::musicNeedsMedia3,
+        )
         val controller = PlayerController(routed, AndroidPlayerSystem())
         current = controller
         controller.setFadeEnabled(output.fade)

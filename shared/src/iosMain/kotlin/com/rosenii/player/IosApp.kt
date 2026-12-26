@@ -811,50 +811,56 @@ fun IosApp() {
                         }
                         // Bottom sheets are shown by a Scaffold; without one the player's buttons seem dead.
                         // Transparent: the page below shows through while the player is dragged down.
-                        Scaffold(containerColor = Color.Transparent) { _ ->
-                            IosPlayerScreen(
-                                state = state,
-                                onBack = popRoute,
-                                onOpenArtist = { route ->
-                                    val source = AudioSources.list(state.network.subscriptions.entries)
-                                        .firstOrNull { it.key == route.sourceKey }
-                                    if (source == null) {
-                                        state.toast = IosToast(discoverFailed)
-                                    } else {
-                                        DiscoverCache.open(MusicCatalog.namedArtistSheet(source, route.id))
-                                        openRoute(route)
-                                    }
-                                },
-                                onOpenAlbum = { album, artist ->
-                                    val siteKey = state.playback.currentTrack?.pluginSiteKey
-                                    val source = siteKey?.let {
-                                        musicAudioSourceOf(it, AudioSources.list(state.network.subscriptions.entries))
-                                    }
-                                    if (source == null) {
-                                        state.toast = IosToast(discoverFailed)
-                                    } else {
-                                        favoriteScope.launch {
-                                            val sheet = try {
-                                                MusicCatalog.albumSheet(source, album, artist)
-                                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                                throw e
-                                            } catch (_: Exception) {
-                                                null
-                                            }
-                                            if (sheet == null) {
-                                                state.toast = IosToast(discoverAlbumMissing)
-                                            } else {
-                                                DiscoverCache.open(sheet)
-                                                openRoute(
-                                                    Route.DiscoverList(
-                                                        source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum,
-                                                    ),
-                                                )
+                        // A video shrinks back as a plain black page: its native view does not follow the transition,
+                        // and a streamed one is already unloaded at this point.
+                        if (Route.Player !in backStack && state.playback.currentTrack?.isVideo != false) {
+                            Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+                        } else {
+                            Scaffold(containerColor = Color.Transparent) { _ ->
+                                IosPlayerScreen(
+                                    state = state,
+                                    onBack = popRoute,
+                                    onOpenArtist = { route ->
+                                        val source = AudioSources.list(state.network.subscriptions.entries)
+                                            .firstOrNull { it.key == route.sourceKey }
+                                        if (source == null) {
+                                            state.toast = IosToast(discoverFailed)
+                                        } else {
+                                            DiscoverCache.open(MusicCatalog.namedArtistSheet(source, route.id))
+                                            openRoute(route)
+                                        }
+                                    },
+                                    onOpenAlbum = { album, artist ->
+                                        val siteKey = state.playback.currentTrack?.pluginSiteKey
+                                        val source = siteKey?.let {
+                                            musicAudioSourceOf(it, AudioSources.list(state.network.subscriptions.entries))
+                                        }
+                                        if (source == null) {
+                                            state.toast = IosToast(discoverFailed)
+                                        } else {
+                                            favoriteScope.launch {
+                                                val sheet = try {
+                                                    MusicCatalog.albumSheet(source, album, artist)
+                                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                                    throw e
+                                                } catch (_: Exception) {
+                                                    null
+                                                }
+                                                if (sheet == null) {
+                                                    state.toast = IosToast(discoverAlbumMissing)
+                                                } else {
+                                                    DiscoverCache.open(sheet)
+                                                    openRoute(
+                                                        Route.DiscoverList(
+                                                            source.key, sheet.isTopList, sheet.id, sheet.isArtist, sheet.isAlbum,
+                                                        ),
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                            )
+                                    },
+                                )
+                            }
                         }
                     }
                     entry<Route.Library>(transition = NavTransitions.Expansion) { route ->

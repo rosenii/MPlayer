@@ -2845,7 +2845,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         }
                     }
                     val pendingSong = pendingMusic
-                    if (pendingPlay != null || resolvingPlay) {
+                    // On the way out a video becomes a plain black page before it shrinks: its surface does not
+                    // follow the transition, and a streamed video is already unloaded at this point.
+                    val leavingVideo = Route.Player !in backStack && pendingSong == null &&
+                        servicePlayback?.currentTrack?.isVideo != false
+                    if (leavingVideo) {
+                        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+                    } else if (pendingPlay != null || resolvingPlay) {
                         // The route expands from the clicked card while playback is still being handed to
                         // the service. A network song shows its music page right away (cover, title, spinner);
                         // anything else keeps a plain dark surface so no stale item flashes.

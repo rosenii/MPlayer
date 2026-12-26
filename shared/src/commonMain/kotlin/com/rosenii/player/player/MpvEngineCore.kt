@@ -1,5 +1,6 @@
 package com.rosenii.player.player
 
+import kotlin.concurrent.Volatile
 import kotlin.math.cbrt
 
 private val CommonOptions = mapOf(
@@ -25,6 +26,7 @@ class MpvEngineCore(
     private val backend: MpvBackend,
     private val platform: MpvPlatform,
 ) : PlayerEngine {
+    @Volatile
     override var listener: PlayerEngineListener? = null
     override val capabilities: PlayerCapabilities get() = platform.capabilities
 
@@ -46,8 +48,15 @@ class MpvEngineCore(
     private var shaderPath: String? = null
 
     /** Index + 1 is the shared trackId; the pair is mpv's (type, id). */
-    private var trackIds: List<Pair<String, String>> = emptyList() // main thread only
-    private var currentEntry = -1L // main thread only
+    @Volatile
+    private var trackIds: List<Pair<String, String>> = emptyList() // written on the main thread
+    @Volatile
+    private var currentEntry = -1L // written by the calling thread, read on the main thread
+    // The calling thread need not be the main thread: these drop results of a load the app has already left.
+    @Volatile
+    private var epoch = 0
+    @Volatile
+    private var loadedEpoch = 0
     private var eventEntry = -1L // event thread only
     private var fileLoaded = false // event thread only
     private var lastPositionMs = -1000L // event thread only
@@ -62,24 +71,33 @@ class MpvEngineCore(
         defaultUserAgent = platform.userAgent ?: backend.getProperty("user-agent").orEmpty()
         listOf("time-pos", "duration", "demuxer-cache-time").forEach { backend.observe(it, MpvFormat.NUMBER) }
         listOf("pause", "paused-for-cache", "seeking", "eof-reached").forEach { backend.observe(it, MpvFormat.FLAG) }
-        listOf("track-list", "video-params").forEach { backend.observe(it, MpvFormat.NONE) }
+        listOf("track-list", "video-params", "audio-params").forEach { backend.observe(it, MpvFormat.NONE) }
         applySettings()
         return true
     }
 
     // region PlayerEngine
 
+    /** Call on the main thread before queueing a [load] or stop on another thread; returns the load's ticket. */
+    fun invalidate(): Int = ++epoch
+
     override fun load(media: PlayerMedia) {
+        load(media, invalidate())
+    }
+
+    fun load(media: PlayerMedia, ticket: Int) {
+        if (ticket != epoch) return // replaced while waiting in the queue
+        loadedEpoch = ticket
         currentEntry = -1
         backend.cancelVideoReady()
         if (!start()) {
-            listener?.onError(PlayerError(PlayerErrorKind.EngineUnavailable, "mpv init failed"))
+            fail(ticket, PlayerError(PlayerErrorKind.EngineUnavailable, "mpv init failed"))
             return
         }
         val source = backend.resolve(media)
         val url = source.url
         if (url == null) {
-            listener?.onError(source.error ?: PlayerError(PlayerErrorKind.Source, "无法打开文件"))
+            fail(ticket, source.error ?: PlayerError(PlayerErrorKind.Source, "无法打开文件"))
             return
         }
         setHeaders(source.headers)
@@ -92,7 +110,7 @@ class MpvEngineCore(
         backend.runWhenVideoReady {
             val result = backend.command(listOf("loadfile", url, "replace"))
             if (result < 0) {
-                listener?.onError(PlayerError(PlayerErrorKind.Source, backend.errorText(result)))
+                fail(ticket, PlayerError(PlayerErrorKind.Source, backend.errorText(result)))
             } else {
                 currentEntry = entryId()
             }
@@ -334,7 +352,7 @@ class MpvEngineCore(
     }
 
     fun onPropertyChanged(name: String) {
-        if (name == "track-list") postTracks()
+        if (name == "track-list" || name == "audio-params") postTracks()
         if (name == "track-list" || name == "video-params") postVideoInfo()
     }
 
@@ -349,8 +367,12 @@ class MpvEngineCore(
     private fun post(entry: Long, deliver: (PlayerEngineListener) -> Unit) {
         backend.runOnMain {
             val target = listener
-            if (entry == currentEntry && target != null) deliver(target)
+            if (loadedEpoch == epoch && entry == currentEntry && target != null) deliver(target)
         }
+    }
+
+    private fun fail(ticket: Int, error: PlayerError) {
+        backend.runOnMain { if (ticket == epoch) listener?.onError(error) }
     }
 
     private fun postTracks() {
@@ -365,22 +387,38 @@ class MpvEngineCore(
             val id = read("id") ?: continue
             val language = read("lang")
             val codec = read("codec")
+            val selected = read("selected") == "yes"
+            val audio = selected && type == "audio"
             ids += type to id
             tracks += PlayerTrack(
                 trackId = ids.size,
                 label = listOfNotNull("#${ids.size}", read("title"), language, codec).joinToString(" · "),
                 kind = if (type == "sub") TrackKind.Subtitle else TrackKind.Audio,
-                selected = read("selected") == "yes",
+                selected = selected,
                 language = language,
                 codec = codec,
+                sampleRate = if (audio) number(read("demux-samplerate"), "audio-params/samplerate") else 0,
+                channels = if (audio) number(read("demux-channel-count"), "audio-params/channel-count") else 0,
+                bitrate = if (audio) number(read("demux-bitrate"), "audio-bitrate") else 0,
+                bitDepth = if (audio) bitDepth() else 0,
             )
         }
         backend.runOnMain {
-            if (entry == currentEntry) {
+            if (loadedEpoch == epoch && entry == currentEntry) {
                 trackIds = ids
                 listener?.onTracks(tracks)
             }
         }
+    }
+
+    private fun number(value: String?, fallback: String): Int =
+        (value ?: backend.getProperty(fallback))?.toDoubleOrNull()?.toInt() ?: 0
+
+    // From the decoder's sample format: 24-bit audio comes out as s32. Float says nothing about the source.
+    private fun bitDepth(): Int = when (backend.getProperty("audio-params/format")?.removeSuffix("p")) {
+        "s16" -> 16
+        "s32" -> 24
+        else -> 0
     }
 
     private fun postVideoInfo() {

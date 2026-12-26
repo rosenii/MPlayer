@@ -442,6 +442,9 @@ private fun PlayerContent(
     // The item failed to load or play; the loading screen then says so instead of spinning forever.
     var playbackFailed by remember { mutableStateOf(false) }
 
+    // Changes when the engine learns more about the audio stream, so the quality badge is judged again.
+    var audioStream by remember { mutableStateOf<com.rosenii.player.player.PlayerTrack?>(null) }
+
     fun sync() {
         // The music page reads the shared controller directly; the Media3 Player is only its session view.
         val track = controller.currentTrack
@@ -450,6 +453,7 @@ private fun PlayerContent(
         playbackEnded = controller.status == PlayStatus.Ended
         hasVideoTrack = false
         hasAudioTrack = controller.tracks.any { it.kind == TrackKind.Audio }
+        audioStream = controller.tracks.firstOrNull { it.kind == TrackKind.Audio && it.selected }
         if (audioTracks.isNotEmpty()) audioTracks = emptyList()
         if (textTracks.isNotEmpty()) textTracks = emptyList()
         hasNext = controller.currentIndex >= 0 && (
@@ -889,7 +893,7 @@ private fun PlayerContent(
     val lyricsState = rememberLyrics(mediaUri.takeIf { musicMode }, remoteSong)
     // Sound quality tier of the current song (HQ / SQ / Hi-Res); null = standard quality, no button.
     val musicQualityContext = LocalContext.current
-    val musicQuality by produceState<AudioQuality?>(null, mediaUri, duration, hasAudioTrack, tracksStale, musicMode) {
+    val musicQuality by produceState<AudioQuality?>(null, mediaUri, duration, hasAudioTrack, tracksStale, musicMode, audioStream) {
         val uri = mediaUri
         value = if (!musicMode || uri == null || tracksStale) {
             null

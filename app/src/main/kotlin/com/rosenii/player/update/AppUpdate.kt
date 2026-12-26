@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.google.gson.JsonParser
 import com.rosenii.player.BuildConfig
+import com.rosenii.player.player.VideoBackend
 import com.rosenii.player.network.fetch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -74,7 +75,13 @@ object AppUpdate {
         } else {
             val assets = json.getAsJsonArray("assets").map { it.asJsonObject }
             fun named(suffix: String) = assets.firstOrNull { it.get("name").asString.endsWith("-$suffix.apk") }
-            val asset = Build.SUPPORTED_ABIS.firstNotNullOfOrNull { named(it) } ?: named("universal")
+            // The mpv build (arm64 only) updates to its own APK. Its name ends in "-mpv", so the suffixes the
+            // Media3 build looks for, including in already released versions, never match it.
+            val asset = if (VideoBackend.musicOnMpv) {
+                named("arm64-v8a-mpv")
+            } else {
+                Build.SUPPORTED_ABIS.firstNotNullOfOrNull { named(it) } ?: named("universal")
+            }
             if (asset == null) {
                 UpdateCheck.NoApk
             } else {

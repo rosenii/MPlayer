@@ -1,7 +1,5 @@
 package com.rosenii.player.ui
 
-import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
-import top.yukonga.miuix.kmp.nav.transition.navDirectionalTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
@@ -120,15 +118,11 @@ val KeepPagesBelowTransition: NavTransition = object : NavTransition by NavTrans
 }
 
 /**
- * The player page: still expands out of the tapped card / cover, but leaves by sliding down, which is the way
- * it is dragged away. Shrinking back into the source while dragged flashed an opaque card over the page below.
+ * The player page: expands out of the tapped card / cover and shrinks back into it on every way out (close button,
+ * drag down, system back). Without a source (opened from the notification or another app) miuix falls back to its
+ * default page transition.
  */
-val PlayerRouteTransition: NavTransition = navDirectionalTransition(
-    push = NavTransitions.Expansion,
-    pop = navGraphicsTransition { scope ->
-        translationY = (-scope.relativeDepth).coerceIn(0f, 1f) * scope.layoutSize.height
-    },
-)
+val PlayerRouteTransition: NavTransition = NavTransitions.Expansion
 
 /**
  * State of the shell's search overlay: which tab's scope is being searched, which library kind (for a page set as

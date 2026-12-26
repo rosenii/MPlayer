@@ -3,7 +3,7 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-// -Pmpv: experimental arm64-only build that plays video with libmpv.
+// -Pmpv: arm64-only build that plays video with libmpv; released next to the default Media3 build.
 val mpv = providers.gradleProperty("mpv").isPresent
 
 android {
