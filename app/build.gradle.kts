@@ -25,7 +25,7 @@ android {
         manifestPlaceholders["playbackExported"] = (!mpv).toString()
         manifestPlaceholders["playbackAction"] =
             if (mpv) "com.rosenii.player.mpv.PLAYBACK" else "androidx.media3.session.MediaSessionService"
-        versionCode = 1420
+        versionCode = 1421
         versionName = "1.4.2"
         // The versions of the components, for About → Third-party licenses: read from the version catalog so the page
         // can never disagree with what was built (key=version pairs, parsed in AboutScreen.kt).

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeDialog
 import androidx.compose.ui.awt.ComposeWindow
@@ -56,6 +57,8 @@ private const val SEEK_STEP_MS = 10_000L
  * Shows the shared video page while something is loaded. The picture is a native window, which Compose cannot draw
  * over inside the same window, so the page lives in a see-through dialog kept exactly above it.
  */
+// ComposeDialog.setContent with key handlers is experimental.
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desktop: DesktopPlayer, themeMode: Int) {
     val playback = desktop.controller
