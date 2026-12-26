@@ -501,6 +501,9 @@ object AppGlass {
 
     fun baseShadow(): GlassShadow = GlassTemplates.shadowOf(shadowTplState) ?: GlassShadows.Regular
 
+    /** The 自定义 smoothing (0 circular … 1 the default continuous corner) as Miuix's corner extension (1 … default). */
+    private fun cornerExtension(): Float = 1f + (ov["shape.smooth"] ?: 1f) * (GlassDefaults.Extension - 1f)
+
     /** A glass shape of [radius]; 自定义 scales each corner and sets the smoothing. */
     fun shape(radius: Dp): GlassShape {
         val o = ov
@@ -510,7 +513,7 @@ object AppGlass {
             topEnd = radius * (o["shape.tr"] ?: 1f),
             bottomEnd = radius * (o["shape.br"] ?: 1f),
             bottomStart = radius * (o["shape.bl"] ?: 1f),
-            smoothing = o["shape.smooth"] ?: GlassDefaults.Smoothing,
+            extension = cornerExtension(),
         )
     }
 
@@ -518,7 +521,7 @@ object AppGlass {
     fun shapePercent(percent: Int): GlassShape {
         val o = ov
         fun c(key: String) = CornerSize((percent * (o[key] ?: 1f)).toInt().coerceIn(0, 50))
-        return GlassShape(c("shape.tl"), c("shape.tr"), c("shape.br"), c("shape.bl"), o["shape.smooth"] ?: GlassDefaults.Smoothing)
+        return GlassShape(c("shape.tl"), c("shape.tr"), c("shape.br"), c("shape.bl"), cornerExtension())
     }
 
     /** What the custom sliders show for untouched values. */
