@@ -1,6 +1,8 @@
 package com.rosenii.player
 
 import com.rosenii.player.library.AppCollectionsState
+import com.rosenii.player.library.AudioFileProbe
+import com.rosenii.player.library.AudioFileSource
 import com.rosenii.player.library.AppHistoryState
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
@@ -30,6 +32,7 @@ import com.rosenii.player.player.PlayerSystem
 import com.rosenii.player.player.QueueMode
 import com.rosenii.player.player.QueueRules
 import com.rosenii.player.ui.Route
+import com.rosenii.player.ui.pinyinIndexLetter
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -41,6 +44,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,7 +114,16 @@ private class FakeEngine : PlayerEngine {
 private class FakeSystem : PlayerSystem {
     override fun activateSession() = Unit
     override fun reactivateSession() = Unit
-    override fun publishNowPlaying(title: String, artist: String, album: String?, durationMs: Long, positionMs: Long, rate: Float) = Unit
+    override fun publishNowPlaying(
+        title: String,
+        artist: String,
+        album: String?,
+        artworkUrl: String?,
+        localPath: String?,
+        durationMs: Long,
+        positionMs: Long,
+        rate: Float,
+    ) = Unit
     override fun clearNowPlaying() = Unit
 }
 
@@ -502,5 +515,91 @@ class SharedCoreTest {
         assertEquals("UA", ConfigHeaders.headersForHost("media.example.com")["User-Agent"])
         assertEquals("https://example.com/", ConfigHeaders.headersForUrl("https://media.example.com/a.m3u8")["Referer"])
         assertTrue(ConfigHeaders.headersForHost("other.example.com").isEmpty())
+    }
+
+    @Test
+    fun flacHeaderAndTagsProduceHiResAndSongInfo() {
+        val streamInfo = ByteArray(34)
+        // 96000 Hz, 2 channels, 24 bit.
+        streamInfo[10] = 0x17
+        streamInfo[11] = 0x70
+        streamInfo[12] = 0x03
+        streamInfo[13] = 0x70
+        val comments = buildList {
+            add("ALBUMARTIST=Album Artist")
+            add("DATE=2024")
+            add("COMPOSER=Composer")
+            add("GENRE=Jazz")
+        }
+        val vendor = "test".encodeToByteArray()
+        val block = ByteArrayOutputStream().apply {
+            write(le32Bytes(vendor.size))
+            write(vendor)
+            write(le32Bytes(comments.size))
+            comments.forEach {
+                val bytes = it.encodeToByteArray()
+                write(le32Bytes(bytes.size))
+                write(bytes)
+            }
+        }.toByteArray()
+        val file = ByteArrayOutputStream().apply {
+            write("fLaC".encodeToByteArray())
+            write(byteArrayOf(0x00, 0x00, 0x00, 34))
+            write(streamInfo)
+            write(byteArrayOf(0x84.toByte(), (block.size shr 16).toByte(), (block.size shr 8).toByte(), block.size.toByte()))
+            write(block)
+        }.toByteArray()
+        val info = AudioFileProbe.probe(BytesSource(file), "song.flac", 30_000_000L, 180_000L)
+        assertEquals(24, info.bitDepth)
+        assertEquals(com.rosenii.player.ui.AudioQuality.HR, info.quality)
+        assertEquals("Album Artist", info.albumArtist)
+        assertEquals("2024", info.released)
+        assertEquals("Composer", info.composer)
+        assertEquals("Jazz", info.genre)
+    }
+
+    @Test
+    fun id3TagsProduceLossyQualityAndInfo() {
+        fun frame(id: String, text: String): ByteArray {
+            val payload = byteArrayOf(3) + text.encodeToByteArray()
+            return id.encodeToByteArray() + be32Bytes(payload.size) + byteArrayOf(0, 0) + payload
+        }
+        val body = frame("TPE2", "Album Artist") + frame("TDRC", "2023") +
+            frame("TEXT", "Lyricist") + frame("TCON", "Rock")
+        val size = body.size
+        val header = "ID3".encodeToByteArray() + byteArrayOf(3, 0, 0) +
+            byteArrayOf(((size shr 21) and 0x7F).toByte(), ((size shr 14) and 0x7F).toByte(),
+                ((size shr 7) and 0x7F).toByte(), (size and 0x7F).toByte())
+        val info = AudioFileProbe.probe(BytesSource(header + body), "song.mp3", 8_000_000L, 200_000L)
+        assertEquals(320, info.bitrateKbps)
+        assertEquals(com.rosenii.player.ui.AudioQuality.HQ, info.quality)
+        assertEquals("Album Artist", info.albumArtist)
+        assertEquals("Lyricist", info.lyricist)
+        assertEquals("Rock", info.genre)
+    }
+
+    private class BytesSource(private val data: ByteArray) : AudioFileSource {
+        override fun read(offset: Long, length: Int): ByteArray? {
+            if (offset < 0 || offset >= data.size) return null
+            val start = offset.toInt()
+            val end = (start + length).coerceAtMost(data.size)
+            return data.copyOfRange(start, end)
+        }
+    }
+
+    private fun le32Bytes(value: Int) = byteArrayOf(
+        value.toByte(), (value shr 8).toByte(), (value shr 16).toByte(), (value shr 24).toByte(),
+    )
+
+    private fun be32Bytes(value: Int) = byteArrayOf(
+        (value shr 24).toByte(), (value shr 16).toByte(), (value shr 8).toByte(), value.toByte(),
+    )
+
+    @Test
+    fun pinyinIndexUsesInitialOfHanAndLatinTitles() {
+        assertEquals("Z", pinyinIndexLetter("周杰伦"))
+        assertEquals("A", pinyinIndexLetter("爱情"))
+        assertEquals("#", pinyinIndexLetter("123"))
+        assertEquals("A", pinyinIndexLetter("abc"))
     }
 }

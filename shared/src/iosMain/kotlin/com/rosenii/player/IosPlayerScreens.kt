@@ -98,6 +98,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.library.AudioProbeInfo
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.network.SongMetaKeys
@@ -305,6 +306,13 @@ fun IosPlayerScreen(
     }
     val artwork = remember(local?.uri, local?.sizeBytes) {
         local?.uri?.let { MediaStorage.artwork(it) }
+    }
+    var audioProbe by remember(local?.uri, local?.sizeBytes, local?.durationMs) {
+        mutableStateOf<AudioProbeInfo?>(null)
+    }
+    LaunchedEffect(local?.uri, local?.sizeBytes, local?.durationMs) {
+        val file = local
+        audioProbe = if (file != null) probeIosAudio(file) else null
     }
     val timedLines = remember(local?.lyricsPath, local?.sizeBytes) {
         local?.lyricsPath?.let { path ->
@@ -987,6 +995,11 @@ fun IosPlayerScreen(
                 onArtistOpen = infoArtistOpen,
                 album = track.album ?: stringResource(Res.string.ios_no_metadata),
                 onAlbumOpen = infoAlbumOpen,
+                albumArtist = audioProbe?.albumArtist,
+                released = audioProbe?.released,
+                lyricist = audioProbe?.lyricist,
+                composer = audioProbe?.composer,
+                genre = audioProbe?.genre,
                 duration = formatDuration(if (playback.durationMs > 0L) playback.durationMs else track.durationMs),
                 source = if (local != null) {
                     local.folderPath.ifEmpty { local.folderName }
@@ -994,6 +1007,10 @@ fun IosPlayerScreen(
                     stringResource(Res.string.ios_stream_title)
                 },
                 size = local?.let { formatFileSize(it.sizeBytes) },
+                bitDepth = audioProbe?.bitDepth ?: 0,
+                quality = audioProbe?.quality?.label,
+                qualityColor = audioProbe?.quality?.color ?: Color.Unspecified,
+                bitrateKbps = audioProbe?.bitrateKbps ?: 0,
                 fileName = local?.fileName,
             ),
         )

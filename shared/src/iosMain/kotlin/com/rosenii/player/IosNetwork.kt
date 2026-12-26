@@ -68,7 +68,11 @@ class IosNetworkStore(private val store: KeyValueStore) {
         return response.data?.takeIf { response.status in 200..299 && it.length <= 8_388_608UL }
     }
 
-    internal val musicClient = com.rosenii.player.network.MusicFreeClient(IosMusicFree, ::fetchText)
+    internal val musicClient = com.rosenii.player.network.MusicFreeClient(
+        IosMusicFree,
+        fetchScript = ::fetchMusicScript,
+        fetch = ::fetchText,
+    )
     val subscriptions = com.rosenii.player.ui.pages.SubscriptionController(store,
         fetch = ::fetchText,
         resolve = { base, relative ->
@@ -82,6 +86,48 @@ class IosNetworkStore(private val store: KeyValueStore) {
     )
     var sources by mutableStateOf(loadSources())
         private set
+
+    /**
+     * MusicFree plugin script with Android's cache policy: reuse a file for 24 h before downloading again, and fall
+     * back to the cached copy when the plugin host is unreachable (so offline / host-down still works).
+     */
+    private suspend fun fetchMusicScript(url: String): String {
+        val fm = NSFileManager.defaultManager
+        val base = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, true)
+            .firstOrNull() as? String ?: ""
+        val dir = "$base/musicfree_scripts"
+        fm.createDirectoryAtPath(dir, withIntermediateDirectories = true, attributes = null, error = null)
+        val file = "$dir/plugin-" + url.hashCode().toUInt().toString(16) + ".js"
+        val cached = if (fm.fileExistsAtPath(file)) {
+            NSString.create(contentsOfFile = file, encoding = NSUTF8StringEncoding, error = null)?.toString()
+        } else {
+            null
+        }
+        val modified = (fm.attributesOfItemAtPath(file, error = null)?.get(NSFileModificationDate) as? NSDate)
+            ?.timeIntervalSince1970 ?: 0.0
+        val fresh = cached != null && (NSDate().timeIntervalSince1970 - modified) < 24 * 60 * 60
+        if (fresh) return cached!!
+        return try {
+            val response = iosHttp(
+                url,
+                headers = mapOf("User-Agent" to IosMusicFree.USER_AGENT, "Accept" to "*/*"),
+                timeoutSeconds = 30.0,
+            )
+            if (response.status !in 200..299) error("Plugin download HTTP ${response.status}")
+            val text = response.text
+            if (text.isBlank() || text.length > 4_194_304) error("Invalid plugin script")
+            if (text != cached) {
+                runCatching {
+                    (text as NSString).writeToFile(file, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+                }
+            }
+            text
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            cached ?: throw e
+        }
+    }
 
     /** Bumped on every change of [sources], so the shared page state can pick up outside edits. */
     var revision by mutableIntStateOf(0)

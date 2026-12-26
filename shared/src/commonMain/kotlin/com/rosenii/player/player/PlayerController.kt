@@ -1144,7 +1144,7 @@ class PlayerController(
         if (!force && second == lastNowPlayingSecond) return
         lastNowPlayingSecond = second
         system.publishNowPlaying(
-            track.title, track.artist.orEmpty(), track.album, durationMs, positionMs,
+            track.title, track.artist.orEmpty(), track.album, track.artworkUrl, track.localPath, durationMs, positionMs,
             if (status == PlayStatus.Playing) speed else 0f,
         )
         onChange?.invoke()

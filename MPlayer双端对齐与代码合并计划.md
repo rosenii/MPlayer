@@ -64,6 +64,8 @@
 
 50. `ios-parity-audit`：iOS 功能差异复核与补齐，清单见 `docs/ios-android-parity.md`。补齐 iOS 收藏页全部类别（文件夹、Discover、VOD 站点/标题、IPTV、远端目录/文件）、远端浏览收藏、收藏/首页长按管理、歌单详情导入（`PlaylistAddSheet` 移入 `commonMain`）、订阅源 AI 搜索帮助（`AiSearchHelpSheet` 移入 `commonMain`）、Emby 设为首页及多 Emby 源选择、iOS 设置里的音乐效果与默认音质、缓存清理、首页搜索分区、本地歌曲行内“下一首播放”等。Android 编译通过；iOS 未在 macOS 编译，真机未验证。
 
+51. `ios-parity-audit-2`：继续补齐 iOS 剩余功能：共享 `AudioFileProbe`（本地 FLAC/WAV/AIFF/MP3 格式头与 ID3/Vorbis 标签、SQ/HQ/HR 判定）、iOS 媒体行音质徽标与完整歌曲信息、非搜索入口插件歌曲逐首音质切换、共享 `pinyinIndexLetter` 与 iOS 媒体库拼音索引、`PlayerSystem` 锁屏封面/专辑、共享 `ConfigHeaders` 与 iOS 订阅 headers/域名镜像、WebDAV 地址凭据与默认协议、视频列表续播与直播自动重连、音乐投屏重复模式、无扩展名 HLS 下载识别、iOS MusicFree 脚本 24h 缓存/离线回退与 Cookie/UA。Android 编译与单测通过；iOS 未在 macOS 编译，真机未验证。
+
 说明：
 
 - `jvmCommon` 目前只是 `androidMain` 的附加源码目录，**iOS 用不了**；以后 Windows 目标可以复用。iOS 要共用网络实现，还需把 OkHttp 改为接口注入并移到 `commonMain`。

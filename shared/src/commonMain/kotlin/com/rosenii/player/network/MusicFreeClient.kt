@@ -7,7 +7,12 @@ import kotlinx.serialization.json.*
 /** A resolved stream of a plugin song. */
 data class PluginMedia(val url: String, val headers: Map<String, String>)
 
-class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: suspend (String) -> String) {
+class MusicFreeClient(
+    private val runtime: MusicFreeRuntime,
+    /** Script download with its own cache (platform-specific); [fetch] is used when null. */
+    private val fetchScript: (suspend (String) -> String)? = null,
+    private val fetch: suspend (String) -> String,
+) {
     data class Song(val id: String, val entry: MediaEntry, val raw: JsonObject)
     data class Page(val songs: List<Song>, val end: Boolean)
     class Source(val key: String, val script: String)
@@ -16,7 +21,7 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
         require(subscription.enabled && plugin in subscription.plugins && plugin.pluginKey !in subscription.disabledPlugins)
         val script = if (plugin.url.isBlank()) subscription.address else {
             require(SubscriptionContent.remote(plugin.url))
-            fetch(plugin.url)
+            (fetchScript ?: fetch)(plugin.url)
         }
         require(script.isNotBlank() && script.length <= 4_194_304)
         return Source("${subscription.id}:${plugin.pluginKey}", script)
@@ -29,7 +34,7 @@ class MusicFreeClient(private val runtime: MusicFreeRuntime, private val fetch: 
         val url = source.plugin.url
         val script = if (url.isBlank()) source.subscriptionAddress else {
             require(SubscriptionContent.remote(url))
-            fetch(url)
+            (fetchScript ?: fetch)(url)
         }
         require(script.isNotBlank() && script.length <= 4_194_304)
         return Source(source.key, script)

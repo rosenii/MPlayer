@@ -39,6 +39,8 @@ import platform.CoreGraphics.*
 import platform.Foundation.*
 import platform.MediaPlayer.*
 import platform.UIKit.*
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 
 fun MediaEntry.toIosTrack(): PlayerItem = PlayerItem(
     id = fileName,
@@ -115,6 +117,60 @@ fun IosArtworkView(data: NSData, modifier: Modifier) {
 
 private class IosPlayerSystem : PlayerSystem {
     private var categorySet = false
+    private var title = ""
+    private var artist = ""
+    private var album: String? = null
+    private var durationMs = 0L
+    private var positionMs = 0L
+    private var rate = 0f
+    private var artworkKey: String? = null
+    private var artwork: MPMediaItemArtwork? = null
+
+    private fun makeArtwork(data: NSData): MPMediaItemArtwork? {
+        val image = UIImage.imageWithData(data) ?: return null
+        return MPMediaItemArtwork(boundsSize = image.size) { _ -> image }
+    }
+
+    private fun publishInfo() {
+        val info = mutableMapOf<Any?, Any?>(
+            MPMediaItemPropertyTitle to title,
+            MPMediaItemPropertyArtist to artist,
+            MPMediaItemPropertyPlaybackDuration to (durationMs / 1000.0),
+            MPNowPlayingInfoPropertyElapsedPlaybackTime to (positionMs / 1000.0),
+            MPNowPlayingInfoPropertyPlaybackRate to rate.toDouble(),
+        )
+        album?.takeIf { it.isNotBlank() }?.let { info[MPMediaItemPropertyAlbumTitle] = it }
+        artwork?.let { info[MPMediaItemPropertyArtwork] = it }
+        MPNowPlayingInfoCenter.defaultCenter().nowPlayingInfo = info
+    }
+
+    /** Covers are cached by the track's local path / cover URL; a remote cover is loaded off the main thread. */
+    private fun artworkFor(localPath: String?, artworkUrl: String?): MPMediaItemArtwork? {
+        val key = localPath ?: artworkUrl
+        if (key == artworkKey) return artwork
+        artworkKey = key
+        artwork = null
+        if (key == null) return null
+        val local = localPath?.let { MediaStorage.artwork(it) }
+        if (local != null) {
+            artwork = makeArtwork(local)
+            return artwork
+        }
+        if (!artworkUrl.isNullOrBlank()) {
+            val nsUrl = iosUrl(artworkUrl) ?: return null
+            val session = PlayerEngineBridge.trust?.session ?: NSURLSession.sharedSession
+            session.dataTaskWithURL(nsUrl) { data, _, _ ->
+                val bytes = data ?: return@dataTaskWithURL
+                dispatch_async(dispatch_get_main_queue()) {
+                    if (artworkKey == key) {
+                        artwork = makeArtwork(bytes)
+                        publishInfo()
+                    }
+                }
+            }.resume()
+        }
+        return null
+    }
 
     /** Playback category: audible with the silent switch on and, with the audio background mode, in background. */
     override fun activateSession() {
@@ -127,19 +183,29 @@ private class IosPlayerSystem : PlayerSystem {
         AVAudioSession.sharedInstance().setActive(true, error = null)
     }
 
-    override fun publishNowPlaying(title: String, artist: String, album: String?, durationMs: Long, positionMs: Long, rate: Float) {
-        val info = mutableMapOf<Any?, Any?>(
-            MPMediaItemPropertyTitle to title,
-            MPMediaItemPropertyArtist to artist,
-            MPMediaItemPropertyPlaybackDuration to (durationMs / 1000.0),
-            MPNowPlayingInfoPropertyElapsedPlaybackTime to (positionMs / 1000.0),
-            MPNowPlayingInfoPropertyPlaybackRate to rate.toDouble(),
-        )
-        album?.takeIf { it.isNotBlank() }?.let { info[MPMediaItemPropertyAlbumTitle] = it }
-        MPNowPlayingInfoCenter.defaultCenter().nowPlayingInfo = info
+    override fun publishNowPlaying(
+        title: String,
+        artist: String,
+        album: String?,
+        artworkUrl: String?,
+        localPath: String?,
+        durationMs: Long,
+        positionMs: Long,
+        rate: Float,
+    ) {
+        this.title = title
+        this.artist = artist
+        this.album = album
+        this.durationMs = durationMs
+        this.positionMs = positionMs
+        this.rate = rate
+        artwork = artworkFor(localPath, artworkUrl)
+        publishInfo()
     }
 
     override fun clearNowPlaying() {
+        artworkKey = null
+        artwork = null
         MPNowPlayingInfoCenter.defaultCenter().nowPlayingInfo = null
     }
 }

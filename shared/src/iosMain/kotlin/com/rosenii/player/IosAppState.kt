@@ -511,6 +511,33 @@ class IosAppState(
                     media.url
                 }
             },
+            resolveQuality = quality@{ level ->
+                val resolved = resolveFavoriteMedia(item, level) ?: return@quality null
+                val (song, media) = resolved
+                val cacheKeyAtLevel = IosMusicCache.keyOf(item.siteKey, item.target, level)
+                IosMusicCache.startCaching(
+                    cacheKeyAtLevel,
+                    item.name,
+                    item.artist ?: song.artist,
+                    media,
+                    item.siteKey,
+                    item.target,
+                    level,
+                    song.raw,
+                    item.thumbnailUri ?: song.coverUrl,
+                )
+                pluginTrack(
+                    source = song.source,
+                    song = song,
+                    favorite = item,
+                    artworkUrl = item.thumbnailUri ?: song.coverUrl,
+                    idOverride = item.key,
+                    metaKeyOverride = "net:${item.key}",
+                    urlOverride = media.url,
+                    headersOverride = media.headers.map { "${it.key}: ${it.value}" },
+                    resolved = true,
+                )
+            },
         )
     }
 
@@ -564,7 +591,7 @@ class IosAppState(
      * Resolves a playlist / favorite song without binding it to one source: the source in [FavoriteItem.siteKey]
      * first, then every other enabled source searched by title and artist.
      */
-    private suspend fun resolveFavoriteMedia(item: FavoriteItem): Pair<AudioSong, PluginMedia>? {
+    private suspend fun resolveFavoriteMedia(item: FavoriteItem, level: String? = null): Pair<AudioSong, PluginMedia>? {
         val sources = AudioSources.list(network.subscriptions.entries)
         if (sources.isEmpty()) return null
         val preferredKey = item.siteKey.removePrefix(AUDIO_SITE_PREFIX)
@@ -573,7 +600,7 @@ class IosAppState(
             sources.filterTo(this) { it.key != preferredKey }
         }
         val client = network.musicClient
-        val qualities = SettingsKeys.qualityFallbackOrder(SettingsKeys.qualityAt(misc.netMusicQuality))
+        val qualities = if (level != null) listOf(level) else SettingsKeys.qualityFallbackOrder(SettingsKeys.qualityAt(misc.netMusicQuality))
         val queries = listOf(
             listOfNotNull(item.name.takeIf { it.isNotBlank() }, item.artist?.takeIf { it.isNotBlank() }).joinToString(" "),
             item.name,
@@ -634,12 +661,98 @@ class IosAppState(
         return null
     }
 
-    /** A song of a music source as a player item, resolved through its plugin when it is played. */
-    fun audioSongTrack(source: AudioSource, song: AudioSong): PlayerItem {
+    /**
+     * One song of a music source with both resolve paths: its initial stream at the default quality, and the
+     * in-player quality menu (`resolveQuality`) usable from Discover, playlists and favorites too, not only search.
+     */
+    private fun pluginTrack(
+        source: AudioSource,
+        song: AudioSong,
+        favorite: FavoriteItem,
+        artworkUrl: String?,
+        idOverride: String? = null,
+        metaKeyOverride: String? = null,
+        urlOverride: String? = null,
+        headersOverride: List<String> = emptyList(),
+        resolved: Boolean = false,
+    ): PlayerItem {
         val raw = runCatching { Json.parseToJsonElement(song.raw) as? JsonObject }.getOrNull()
         val client = network.musicClient
-        val quality = SettingsKeys.qualityAt(misc.netMusicQuality)
-        val cacheKey = IosMusicCache.keyOf(audioSiteKeyOf(source), song.id, quality)
+        val siteKey = audioSiteKeyOf(source)
+        fun build(url: String?, headers: List<String>, isResolved: Boolean): PlayerItem =
+            remoteIosTrack(url ?: song.entry.uri, song.title, false, song.artist).copy(
+                id = idOverride ?: song.entry.uri,
+                url = url ?: song.entry.uri,
+                favoriteItem = favorite,
+                headers = headers,
+                album = song.album,
+                durationMs = song.durationMs,
+                sizeBytes = 0L,
+                artworkUrl = artworkUrl,
+                metaKey = metaKeyOverride ?: "net:${song.entry.uri}",
+                pluginSiteKey = siteKey,
+                pluginLyric = { if (raw == null) null else safePluginCall { client.lyric(client.load(source), raw) } },
+                pluginComments = { page ->
+                    if (raw == null) null else safePluginCall { client.comments(client.load(source), raw, page) }
+                },
+                pluginArtist = { name -> safePluginCall { MusicCatalog.artistSheet(source, name) } },
+                resolve = if (isResolved) {
+                    null
+                } else {
+                    {
+                        val quality = SettingsKeys.qualityAt(misc.netMusicQuality)
+                        val cacheKey = IosMusicCache.keyOf(siteKey, song.id, quality)
+                        IosMusicCache.cachedUrl(cacheKey) ?: run {
+                            val item = raw ?: error("Missing song item")
+                            val media = client.media(client.load(source), item, SettingsKeys.qualityFallbackOrder(quality))
+                            if (media != null) {
+                                IosMusicCache.startCaching(
+                                    cacheKey, song.title, song.artist, media, siteKey, song.id, quality,
+                                    song.raw, artworkUrl,
+                                )
+                                media.url
+                            } else {
+                                client.resolve(client.load(source), item)
+                            }
+                        }
+                    }
+                },
+                resolveQuality = quality@{ level ->
+                    val cacheKey = IosMusicCache.keyOf(siteKey, song.id, level)
+                    val cached = IosMusicCache.cachedUrl(cacheKey)
+                    val media = if (cached == null && raw != null) {
+                        try {
+                            client.media(client.load(source), raw, listOf(level))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    if (cached == null && media == null) {
+                        null
+                    } else {
+                        if (media != null) {
+                            IosMusicCache.startCaching(
+                                cacheKey, song.title, song.artist, media, siteKey, song.id, level,
+                                song.raw, artworkUrl,
+                            )
+                        }
+                        build(
+                            cached ?: media!!.url,
+                            media?.headers?.map { "${it.key}: ${it.value}" }.orEmpty(),
+                            true,
+                        )
+                    }
+                },
+            )
+        return build(urlOverride, headersOverride, resolved)
+    }
+
+    /** A song of a music source as a player item, resolved through its plugin when it is played. */
+    fun audioSongTrack(source: AudioSource, song: AudioSong): PlayerItem {
         val siteKey = audioSiteKeyOf(source)
         val favorite = FavoriteItem(
             kind = FavoriteKind.NetworkSong,
@@ -650,38 +763,7 @@ class IosAppState(
             artist = song.artist,
             extra = song.raw,
         )
-        return remoteIosTrack(song.entry.uri, song.title, false, song.artist).copy(
-            id = song.entry.uri,
-            favoriteItem = favorite,
-            album = song.album,
-            durationMs = song.durationMs,
-            artworkUrl = song.coverUrl,
-            metaKey = "net:${song.entry.uri}",
-            pluginSiteKey = siteKey,
-            pluginLyric = { if (raw == null) null else safePluginCall { client.lyric(client.load(source), raw) } },
-            pluginComments = { page ->
-                if (raw == null) null else safePluginCall { client.comments(client.load(source), raw, page) }
-            },
-            pluginArtist = { name -> safePluginCall { MusicCatalog.artistSheet(source, name) } },
-            resolve = {
-                IosMusicCache.cachedUrl(cacheKey) ?: run {
-                    val item = raw ?: error("Missing song item")
-                    val media = client.media(
-                        client.load(source),
-                        item,
-                        SettingsKeys.qualityFallbackOrder(quality),
-                    )
-                    if (media != null) {
-                        IosMusicCache.startCaching(
-                            cacheKey, song.title, song.artist, media, siteKey, song.id, quality, song.raw, song.coverUrl,
-                        )
-                        media.url
-                    } else {
-                        client.resolve(client.load(source), item)
-                    }
-                }
-            },
-        )
+        return pluginTrack(source, song, favorite, song.coverUrl)
     }
 
     fun playQueue(tracks: List<PlayerItem>, index: Int, startMs: Long = 0L) {

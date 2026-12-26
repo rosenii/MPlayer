@@ -31,6 +31,11 @@
 | WebDAV 地址内凭据与默认协议 | `WebDavProvider.kt` | iOS 保存/加载来源时把 `user:pass@` 拆到凭据字段，空协议 WebDAV 默认改为 http | iOS `IosNetworkStore` |
 | iOS 锁屏专辑名与歌曲信息里的歌手/专辑链接 | `PlayerScreen.kt`、`PlayerDialogs.kt` | `PlayerSystem.publishNowPlaying` 增加专辑；iOS 信息面板接入 `MusicCatalog.albumSheet` 和歌手链接 | 共享 `PlayerInfo` / `PlayerSystem` |
 | 无扩展名 HLS 下载识别、音乐投屏重复模式、队列“下一首”状态、队列封面 | `VideoDownloader.kt`、`PlayerScreen.kt` | iOS 下载按响应 MIME 识别 mpegurl；投屏结束按播放模式处理；`hasNext` 与队列封面共用控制器数据 | 共享接口与控制器 |
+| 本地音频音质徽标与完整歌曲信息 | `AudioQualityBadge.kt`、`PlayerScreen.kt` | 新增共享 `AudioFileProbe` 读取 FLAC/WAV/AIFF/MP3 格式头与 ID3/Vorbis 文本标签；iOS 媒体行显示 SQ/HQ/HR，歌曲信息补位深/码率/音质/专辑艺人/日期/作词/作曲/流派 | 共享 `AudioFileProbe`、`AudioProbeInfo`，iOS 只提供文件随机读 |
+| 非搜索入口插件歌曲逐首切换音质 | `PlayerScreen.kt` 的音质菜单 | iOS `pluginTrack` 为 Discover、歌单、收藏等入口的插件歌曲统一挂载 `resolveQuality`，并复用缓存/封面/歌词/评论 | 共享 `PlayerController.replaceCurrent` 与 `MusicCatalog` |
+| 中文拼音 A–Z 索引 | `AlphabetIndexBar.kt`（Android ICU） | 新增共享 `pinyinIndexLetter`：内嵌精简 CJK 首字母表，iOS 媒体库传入 `LibraryScreenCore.letterOf` | 共享 `PinyinIndex.kt`，Android 保持 ICU |
+| iOS 锁屏/控制中心封面 | Media3 媒体通知封面 | `PlayerSystem.publishNowPlaying` 增加封面地址/本地路径；iOS 从内嵌图或网络封面生成 `MPMediaItemArtwork` 并缓存 | 共享 `PlayerSystem` 接口，iOS `IosPlayerSystem` 实现 |
+| MusicFree 脚本缓存、Cookie、默认 UA、导入超时 | `MusicPluginEngine.kt` | iOS 插件脚本缓存 24 小时并离线回退；插件请求共享 Cookie/Credential 存储、默认 Chrome UA，`importMusicSheet` 超时 60 秒 | 共享 `MusicFreeClient` 增加脚本加载接口，iOS 提供缓存 |
 
 ## 已核对为对齐（或同一实现）
 
@@ -60,16 +65,14 @@
 2. **订阅源级 HLS 广告过滤**：顶层 headers、站点 raw 内嵌 headers 和 `rules` 域名镜像已接入；Android 还会按 `rules.regex` 裁剪 HLS 播放列表中的广告分段，iOS 尚未在 mpv/AirPlay 路径实现。
 3. **WebDAV Digest 认证**：地址内 `user:pass@host` 解析和默认协议已对齐；iOS 仍是预发 Basic，不支持 Digest 挑战。
 4. **iOS 远端 SMB/FTP/认证 WebDAV 图片**：WebDAV/OpenList 的 HTTP 图片已接入；SMB/FTP 与需要认证的图片尚未接入 `IosMediaImageLoader`。
-5. **iOS 插件兼容与 FTPS**：MusicFree 脚本没有 Android 的 24h 磁盘缓存/离线回退、Cookie/重定向控制；FTP 的显式 AUTH TLS (`ftpes://`) 未实现。
-6. **iOS 锁屏封面**：专辑名已发布，封面（`MPMediaItemArtwork`）仍未接入。
+5. **iOS 插件重定向与 FTPS**：MusicFree 脚本缓存、Cookie、默认 UA 已对齐，但插件 HTTP 的 `maxRedirects: 0` / `follow=false` 尚未在 iOS 的 NSURLSession 路径实现；FTP 的显式 AUTH TLS (`ftpes://`) 未实现。
+6. **更多无损格式位深解析**：FLAC/WAV/AIFF 已读取位深/采样率，MP3 读取 ID3；ALAC/APE/DSD 等扩展名可判为无损 SQ，但暂不读取 24bit/96k 的 Hi-Res 条件。
 7. **iOS 自动画中画与“分享网址打开”**：iOS 只能手动进入画中画；没有 Share Extension / URL 文档类型，无法从浏览器分享链接给 MPlayer，多文件“打开方式”也只处理第一个。
 
 ### P2 / P3
 
-8. **本地音频音质徽标与完整歌曲信息**：Android 的 `AudioQualityStore` 会读取码率/位深/采样率并显示 SQ/HQ/HR；iOS 的 AVAsset 扫描器目前只缓存标题/艺人/专辑/时长。歌曲信息面板因此缺少位深、码率、音质等字段。
-9. **非搜索入口插件歌曲的每首音质切换**：默认音质已用于首次解析；但 Discover/收藏/歌单进入的插件歌曲尚未挂载播放器内逐首音质菜单。
-10. **iOS 中文拼音 A–Z 索引与状态栏图标**：共享默认索引只取名称首字母，中文标题会落到 `#`（Android 用 ICU 转写）；深色播放页尚未切换状态栏图标颜色。
-11. **iOS 应用内语言切换即时生效与本地化权限文案**：iOS 仍写入 `AppleLanguages` 下次启动生效，系统权限提示只有英文。
+8. **iOS 状态栏图标颜色**：深色播放页尚未像 Android 一样切换状态栏图标颜色。
+9. **iOS 应用内语言切换即时生效与本地化权限文案**：iOS 仍写入 `AppleLanguages` 下次启动生效，系统权限提示只有英文。
 
 ## 验证
 

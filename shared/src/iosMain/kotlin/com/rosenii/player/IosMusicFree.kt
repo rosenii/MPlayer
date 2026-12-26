@@ -21,6 +21,8 @@ import kotlin.io.encoding.Base64
 internal object IosMusicFree : MusicFreeRuntime {
     private val modules = setOf("crypto-js", "qs", "he", "dayjs", "big-integer", "cheerio", "url", "usp")
     private val slots = Semaphore(2)
+    const val USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
     private fun host(op: String, input: String): String {
         require(input.length <= 8 * 1024 * 1024)
@@ -44,11 +46,14 @@ internal object IosMusicFree : MusicFreeRuntime {
     override suspend fun invoke(script: String, method: String, args: JsonArray): JsonElement = slots.withPermit {
         require(script.length in 1..4_194_304)
         val call = MusicFreeInvocation.call(method, args)
+        val budget = if (method == "importMusicSheet") 60_000L else 30_000L
         withContext(Dispatchers.Default) {
-            withTimeout(30_000L) {
-                val config = NSURLSessionConfiguration.ephemeralSessionConfiguration
-                config.HTTPCookieStorage = null
-                config.URLCredentialStorage = null
+            withTimeout(budget) {
+                // Shared cookie / credential storage: plugins that log in (NetEase, QQ, ...) keep their session
+                // between invocations, like Android's shared OkHttp cookie jar. The VM is still new per call.
+                val config = NSURLSessionConfiguration.defaultSessionConfiguration
+                config.HTTPCookieStorage = NSHTTPCookieStorage.sharedHTTPCookieStorage
+                config.URLCredentialStorage = NSURLCredentialStorage.sharedCredentialStorage
                 val session = NSURLSession.sessionWithConfiguration(config)
                 val requests = Semaphore(4)
                 try {
@@ -101,11 +106,14 @@ internal object IosMusicFree : MusicFreeRuntime {
         val req = NSMutableURLRequest.requestWithURL(url)
         req.setHTTPMethod(method)
         req.setTimeoutInterval((value("timeout")?.toLongOrNull() ?: 15000L).coerceIn(1000, 30000) / 1000.0)
+        var hasUserAgent = false
         (obj["headers"] as? JsonObject)?.forEach { (name, field) ->
             val content = (field as? JsonPrimitive)?.contentOrNull ?: return@forEach
+            if (name.equals("user-agent", ignoreCase = true)) hasUserAgent = true
             if (name.lowercase() !in setOf("host", "content-length", "transfer-encoding", "connection") &&
                 name.none { it <= ' ' || it == ':' } && content.none { it == '\r' || it == '\n' }) req.setValue(content, name)
         }
+        if (!hasUserAgent) req.setValue(USER_AGENT, "User-Agent")
         if (method != "GET" && method != "HEAD") value("body")?.let { req.setHTTPBody((it as NSString).dataUsingEncoding(NSUTF8StringEncoding)) }
         return suspendCancellableCoroutine { continuation ->
             val task = session.dataTaskWithRequest(req) { data, response, error ->

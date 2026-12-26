@@ -96,10 +96,12 @@ import com.rosenii.player.ui.AppGlass
 import com.rosenii.player.ui.AppFloatingBar
 import com.rosenii.player.ui.FloatingBarState
 import com.rosenii.player.ui.PageViewMenu
+import com.rosenii.player.ui.pinyinIndexLetter
 import com.rosenii.player.ui.Destination
 import com.rosenii.player.ui.LayoutSettings
 import com.rosenii.player.ui.LocalMediaArtworkLoader
 import com.rosenii.player.ui.LocalMediaImageLoader
+import com.rosenii.player.ui.LocalMediaQualityBadge
 import com.rosenii.player.ui.LocalMusicCache
 import com.rosenii.player.ui.LocalPlayNext
 import com.rosenii.player.ui.LocalScrubThumbnailSource
@@ -412,6 +414,9 @@ fun IosApp() {
         LocalDiscoverBarHost provides discoverBarHost,
         LocalRemoteImageLoader provides IosRemoteImageLoader,
         LocalFavoriteArtwork provides IosFavoriteArtwork,
+        LocalMediaQualityBadge provides { entry, onClick, modifier ->
+            IosAudioQualityBadge(entry, onClick, modifier)
+        },
         LocalPlayNext provides { entry ->
             state.playback.playNext(listOf(entry.toIosTrack()))
         },
@@ -1948,6 +1953,7 @@ private fun IosLibraryContent(
         showSearchButton = showSearchButton,
         onOpenSearch = onOpenSearch,
         onProLocked = { state.toast = IosToast(proLocked) },
+        letterOf = ::pinyinIndexLetter,
         musicHost = musicHost,
         overlays = { overlayBackdrop ->
             if (kind == LibraryKind.Music) {

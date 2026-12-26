@@ -490,3 +490,10 @@
 完整差异清单见 `docs/ios-android-parity.md`。本轮补齐：iOS 收藏页全部类别、远端浏览收藏与远端文件重播、首页/收藏长按管理、歌单详情导入（`PlaylistAddSheet` 移入 `commonMain`）、订阅源 AI 搜索帮助（`AiSearchHelpSheet` 移入 `commonMain`）、Emby 设为首页与多 Emby 源选择、设置里的音乐效果与默认音质、缓存清理与数量、首页搜索分区、本地歌曲行内“下一首播放”、订阅多选“全部停用”、歌单页 Discover 收藏、媒体/图片设为首页的 Pro 提示与状态、Pro 功能列表/音乐投屏门禁、iOS 视频下载请求头、iOS 播放失败调试日志。
 - 仍待处理（详见清单）：iOS 隐私空间管理简化、订阅源级全局 headers/镜像、WebDAV Digest/地址凭据/默认协议、SMB/FTP/认证图片、MusicFree 脚本缓存与 Cookie、iOS 锁屏封面/专辑、视频列表切换续播与直播重试、自动画中画/分享网址打开、本地音频音质徽标与完整歌曲信息、插件歌曲信息链接与全局音质切换、拼音索引与状态栏图标等。
 - 验证边界：Android 编译、共享源检查与 `:app:testDebugUnitTest` 通过；iOS 未在 macOS/CI 编译，真机未验证。
+
+## 阶段 4 续：本地音频、锁屏与插件兼容补齐（2026-12-26）
+
+- 共享 `AudioFileProbe` 读取 FLAC/WAV/AIFF/MP3 格式头与 ID3/Vorbis 文本标签；iOS 媒体行显示 SQ/HQ/HR 徽标，歌曲信息补位深、码率、音质、专辑艺人、日期、作词、作曲、流派。非搜索入口的插件歌曲也挂载逐首音质切换。
+- 共享 `pinyinIndexLetter` 内嵌 CJK 首字母表，iOS 媒体库接入拼音 A–Z 索引；锁屏/控制中心发布封面与专辑；iOS MusicFree 插件脚本缓存 24h 并支持离线回退、共享 Cookie 存储、默认 UA 与导入 60s 超时。
+- 另补齐订阅顶层 headers/`rules` 域名镜像、WebDAV 地址凭据/默认协议、视频列表续播与直播重连、音乐投屏重复模式、无扩展名 HLS 下载识别。
+- 仍待处理：iOS 隐私空间完整管理、WebDAV Digest、HLS 广告分段过滤、自动画中画/分享网址打开、状态栏图标颜色、应用内语言即时生效、插件 `follow=false` 重定向、FTPS 显式 TLS、SMB/FTP 图片预览等。
