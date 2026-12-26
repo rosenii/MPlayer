@@ -177,6 +177,8 @@ fun SharedVideoPlayerPage(
     onSaveDanmakuSettings: (DanmakuSettings) -> Unit = {},
     dragPreview: DragPreview = DragPreview.Off,
     videoRatio: Float = 16f / 9f,
+    /** Behind the picture. A platform that draws the video underneath this page passes a see-through colour. */
+    background: Color = Color.Black,
 ) {
     val labels = playerMenuLabels()
     val caps = playback.capabilities
@@ -460,6 +462,7 @@ fun SharedVideoPlayerPage(
         showInfo || showDanmakuDialog
 
     SharedVideoPlayerScene(
+        background = background,
         sceneModifier = Modifier.fillMaxSize().then(layerModifier).videoGestures(gestureState, gestureSettings, gestureHost, gestureKey),
         surface = {
             videoSurface(aspect)

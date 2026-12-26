@@ -472,9 +472,78 @@ jobs:
           archive: false
           if-no-files-found: error
 
+  windows:
+    needs: miuix
+    env:
+      MIUIX_REF: ${{ needs.miuix.outputs.sha }}
+      MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
+    name: Windows portable build (x64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # :shared and the Miuix build also declare Android targets, so the SDK licenses are needed here too.
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" --licenses > /dev/null || true
+
+      - name: Cache Miuix publications
+        id: miuix-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/top/yukonga
+          key: miuix-desktop-${{ env.MIUIX_VERSION }}-${{ env.MIUIX_REF }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'gradle/libs.versions.toml') }}
+
+      - name: Publish Miuix for desktop
+        if: steps.miuix-cache.outputs.cache-hit != 'true'
+        run: bash scripts/publish-miuix-main.sh miuix-src
+
+      - name: Build the app folder
+        run: ./gradlew :shared:createDistributable --no-daemon
+
+      - name: Add libmpv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download --repo shinchiro/mpv-winbuild-cmake --pattern 'mpv-dev-x86_64-2*.7z' --dir libmpv
+          7z e libmpv/*.7z libmpv-2.dll -olibmpv
+          cp libmpv/libmpv-2.dll shared/build/compose/binaries/main/app/MPlayer/app/
+
+      - name: Package the portable zip
+        id: package
+        run: |
+          set -euo pipefail
+          VER=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          test -n "$VER"
+          name="MPlayer-v${VER}-windows-x64"
+          test -s shared/build/compose/binaries/main/app/MPlayer/MPlayer.exe
+          test -s shared/build/compose/binaries/main/app/MPlayer/app/libmpv-2.dll
+          mkdir -p dist
+          out="$PWD/dist/${name}.zip"
+          (cd shared/build/compose/binaries/main/app && 7z a -tzip "$out" MPlayer)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Windows zip
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/${{ steps.package.outputs.name }}.zip
+          archive: false
+          if-no-files-found: error
+
   publish:
-    name: Publish Android (Media3, mpv) and iOS together
-    needs: [android, android-mpv, ios]
+    name: Publish Android (Media3, mpv), iOS and Windows together
+    needs: [android, android-mpv, ios, windows]
     if: ${{ success() && (startsWith(github.ref, 'refs/tags/v') || inputs.tag != '') }}
     runs-on: ubuntu-latest
     permissions:
@@ -497,11 +566,11 @@ jobs:
       - name: Download original files without unpacking APKs or IPA
         uses: actions/download-artifact@v8
         with:
-          pattern: '{MPlayer-*.apk,MPlayer-unsigned.ipa,mapping-v*.txt}'
+          pattern: '{MPlayer-*.apk,MPlayer-unsigned.ipa,MPlayer-*-windows-x64.zip,mapping-v*.txt}'
           path: dist
           merge-multiple: true
           skip-decompress: true
-      - name: Verify all three builds before publishing
+      - name: Verify all four builds before publishing
         run: |
           for abi in universal arm64-v8a armeabi-v7a x86_64; do
             test -s "dist/MPlayer-${TAG}-${abi}.apk"
@@ -509,6 +578,8 @@ jobs:
           test -s "dist/MPlayer-${TAG}-arm64-v8a-mpv.apk"
           test -s dist/MPlayer-unsigned.ipa
           unzip -tq dist/MPlayer-unsigned.ipa
+          test -s "dist/MPlayer-${TAG}-windows-x64.zip"
+          unzip -tq "dist/MPlayer-${TAG}-windows-x64.zip"
       - name: Publish one GitHub Release
         uses: softprops/action-gh-release@v2
         with:

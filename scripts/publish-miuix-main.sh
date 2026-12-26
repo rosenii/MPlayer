@@ -30,6 +30,11 @@ chmod +x "$DIR/gradlew"
       for target in KotlinMultiplatform IosArm64 IosSimulatorArm64; do
         tasks+=(":miuix-${module}:publish${target}PublicationToMavenLocal")
       done
+    elif [[ $(uname -s) == MINGW* || $(uname -s) == MSYS* ]]; then
+      # Windows only needs the desktop (JVM) publication.
+      for target in KotlinMultiplatform Desktop; do
+        tasks+=(":miuix-${module}:publish${target}PublicationToMavenLocal")
+      done
     else
       tasks+=(":miuix-${module}:publishToMavenLocal")
     fi

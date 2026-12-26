@@ -1,0 +1,242 @@
+package com.rosenii.player.desktop
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.ComposeDialog
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
+import com.rosenii.player.DesktopStore
+import com.rosenii.player.player.DanmakuSettings
+import com.rosenii.player.player.PlaybackModes
+import com.rosenii.player.player.PlayStatus
+import com.rosenii.player.player.PlayerController
+import com.rosenii.player.player.PlayerItem
+import com.rosenii.player.ui.GestureSettings
+import com.rosenii.player.ui.PlayerInfo
+import com.rosenii.player.ui.PlayerPageController
+import com.rosenii.player.ui.PlaylistEntry
+import com.rosenii.player.ui.SharedVideoPlayerPage
+import com.rosenii.player.ui.ShellHost
+import com.rosenii.player.ui.VideoGestureHost
+import com.rosenii.player.ui.VideoPlaylist
+import com.rosenii.player.ui.VideoSwitchTarget
+import com.rosenii.player.ui.rememberThemeController
+import com.rosenii.player.ui.rememberVideoGestureState
+import java.awt.Dialog
+import java.awt.Rectangle
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import javax.swing.WindowConstants
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private const val SEEK_STEP_MS = 10_000L
+
+/**
+ * Shows the shared video page while something is loaded. The picture is a native window, which Compose cannot draw
+ * over inside the same window, so the page lives in a see-through dialog kept exactly above it.
+ */
+@Composable
+internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desktop: DesktopPlayer, themeMode: Int) {
+    val playback = desktop.controller
+    if (playback.status == PlayStatus.Idle || playback.currentTrack?.isVideo != true) return
+    val theme by rememberUpdatedState(themeMode)
+    DisposableEffect(window, desktop) {
+        val page = PlayerPageController()
+        var restore = WindowPlacement.Floating
+        fun toggleFullscreen() {
+            if (windowState.placement == WindowPlacement.Fullscreen) {
+                windowState.placement = restore
+            } else {
+                restore = windowState.placement
+                windowState.placement = WindowPlacement.Fullscreen
+            }
+        }
+        fun close() {
+            if (windowState.placement == WindowPlacement.Fullscreen) windowState.placement = restore
+            playback.stop()
+        }
+        fun onKey(event: KeyEvent): Boolean {
+            if (event.type != KeyEventType.KeyDown) return false
+            when (event.key) {
+                Key.Spacebar -> playback.toggle()
+                Key.DirectionLeft -> playback.seekByMs(-SEEK_STEP_MS)
+                Key.DirectionRight -> playback.seekByMs(SEEK_STEP_MS)
+                Key.DirectionUp -> playback.setVolume(playback.volume + 0.05f)
+                Key.DirectionDown -> playback.setVolume(playback.volume - 0.05f)
+                Key.PageUp -> playback.playIndex(playback.currentIndex - 1)
+                Key.PageDown -> playback.playIndex(playback.currentIndex + 1)
+                Key.F -> toggleFullscreen()
+                Key.Escape -> if (windowState.placement == WindowPlacement.Fullscreen) toggleFullscreen() else close()
+                else -> return false
+            }
+            page.touch()
+            return true
+        }
+
+        val dialog = ComposeDialog(window, Dialog.ModalityType.MODELESS)
+        dialog.isUndecorated = true
+        dialog.isTransparent = true
+        dialog.isResizable = false
+        dialog.defaultCloseOperation = WindowConstants.DO_NOTHING_ON_CLOSE
+        dialog.addWindowListener(object : WindowAdapter() {
+            override fun windowClosing(e: WindowEvent) = close()
+        })
+        dialog.setContent(onKeyEvent = ::onKey) {
+            MiuixTheme(controller = rememberThemeController(theme)) {
+                DesktopVideoPage(desktop, page, windowState, ::toggleFullscreen, ::close)
+            }
+        }
+        fun follow() {
+            desktop.canvas.setBounds(0, 0, window.layeredPane.width, window.layeredPane.height)
+            desktop.canvas.validate()
+            if (window.contentPane.isShowing) {
+                dialog.bounds = Rectangle(window.contentPane.locationOnScreen, window.contentPane.size)
+            }
+        }
+        val listener = object : ComponentAdapter() {
+            override fun componentResized(e: ComponentEvent) = follow()
+            override fun componentMoved(e: ComponentEvent) = follow()
+        }
+        window.addComponentListener(listener)
+        window.layeredPane.addComponentListener(listener)
+        desktop.canvas.isVisible = true
+        follow()
+        dialog.isVisible = true
+        dialog.requestFocus()
+        onDispose {
+            window.removeComponentListener(listener)
+            window.layeredPane.removeComponentListener(listener)
+            desktop.canvas.isVisible = false
+            dialog.dispose()
+        }
+    }
+}
+
+@Composable
+private fun DesktopVideoPage(
+    desktop: DesktopPlayer,
+    page: PlayerPageController,
+    windowState: WindowState,
+    onFullscreen: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val playback = desktop.controller
+    val track: PlayerItem = playback.currentTrack ?: return
+    val gestureState = rememberVideoGestureState()
+    // A mouse has no screen brightness side, pinch or centre swipe.
+    val gestureSettings = remember {
+        GestureSettings.read(DesktopStore)
+            .copy(leftBrightness = false, centerSwitchMedia = false, pinchZoom = false, twoFingerPan = false)
+    }
+    val gestureHost = remember(playback, page) { DesktopGestureHost(playback, page) }
+    DisposableEffect(Unit) { onDispose { gestureState.reset { playback.setSpeed(it) } } }
+    var danmaku by remember { mutableStateOf(DanmakuSettings.read(DesktopStore)) }
+    val playlist = remember(playback.queue, playback.currentIndex) {
+        VideoPlaylist(
+            title = "",
+            entries = playback.queue.mapIndexed { index, item -> PlaylistEntry(index.toString(), item.title) },
+            currentKey = playback.currentIndex.toString(),
+        )
+    }
+
+    ShellHost(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val lift = if (page.controlsVisible) 88.dp / maxHeight else 0f
+            LaunchedEffect(lift, track.id) { desktop.core.setSubtitleLift(lift) }
+            SharedVideoPlayerPage(
+                playback = playback,
+                track = track,
+                gestureState = gestureState,
+                gestureSettings = gestureSettings,
+                gestureHost = gestureHost,
+                page = page,
+                landscape = maxWidth > maxHeight,
+                // The page's rotate button is the desktop's fullscreen button.
+                onRotate = onFullscreen,
+                onBack = onBack,
+                playlist = playlist,
+                onPlaylistSelect = { entry -> entry.key.toIntOrNull()?.let(playback::playIndex) },
+                videoSurface = { aspect ->
+                    LaunchedEffect(aspect, track.id) {
+                        desktop.core.setAspect(aspect.gravity)
+                        desktop.setAspectRatio(aspect.ratio)
+                    }
+                },
+                // Fully transparent pixels of a see-through window let clicks fall through on Windows.
+                background = Color.Black.copy(alpha = 0.01f),
+                solidButtons = true,
+                layerModifier = Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            if (awaitPointerEvent().type == PointerEventType.Move) page.touch()
+                        }
+                    }
+                },
+                info = PlayerInfo(title = track.title),
+                onSaveChannelMode = { DesktopStore.edit().putInt(KEY_CHANNEL_MODE, it).apply() },
+                onSaveSkipSwitch = { DesktopStore.edit().putBoolean(KEY_SKIP, it).apply() },
+                onSaveSubtitleStyle = { it.save(DesktopStore) },
+                onSaveVideoColor = { it.save(DesktopStore) },
+                onSavePlayMode = { PlaybackModes.writeVideo(DesktopStore, it) },
+                danmakuSettings = danmaku,
+                onSaveDanmakuSettings = {
+                    danmaku = it
+                    it.save(DesktopStore)
+                },
+                videoRatio = playback.videoInfo?.let {
+                    if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else null
+                } ?: (16f / 9f),
+            )
+        }
+    }
+}
+
+private class DesktopGestureHost(
+    private val playback: PlayerController,
+    private val page: PlayerPageController,
+) : VideoGestureHost {
+    override val isPlaying get() = playback.status == PlayStatus.Playing
+    override val isLive get() = playback.currentTrack?.live != null
+    override val positionMs get() = playback.positionMs
+    override val durationMs get() = playback.durationMs
+    override var speed: Float
+        get() = playback.speed
+        set(value) = playback.setSpeed(value)
+    override var brightness = 1f
+    override var volume: Float
+        get() = playback.volume
+        set(value) = playback.setVolume(value)
+
+    override fun seekTo(ms: Long) = playback.seekToMs(ms)
+    override fun seekStep(forward: Boolean) = playback.seekByMs(if (forward) SEEK_STEP_MS else -SEEK_STEP_MS)
+    override fun togglePlayPause() = playback.toggle()
+    override fun toggleControls() = page.toggleControls()
+    override fun onInteraction() = page.touch()
+
+    // The centre swipe is switched off above.
+    override val canSwitchChannel = false
+    override fun switchTarget(up: Boolean): VideoSwitchTarget? = null
+    override val place get() = (playback.currentIndex + 1) to playback.queue.size
+    override suspend fun switchAndAwait(up: Boolean) = Unit
+}

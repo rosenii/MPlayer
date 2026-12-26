@@ -50,6 +50,11 @@ kotlin {
         }
     }
 
+    // Windows. Built by .github/workflows/release.yml (and windows.yml for pull requests).
+    jvm("desktop") {
+        compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
+    }
+
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         target.binaries.framework {
             // The Xcode project links this framework; its Swift module name is "shared".
@@ -69,6 +74,20 @@ kotlin {
             // JVM code with no Android dependency. A source directory for now; a future desktop target adds the same one.
             kotlin.srcDir("src/jvmCommon/kotlin")
             dependencies {
+                implementation(libs.okhttp)
+                implementation(libs.okhttp.dnsoverhttps)
+                implementation(libs.smbj)
+                implementation(libs.commons.net)
+            }
+        }
+        named("desktopMain") {
+            kotlin.srcDir("src/jvmCommon/kotlin")
+            dependencies {
+                implementation("org.jetbrains.compose.desktop:desktop-jvm-windows-x64:${libs.versions.compose.multiplatform.get()}")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+                // Part of the platform on Android, a library on the desktop JVM.
+                implementation("org.json:json:20250517")
+                implementation("net.java.dev.jna:jna:5.17.0") // libmpv
                 implementation(libs.okhttp)
                 implementation(libs.okhttp.dnsoverhttps)
                 implementation(libs.smbj)
@@ -103,4 +122,20 @@ compose.resources {
     packageOfResClass = "com.rosenii.player.resources"
     publicResClass = true
     generateResClass = always
+}
+
+val appVersion = Regex("""versionName = "([^"]+)"""")
+    .find(rootProject.file("app/build.gradle.kts").readText())!!.groupValues[1]
+
+compose.desktop {
+    application {
+        mainClass = "com.rosenii.player.desktop.MainKt"
+        jvmArgs += "-Dmplayer.version=$appVersion"
+        jvmArgs += "-Djna.library.path=\$APPDIR" // libmpv-2.dll, copied in by the Windows job
+        nativeDistributions {
+            packageName = "MPlayer"
+            packageVersion = appVersion
+            includeAllModules = true
+        }
+    }
 }
