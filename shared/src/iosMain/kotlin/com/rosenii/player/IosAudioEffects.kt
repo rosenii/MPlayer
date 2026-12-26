@@ -1,6 +1,6 @@
 package com.rosenii.player
 
-import com.rosenii.player.platform.KeyValueStore
+import com.rosenii.player.KeyValueStore
 import com.rosenii.player.player.AudioEffectSettings
 import com.rosenii.player.player.MpvEngineCore
 

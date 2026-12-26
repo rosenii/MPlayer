@@ -50,6 +50,17 @@ for expected in "$LIBMPV_VERSION" 'abiFilters'; do
   grep -q -- "$expected" "$GRADLE" || { echo "Could not patch $GRADLE ($expected)" >&2; exit 1; }
 done
 
+# libmpv.so links mbedTLS and curl (both new in v1.1.0) statically, so their objects have to be position independent.
+MBEDTLS_SH="$DIR/buildscripts/scripts/mbedtls.sh"
+CURL_SH="$DIR/buildscripts/scripts/curl.sh"
+sed -i 's|^make -j$cores no_test$|make -j$cores CFLAGS="-O2 -fPIC" no_test|' "$MBEDTLS_SH"
+grep -q -- '-fPIC' "$MBEDTLS_SH" || { echo "Could not patch $MBEDTLS_SH" >&2; exit 1; }
+# Releases before v1.1.0 have no curl.
+if [ -f "$CURL_SH" ]; then
+  sed -i 's|--disable-shared --enable-static|& --with-pic|' "$CURL_SH"
+  grep -q -- '--with-pic' "$CURL_SH" || { echo "Could not patch $CURL_SH" >&2; exit 1; }
+fi
+
 # Upstream's scripts look for the SDK here.
 mkdir -p "$DIR/buildscripts/sdk"
 ln -sfn "$ANDROID_HOME" "$DIR/buildscripts/sdk/android-sdk-linux"

@@ -1,6 +1,6 @@
 package com.rosenii.player.player
 
-import com.rosenii.player.platform.KeyValueStore
+import com.rosenii.player.KeyValueStore
 
 /** The music effects a user can set, under the same keys as Android's audio output page. */
 data class AudioEffectSettings(
