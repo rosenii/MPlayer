@@ -31,6 +31,10 @@ dependencyResolutionManagement {
             filter { includeModule("androidx.media3", "media3-decoder-ffmpeg") }
         }
         google()
+        // A mirror of Maven Central for libmpv: Central can answer CI runners with 429.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+            content { includeGroup("dev.jdtech.mpv") }
+        }
         mavenCentral()
     }
 }

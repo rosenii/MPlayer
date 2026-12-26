@@ -61,6 +61,9 @@ object PlayHeaders {
         }
     }
 
+    /** The registered headers for [host], for players that do not go through OkHttp. */
+    fun headersFor(host: String): Map<String, String> = byHost[host] ?: liveByHost[host] ?: emptyMap()
+
     /** True when requests to [host] carry headers a subscription registered (a cast renderer cannot send those itself). */
     fun hasFor(host: String): Boolean = byHost[host] != null || liveByHost[host] != null
 

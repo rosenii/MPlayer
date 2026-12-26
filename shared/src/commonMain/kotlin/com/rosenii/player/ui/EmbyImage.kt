@@ -92,9 +92,15 @@ fun EmbyImage(
         if (image == null && url != null) {
             val store = ArtworkStores.disk
             val cached = store?.read(url)?.let { withContext(Dispatchers.Default) { decodeCardArtwork(it) } }
-            val bitmap = cached ?: provider.imageBytes(url)?.let { bytes ->
-                store?.write(url, bytes)
-                withContext(Dispatchers.Default) { decodeCardArtwork(bytes) }
+            val bitmap = cached ?: try {
+                provider.imageBytes(url)?.let { bytes ->
+                    store?.write(url, bytes)
+                    withContext(Dispatchers.Default) { decodeCardArtwork(bytes) }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null // keep the placeholder
             }
             if (bitmap != null) {
                 ArtworkMemoryCache.put(key, bitmap)

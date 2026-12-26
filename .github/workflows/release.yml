@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0). Leave empty to only build artifacts. "
+        description: "Release tag (e.g. v0.1.0). Leave empty to only build artifacts."
         required: false
         type: string
       prerelease:
@@ -309,6 +309,13 @@ jobs:
       - name: Check Compose startup assets
         run: python3 scripts/check-android-assets.py dist/*.apk
 
+      - name: Upload mpv R8 mapping
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+
       - name: Upload mpv APK
         uses: actions/upload-artifact@v7
         with:
@@ -514,4 +521,3 @@ jobs:
           body_path: release-notes.md
           fail_on_unmatched_files: true
           files: dist/*
-          

@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.rosenii.player.network.NetworkAuthRegistry
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import kotlin.concurrent.thread
 
 /** mpv build: video items go to libmpv, everything else stays on Media3. */
 object VideoBackend {
@@ -16,7 +19,10 @@ object VideoBackend {
         internal set
 
     fun wrap(context: Context, base: PlayerEngine, isVideo: () -> Boolean): PlayerEngine =
-        RoutingEngine(base, MpvPlayerEngine(context.applicationContext), isVideo)
+        RoutingEngine(base, MpvPlayerEngine(context.applicationContext), isVideo).also {
+            // Loading the native libraries is the slow part of the first video; do it off the main thread.
+            thread(name = "mpv-preload") { runCatching { Class.forName("dev.jdtech.mpv.MPVLib") } }
+        }
 
     @Composable
     fun Surface(modifier: Modifier) {
@@ -55,7 +61,10 @@ private class RoutingEngine(
         val scheme = media.url.substringBefore("://", "").lowercase()
         val supported = media.lanRequest == null &&
             (media.url.startsWith("/") || scheme in setOf("http", "https", "file", "content"))
-        val next = if (isVideo() && supported) mpv else base
+        val needsOkHttp = media.url.toHttpUrlOrNull()?.let {
+            NetworkAuthRegistry.credentialsFor(it) != null || NetworkAuthRegistry.trustedCertFor(it).isNotEmpty()
+        } == true
+        val next = if (isVideo() && supported && !needsOkHttp) mpv else base
         if (next !== active) {
             active.listener = null
             active.stop()

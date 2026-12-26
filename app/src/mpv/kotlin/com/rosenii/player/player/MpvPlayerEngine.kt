@@ -12,10 +12,18 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Surface
 import androidx.core.content.ContextCompat
+import com.rosenii.player.AppLog
+import com.rosenii.player.network.NetworkAuthRegistry
+import com.rosenii.player.network.PlayHeaders
 import dev.jdtech.mpv.MPVLib
 import dev.jdtech.mpv.MPVLib.MpvEvent
 import dev.jdtech.mpv.MPVLib.MpvFormat
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
+
+// Same as PlaybackService's: many VOD / CDN hosts refuse a player's own User-Agent.
+private const val USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
 /** The one mpv instance of the process. */
 internal object MpvCore {
@@ -29,6 +37,9 @@ internal object MpvCore {
         context.assets.open("cacert.pem").use { input -> ca.outputStream().use { input.copyTo(it) } }
         mapOf(
             "config" to "no",
+            // Cheaper scalers and a kept shader cache: the first frame appears sooner.
+            "profile" to "fast",
+            "gpu-shader-cache-dir" to context.cacheDir.absolutePath,
             "vo" to "null",
             "gpu-context" to "android",
             "opengl-es" to "yes",
@@ -48,6 +59,8 @@ internal object MpvCore {
     }
 
     private var surface: Surface? = null
+    val hasSurface: Boolean get() = surface != null
+    var onSurface: (() -> Unit)? = null
 
     fun attach(value: Surface) {
         surface = value
@@ -55,6 +68,7 @@ internal object MpvCore {
         mpv.attachSurface(value)
         mpv.setOptionString("force-window", "yes")
         mpv.setPropertyString("vo", "gpu")
+        onSurface?.invoke()
     }
 
     fun resize(width: Int, height: Int) {
@@ -81,6 +95,9 @@ class MpvPlayerEngine(private val context: Context) : PlayerEngine, MPVLib.Event
 
     private val main = Handler(Looper.getMainLooper())
     private var observing = false
+    private var pendingOpen: Runnable? = null
+    @Volatile
+    private var lastError: String? = null
     private var opening = false
     private var paused = false
     private var buffering = false
@@ -142,6 +159,14 @@ class MpvPlayerEngine(private val context: Context) : PlayerEngine, MPVLib.Event
         if (!observing) {
             observing = true
             mpv.addObserver(this)
+            mpv.addLogObserver(object : MPVLib.LogObserver {
+                override fun logMessage(prefix: String, level: Int, text: String) {
+                    if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_ERROR) {
+                        // Never keep the token in a message that is shown or logged.
+                        lastError = "$prefix: ${text.trim()}".replace(Regex("api_key=[^&\\s]+"), "api_key=***")
+                    }
+                }
+            })
             listOf("time-pos", "duration", "demuxer-cache-time").forEach {
                 mpv.observeProperty(it, MpvFormat.MPV_FORMAT_DOUBLE)
             }
@@ -161,7 +186,21 @@ class MpvPlayerEngine(private val context: Context) : PlayerEngine, MPVLib.Event
             listener?.onError(PlayerError(PlayerErrorKind.EngineUnavailable, "mpv init failed"))
             return
         }
+        cancelPendingOpen()
         closeFd()
+        var source = media.url
+        val headers = LinkedHashMap<String, String>()
+        var userAgent = USER_AGENT
+        source.toHttpUrlOrNull()?.let { http ->
+            // What OkHttp's interceptors add for Media3. The Emby token goes into the query, not a header,
+            // so it is not forwarded if the server redirects to another host.
+            NetworkAuthRegistry.embyTokenFor(http)?.let { token ->
+                source = http.newBuilder().setQueryParameter("api_key", token).build().toString()
+            }
+            headers.putAll(PlayHeaders.headersFor(http.host))
+        }
+        media.headers.forEach { headers[it.substringBefore(':').trim()] = it.substringAfter(':').trim() }
+        headers.keys.firstOrNull { it.equals("User-Agent", true) }?.let { userAgent = headers.remove(it)!! }
         val url = if (media.url.startsWith("content://")) {
             val fd = runCatching { context.contentResolver.openFileDescriptor(Uri.parse(media.url), "r") }.getOrNull()
             if (fd == null) {
@@ -171,10 +210,13 @@ class MpvPlayerEngine(private val context: Context) : PlayerEngine, MPVLib.Event
             contentFd = fd
             "fd://${fd.fd}"
         } else {
-            media.url
+            source
         }
+        mpv.setPropertyString("user-agent", userAgent)
         mpv.command(arrayOf("change-list", "http-header-fields", "clr", ""))
-        media.headers.forEach { mpv.command(arrayOf("change-list", "http-header-fields", "append", it)) }
+        headers.forEach { (name, value) ->
+            mpv.command(arrayOf("change-list", "http-header-fields", "append", "$name: $value"))
+        }
         mpv.setPropertyString("start", if (media.startMs > 0) (media.startMs / 1000.0).toString() else "none")
         mpv.setPropertyString("aid", "auto")
         mpv.setPropertyString("sid", "auto")
@@ -184,10 +226,29 @@ class MpvPlayerEngine(private val context: Context) : PlayerEngine, MPVLib.Event
         setAudioDelay(audioDelayMs)
         setDecoderMode(decoderMode)
         setPaused(media.paused)
-        mpv.command(arrayOf("loadfile", url, "replace"))
+        lastError = null
+        val open = Runnable {
+            cancelPendingOpen()
+            mpv.command(arrayOf("loadfile", url, "replace"))
+        }
+        if (MpvCore.hasSurface) {
+            open.run()
+        } else {
+            // Wait for the video page's surface; without one (background playback) open anyway.
+            pendingOpen = open
+            MpvCore.onSurface = { open.run() }
+            main.postDelayed(open, 700L)
+        }
+    }
+
+    private fun cancelPendingOpen() {
+        pendingOpen?.let(main::removeCallbacks)
+        pendingOpen = null
+        MpvCore.onSurface = null
     }
 
     override fun stop() {
+        cancelPendingOpen()
         MpvCore.lib?.command(arrayOf("stop"))
         focus(false)
         closeFd()
@@ -340,7 +401,9 @@ class MpvPlayerEngine(private val context: Context) : PlayerEngine, MPVLib.Event
                 // Ending before it ever loaded means the open failed.
                 MpvEvent.MPV_EVENT_END_FILE -> if (opening) {
                     opening = false
-                    listener?.onError(PlayerError(PlayerErrorKind.Source, "mpv 无法播放该文件"))
+                    val message = "mpv 无法播放该文件" + lastError?.let { "（$it）" }.orEmpty()
+                    AppLog.playbackError(message, IllegalStateException(message))
+                    listener?.onError(PlayerError(PlayerErrorKind.Source, message))
                 }
             }
         }
