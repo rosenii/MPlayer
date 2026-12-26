@@ -16,7 +16,7 @@ android {
         applicationId = "com.rosenii.player"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1410
+        versionCode = 1411
         versionName = "1.4.1"
         // The versions of the components, for About → Third-party licenses: read from the version catalog so the page
         // can never disagree with what was built (key=version pairs, parsed in AboutScreen.kt).

@@ -92,6 +92,7 @@ import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.HomeSwitcherSheet
 import com.rosenii.player.ui.ManageDialog
+import com.rosenii.player.ui.AiSearchHelpSheet
 import com.rosenii.player.ui.AppGlass
 import com.rosenii.player.ui.AppFloatingBar
 import com.rosenii.player.ui.FloatingBarState
@@ -693,6 +694,7 @@ fun IosApp() {
                             onOpenAbout = { openRoute(Route.About) },
                             onOpenDebug = { openRoute(Route.Debug) },
                             onOpenPlayer = { openRoute(Route.Player) },
+                            onToggleHome = { toggleHome(it) },
                             aggregateHome = { bottomPadding -> IosAggregateHome(state, browseNavigation, bottomPadding) },
                             embyHome = { bottomPadding ->
                                 val embySources = state.network.sources.filter { it.type == IosNetworkType.Emby }
@@ -1225,6 +1227,7 @@ private fun IosMainShell(
     onOpenVodTitle: (site: String, itemId: String) -> Unit,
     onOpenEmbyTitle: (sourceId: Long, itemId: String) -> Unit,
     onOpenPrivate: () -> Unit,
+    onToggleHome: (LibraryKind) -> Unit,
 ) {
     var showImport by remember { mutableStateOf(false) }
     var showSort by remember { mutableStateOf(false) }
@@ -1461,7 +1464,7 @@ private fun IosMainShell(
                                             onOpenPlaylists = onOpenPlaylists,
                                             onOpenDiscover = onOpenDiscover,
                                             onToggleHome = {
-                                                toggleHome(homeKind)
+                                                onToggleHome(homeKind)
                                             },
                                         )
                                     }

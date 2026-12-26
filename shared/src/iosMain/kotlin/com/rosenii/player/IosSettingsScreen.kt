@@ -35,6 +35,7 @@ import com.rosenii.player.resources.media3_title
 import com.rosenii.player.resources.player_aspect_original
 import com.rosenii.player.resources.pro_locked_toast
 import com.rosenii.player.resources.pro_title
+import com.rosenii.player.resources.settings_custom_home_no_emby
 import com.rosenii.player.resources.settings_auto_pip
 import com.rosenii.player.resources.settings_render
 import com.rosenii.player.resources.subtitle_style

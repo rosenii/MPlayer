@@ -270,6 +270,7 @@ fun IosPlaylistDetailScreen(
     onHome: () -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
+    val addScope = rememberCoroutineScope()
     val byName = state.library.associateBy { it.fileName }
     val byPath = state.library.associateBy { it.uri }
     // As on the playlists page: local songs point at paths for covers and tags, and deleted files are not shown;
@@ -354,7 +355,7 @@ fun IosPlaylistDetailScreen(
                     val known = stored.mapTo(HashSet()) { it.key }
                     val fresh = mapped.count { known.add(it.key) }
                     state.collections.addSongsToPlaylist(playlistId, mapped)
-                    state.toast = IosToast(getString(Res.string.playlists_add_done, fresh))
+                    addScope.launch { state.toast = IosToast(getString(Res.string.playlists_add_done, fresh)) }
                 },
             )
         },

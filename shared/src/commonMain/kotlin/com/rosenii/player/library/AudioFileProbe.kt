@@ -283,7 +283,7 @@ object AudioFileProbe {
             if (eq > 0) {
                 val key = entry.substring(0, eq).trim().uppercase()
                 val value = cleanTagText(entry.substring(eq + 1))
-                if (value.isNotEmpty()) out.putIfAbsent(key, value)
+                if (value.isNotEmpty() && key !in out) out[key] = value
             }
             i++
         }
