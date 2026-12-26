@@ -12,16 +12,10 @@ import android.util.LruCache
 import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import com.rosenii.player.network.NetworkDataSourceFactory
-import com.rosenii.player.network.SourceCallFactory
+import com.rosenii.player.network.readNetworkPicture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 
 private const val MAX_DECODE_EDGE = 2560
@@ -29,7 +23,7 @@ private const val MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
 
 /**
  * Android implementation of the shared [MediaImageLoader]: MediaStore content/file URIs, and network pictures fetched
- * with the same data sources as playback (http(s) with source credentials and pinned certificate, smb://, ftp://).
+ * the same way playback reads them (http(s) with source credentials and pinned certificate, smb://, ftp://).
  */
 class AndroidMediaImageLoader(private val context: Context) : MediaImageLoader {
     private val viewerCache = object : LruCache<String, ImageBitmap>(32 * 1024 * 1024) {
@@ -76,7 +70,7 @@ class AndroidMediaImageLoader(private val context: Context) : MediaImageLoader {
 
     /** Downloads the picture and decodes it down to roughly [px] on the short side, with the EXIF rotation applied. */
     private fun loadNetworkThumb(context: Context, uri: Uri, px: Int): Bitmap? {
-        val bytes = readNetworkBytes(context, uri)
+        val bytes = readNetworkPicture(context, uri, MAX_DOWNLOAD_BYTES)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0) return null
@@ -102,31 +96,9 @@ class AndroidMediaImageLoader(private val context: Context) : MediaImageLoader {
         val bytes = if (isLocalSource(source)) {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open $source")
         } else {
-            readNetworkBytes(context, uri)
+            readNetworkPicture(context, uri, MAX_DOWNLOAD_BYTES)
         }
         return decodeForViewer(bytes)
-    }
-
-    @OptIn(UnstableApi::class)
-    private fun readNetworkBytes(context: Context, uri: Uri): ByteArray {
-        // The same data sources as playback: http(s) with the source's credentials and pinned certificate, smb://, ftp://.
-        val dataSource = NetworkDataSourceFactory(
-            DefaultDataSource.Factory(context, OkHttpDataSource.Factory(SourceCallFactory)),
-        ).createDataSource()
-        try {
-            dataSource.open(DataSpec(uri))
-            val out = ByteArrayOutputStream()
-            val buffer = ByteArray(32 * 1024)
-            while (true) {
-                val n = dataSource.read(buffer, 0, buffer.size)
-                if (n < 0) break
-                out.write(buffer, 0, n)
-                if (out.size() > MAX_DOWNLOAD_BYTES) throw IOException("Picture too large")
-            }
-            return out.toByteArray()
-        } finally {
-            runCatching { dataSource.close() }
-        }
     }
 
     /** Decodes [bytes] down to at most [MAX_DECODE_EDGE] on the long side and applies the EXIF rotation. */

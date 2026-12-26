@@ -63,10 +63,9 @@ import com.rosenii.player.player.FocusLoss
 import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.DecoderMode
 import com.rosenii.player.player.Media3PlayerEngine
-import com.rosenii.player.player.VideoBackend
 import com.rosenii.player.player.Media3Settings
+import com.rosenii.player.player.VideoBackend
 import com.rosenii.player.player.PlayerController
-import com.rosenii.player.network.NetworkMusicCache
 import com.rosenii.player.player.PlayerMedia
 import com.rosenii.player.player.ProSettings
 import com.rosenii.player.player.UsbExclusive
@@ -121,14 +120,6 @@ class PlaybackService : MediaSessionService() {
         player.setPreferredAudioDevice(device)
     }
 
-    /** The same settings for the mpv build; a picked device that is gone leaves the system's choice. */
-    private fun applyBackendOutput() {
-        val present = preferredOutputId >= 0 &&
-            (getSystemService(AUDIO_SERVICE) as android.media.AudioManager)
-                .getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
-                .any { it.id == preferredOutputId }
-        VideoBackend.setAudioOutput(output.sampleRate, if (present) preferredOutputId else -1, output.audioFocus)
-    }
     private var appliedKey: Media3Settings? = null
 
     /** The decoder the player menu asked for (null = never chosen: follow the Media3 settings). Read on every codec init. */
@@ -174,14 +165,13 @@ class PlaybackService : MediaSessionService() {
         val controller = createController(player)
         val adapter = ControllerPlayer(controller, player)
         controllerPlayer = adapter
-        AndroidPlayback.player = adapter
+        VideoBackend.player = adapter
         AndroidPlayback.commands = AndroidPlayerCommands(
             applyMedia3Settings = { applyIfChanged() },
             setScrubbingMode = { enabled -> exoPlayer?.setScrubbingModeEnabled(enabled) },
             setPreferredAudioOutput = { id ->
                 preferredOutputId = id
                 exoPlayer?.let { applyPreferredOutput(it) }
-                applyBackendOutput()
             },
             applyVideoColor = {
                 val color = VideoColor.read(prefs)
@@ -212,13 +202,6 @@ class PlaybackService : MediaSessionService() {
         core?.startMusicFeedPump()
     }
 
-    /** Features of the music player that only the Media3 pipeline has (mpv build). */
-    private fun musicNeedsMedia3(media: PlayerMedia): Boolean = with(output) {
-        !audioFocus || replayGain || equalizer || reverb || compressor || sampleRate != 0 || usbExclusive ||
-            preferredOutputId >= 0 ||
-            (!media.cacheKey.isNullOrEmpty() && NetworkMusicCache.limitMb(this@PlaybackService) > 0)
-    }
-
     private fun createController(player: ExoPlayer): PlayerController {
         val engine = Media3PlayerEngine(
             player = player,
@@ -234,15 +217,7 @@ class PlaybackService : MediaSessionService() {
             onDecoderMode = { choice -> setVideoDecoder(choice) },
         )
         this.engine = engine
-        var current: PlayerController? = null
-        val routed = VideoBackend.wrap(
-            this,
-            engine,
-            isVideo = { current?.currentTrack?.isVideo == true },
-            musicNeedsMedia3 = ::musicNeedsMedia3,
-        )
-        val controller = PlayerController(routed, AndroidPlayerSystem())
-        current = controller
+        val controller = PlayerController(engine, AndroidPlayerSystem())
         val core = PlaybackCore(this, controller, serviceScope, coverScope, coverLimit)
         core.configure(output.fade, audioTweak.channelMode, audioTweak.delayMs)
         this.core = core
@@ -345,8 +320,6 @@ class PlaybackService : MediaSessionService() {
 
         val player = builder.build()
         audioEffects.params = output.dsp(songGain)
-        VideoBackend.setAudioEffects(output.dsp(1f), output.replayGain)
-        applyBackendOutput()
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 songGain = AudioDsp.replayGain(gainTags(tracks))
@@ -572,7 +545,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun readOutput(): AudioOutputSettings =
         AudioOutputSettings.read(prefs).effective(
-            ProSettings.read(SharedPreferencesStore(prefs)).unlocked && VideoBackend.usbExclusiveSupported,
+            ProSettings.read(SharedPreferencesStore(prefs)).unlocked,
         ).also {
             // The USB output reads its page settings on every write, so volume and dither change at once.
             UsbExclusive.options = it.usb
@@ -589,8 +562,6 @@ class PlaybackService : MediaSessionService() {
         output = readOutput()
         exoPlayer?.setAudioAttributes(audioAttributes(), output.audioFocus)
         audioEffects.params = output.dsp(songGain)
-        VideoBackend.setAudioEffects(output.dsp(1f), output.replayGain)
-        applyBackendOutput()
         controller?.setFadeEnabled(output.fade)
     }
 
@@ -661,7 +632,7 @@ class PlaybackService : MediaSessionService() {
         engine = null
         controller = null
         AndroidPlayback.controller = null
-        AndroidPlayback.player = null
+        VideoBackend.player = null
         AndroidPlayback.commands = null
         controllerPlayer = null
         exoPlayer = null

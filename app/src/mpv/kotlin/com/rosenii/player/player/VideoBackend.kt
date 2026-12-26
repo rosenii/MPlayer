@@ -25,7 +25,7 @@ object VideoBackend {
 
     private var engine: ThreadedMpvEngine? = null
 
-    // Kept because the service reads the settings before the engine exists.
+    // Kept because the service reads the settings before it creates the engine.
     private var effects = DspParams()
     private var replayGain = false
     private var sampleRate = 0
@@ -35,6 +35,8 @@ object VideoBackend {
     /** What this build's libmpv can do; the settings pages leave the rest out. */
     const val audioEffectsSupported = true
     const val usbExclusiveSupported = false
+    /** mpv's output has no audio session a system equalizer panel could attach to. */
+    const val systemEqualizerSupported = false
 
     /** The audio output settings Media3 handles in its own player. Main thread. */
     fun setAudioOutput(sampleRate: Int, outputDevice: Int, audioFocus: Boolean) {
@@ -54,14 +56,7 @@ object VideoBackend {
         engine?.setSubtitleLift(fraction)
     }
 
-    // musicNeedsMedia3 is still passed by PlaybackService for the Media3 build; this build ignores it.
-    @Suppress("UNUSED_PARAMETER")
-    fun wrap(
-        context: Context,
-        base: PlayerEngine,
-        isVideo: () -> Boolean,
-        musicNeedsMedia3: (PlayerMedia) -> Boolean,
-    ): PlayerEngine {
+    fun createEngine(context: Context, isVideo: () -> Boolean): PlayerEngine {
         val app = context.applicationContext
         val backend = AndroidMpvBackend(app)
         val threaded = ThreadedMpvEngine(backend, isVideo)
@@ -71,7 +66,7 @@ object VideoBackend {
         threaded.setAudioOutput(sampleRate, outputDevice, audioFocus)
         // Loading the libraries and initialising mpv happen now, on its thread, not when the first file is opened.
         threaded.prepare()
-        return MpvPlayback(app, base.capabilities, threaded, isVideo)
+        return MpvPlayback(app, threaded, isVideo)
     }
 
     /** "Listen only" needs nothing here: the page removes the surface and the controller keeps the state. */
@@ -217,7 +212,6 @@ private class ThreadedMpvEngine(
  */
 private class MpvPlayback(
     private val context: Context,
-    private val idleCapabilities: PlayerCapabilities,
     private val mpv: PlayerEngine,
     private val isVideo: () -> Boolean,
 ) : PlayerEngine {
@@ -266,9 +260,16 @@ private class MpvPlayback(
             if (pending == null) mpv.listener = forwarder
         }
 
-    // mpv can delay subtitles, on top of what the controller was built with.
-    override val capabilities: PlayerCapabilities
-        get() = idleCapabilities.copy(subtitleDelay = true)
+    override val capabilities = PlayerCapabilities(
+        audioDelay = true,
+        audioChannels = true,
+        videoColor = true,
+        subtitleStyle = true,
+        subtitleDelay = true,
+        secondarySubtitles = true,
+        externalSubtitles = true,
+        decoderChoice = true,
+    )
 
     override fun load(media: PlayerMedia) {
         generation++

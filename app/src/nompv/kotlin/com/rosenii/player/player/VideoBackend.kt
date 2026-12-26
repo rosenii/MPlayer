@@ -1,9 +1,12 @@
 package com.rosenii.player.player
 
-import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
@@ -12,29 +15,24 @@ import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 object VideoBackend {
     const val musicOnMpv = false
 
+    /**
+     * The Media3 player the service built around the controller (the one the MediaSession uses), for the video surface
+     * and track selection. Null while the service is not running.
+     */
+    var player: Player? by mutableStateOf(null)
+        internal set
+
     val mpvActive: Boolean = false
 
     fun liftSubtitles(fraction: Float) = Unit
 
-    /** Media3 runs the effects in its own audio processor. */
-    fun setAudioEffects(params: DspParams, replayGain: Boolean) = Unit
-
     const val audioEffectsSupported = true
     const val usbExclusiveSupported = true
-
-    /** Media3 applies these to its own player. */
-    fun setAudioOutput(sampleRate: Int, outputDevice: Int, audioFocus: Boolean) = Unit
-
-    fun wrap(
-        context: Context,
-        base: PlayerEngine,
-        isVideo: () -> Boolean,
-        musicNeedsMedia3: (PlayerMedia) -> Boolean,
-    ): PlayerEngine = base
+    const val systemEqualizerSupported = true
 
     @Composable
     fun Surface(modifier: Modifier, texture: Boolean) {
-        val player = AndroidPlayback.player ?: return
+        val player = player ?: return
         PlayerSurface(
             player = player,
             modifier = modifier,
@@ -44,7 +42,7 @@ object VideoBackend {
 
     /** "Listen only": stop decoding the picture. */
     fun setVideoDisabled(disabled: Boolean) {
-        val player = AndroidPlayback.player ?: return
+        val player = player ?: return
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, disabled)
             .build()

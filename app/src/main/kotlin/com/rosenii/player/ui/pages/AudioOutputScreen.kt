@@ -44,7 +44,6 @@ import com.rosenii.player.player.AudioDsp
 import com.rosenii.player.player.AudioOutputSettings
 import com.rosenii.player.player.AudioSessionHolder
 import com.rosenii.player.player.FocusLoss
-import com.rosenii.player.player.UsbExclusive
 import com.rosenii.player.ui.GlassSlider
 import com.rosenii.player.ui.LocalProUnlocked
 import com.rosenii.player.ui.PageHorizontalPadding
@@ -100,13 +99,7 @@ fun AudioOutputScreen(
     }
     val proUnlocked = LocalProUnlocked.current
     val exclusive = VideoBackend.usbExclusiveSupported && proUnlocked && settings.usbExclusive
-    val usbStatus = when (UsbExclusive.state) {
-        UsbExclusive.State.Idle -> stringResource(R.string.audio_usb_idle)
-        UsbExclusive.State.Active -> stringResource(R.string.audio_usb_active, UsbExclusive.format)
-        UsbExclusive.State.Unsupported -> stringResource(R.string.audio_usb_unsupported)
-        UsbExclusive.State.NoDevice -> stringResource(R.string.audio_usb_no_device)
-        UsbExclusive.State.NoFormat -> stringResource(R.string.audio_usb_no_format)
-    }
+    val usbStatus = usbExclusiveStatus()
     val card = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)
 
     val focusLossLabels = listOf(stringResource(R.string.audio_focus_duck), stringResource(R.string.audio_focus_pause))
@@ -248,18 +241,20 @@ fun AudioOutputScreen(
                                             }
                                         }
                                     }
-                                    ArrowPreference(
-                                        title = stringResource(R.string.audio_system_eq),
-                                        summary = stringResource(R.string.audio_system_eq_summary),
-                                        onClick = {
-                                            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
-                                                .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, AudioSessionHolder.id)
-                                                .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-                                                .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                                            runCatching { panel.launch(intent) }
-                                                .onFailure { Toast.makeText(context, noPanel, Toast.LENGTH_SHORT).show() }
-                                        },
-                                    )
+                                    if (VideoBackend.systemEqualizerSupported) {
+                                        ArrowPreference(
+                                            title = stringResource(R.string.audio_system_eq),
+                                            summary = stringResource(R.string.audio_system_eq_summary),
+                                            onClick = {
+                                                val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+                                                    .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, AudioSessionHolder.id)
+                                                    .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                                                    .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                                                runCatching { panel.launch(intent) }
+                                                    .onFailure { Toast.makeText(context, noPanel, Toast.LENGTH_SHORT).show() }
+                                            },
+                                        )
+                                    }
                                     if (VideoBackend.audioEffectsSupported) {
                                         SwitchPreference(
                                             title = stringResource(R.string.audio_reverb),

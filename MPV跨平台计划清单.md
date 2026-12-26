@@ -29,6 +29,8 @@
 - [ ] libmpv 最新 release 编译、链接通过（mbedTLS / curl 的 PIC 补丁）
 - [ ] mpv 版：网络视频播放（请求头、HTTPS 证书）、均衡器 / 混响 / 压缩器
 - [ ] mpv 版：通知栏标题和封面随歌曲切换
+- [ ] mpv 版：SMB / FTP / WebDAV / Emby 图片的缩略图和大图
+- [ ] mpv 版：通知栏 / 锁屏 / 耳机按键（播放、暂停、上下首、拖进度、划掉通知）、后台连续切歌、暂停超过 10 分钟后从通知恢复
 - [ ] 默认版和 mpv 版：音质角标、歌曲信息（M2 重点：MP3 大封面不误标 HQ、AAC / ALAC 的 m4a、APE / DSD、在线歌曲）
 - [ ] iOS：歌曲信息里的音质、码率，在线歌曲和本地歌曲各看一次
 - [ ] 两端：歌词（同名 .lrc、内嵌、插件）、封面与背景取色、歌词偏移切歌归零、获取封面和歌词（自动 / 菜单）
@@ -90,15 +92,19 @@
 
 - [x] PlayerScreen 音乐页只读 PlayerController（待 CI 验证）
 - [x] MPlayerApp 不再引用 Media3 类型（待 CI 与真机验证）
-- [ ] PlaybackService 拆成公共部分和 nompv / mpv 两份
+- [x] PlaybackService 拆成公共部分和 nompv / mpv 两份（待 CI 与真机验证）
   - [x] 公共部分抽到 `PlaybackCore`（控制器设置、失败跳歌、续队列、封面与标签；待 CI 与真机验证）
-  - [ ] 两份服务随下一项（系统 MediaSession 和通知）一起拆
-- [ ] mpv 版用系统 MediaSession 和通知
-  - [x] `src/mpv` 的 `SystemMediaControls`（仅用 Android 框架，已单独对 android-36 编译；尚未接线）
-  - [ ] mpv 版服务接线（前台服务、封面位图、进度刷新），替换 Media3 会话
-- [ ] 字幕叠加层、ControllerPlayer、DataSource、音效处理器移到 src/nompv
-- [ ] shared/androidMain 里的 Media3PlayerEngine、AudioTweakProcessor 移出公共模块
-- [ ] Media3 依赖只给默认版；mpv 的 CI 任务去掉 FFmpeg 解码器构建
+  - [x] 两份服务：`src/nompv`（Media3）与 `src/mpv`（框架 `Service`）；mpv 版不再创建 ExoPlayer
+- [x] mpv 版用系统 MediaSession 和通知（代码已写；待 CI 与真机验证）
+  - [x] `src/mpv` 的 `SystemMediaControls`（仅用 Android 框架）
+  - [x] mpv 版服务接线（前台服务、封面位图、进度刷新），替换 Media3 会话；隐藏系统均衡器入口（mpv 无可挂接的音频会话）
+- [x] 字幕叠加层、ControllerPlayer、DataSource、音效处理器移到 src/nompv（代码已写；待 CI 与真机验证）
+  - 同时移走字幕轨选择器、USB 独占及其页面、播放失败日志、会话播放器引用；删除无人使用的 `FadingPlayer`
+  - 网络图片读取分两份：默认版用 Media3 DataSource，mpv 版经 `MpvStreamProxy`
+  - `app/src/main` 已不再 import Media3
+- [x] shared/androidMain 里的 Media3PlayerEngine、AudioTweakProcessor 移出公共模块（移到 app/src/nompv，shared 不再依赖 Media3；待 CI 验证）
+- [x] Media3 依赖只给默认版；mpv 的 CI 任务去掉 FFmpeg 解码器构建（代码已写；待 CI 验证）
+  - 显式声明 `androidx.core`（原先间接引入）；mpv 版的开源许可页不再列 Media3
 
 ## 待定
 

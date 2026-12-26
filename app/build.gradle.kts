@@ -21,6 +21,10 @@ android {
         applicationId = "com.rosenii.player"
         minSdk = if (mpv) 26 else 24
         targetSdk = 37
+        // Only the Media3 service is a MediaSessionService that other apps may bind to.
+        manifestPlaceholders["playbackExported"] = (!mpv).toString()
+        manifestPlaceholders["playbackAction"] =
+            if (mpv) "com.rosenii.player.mpv.PLAYBACK" else "androidx.media3.session.MediaSessionService"
         versionCode = 1413
         versionName = "1.4.1"
         // The versions of the components, for About → Third-party licenses: read from the version catalog so the page
@@ -68,6 +72,7 @@ android {
     sourceSets.getByName("main").kotlin.srcDir(if (mpv) "src/mpv/kotlin" else "src/nompv/kotlin")
     if (mpv) {
         sourceSets.getByName("main").assets.srcDir("src/mpv/assets")
+        sourceSets.getByName("main").res.srcDir("src/mpv/res")
         packaging.jniLibs.pickFirsts += "**/libc++_shared.so"
     }
 
@@ -124,18 +129,23 @@ dependencies {
     implementation(libs.miuix.glass)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigationevent.compose)
-    implementation(libs.androidx.media3.exoplayer)
-    implementation(libs.androidx.media3.effect)
-    implementation(libs.androidx.media3.exoplayer.dash)
-    implementation(libs.androidx.media3.exoplayer.hls)
-    // Software audio decoders (AC3/E-AC3/DTS/TrueHD/...) for tracks the phone's MediaCodec cannot decode.
-    implementation(libs.androidx.media3.decoder.ffmpeg)
-    implementation(libs.androidx.media3.session)
-    implementation(libs.androidx.media3.ui.compose)
-    implementation(libs.androidx.media3.datasource.okhttp)
-    // Disk cache for network songs (SimpleCache + its database).
-    implementation(libs.androidx.media3.datasource)
-    implementation(libs.androidx.media3.database)
+    // ContextCompat, FileProvider and window insets.
+    implementation(libs.androidx.core)
+    // The default build's player. The mpv build (-Pmpv) has none of Media3.
+    if (!mpv) {
+        implementation(libs.androidx.media3.exoplayer)
+        implementation(libs.androidx.media3.effect)
+        implementation(libs.androidx.media3.exoplayer.dash)
+        implementation(libs.androidx.media3.exoplayer.hls)
+        // Software audio decoders (AC3/E-AC3/DTS/TrueHD/...) for tracks the phone's MediaCodec cannot decode.
+        implementation(libs.androidx.media3.decoder.ffmpeg)
+        implementation(libs.androidx.media3.session)
+        implementation(libs.androidx.media3.ui.compose)
+        implementation(libs.androidx.media3.datasource.okhttp)
+        // Disk cache for network songs (SimpleCache + its database).
+        implementation(libs.androidx.media3.datasource)
+        implementation(libs.androidx.media3.database)
+    }
     implementation(libs.okhttp)
     // DNS-over-HTTPS for the `doh` list of a TVBox subscription.
     implementation(libs.okhttp.dnsoverhttps)

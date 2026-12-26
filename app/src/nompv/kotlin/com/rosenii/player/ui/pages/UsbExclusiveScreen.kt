@@ -90,6 +90,16 @@ private val DotGreen = Color(0xFF34C759)
 private val DotOrange = Color(0xFFFF9F0A)
 private val DotGrey = Color(0xFF8E8E93)
 
+/** What the audio output page says about the exclusive output while it is on. */
+@Composable
+fun usbExclusiveStatus(): String = when (UsbExclusive.state) {
+    UsbExclusive.State.Idle -> stringResource(R.string.audio_usb_idle)
+    UsbExclusive.State.Active -> stringResource(R.string.audio_usb_active, UsbExclusive.format)
+    UsbExclusive.State.Unsupported -> stringResource(R.string.audio_usb_unsupported)
+    UsbExclusive.State.NoDevice -> stringResource(R.string.audio_usb_no_device)
+    UsbExclusive.State.NoFormat -> stringResource(R.string.audio_usb_no_format)
+}
+
 /**
  * Settings → Advanced → Audio output → USB exclusive mode: device and transfer status, output format, volume,
  * digital processing, buffers, compatibility, signal monitoring and diagnostics. Built only from Miuix components.
