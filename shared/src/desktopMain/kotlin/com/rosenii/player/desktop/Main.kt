@@ -52,7 +52,30 @@ import com.rosenii.player.ui.pages.CommonSettingsPage
 import com.rosenii.player.ui.pages.GlassAppearanceScreen
 import com.rosenii.player.ui.pages.HomePage
 import com.rosenii.player.ui.pages.LibraryScreenCore
-import com.rosenii.player.ui.pages.SharedNetworkPage
+import com.rosenii.player.ui.pages.NetworkAddMenu
+import com.rosenii.player.ui.pages.NetworkMoreMenu
+import com.rosenii.player.ui.pages.NetworkSelectionActions
+import com.rosenii.player.ui.pages.NetworkTabs
+import com.rosenii.player.ui.pages.rememberNetworkPageState
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.network.EmbyProvider
+import com.rosenii.player.network.NetworkSourceType
+import com.rosenii.player.network.VodAggregate
+import com.rosenii.player.resources.*
+import com.rosenii.player.ui.Route
+import com.rosenii.player.ui.ShellHost
+import com.rosenii.player.ui.ShellNetworkActions
+import com.rosenii.player.ui.ShellTopBar
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
+import org.jetbrains.compose.resources.getString
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.UUID
 import com.rosenii.player.ui.pages.ThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.parseDependencyVersions
 import com.rosenii.player.ui.rememberShellTabs
@@ -152,7 +175,9 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                 if (track.url != savedUrl || now - savedAt >= 5_000) {
                     savedUrl = track.url
                     savedAt = now
-                    history.recordPosition(track, position, duration, now)
+                    track.resumeKey?.let { DesktopStore.edit().putLong(it, position).apply() }
+                    // An address that is only asked for at play time cannot be replayed from the history.
+                    if (!track.url.startsWith("lazy:")) history.recordPosition(track, position, duration, now)
                 }
             }
         }
@@ -197,11 +222,100 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
     }
     val tabs = rememberShellTabs(Destination.entries)
 
+    val network = remember { DesktopNetwork() }
+    val scope = rememberCoroutineScope()
+    val networkState = rememberNetworkPageState(network, scope)
+    // The browse pages opened above the shell, the last one on screen.
+    val routes = remember { mutableStateListOf<Route>() }
+    val playTracks: (List<PlayerItem>, Int, Long) -> Unit = { tracks, start, startMs ->
+        tracks.getOrNull(start)?.let { first ->
+            player.loadPlayMode(DesktopStore, music = !first.isVideo)
+            showMusic = !first.isVideo
+            val from = if (startMs > 0L || first.resolve != null) startMs else history.positionFor(first.url)
+            player.playQueue(tracks, startIndex = start, startMs = from)
+        }
+    }
+    val openFavorite: (FavoriteItem) -> Boolean = { item ->
+        val source = networkState.sources.firstOrNull { it.id == item.sourceId }
+        when (item.kind) {
+            FavoriteKind.RemoteFolder, FavoriteKind.EmbyTitle -> routes.add(Route.Remote(item.sourceId, item.target))
+            FavoriteKind.RemoteFile -> scope.launch {
+                try {
+                    val track = source?.let { favoriteTrack(network, it, item) }
+                    if (track != null) playTracks(listOf(track), 0, 0L)
+                    else network.message = getString(Res.string.favorite_source_missing)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    network.message = getString(Res.string.remote_play_failed)
+                }
+            }
+            FavoriteKind.VodSite -> routes.add(Route.Vod(item.target))
+            FavoriteKind.VodTitle -> routes.add(Route.Vod(item.siteKey, item.target))
+            FavoriteKind.VodLive -> VodAggregate.lives(networkState.subscriptions)
+                .firstOrNull { it.live.url == item.target }
+                ?.let { routes.add(Route.Iptv(it.listKey)) }
+            else -> Unit
+        }
+        item.kind != FavoriteKind.LocalFolder && item.kind != FavoriteKind.LocalMedia
+    }
+    // Emby sources are told what is playing and how far it got.
+    val playing = player.currentTrack
+    LaunchedEffect(playing?.embySourceId, playing?.embyItemId) {
+        val itemId = playing?.embyItemId ?: return@LaunchedEffect
+        val source = networkState.sources.firstOrNull { it.id == playing.embySourceId } ?: return@LaunchedEffect
+        val server = network.provider(source) as? EmbyProvider ?: return@LaunchedEffect
+        val session = UUID.randomUUID().toString().replace("-", "")
+        var position = 0L
+        suspend fun report(block: suspend () -> Unit) {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Playback goes on without progress reporting.
+            }
+        }
+        try {
+            report { server.reportPlaying(itemId, 0L, session) }
+            while (true) {
+                delay(10_000)
+                position = player.positionMs
+                report { server.reportProgress(itemId, position, player.status != PlayStatus.Playing, session) }
+            }
+        } finally {
+            withContext(NonCancellable) { report { server.reportStopped(itemId, position, session) } }
+        }
+    }
+
     MiuixTheme(controller = rememberThemeController(themeMode)) {
         CompositionLocalProvider(LocalMediaArtworkLoader provides DesktopArtworkLoader) {
         // Strings are resolved from the default locale, so a language change rebuilds the page.
         key(language) {
-            when (page) {
+            val route = routes.lastOrNull()
+            if (route != null) {
+                key(route) {
+                    ShellHost(modifier = Modifier.fillMaxSize()) {
+                        DesktopBrowsePage(
+                            route = route,
+                            network = network,
+                            state = networkState,
+                            favorites = favorites,
+                            layout = layout,
+                            onLayoutChange = {
+                                layout = it
+                                LayoutSettings.write(DesktopStore, it)
+                            },
+                            actions = BrowseActions(
+                                open = { routes.add(it) },
+                                back = { routes.removeAt(routes.lastIndex) },
+                                play = playTracks,
+                            ),
+                        )
+                        DesktopMessage(network)
+                    }
+                }
+            } else when (page) {
                 Page.Shell -> {
                     val backdrop = rememberLayerBackdrop()
                     val scrollBehaviors = Destination.entries.map { key(it) { MiuixScrollBehavior() } }
@@ -210,12 +324,53 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                     val nowPlaying = player.currentTrack
                         ?.takeIf { !it.isVideo && player.status != PlayStatus.Idle }
                         ?.let { NowPlaying(it.url, isVideo = false, spinning = player.status == PlayStatus.Playing) }
+                    val sortAnchor = rememberGlassPopupAnchor()
+                    ShellHost(modifier = Modifier.fillMaxSize()) {
                     Scaffold(
                         topBar = {
-                            TopAppBar(
-                                title = stringResource(current.label),
-                                scrollBehavior = scrollBehaviors[current.ordinal],
-                            )
+                            if (current == Destination.Network) {
+                                val scrolled = listStates[current.ordinal].canScrollBackward
+                                ShellTopBar(
+                                    destination = current,
+                                    isContentScrolled = scrolled,
+                                    backdrop = backdrop,
+                                    scrollBehavior = scrollBehaviors[current.ordinal],
+                                    progressiveBlur = false,
+                                    sortAnchor = sortAnchor,
+                                    onSort = null,
+                                    onOpenSearch = null,
+                                    network = ShellNetworkActions(
+                                        addAnchor = networkState.addAnchor,
+                                        onAdd = {
+                                            networkState.selection.cancel()
+                                            if (networkState.tab == 1) networkState.openSubscriptionAdd()
+                                            else networkState.showAddMenu = true
+                                        },
+                                        moreAnchor = networkState.moreAnchor,
+                                        onMore = { networkState.showMoreMenu = true },
+                                    ),
+                                    bottomContent = {
+                                        NetworkTabs(
+                                            networkState.tab, networkState.subTab, backdrop,
+                                            if (scrolled) 1f else 0f,
+                                            selectTab = {
+                                                networkState.selection.cancel()
+                                                networkState.tab = it
+                                                if (it == 1) networkState.subTab = 0
+                                            },
+                                            selectSubTab = {
+                                                networkState.selection.cancel()
+                                                networkState.subTab = it
+                                            },
+                                        )
+                                    },
+                                )
+                            } else {
+                                TopAppBar(
+                                    title = stringResource(current.label),
+                                    scrollBehavior = scrollBehaviors[current.ordinal],
+                                )
+                            }
                         },
                         bottomBar = {
                             ShellBottomBar(
@@ -230,7 +385,19 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                 onOpenSearch = {},
                                 homeSwitchEnabled = false,
                                 onSwitchHome = {},
-                            )
+                            ) {
+                                if (current == Destination.Network) {
+                                    NetworkSelectionActions(
+                                        networkState.subscriptionController,
+                                        networkState.sources.map { it.id },
+                                        backdrop,
+                                        { ids ->
+                                            network.removeSources(ids)
+                                            ids.forEach(favorites::removeSource)
+                                        },
+                                    )
+                                }
+                            }
                         },
                     ) { padding ->
                         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
@@ -261,7 +428,9 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                         onPlayMedia = play,
                                         favorites = favorites.items,
                                         onOpenFavorite = { item ->
-                                            if (item.isFolder) {
+                                            if (openFavorite(item)) {
+                                                Unit
+                                            } else if (item.isFolder) {
                                                 libraryKind = LibraryKind.Folders
                                                 folders = listOf(item.target)
                                                 page = Page.Library
@@ -294,24 +463,18 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                         onPlayStream = playAddress,
                                     )
 
-                                    // No source storage on Windows yet: the shared page with an empty list.
-                                    Destination.Network -> SharedNetworkPage(
-                                        listState = state,
-                                        scrollBehavior = scrollBehavior,
-                                        contentPadding = padding,
-                                        tab = 0,
-                                        sources = emptyList(),
-                                        view = PageView(),
-                                        layout = layout.fileLayout,
-                                        openSource = {},
-                                        openEdit = {},
-                                        refreshing = false,
-                                        statuses = emptyMap(),
-                                        selectionMode = false,
-                                        selectedIds = emptySet(),
-                                        toggleSelection = {},
-                                        subscriptionContent = {},
-                                    )
+                                    Destination.Network -> Box(Modifier.fillMaxSize()) {
+                                        DesktopNetworkPage(
+                                            network = networkState,
+                                            listState = state,
+                                            scrollBehavior = scrollBehavior,
+                                            contentPadding = padding,
+                                            backdrop = backdrop,
+                                            layout = layout,
+                                            favorites = favorites,
+                                            open = { routes.add(it) },
+                                        )
+                                    }
 
                                     Destination.Settings -> CommonSettingsPage(
                                         state = state,
@@ -341,6 +504,27 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                 }
                             }
                         }
+                    }
+                    if (current == Destination.Network) {
+                        NetworkMoreMenu(
+                            networkState.moreAnchor, backdrop, networkState.showMoreMenu, networkState.tab,
+                            networkState.selectionMode, networkState.hideInvalid, networkState.groupSites,
+                            networkState.hideNonMedia, { networkState.showMoreMenu = false },
+                            networkState::toggleHideInvalid, networkState::toggleGroupSites,
+                            networkState::toggleHideNonMedia,
+                            toggleSelectionMode = networkState::toggleSelectionMode,
+                            refresh = networkState::refresh,
+                        )
+                        NetworkAddMenu(
+                            networkState.addAnchor, backdrop, networkState.showAddMenu, NetworkSourceType.entries,
+                            onDismiss = { networkState.showAddMenu = false },
+                            onChoose = {
+                                networkState.showAddMenu = false
+                                networkState.openConfig(it)
+                            },
+                        )
+                    }
+                    DesktopMessage(network)
                     }
                 }
 

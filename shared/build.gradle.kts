@@ -88,6 +88,7 @@ kotlin {
                 // Part of the platform on Android, a library on the desktop JVM.
                 implementation("org.json:json:20250517")
                 implementation("net.java.dev.jna:jna:5.17.0") // libmpv
+                implementation("net.java.dev.jna:jna-platform:5.17.0") // DPAPI for source passwords
                 implementation(libs.okhttp)
                 implementation(libs.okhttp.dnsoverhttps)
                 implementation(libs.smbj)

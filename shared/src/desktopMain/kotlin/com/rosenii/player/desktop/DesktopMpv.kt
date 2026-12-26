@@ -1,5 +1,9 @@
 package com.rosenii.player.desktop
 
+import com.rosenii.player.network.MpvFileCache
+import com.rosenii.player.network.MpvStreamProxy
+import com.rosenii.player.network.NetworkAuthRegistry
+import com.rosenii.player.network.PlayHeaders
 import com.rosenii.player.player.MpvBackend
 import com.rosenii.player.player.MpvEngineCore
 import com.rosenii.player.player.MpvFormat
@@ -13,6 +17,7 @@ import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.StringArray
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.awt.Canvas
 import java.awt.Color
 import java.io.File
@@ -127,10 +132,26 @@ private class DesktopMpvBackend(private val canvas: Canvas) : MpvBackend {
 
     override fun resolve(media: PlayerMedia): MpvSource {
         val url = if (media.url.startsWith("file:")) File(URI(media.url)).absolutePath else media.url
-        return MpvSource(url, media.headers, null)
+        if (media.url.startsWith("file:")) return MpvSource(url, media.headers, null)
+        var address = url
+        val headers = ArrayList<String>()
+        address.toHttpUrlOrNull()?.let { http ->
+            // What OkHttp's interceptors add. The Emby token goes into the query, not a header, so it is not
+            // forwarded if the server redirects to another host.
+            NetworkAuthRegistry.embyTokenFor(http)?.let { token ->
+                address = http.newBuilder().setQueryParameter("api_key", token).build().toString()
+            }
+            PlayHeaders.headersFor(http.host).forEach { (name, value) -> headers.add("$name: $value") }
+        }
+        // SMB, FTP, sources needing the app's login or pinned certificate, and cached songs are served locally.
+        val cache = media.cacheKey?.takeIf { it.isNotEmpty() }?.let { musicCache }
+        MpvStreamProxy.urlFor(address, media.cacheKey, cache)?.let { address = it }
+        return MpvSource(address, headers + media.headers, null)
     }
 
-    override fun resolveSubtitle(url: String): String = url
+    override fun resolveSubtitle(url: String): String = MpvStreamProxy.urlFor(url) ?: url
+
+    private val musicCache by lazy { MpvFileCache(File(desktopCacheDir, "net_music"), { 1L shl 30 }, {}) }
     override fun runWhenVideoReady(block: () -> Unit) = block()
     override fun cancelVideoReady() = Unit
 
