@@ -104,6 +104,7 @@ import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetworkSourceStore
 import com.rosenii.player.network.createRemoteProvider
 import com.rosenii.player.AppRootState
+import com.rosenii.player.player.VideoBackend
 import com.rosenii.player.player.AndroidPlayback
 import com.rosenii.player.player.androidPlaybackItem
 import com.rosenii.player.player.hasActiveQueue
@@ -305,7 +306,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     var filterShortAudio by remember { mutableStateOf(prefs.getBoolean("filter_short_audio", false)) }
     val layoutSettings = appPreferences.layout
     var gestureSettings by remember { mutableStateOf(GestureSettings.read(prefs)) }
-    var media3Settings by remember { mutableStateOf(Media3Settings.read(prefs)) }
+    // mpv build: there is no Media3 page to turn these off, so options saved by the default build are ignored.
+    var media3Settings by remember {
+        mutableStateOf(if (VideoBackend.musicOnMpv) Media3Settings() else Media3Settings.read(prefs))
+    }
     var audioOutput by remember { mutableStateOf(AudioOutputSettings.read(prefs)) }
     var proSettings by remember { mutableStateOf(ProSettings.read(SharedPreferencesStore(prefs))) }
     // Pages set as the app's Home from their More menu; long-pressing Home in the bottom bar switches between them.
@@ -3160,14 +3164,19 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.Media3Config> {
-                    Media3SettingsScreen(
-                        settings = media3Settings,
-                        onChange = {
-                            media3Settings = it
-                            Media3Settings.write(prefs, it)
-                        },
-                        onBack = popRoute,
-                    )
+                    if (VideoBackend.musicOnMpv) {
+                        // A restored route: the mpv build has no such page.
+                        LaunchedEffect(Unit) { popRoute() }
+                    } else {
+                        Media3SettingsScreen(
+                            settings = media3Settings,
+                            onChange = {
+                                media3Settings = it
+                                Media3Settings.write(prefs, it)
+                            },
+                            onBack = popRoute,
+                        )
+                    }
                 }
 
                 // Shared by the audio output page and the USB exclusive page behind it.

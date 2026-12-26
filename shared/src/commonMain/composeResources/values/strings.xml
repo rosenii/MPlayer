@@ -570,7 +570,7 @@
     <string name="skip_title">Skip intro / outro</string>
     <string name="skip_intro">Skip intro</string>
     <string name="skip_outro">Skip outro</string>
-    <string name="skip_seconds">%d s</string>
+    <string name="skip_seconds">%1$d s</string>
     <string name="skip_prefer_source">Prefer skip times marked by the network source</string>
     <!-- Emby detail: audio / video / subtitle info -->
     <string name="emby_media_info">Audio, video &amp; subtitle info</string>
@@ -764,7 +764,7 @@
     <string name="music_cast">Cast music</string>
     <string name="music_cast_bluetooth">Bluetooth</string>
     <string name="music_cast_this_device">This phone</string>
-    <string name="music_cast_playing_on">Playing on %s</string>
+    <string name="music_cast_playing_on">Playing on %1$s</string>
     <string name="music_cast_unsupported">This song cannot be sent to a device. Songs on network shares are not supported.</string>
     <string name="music_add_source">Add music source subscription</string>
     <string name="subscription_group_vod">VOD subscriptions</string>

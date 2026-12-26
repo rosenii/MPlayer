@@ -272,13 +272,16 @@ fun AudioOutputScreen(
                             }
                         }
 
-                        item(key = "decode") {
-                            Card(modifier = card) {
-                                ArrowPreference(
-                                    title = stringResource(R.string.audio_decoding),
-                                    summary = stringResource(R.string.audio_decoding_summary),
-                                    onClick = onOpenDecoding,
-                                )
+                        // 解码设置在 Media3 页面里，mpv 版没有。
+                        if (!VideoBackend.musicOnMpv) {
+                            item(key = "decode") {
+                                Card(modifier = card) {
+                                    ArrowPreference(
+                                        title = stringResource(R.string.audio_decoding),
+                                        summary = stringResource(R.string.audio_decoding_summary),
+                                        onClick = onOpenDecoding,
+                                    )
+                                }
                             }
                         }
 

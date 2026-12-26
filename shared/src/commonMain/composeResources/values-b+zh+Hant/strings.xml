@@ -561,7 +561,7 @@
     <string name="skip_title">跳過片頭片尾</string>
     <string name="skip_intro">跳過片頭</string>
     <string name="skip_outro">跳過片尾</string>
-    <string name="skip_seconds">%d 秒</string>
+    <string name="skip_seconds">%1$d 秒</string>
     <string name="skip_prefer_source">優先使用網路來源標記的跳過時長</string>
     <!-- Emby detail: audio / video / subtitle info -->
     <string name="emby_media_info">音視訊字幕資訊</string>
@@ -749,7 +749,7 @@
     <string name="music_cast">音樂流轉</string>
     <string name="music_cast_bluetooth">藍牙</string>
     <string name="music_cast_this_device">本機</string>
-    <string name="music_cast_playing_on">正在%s播放中</string>
+    <string name="music_cast_playing_on">正在%1$s播放中</string>
     <string name="music_cast_unsupported">此歌曲無法流轉到其他裝置（暫不支援網路共享中的歌曲）</string>
     <string name="music_add_source">新增音源訂閱</string>
     <string name="subscription_group_vod">VOD訂閱</string>

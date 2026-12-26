@@ -503,7 +503,7 @@
     <string name="skip_title">Passer générique début/fin</string>
     <string name="skip_intro">Passer le générique de début</string>
     <string name="skip_outro">Passer le générique de fin</string>
-    <string name="skip_seconds">%d s</string>
+    <string name="skip_seconds">%1$d s</string>
     <string name="skip_prefer_source">Privilégier les durées indiquées par la source réseau</string>
     <!-- Emby detail: audio / video / subtitle info -->
     <string name="emby_media_info">Infos audio, vidéo et sous-titres</string>
@@ -672,7 +672,7 @@
     <string name="cast_permission_denied">Autorisez l’accès au « Réseau local » pour trouver des appareils, puis touchez actualiser</string>
     <string name="music_cast">Diffuser la musique</string>
     <string name="music_cast_this_device">Ce téléphone</string>
-    <string name="music_cast_playing_on">Lecture sur %s</string>
+    <string name="music_cast_playing_on">Lecture sur %1$s</string>
     <string name="music_cast_unsupported">Ce morceau ne peut pas être envoyé vers un appareil. Les morceaux des partages réseau ne sont pas pris en charge.</string>
     <string name="music_add_source">Ajouter un abonnement de sources musicales</string>
     <string name="subscription_group_vod">Abonnements VOD</string>

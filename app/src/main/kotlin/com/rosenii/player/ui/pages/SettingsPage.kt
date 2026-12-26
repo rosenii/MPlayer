@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import com.rosenii.player.player.VideoBackend
 import com.rosenii.player.SharedPreferencesStore
 import com.rosenii.player.ui.save
 import com.rosenii.player.ui.read
@@ -194,6 +195,8 @@ fun SettingsPage(
         versionName = BuildConfig.VERSION_NAME,
         onOpenGlassAppearance = onOpenGlassAppearance,
         onOpenAbout = onOpenAbout,
+        // The mpv build has no Media3 player, so its configuration entry is left out.
+        capabilities = SettingsCapabilities(media3 = !VideoBackend.musicOnMpv),
         dialogs = {
             SubtitleStyleDialog(
                 show = showSubtitleStyle,

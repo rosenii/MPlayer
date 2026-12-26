@@ -77,11 +77,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/top/yukonga
-          # Cache per published Miuix version, not per upstream commit: main moves often while the version string
-          # stays the same, and invalidating ~/.m2 on every commit rebuilt nine Miuix modules for each run.
-          key: miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
-          restore-keys: |
-            miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-
+          # main can change its API without changing the version string, so the upstream commit is part of the key
+          # and there is no restore-keys fallback: a stale publication must never be reused.
+          key: miuix-split-v4-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ env.MIUIX_REF }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
 
       - name: Publish Miuix for Android
         if: steps.miuix-cache.outputs.cache-hit != 'true'
@@ -226,11 +224,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/top/yukonga
-          # Cache per published Miuix version, not per upstream commit: main moves often while the version string
-          # stays the same, and invalidating ~/.m2 on every commit rebuilt nine Miuix modules for each run.
-          key: miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
-          restore-keys: |
-            miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-
+          # main can change its API without changing the version string, so the upstream commit is part of the key
+          # and there is no restore-keys fallback: a stale publication must never be reused.
+          key: miuix-split-v4-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ env.MIUIX_REF }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
 
       - name: Publish Miuix for Android
         if: steps.miuix-cache.outputs.cache-hit != 'true'
@@ -357,9 +353,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/top/yukonga
-          key: miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
-          restore-keys: |
-            miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-
+          key: miuix-split-v4-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ env.MIUIX_REF }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
 
       - name: Restore or rebuild device and simulator libraries
         run: |

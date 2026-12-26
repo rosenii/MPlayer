@@ -503,7 +503,7 @@
     <string name="skip_title">Omitir intro y créditos</string>
     <string name="skip_intro">Omitir intro</string>
     <string name="skip_outro">Omitir créditos</string>
-    <string name="skip_seconds">%d s</string>
+    <string name="skip_seconds">%1$d s</string>
     <string name="skip_prefer_source">Priorizar los tiempos marcados por la fuente de red</string>
     <!-- Emby detail: audio / video / subtitle info -->
     <string name="emby_media_info">Información de audio, vídeo y subtítulos</string>
@@ -672,7 +672,7 @@
     <string name="cast_permission_denied">Permite el acceso a la «Red local» para encontrar dispositivos y pulsa actualizar</string>
     <string name="music_cast">Transmitir música</string>
     <string name="music_cast_this_device">Este teléfono</string>
-    <string name="music_cast_playing_on">Reproduciendo en %s</string>
+    <string name="music_cast_playing_on">Reproduciendo en %1$s</string>
     <string name="music_cast_unsupported">No se puede enviar esta canción a un dispositivo. Las canciones de recursos de red no son compatibles.</string>
     <string name="music_add_source">Añadir suscripción de fuentes de música</string>
     <string name="subscription_group_vod">Suscripciones VOD</string>

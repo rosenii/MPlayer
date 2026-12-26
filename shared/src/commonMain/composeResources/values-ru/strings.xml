@@ -508,7 +508,7 @@
     <string name="skip_title">Пропуск заставки и титров</string>
     <string name="skip_intro">Пропуск заставки</string>
     <string name="skip_outro">Пропуск титров</string>
-    <string name="skip_seconds">%d с</string>
+    <string name="skip_seconds">%1$d с</string>
     <string name="skip_prefer_source">Приоритет отметок сетевого источника</string>
     <!-- Emby detail: audio / video / subtitle info -->
     <string name="emby_media_info">Сведения об аудио, видео и субтитрах</string>
@@ -677,7 +677,7 @@
     <string name="cast_permission_denied">Разрешите доступ к «Локальной сети», чтобы найти устройства, затем нажмите «Обновить»</string>
     <string name="music_cast">Транслировать музыку</string>
     <string name="music_cast_this_device">Этот телефон</string>
-    <string name="music_cast_playing_on">Воспроизведение на %s</string>
+    <string name="music_cast_playing_on">Воспроизведение на %1$s</string>
     <string name="music_cast_unsupported">Эту композицию нельзя отправить на устройство. Композиции из сетевых папок не поддерживаются.</string>
     <string name="music_add_source">Добавить подписку на источники музыки</string>
     <string name="subscription_group_vod">VOD-подписки</string>

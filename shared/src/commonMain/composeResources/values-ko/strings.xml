@@ -493,7 +493,7 @@
     <string name="skip_title">오프닝/엔딩 건너뛰기</string>
     <string name="skip_intro">오프닝 건너뛰기</string>
     <string name="skip_outro">엔딩 건너뛰기</string>
-    <string name="skip_seconds">%d초</string>
+    <string name="skip_seconds">%1$d초</string>
     <string name="skip_prefer_source">네트워크 소스에 표시된 건너뛰기 시간 우선</string>
     <!-- Emby detail: audio / video / subtitle info -->
     <string name="emby_media_info">오디오·비디오·자막 정보</string>
@@ -662,7 +662,7 @@
     <string name="cast_permission_denied">기기를 찾으려면 “로컬 네트워크” 접근을 허용한 뒤 새로고침을 누르세요</string>
     <string name="music_cast">음악 캐스트</string>
     <string name="music_cast_this_device">이 휴대전화</string>
-    <string name="music_cast_playing_on">%s에서 재생 중</string>
+    <string name="music_cast_playing_on">%1$s에서 재생 중</string>
     <string name="music_cast_unsupported">이 곡은 기기로 보낼 수 없습니다. 네트워크 공유의 곡은 지원되지 않습니다.</string>
     <string name="music_add_source">음원 구독 추가</string>
     <string name="subscription_group_vod">VOD 구독</string>
