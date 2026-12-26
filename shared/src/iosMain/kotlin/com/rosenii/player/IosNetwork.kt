@@ -8,6 +8,8 @@ import com.rosenii.player.network.OpenListHttp
 import com.rosenii.player.network.OpenListHttpResponse
 import com.rosenii.player.network.NetworkSource
 import com.rosenii.player.network.ConfigHeaders
+import com.rosenii.player.network.HttpAuth
+import com.rosenii.player.network.SourceCredentials
 import com.rosenii.player.network.RemoteException
 import com.rosenii.player.network.SkipMarkers
 import com.rosenii.player.network.normalizeOpenListAddress
@@ -301,6 +303,8 @@ internal class IosHttpResponse(
     val contentType: String = "",
     /** The address after redirects (short links of shared playlists). */
     val finalUrl: String = "",
+    /** The `WWW-Authenticate` value of a refused request. */
+    val authenticate: String = "",
 )
 
 /** [url] as an NSURL; spaces and non-ASCII characters (common in TVBox lists) are percent-encoded first. */
@@ -327,6 +331,10 @@ internal fun iosUrl(url: String): NSURL? {
     return NSURL.URLWithString(encoded)
 }
 
+/**
+ * One HTTP request. With [auth] (a configured source's account) the server's Basic or Digest challenge is answered;
+ * a plain Basic header for a server already known to want Digest is upgraded the same way (downloads, images).
+ */
 internal suspend fun iosHttp(
     url: String,
     method: String = "GET",
@@ -336,6 +344,33 @@ internal suspend fun iosHttp(
     data: NSData? = null,
     /** False for binary downloads: skips decoding the whole body as text. */
     decodeText: Boolean = true,
+    auth: SourceCredentials? = null,
+): IosHttpResponse {
+    suspend fun send(all: Map<String, String>) =
+        iosHttpOnce(url, method, all, body, timeoutSeconds, data, decodeText)
+
+    val explicit = headers["Authorization"]?.let(HttpAuth::basicCredentials)
+    val credentials = auth ?: explicit?.takeIf { IosHttpAuth.usesDigest(url, it) } ?: return send(headers)
+    val base = headers - "Authorization"
+    var sent = IosHttpAuth.preemptive(url, method, credentials).orEmpty()
+    var response = send(if (sent.isEmpty()) base else base + ("Authorization" to sent))
+    // Twice: the first challenge, and one more for a nonce that expired.
+    repeat(2) {
+        if (response.status != 401) return response
+        sent = IosHttpAuth.answer(url, method, credentials, response.authenticate, sent) ?: return response
+        response = send(base + ("Authorization" to sent))
+    }
+    return response
+}
+
+private suspend fun iosHttpOnce(
+    url: String,
+    method: String,
+    headers: Map<String, String>,
+    body: String?,
+    timeoutSeconds: Double,
+    data: NSData?,
+    decodeText: Boolean,
 ): IosHttpResponse = suspendCancellableCoroutine { continuation ->
     val requestUrl = mirrorIosUrl(url)
     val nsUrl = iosUrl(requestUrl)
@@ -387,6 +422,9 @@ internal suspend fun iosHttp(
                         text,
                         response?.MIMEType.orEmpty(),
                         response?.URL?.absoluteString ?: requestUrl,
+                        (response as? NSHTTPURLResponse)?.allHeaderFields?.entries
+                            ?.firstOrNull { it.key.toString().equals("WWW-Authenticate", ignoreCase = true) }
+                            ?.value?.toString().orEmpty(),
                     ),
                 ),
             )
@@ -468,13 +506,17 @@ private fun encodePath(path: String): String = path.split('/').joinToString("/")
 
 private fun originOf(address: String): String = Regex("^(https?://[^/]+)", RegexOption.IGNORE_CASE).find(address)?.groupValues?.get(1) ?: address.trimEnd('/')
 
+/** The account of a password protected source, or null. */
+internal fun webDavCredentials(source: IosNetworkSource): SourceCredentials? =
+    if (source.username.isNotEmpty() || source.password.isNotEmpty()) {
+        SourceCredentials(source.username, source.password)
+    } else {
+        null
+    }
+
 /** WebDAV for [IosRemoteProvider]: the listing is shared, URLs and HTTP calls are made here. */
 internal fun webDavBrowser(source: IosNetworkSource): WebDavBrowser {
-    val auth = if (source.username.isNotEmpty() || source.password.isNotEmpty()) {
-        mapOf("Authorization" to basicAuth(source.username, source.password))
-    } else {
-        emptyMap()
-    }
+    val auth = webDavCredentials(source)
     val root = (listOf(source.address.trimEnd('/')) + source.rootPath.split('/').filter { it.isNotEmpty() }.map(::percentEncode))
         .joinToString("/")
     val origin = originOf(source.address)
@@ -497,8 +539,9 @@ internal fun webDavBrowser(source: IosNetworkSource): WebDavBrowser {
             val response = iosHttp(
                 url = url,
                 method = "PROPFIND",
-                headers = auth + mapOf("Depth" to depth, "Content-Type" to "application/xml; charset=utf-8"),
+                headers = mapOf("Depth" to depth, "Content-Type" to "application/xml; charset=utf-8"),
                 body = WebDavListing.PROPFIND_BODY,
+                auth = auth,
             )
             return WebDavResponse(response.status, response.text)
         }

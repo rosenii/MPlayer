@@ -256,7 +256,7 @@ private data class PlayRequest(
     val uri: Uri,
     val title: String?,
     val startPositionMs: Long,
-    /** An explicit queue (play all); null = the song's folder when it comes from the library. */
+    /** An explicit queue (play all); null = every local song when it is one of them. */
     val queue: List<MediaEntry>? = null,
     /** Tapping the song that is already playing keeps it going (queue taps) instead of replacing the queue (play all). */
     val continueIfPlaying: Boolean = false,
@@ -750,21 +750,24 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         }
         if (c.speed != startSpeed) c.setSpeed(startSpeed)
         runCatching {
-            // A library song plays with the other audio files of its folder as the queue.
+            // A library song plays with every local song as the queue, in the Music page's order.
             val current = request.uri.toString()
-            val folder = request.queue ?: publicLibrary.music.firstOrNull { it.uri == current }?.let { e ->
-                publicLibrary.music
-                    .filter { it.folderPath == e.folderPath }
-                    .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.fileName })
+            val queue = request.queue ?: publicLibrary.music.takeIf { songs -> songs.any { it.uri == current } }?.let { songs ->
+                val view = layoutSettings.musicView
+                val opened = history.entries.associate { it.uri to it.updatedAt }
+                withContext(Dispatchers.Default) { songs.musicQueue(view, opened) }
             }
-            if (folder != null && folder.size > 1) {
-                val items = folder.map {
-                    androidPlaybackItem(context, Uri.parse(it.uri), it.title, it.artist, isVideo = it.isVideo)
+            if (queue != null && queue.size > 1) {
+                // Off the main thread: a whole music library can be thousands of items.
+                val items = withContext(Dispatchers.Default) {
+                    queue.map {
+                        androidPlaybackItem(context, Uri.parse(it.uri), it.title, it.artist, isVideo = it.isVideo)
+                    }
                 }
                 c.loadPlayMode(SharedPreferencesStore(prefs), music = true)
                 c.playQueue(
                     tracks = items,
-                    startIndex = folder.indexOfFirst { it.uri == current }.coerceAtLeast(0),
+                    startIndex = queue.indexOfFirst { it.uri == current }.coerceAtLeast(0),
                     startMs = request.startPositionMs,
                 )
             } else {
@@ -785,6 +788,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 if (music) c.loadPlayMode(SharedPreferencesStore(prefs), music = true) else c.playMode = QueueMode.Sequential
                 c.playTrack(item, request.startPositionMs)
             }
+        }.onFailure {
+            // Superseded by a newer request while the queue was being built: leave that request pending.
+            if (it is CancellationException) throw it
         }
         pendingPlay = null
     }

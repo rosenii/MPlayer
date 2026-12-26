@@ -29,6 +29,17 @@ fun <T> List<T>.sortedFor(
 }
 
 /**
+ * The play queue a tapped local song starts: every local song, in the order the Music page lists them.
+ * [opened] maps uri -> last played.
+ */
+fun List<MediaEntry>.musicQueue(view: PageView, opened: Map<String, Long>): List<MediaEntry> = sortedFor(
+    view.musicEffective(),
+    opened = { opened[it.uri] ?: 0L },
+    added = { it.dateAddedMs },
+    name = { it.title },
+)
+
+/**
  * The library with each list ordered by its own page's view: [videos], [music] and [folders] are independent
  * choices ([folders] also orders the files inside every folder). [opened] maps uri -> last played.
  */

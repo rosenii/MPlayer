@@ -276,6 +276,7 @@ class PlaybackService : MediaSessionService() {
         controller.setSubtitleStyle(SubtitleStyle.read(SharedPreferencesStore(prefs)))
         controller.setChannelMode(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2))
         controller.setVideoColor(VideoColor.read(prefs))
+        controller.onPrefetchNext = { next -> LazySong.prefetch(applicationContext, next.url) }
         controller.onPlaybackFailed = { track, _ ->
             if (track != null && LazySong.isLazy(track.url)) {
                 val resolved = LazySong.resolvedCount
@@ -351,6 +352,8 @@ class PlaybackService : MediaSessionService() {
         val builder = ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
             .setMediaSourceFactory(mediaSourceFactory)
+            // CPU and Wi-Fi stay awake while playing, also between a song and its network lookup.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .setAudioAttributes(audioAttributes(), /* handleAudioFocus = */ output.audioFocus)
             .setHandleAudioBecomingNoisy(s.pauseOnNoisy)
             .setRenderersFactory(TweakedRenderersFactory().setMediaCodecSelector(codecSelector(DecoderMode.Auto)))

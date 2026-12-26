@@ -63,10 +63,10 @@
 
 1. **iOS 隐私空间管理简化**：目前是共享 `HiddenPrivatePage` 的扁平隐藏列表（打开/恢复），Android 的 `PrivateSpaceScreen` 支持导入、新建/重命名文件夹、多选、排序/视图、收藏和进入隐藏目录；iOS 也还不能隐藏网络来源/订阅条目。
 2. **订阅源级 HLS 广告过滤**：顶层 headers、站点 raw 内嵌 headers 和 `rules` 域名镜像已接入；Android 还会按 `rules.regex` 裁剪 HLS 播放列表中的广告分段，iOS 尚未在 mpv/AirPlay 路径实现。
-3. **WebDAV Digest 认证**：地址内 `user:pass@host` 解析和默认协议已对齐；iOS 仍是预发 Basic，不支持 Digest 挑战。
+3. **WebDAV Digest 认证（已接入，待 macOS 编译与真机验证）**：方案选择和 Digest 计算移到 `commonMain/network/HttpAuth.kt`，Android `SourceAuth` 与 iOS 共用。iOS 的浏览、上传、下载走 `iosHttp` 应答质询；播放时把账号写进交给 mpv 的地址（历史与续播键不变）。限制：FFmpeg 只支持 MD5 类 Digest；自签名证书中继不支持 Digest 播放；冷启动后直接从历史播放，需先浏览一次该来源。iOS 在明文 http 上不再预发 Basic（同 Android）。
 4. **iOS 远端 SMB/FTP/认证 WebDAV 图片**：WebDAV/OpenList 的 HTTP 图片已接入；SMB/FTP 与需要认证的图片尚未接入 `IosMediaImageLoader`。
 5. **iOS 插件重定向与 FTPS**：MusicFree 脚本缓存、Cookie、默认 UA 已对齐，但插件 HTTP 的 `maxRedirects: 0` / `follow=false` 尚未在 iOS 的 NSURLSession 路径实现；FTP 的显式 AUTH TLS (`ftpes://`) 未实现。
-6. **更多无损格式位深解析**：FLAC/WAV/AIFF 已读取位深/采样率，MP3 读取 ID3；ALAC/APE/DSD 等扩展名可判为无损 SQ，但暂不读取 24bit/96k 的 Hi-Res 条件。
+6. **更多无损格式位深解析（大部分已接入）**：FLAC/WAV/AIFF/ALAC(MP4)/APE/DSF 已读取位深与采样率；DFF/WavPack/TTA 仍只按扩展名判为 SQ。判定规则同 Android（24bit 且 96kHz 及以上为 Hi-Res）。
 7. **iOS 自动画中画与“分享网址打开”**：iOS 只能手动进入画中画；没有 Share Extension / URL 文档类型，无法从浏览器分享链接给 MPlayer，多文件“打开方式”也只处理第一个。
 
 ### P2 / P3

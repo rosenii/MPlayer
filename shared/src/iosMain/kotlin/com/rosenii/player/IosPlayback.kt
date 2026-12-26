@@ -213,7 +213,7 @@ private class IosPlayerSystem : PlayerSystem {
 
 private fun createIosPlayer(): PlayerController {
     val engine = checkNotNull(PlayerEngineBridge.engine) { "Player engine not installed" }
-    val player = PlayerController(engine, IosPlayerSystem())
+    val player = PlayerController(DigestAwareEngine(engine), IosPlayerSystem())
     // The Referer / User-Agent a VOD site or IPTV list asks for.
     player.urlHeaders = IosPlayHeaders::forUrl
     val center = MPRemoteCommandCenter.sharedCommandCenter()

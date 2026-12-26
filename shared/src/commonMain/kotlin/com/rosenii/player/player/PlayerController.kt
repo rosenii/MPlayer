@@ -222,6 +222,12 @@ class PlayerController(
     /** The observable state changed; the Android session adapter refreshes its Media3 snapshot. */
     var onChange: (() -> Unit)? = null
 
+    /**
+     * Told the song that will play next when it has no [PlayerItem.resolve] of its own, so the host can look up
+     * its stream early (Android's queue placeholders are otherwise resolved only when the player opens them).
+     */
+    var onPrefetchNext: ((PlayerItem) -> Unit)? = null
+
     init {
         system.activateSession()
         // A listen is counted by wall-clock playing time, as on Android: seeking ahead does not earn one.
@@ -475,7 +481,11 @@ class PlayerController(
         ) ?: return
         if (targetIndex == currentIndex || targetIndex !in queue.indices) return
         val next = queue[targetIndex]
-        val resolve = next.resolve ?: return
+        val resolve = next.resolve
+        if (resolve == null) {
+            onPrefetchNext?.invoke(next)
+            return
+        }
         // The same song is already prefetched or being prefetched: keep that result instead of asking again.
         if (prefetchId == next.id && (prefetchedUrl != null || prefetchJob?.isActive == true)) return
         prefetchJob?.cancel()

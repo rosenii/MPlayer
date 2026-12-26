@@ -1719,12 +1719,7 @@ private fun IosMainShell(
                         focusManager.clearFocus()
                         keyboardController?.hide()
                         state.library.firstOrNull { it.uri == entry.uri }?.let { media ->
-                            state.open(
-                                media,
-                                musicLibrary.search(query).mapNotNull { found ->
-                                    state.library.firstOrNull { it.uri == found.uri }
-                                },
-                            )
+                            state.open(media)
                             onOpenPlayer()
                         }
                     },
@@ -1791,7 +1786,7 @@ private fun IosMainShell(
                 state.library.firstOrNull { it.uri == entry.uri }?.let { media ->
                     focusManager.clearFocus()
                     keyboardController?.hide()
-                    state.open(media, searchLibrary.search(query).mapNotNull { found -> state.library.firstOrNull { it.uri == found.uri } })
+                    state.open(media)
                     onOpenPlayer()
                 }
             }
@@ -1883,7 +1878,7 @@ private fun IosLibraryContent(
                     onPlayLocal = { entry ->
                         mediaOf(entry)?.let { local ->
                             close()
-                            state.open(local, scoped.search(query).mapNotNull(mediaOf))
+                            state.open(local)
                             onOpenPlayer()
                         }
                     },
@@ -1893,7 +1888,7 @@ private fun IosLibraryContent(
                 LocalSearchResults(query, resultsState, state.layout.layoutFor(viewPage), scoped, true) { entry ->
                     mediaOf(entry)?.let { local ->
                         close()
-                        state.open(local, scoped.search(query).mapNotNull(mediaOf))
+                        state.open(local)
                         onOpenPlayer()
                     }
                 }

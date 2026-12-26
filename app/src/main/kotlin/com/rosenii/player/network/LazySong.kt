@@ -2,11 +2,17 @@ package com.rosenii.player.network
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import com.rosenii.player.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A song of a playlist / search result / favorites list that is put into the play queue WITHOUT being resolved.
@@ -28,6 +34,8 @@ object LazySong {
     private const val MAX_STREAMS = 2_000
     private const val RESOLVE_TIMEOUT_MS = 45_000L
     private const val LIST_TTL_MS = 30_000L
+    /** Stream addresses are often signed and expire, so an early lookup is only good for this long. */
+    private const val PREFETCH_TTL_MS = 10 * 60_000L
 
     /**
      * Why a placeholder could not be turned into a stream; the player reports it and the service skips the song.
@@ -87,6 +95,29 @@ object LazySong {
 
     // ---- Resolving ---------------------------------------------------------------------------------
 
+    private class Early(val startedAt: Long, val media: Deferred<PluginMedia>) {
+        fun fresh(): Boolean = SystemClock.elapsedRealtime() - startedAt < PREFETCH_TTL_MS
+    }
+
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val early = ConcurrentHashMap<String, Early>()
+
+    /**
+     * Starts resolving the placeholder [uri] ahead of time, while the current song still plays. The next
+     * [resolveBlocking] of it takes the result (once); a failed lookup is simply done again there.
+     */
+    fun prefetch(context: Context, uri: String) {
+        if (!isLazy(uri)) return
+        early.values.removeAll { !it.fresh() }
+        if (early.containsKey(uri)) return
+        val info = SearchSongs.find(uri) ?: return
+        val app = context.applicationContext
+        early[uri] = Early(
+            SystemClock.elapsedRealtime(),
+            prefetchScope.async { withTimeout(RESOLVE_TIMEOUT_MS) { resolve(app, info) } },
+        )
+    }
+
     /**
      * The stream address of the placeholder [uri]. Blocks the calling (loading) thread until the song's plugin / site
      * answers, which is what ExoPlayer's loader thread is for. Throws [ResolveException] when it cannot be resolved.
@@ -95,8 +126,13 @@ object LazySong {
     fun resolveBlocking(context: Context, uri: String): String {
         val info = SearchSongs.find(uri) ?: throw ResolveException("歌曲信息已丢失，无法解析").also { it.uri = uri }
         val app = context.applicationContext
+        val ahead = early.remove(uri)?.takeIf { it.fresh() }
         val media = try {
-            runBlocking(Dispatchers.IO) { withTimeout(RESOLVE_TIMEOUT_MS) { resolve(app, info) } }
+            runBlocking(Dispatchers.IO) {
+                withTimeout(RESOLVE_TIMEOUT_MS) {
+                    ahead?.let { runCatching { it.media.await() }.getOrNull() } ?: resolve(app, info)
+                }
+            }
         } catch (e: ResolveException) {
             e.uri = uri
             throw e

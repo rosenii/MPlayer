@@ -31,7 +31,7 @@ fun androidPlaybackItem(
         else -> url.substringBefore('?').substringBefore('#').substringAfterLast('/').takeIf { it.isNotEmpty() }
     }
     val byName = fileName?.let { LocalMediaTypes.isVideo(it) }
-    val byMime = if (scheme == "content" && byName == null) {
+    val byMime = if (isVideo == null && scheme == "content" && byName == null) {
         runCatching { context.contentResolver.getType(uri) }.getOrNull()?.let { type ->
             when {
                 type.startsWith("video/") -> true

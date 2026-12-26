@@ -1,5 +1,9 @@
 package com.rosenii.player
 
+import com.rosenii.player.ui.queueEntries
+import com.rosenii.player.ui.QueueEntry
+import com.rosenii.player.ui.ViewPage
+import com.rosenii.player.ui.musicQueue
 import com.rosenii.player.library.urlOrigin
 import com.rosenii.player.library.AppCollectionsState
 import com.rosenii.player.library.AppHistoryState
@@ -398,7 +402,9 @@ class IosAppState(
     fun play(media: MediaEntry, source: List<MediaEntry> = emptyList(), explicitStartMs: Long? = null, fromStart: Boolean = false) {
         val queue = source.ifEmpty { listOf(media) }
         val queueClean = queue.filter { LocalMediaTypes.isVideo(it.fileName) != null }
-        val index = queueClean.indexOfFirst { it.fileName == media.fileName }.coerceAtLeast(0)
+        // By address first: two folders may hold files of the same name.
+        val index = queueClean.indexOfFirst { it.uri == media.uri }.takeIf { it >= 0 }
+            ?: queueClean.indexOfFirst { it.fileName == media.fileName }.coerceAtLeast(0)
         val saved = history.localPosition(media.fileName)
         val startMs = when {
             fromStart -> 0L
@@ -416,15 +422,26 @@ class IosAppState(
 
     /**
      * A tapped library item: a video plays among the videos of its folder (Android's localVideoPlaylist), whatever
-     * list it was tapped in; a song plays in [musicQueue]. "Play all" and playlists keep their own queue via [play].
+     * list it was tapped in; a song plays in [musicQueue], or among every local song in the Music page's order
+     * when none is given. "Play all" and playlists keep their own queue via [play].
      */
     fun open(media: MediaEntry, musicQueue: List<MediaEntry> = emptyList(), explicitStartMs: Long? = null) {
         val queue = if (media.isVideo) {
             folderSiblings(library.filter { it.isVideo }, media, { it.folderPath }, { it.fileName })
         } else {
-            musicQueue
+            musicQueue.ifEmpty { allMusicQueue(media) }
         }
         play(media, queue, explicitStartMs)
+    }
+
+    /** Every local song in the Music page's order; empty when [media] is not one of them. */
+    private fun allMusicQueue(media: MediaEntry): List<MediaEntry> {
+        val songs = library.filter { !it.isVideo }
+        if (songs.none { it.uri == media.uri }) return emptyList()
+        // The history knows a local file by its name.
+        val playedAt = history.entries.associate { it.uri to it.updatedAt }
+        val opened = songs.associate { it.uri to (playedAt[it.fileName] ?: 0L) }
+        return songs.musicQueue(layout.view(ViewPage.Music), opened)
     }
 
     private fun startSpeed(isVideo: Boolean): Float =
@@ -449,6 +466,24 @@ class IosAppState(
                 playback.append(followers.filter { known.add(it.id) })
             }
             else -> playback.playJoined(track)
+        }
+    }
+
+    /** The play queue as rows. A local song's cover is read from its file, so only other songs are looked up. */
+    fun queueRows(tracks: List<PlayerItem>): List<QueueEntry> =
+        queueEntries(tracks, uriOf = { it.localPath }) { track -> if (track.localPath == null) queueCover(track) else null }
+
+    /** The cover of a queued network song that has none yet, asked of its music source; the stream is not resolved. */
+    private suspend fun queueCover(track: PlayerItem): String? {
+        val item = track.favoriteItem ?: return null
+        item.thumbnailUri?.trim()?.takeIf { it.isNotEmpty() }?.let { return if (it.startsWith("//")) "https:$it" else it }
+        if (!isMusicAudioSiteKey(item.siteKey)) return null
+        val source = musicAudioSourceOf(item.siteKey, AudioSources.list(network.subscriptions.entries)) ?: return null
+        val song = audioSongFromFavorite(source, item.target, item.name, item.artist, null, item.extra)
+        val raw = Json.parseToJsonElement(song.raw) as? JsonObject ?: return null
+        return safePluginCall {
+            val client = network.musicClient
+            client.artwork(client.load(source), raw)
         }
     }
 

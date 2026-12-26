@@ -39,6 +39,9 @@ object AudioFileProbe {
             startsWith(head, "RIFF") && ascii(head, 8, 4) == "WAVE" -> wav(source, extension, sizeBytes, durationMs)
             startsWith(head, "FORM") && ascii(head, 8, 4) in setOf("AIFF", "AIFC") -> aiff(source, extension, sizeBytes, durationMs)
             startsWith(head, "ID3") -> id3(source, extension, sizeBytes, durationMs)
+            startsWith(head, "MAC ") -> ape(source, extension, sizeBytes, durationMs)
+            startsWith(head, "DSD ") -> dsf(source, extension, sizeBytes, durationMs)
+            ascii(head, 4, 4) == "ftyp" -> mp4(source, extension, sizeBytes, durationMs)
             else -> finish(extension, sizeBytes, durationMs, 0, 0, 0)
         }
     }
@@ -149,6 +152,90 @@ object AudioFileProbe {
         }
         val kbps = averageKbps(sizeBytes, durationMs)
         return finish(extension, sizeBytes, durationMs, 0, 0, kbps, tags)
+    }
+
+    /** Monkey's Audio: the header moved behind a descriptor with version 3.98. */
+    private fun ape(source: AudioFileSource, extension: String, sizeBytes: Long, durationMs: Long): AudioProbeInfo {
+        var bitDepth = 0
+        var sampleRate = 0
+        val start = source.read(0, 16)
+        if (start != null && start.size >= 16) {
+            if (le16(start, 4) >= 3980) {
+                val d = source.read(le32(start, 8).toLong(), 24)
+                if (d != null && d.size >= 24) {
+                    bitDepth = le16(d, 16)
+                    sampleRate = le32(d, 20)
+                }
+            } else {
+                val flags = le16(start, 8)
+                bitDepth = when {
+                    flags and 1 != 0 -> 8
+                    flags and 8 != 0 -> 24
+                    else -> 16
+                }
+                sampleRate = le32(start, 12)
+            }
+        }
+        return finish(extension, sizeBytes, durationMs, bitDepth, sampleRate, averageKbps(sizeBytes, durationMs))
+    }
+
+    /** DSD Stream File: a 28 byte "DSD " chunk, then "fmt ". */
+    private fun dsf(source: AudioFileSource, extension: String, sizeBytes: Long, durationMs: Long): AudioProbeInfo {
+        val d = source.read(28, 36)
+        val valid = d != null && d.size >= 36 && ascii(d, 0, 4) == "fmt "
+        val sampleRate = if (valid) le32(d!!, 28) else 0
+        val bitDepth = if (valid) le32(d!!, 32) else 0
+        return finish(extension, sizeBytes, durationMs, bitDepth, sampleRate, averageKbps(sizeBytes, durationMs))
+    }
+
+    /**
+     * MP4 / M4A: the extension does not say whether the audio is AAC or Apple Lossless, the sample description does.
+     * An ALAC track counts as lossless, like Android's "audio/alac".
+     */
+    private fun mp4(source: AudioFileSource, extension: String, sizeBytes: Long, durationMs: Long): AudioProbeInfo {
+        val cookie = alacCookie(source, 0L, Long.MAX_VALUE, 0)
+        val kbps = averageKbps(sizeBytes, durationMs)
+        return if (cookie == null) {
+            finish(extension, sizeBytes, durationMs, 0, 0, 0)
+        } else {
+            // ALACSpecificConfig: bit depth at byte 5, sample rate in the last four of its 24 bytes.
+            finish("alac", sizeBytes, durationMs, u8(cookie, 5), be32(cookie, 20), kbps)
+        }
+    }
+
+    /** Walks moov/trak/mdia/minf/stbl/stsd and returns the ALAC decoder configuration, if there is one. */
+    private fun alacCookie(source: AudioFileSource, from: Long, to: Long, depth: Int): ByteArray? {
+        var offset = from
+        var boxes = 0
+        while (boxes++ < 256 && offset + 8 <= to) {
+            val h = source.read(offset, 16) ?: return null
+            if (h.size < 8) return null
+            var size = be32(h, 0).toLong() and 0xFFFFFFFFL
+            var header = 8
+            if (size == 1L) {
+                if (h.size < 16) return null
+                size = (be32(h, 8).toLong() shl 32) or (be32(h, 12).toLong() and 0xFFFFFFFFL)
+                header = 16
+            } else if (size == 0L) {
+                size = to - offset
+            }
+            if (size < header || size > to - offset) return null
+            val end = offset + size
+            when (ascii(h, 4, 4)) {
+                "moov", "trak", "mdia", "minf", "stbl" ->
+                    if (depth < 8) alacCookie(source, offset + header, end, depth + 1)?.let { return it }
+
+                "stsd" -> {
+                    val d = source.read(offset + header, minOf(size - header, 4096L).toInt()) ?: return null
+                    // The configuration is a 36 byte "alac" box inside the "alac" sample entry.
+                    for (i in 0..d.size - 36) {
+                        if (be32(d, i) == 36 && ascii(d, i + 4, 4) == "alac") return d.copyOfRange(i + 12, i + 36)
+                    }
+                }
+            }
+            offset = end
+        }
+        return null
     }
 
     private fun finish(

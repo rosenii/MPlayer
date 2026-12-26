@@ -1718,7 +1718,7 @@ private fun PlayerContent(
                 if (!showQueue) {
                     emptyList()
                 } else {
-                    readQueue(controller)
+                    readQueue(context, controller)
                 }
             }
             // Back closes the queue view first, then the player.

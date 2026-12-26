@@ -55,6 +55,8 @@ class QueueEntry(
     val artist: String?,
     /** The cover address put into the item's metadata (a streamed song gets one once its cover is found); null for none. */
     val artwork: String? = null,
+    /** Looks up the cover of a row that has none yet, once the row is on screen; see [queueEntries]. */
+    val loadArtwork: (suspend () -> String?)? = null,
 )
 
 private val QueueRowHeight = 60.dp
@@ -125,7 +127,11 @@ fun MusicQueueList(
                             .border(2.dp, accentColor, CircleShape),
                     )
                 }
-                MediaThumbnail(uri = entry.artwork ?: entry.uri, isVideo = false, size = 46.dp)
+                var foundArtwork by remember(entry.key) { mutableStateOf<String?>(null) }
+                LaunchedEffect(entry.key, entry.artwork) {
+                    if (entry.artwork == null) entry.loadArtwork?.invoke()?.let { foundArtwork = it }
+                }
+                MediaThumbnail(uri = entry.artwork ?: foundArtwork ?: entry.uri, isVideo = false, size = 46.dp)
                 Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
                     Text(
                         text = entry.title,

@@ -146,7 +146,7 @@ object NetSongMeta {
             while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= COVER_PX) sample *= 2
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
         }.getOrNull() ?: return@withContext null
-        val temp = File(dir, "$id.tmp")
+        val temp = runCatching { File.createTempFile(id, ".tmp", dir) }.getOrNull() ?: return@withContext null
         val written = runCatching {
             // A transparent PNG would turn black as a JPEG: draw it on white first.
             val flat = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)

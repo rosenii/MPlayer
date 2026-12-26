@@ -86,13 +86,6 @@ internal class IosRemoteProvider(private val source: IosNetworkSource) : RemoteB
         }
     }
 
-    private fun webDavAuth(): Map<String, String> =
-        if (source.username.isNotEmpty() || source.password.isNotEmpty()) {
-            mapOf("Authorization" to basicAuth(source.username, source.password))
-        } else {
-            emptyMap()
-        }
-
     private suspend fun webDavRequest(
         method: String,
         url: String,
@@ -103,9 +96,10 @@ internal class IosRemoteProvider(private val source: IosNetworkSource) : RemoteB
             iosHttp(
                 url = url,
                 method = method,
-                headers = webDavAuth() + headers,
+                headers = headers,
                 timeoutSeconds = 120.0,
                 data = data?.toNSData(),
+                auth = webDavCredentials(source),
             )
         } catch (e: CancellationException) {
             throw e

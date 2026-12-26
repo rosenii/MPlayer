@@ -143,7 +143,6 @@ import com.rosenii.player.ui.LyricsState
 import com.rosenii.player.ui.MusicPlayerScreen
 import com.rosenii.player.ui.MusicCommentsSheet
 import com.rosenii.player.ui.PlayMode
-import com.rosenii.player.ui.QueueEntry
 import com.rosenii.player.ui.decodeArtwork
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.cinterop.ByteVar
@@ -528,6 +527,7 @@ fun IosPlayerScreen(
         }
     }
     IosQueueSheet(
+        state = state,
         show = showQueue && live == null && !musicLayout,
         backdrop = backdrop,
         playback = playback,
@@ -1661,6 +1661,7 @@ private fun IosSharedVideoPage(
                 )
             }
             IosQueueSheet(
+                state = state,
                 show = showQueue && live == null,
                 backdrop = backdrop,
                 playback = playback,
@@ -1776,11 +1777,7 @@ private fun IosMusicPlayerContent(
             else -> LyricsState.None
         }
     }
-    val queueEntries = remember(playback.queue) {
-        playback.queue.map {
-            QueueEntry(key = it.id, uri = it.url, title = it.title, artist = it.artist, artwork = it.artworkUrl)
-        }
-    }
+    val queueEntries = remember(playback.queue) { state.queueRows(playback.queue) }
     val localFile = track.localFileName
     val favoriteSong = track.favoriteItem ?: localFile?.let {
         state.collections.localFavoriteItem(it, track.title, track.isVideo)
@@ -2028,6 +2025,7 @@ private fun IosMusicPlayerContent(
 
 @Composable
 private fun IosQueueSheet(
+    state: IosAppState,
     show: Boolean,
     backdrop: Backdrop,
     playback: PlayerController,
@@ -2050,16 +2048,7 @@ private fun IosQueueSheet(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
             )
         } else {
-            val rows = remember(queue) {
-                val seen = mutableMapOf<String, Int>()
-                queue.map { track ->
-                    val nth = (seen[track.id] ?: 0) + 1
-                    seen[track.id] = nth
-                    com.rosenii.player.ui.QueueEntry(
-                        "${track.id}#$nth", track.localPath, track.title, track.artist, artwork = track.artworkUrl,
-                    )
-                }
-            }
+            val rows = remember(queue) { state.queueRows(queue) }
             var selecting by remember(show) { mutableStateOf(false) }
             var selected by remember(show, rows) { mutableStateOf(emptySet<String>()) }
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {

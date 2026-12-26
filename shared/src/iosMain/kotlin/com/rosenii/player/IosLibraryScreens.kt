@@ -152,7 +152,7 @@ fun IosHistoryScreen(
         // A queue of files only keeps the library's own handling (folder siblings for videos, start speed).
         if (media != null && queue.all { it.uri in byPath }) {
             val position = state.history.localPosition(media.fileName)
-            state.open(media, queue.mapNotNull { byPath[it.uri] }, explicitStartMs = position)
+            state.open(media, explicitStartMs = position)
         } else {
             val items = queue.ifEmpty { listOf(start) }.mapNotNull { entry -> queueItem(entry)?.let { entry.uri to it } }
             val index = items.indexOfFirst { it.first == start.uri }
