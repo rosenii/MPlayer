@@ -1,0 +1,318 @@
+package com.rosenii.player.player
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.view.Surface
+import androidx.core.content.ContextCompat
+import com.rosenii.player.network.NetworkAuthRegistry
+import com.rosenii.player.network.PlayHeaders
+import dev.jdtech.mpv.MPVLib
+import dev.jdtech.mpv.MPVLib.MpvEvent
+import dev.jdtech.mpv.MPVLib.MpvFormat as NativeFormat
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.File
+
+// Same as PlaybackService's: many VOD / CDN hosts refuse a player's own User-Agent.
+private const val USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+
+private const val HWDEC = "mediacodec,mediacodec-copy"
+
+/** The one mpv instance of the process. */
+internal object MpvCore {
+    /** Set once the instance is initialised. */
+    var lib: MPVLib? = null
+
+    /**
+     * libass has no system font lookup on Android, and pointing it at all of /system/fonts would load every file.
+     * A folder with a link to the system's CJK font (which covers Latin too) is enough for Chinese subtitles.
+     */
+    fun fontsDir(context: Context): String? = runCatching {
+        val font = File("/system/fonts").listFiles().orEmpty()
+            .filter { it.name.startsWith("NotoSansCJK") || it.name.startsWith("NotoSansSC") }
+            .minByOrNull { if ("Regular" in it.name) 0 else 1 } ?: return@runCatching null
+        val dir = File(context.filesDir, "mpv-fonts").apply { mkdirs() }
+        val link = File(dir, font.name)
+        if (!link.exists()) {
+            link.delete() // a link left dangling by a system update
+            android.system.Os.symlink(font.absolutePath, link.absolutePath)
+        }
+        dir.absolutePath
+    }.getOrNull()
+
+    private var surface: Surface? = null
+    val hasSurface: Boolean get() = surface != null
+    var onSurface: (() -> Unit)? = null
+
+    fun attach(value: Surface) {
+        surface = value
+        val mpv = lib ?: return
+        mpv.attachSurface(value)
+        mpv.setOptionString("force-window", "yes")
+        mpv.setPropertyString("vo", "gpu")
+        onSurface?.invoke()
+    }
+
+    fun resize(width: Int, height: Int) {
+        lib?.setPropertyString("android-surface-size", "${width}x$height")
+    }
+
+    fun detach() {
+        surface = null
+        val mpv = lib ?: return
+        mpv.setPropertyString("vo", "null")
+        mpv.setOptionString("force-window", "no")
+        mpv.detachSurface()
+    }
+
+    /** The view can be created before the first load created mpv. */
+    fun reattach() {
+        surface?.let(::attach)
+    }
+}
+
+/** Android's side of [MpvEngineCore]: the JNI binding, the surface, content URIs, auth headers and audio focus. */
+class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.EventObserver {
+    val core = MpvEngineCore(
+        this,
+        MpvPlatform(
+            options = buildMap {
+                // Cheaper scalers and a kept shader cache: the first frame appears sooner.
+                put("profile", "fast")
+                put("gpu-shader-cache-dir", context.cacheDir.absolutePath)
+                put("config", "no")
+                put("vo", "null")
+                put("gpu-context", "android")
+                put("opengl-es", "yes")
+                put("hwdec", HWDEC)
+                put("ao", "audiotrack,opensles")
+                put("force-window", "no")
+                put("tls-ca-file", File(context.filesDir, "cacert.pem").absolutePath)
+                put("demuxer-max-back-bytes", "32MiB")
+                MpvCore.fontsDir(context)?.let {
+                    put("sub-fonts-dir", it)
+                    put("sub-font", "Noto Sans CJK SC")
+                }
+            },
+            hardwareDecoder = HWDEC,
+            softwareDecoder = "no",
+            userAgent = USER_AGENT,
+            capabilities = PlayerCapabilities(externalSubtitles = true, subtitleDelay = true),
+            selectAddedSubtitle = true,
+        ),
+    )
+
+    private val main = Handler(Looper.getMainLooper())
+    /** A new instance still waiting for its options; null when an earlier backend already set it up. */
+    private var created: MPVLib? = null
+    private var pendingOpen: Runnable? = null
+    private var contentFd: ParcelFileDescriptor? = null
+    @Volatile
+    private var lastError: String? = null
+
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var hasFocus = false
+    private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                .build(),
+        )
+        .setOnAudioFocusChangeListener({ change ->
+            when (change) {
+                AudioManager.AUDIOFOCUS_GAIN -> core.listener?.onInterruption(false, true)
+                AudioManager.AUDIOFOCUS_LOSS -> {
+                    core.listener?.onInterruption(true, false)
+                    hasFocus = false // request again on the next play
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> core.listener?.onInterruption(true, false)
+            }
+        }, main)
+        .build()
+    private var noisyRegistered = false
+    private val noisy = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            core.listener?.onOutputLost()
+        }
+    }
+
+    private fun focus(want: Boolean) {
+        if (want && !hasFocus) {
+            hasFocus = audioManager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        } else if (!want && hasFocus) {
+            audioManager.abandonAudioFocusRequest(focusRequest)
+            hasFocus = false
+        }
+        if (want && !noisyRegistered) {
+            ContextCompat.registerReceiver(
+                context, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            noisyRegistered = true
+        } else if (!want && noisyRegistered) {
+            context.unregisterReceiver(noisy)
+            noisyRegistered = false
+        }
+    }
+
+    override fun create(): Boolean {
+        if (MpvCore.lib != null) return true
+        val mpv = MPVLib.create(context) ?: return false
+        val ca = File(context.filesDir, "cacert.pem")
+        context.assets.open("cacert.pem").use { input -> ca.outputStream().use { input.copyTo(it) } }
+        created = mpv
+        return true
+    }
+
+    override fun setOption(name: String, value: String) {
+        created?.setOptionString(name, value)
+    }
+
+    override fun launch(): Boolean {
+        created?.let {
+            it.init()
+            MpvCore.lib = it
+            created = null
+        }
+        val mpv = MpvCore.lib ?: return false
+        mpv.addObserver(this)
+        mpv.addLogObserver(object : MPVLib.LogObserver {
+            override fun logMessage(prefix: String, level: Int, text: String) {
+                if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_ERROR) lastError = "$prefix: ${text.trim()}"
+            }
+        })
+        MpvCore.reattach()
+        return true
+    }
+
+    override fun observe(name: String, format: MpvFormat) {
+        val native = when (format) {
+            MpvFormat.NONE -> NativeFormat.MPV_FORMAT_NONE
+            MpvFormat.FLAG -> NativeFormat.MPV_FORMAT_FLAG
+            MpvFormat.NUMBER -> NativeFormat.MPV_FORMAT_DOUBLE
+        }
+        MpvCore.lib?.observeProperty(name, native)
+    }
+
+    override fun getProperty(name: String): String? = MpvCore.lib?.getPropertyString(name)
+
+    override fun setProperty(name: String, value: String) {
+        MpvCore.lib?.setPropertyString(name, value)
+    }
+
+    override fun command(args: List<String>): Int {
+        MpvCore.lib?.command(args.toTypedArray())
+        return 0 // the binding reports no result
+    }
+
+    override fun errorText(code: Int): String = "mpv error $code"
+
+    override fun resolve(media: PlayerMedia): MpvSource {
+        closeFd()
+        lastError = null
+        if (media.url.startsWith("content://")) {
+            val fd = runCatching { context.contentResolver.openFileDescriptor(Uri.parse(media.url), "r") }.getOrNull()
+                ?: return MpvSource(null, emptyList(), PlayerError(PlayerErrorKind.Source, "无法打开文件"))
+            contentFd = fd
+            return MpvSource("fd://${fd.fd}", media.headers, null)
+        }
+        var url = media.url
+        val headers = ArrayList<String>()
+        url.toHttpUrlOrNull()?.let { http ->
+            // What OkHttp's interceptors add for Media3. The Emby token goes into the query, not a header,
+            // so it is not forwarded if the server redirects to another host.
+            NetworkAuthRegistry.embyTokenFor(http)?.let { token ->
+                url = http.newBuilder().setQueryParameter("api_key", token).build().toString()
+            }
+            PlayHeaders.headersFor(http.host).forEach { (name, value) -> headers.add("$name: $value") }
+        }
+        return MpvSource(url, headers + media.headers, null)
+    }
+
+    override fun resolveSubtitle(url: String): String? {
+        if (!url.startsWith("content://")) return url
+        val fd = runCatching { context.contentResolver.openFileDescriptor(Uri.parse(url), "r") }.getOrNull()
+        return fd?.let { "fdclose://${it.detachFd()}" } // mpv owns and closes it
+    }
+
+    override fun runWhenVideoReady(block: () -> Unit) {
+        if (MpvCore.hasSurface) {
+            block()
+            return
+        }
+        // Wait for the video page's surface; without one (background playback) open anyway.
+        val open = Runnable {
+            cancelVideoReady()
+            block()
+        }
+        pendingOpen = open
+        MpvCore.onSurface = { open.run() }
+        main.postDelayed(open, 700L)
+    }
+
+    override fun cancelVideoReady() {
+        pendingOpen?.let(main::removeCallbacks)
+        pendingOpen = null
+        MpvCore.onSurface = null
+    }
+
+    override fun writeShader(fileName: String, source: String): String? = runCatching {
+        File(context.cacheDir, fileName).apply { writeText(source) }.absolutePath
+    }.getOrNull()
+
+    override fun deleteShader(path: String) {
+        File(path).delete()
+    }
+
+    override fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
+    }
+
+    override fun onPlayRequested() = focus(true)
+
+    override fun onStop() {
+        focus(false)
+        closeFd()
+    }
+
+    private fun closeFd() {
+        runCatching { contentFd?.close() }
+        contentFd = null
+    }
+
+    // mpv calls these on its own thread; the core is driven from the main thread here.
+    override fun eventProperty(property: String) {
+        main.post { core.onPropertyChanged(property) }
+    }
+
+    override fun eventProperty(property: String, value: Long) = Unit
+
+    override fun eventProperty(property: String, value: Double) {
+        main.post { core.onDoubleProperty(property, value) }
+    }
+
+    override fun eventProperty(property: String, value: Boolean) {
+        main.post { core.onFlagProperty(property, value) }
+    }
+
+    override fun eventProperty(property: String, value: String) = Unit
+
+    override fun event(eventId: Int) {
+        main.post {
+            when (eventId) {
+                MpvEvent.MPV_EVENT_START_FILE -> core.onStartFile()
+                MpvEvent.MPV_EVENT_FILE_LOADED -> core.onFileLoaded()
+                MpvEvent.MPV_EVENT_END_FILE -> core.onEndFile(null, null, lastError)
+            }
+        }
+    }
+}

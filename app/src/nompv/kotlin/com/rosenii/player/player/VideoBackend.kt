@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 object VideoBackend {
     val mpvActive: Boolean = false
 
+    fun liftSubtitles(fraction: Float) = Unit
+
     fun wrap(context: Context, base: PlayerEngine, isVideo: () -> Boolean): PlayerEngine = base
 
     @Composable

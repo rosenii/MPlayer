@@ -174,6 +174,13 @@ fun AndroidVideoPlayerScreen(
     val uiBackdrop: Backdrop? = if (solidButtons) null else backdrop
     val subtitleLift by animateDpAsState(if (page.controlsVisible) 88.dp else 0.dp, label = "subtitleLift")
 
+    // In landscape the picture reaches the bottom edge, so mpv's subtitles move above the control bar.
+    LaunchedEffect(page.controlsVisible, isLandscape, VideoBackend.mpvActive) {
+        VideoBackend.liftSubtitles(
+            if (page.controlsVisible && isLandscape) 88f / configuration.screenHeightDp.coerceAtLeast(1) else 0f,
+        )
+    }
+
     DisposableEffect(keepScreenOn, controller.status) {
         view.keepScreenOn = keepScreenOn && controller.status == PlayStatus.Playing
         onDispose { view.keepScreenOn = false }
@@ -412,7 +419,8 @@ fun AndroidVideoPlayerScreen(
                 }
             },
             subtitleOverlay = {
-                if (showSurface) {
+                // mpv draws its subtitles into the video itself.
+                if (showSurface && !VideoBackend.mpvActive) {
                     SubtitleOverlay(style = controller.subtitleStyle, lift = subtitleLift)
                 }
             },

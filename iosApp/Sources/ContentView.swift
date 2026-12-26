@@ -4,7 +4,7 @@ import shared
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         LanBridge.shared.provider = NativeLAN.sharedInstance
-        PlayerEngineBridge.shared.engine = MPVPlayerEngine.sharedInstance
+        PlayerEngineBridge.shared.engine = MPVPlayerEngine.sharedInstance.controller
         PlayerEngineBridge.shared.video = MPVPlayerEngine.sharedInstance
         PlayerEngineBridge.shared.cast = NativeCast.shared
         PlayerEngineBridge.shared.trust = NativeTrust.shared

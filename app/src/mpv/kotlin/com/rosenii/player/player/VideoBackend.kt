@@ -18,8 +18,14 @@ object VideoBackend {
     var mpvActive by mutableStateOf(false)
         internal set
 
+    private var engine: MpvEngineCore? = null
+
+    fun liftSubtitles(fraction: Float) {
+        engine?.setSubtitleLift(fraction)
+    }
+
     fun wrap(context: Context, base: PlayerEngine, isVideo: () -> Boolean): PlayerEngine =
-        RoutingEngine(base, MpvPlayerEngine(context.applicationContext), isVideo).also {
+        RoutingEngine(base, AndroidMpvBackend(context.applicationContext).core.also { engine = it }, isVideo).also {
             // Loading the native libraries is the slow part of the first video; do it off the main thread.
             thread(name = "mpv-preload") { runCatching { Class.forName("dev.jdtech.mpv.MPVLib") } }
         }
@@ -55,7 +61,9 @@ private class RoutingEngine(
             field = value
             active.listener = value
         }
-    override val capabilities = base.capabilities
+    // Read through a getter: mpv can delay subtitles, Media3 cannot.
+    override val capabilities: PlayerCapabilities
+        get() = if (VideoBackend.mpvActive) base.capabilities.copy(subtitleDelay = true) else base.capabilities
 
     override fun load(media: PlayerMedia) {
         val scheme = media.url.substringBefore("://", "").lowercase()
@@ -89,8 +97,8 @@ private class RoutingEngine(
     override fun setChannelMode(mode: Int) = both { setChannelMode(mode) }
     override fun setDecoderMode(mode: Int) = both { setDecoderMode(mode) }
     override fun setSubtitleDelay(ms: Long) = both { setSubtitleDelay(ms) }
-    override fun setVideoColor(color: VideoColor) = base.setVideoColor(color)
-    override fun setSubtitleStyle(style: SubtitleStyle) = base.setSubtitleStyle(style)
+    override fun setVideoColor(color: VideoColor) = both { setVideoColor(color) }
+    override fun setSubtitleStyle(style: SubtitleStyle) = both { setSubtitleStyle(style) }
     override fun selectTrack(trackId: Int, subtitle: Boolean) = active.selectTrack(trackId, subtitle)
     override fun selectSubtitles(primaryTrackId: Int, secondaryTrackId: Int) =
         active.selectSubtitles(primaryTrackId, secondaryTrackId)

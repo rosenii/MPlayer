@@ -2,7 +2,7 @@ package com.rosenii.player.player
 
 import kotlin.math.roundToInt
 
-// The player settings (Android is the reference for their meaning) expressed for libmpv, which plays on iOS.
+// The player settings (Android is the reference for their meaning) expressed for libmpv, shared by every platform that uses it.
 
 fun audioTweakOptions(channelMode: Int, delayMs: Long): Map<String, String> = mapOf(
     "audio-channels" to when (channelMode) {
@@ -20,6 +20,7 @@ fun audioTweakOptions(channelMode: Int, delayMs: Long): Map<String, String> = ma
  */
 fun SubtitleStyle.mpvOptions(lift: Float = 0f): Map<String, String> = mapOf(
     "sub-visibility" to if (primaryOn) "yes" else "no",
+    "secondary-sub-visibility" to if (secondaryOn) "yes" else "no",
     "sub-ass-override" to if (forceOverride) "force" else "scale",
     "sub-color" to mpvColor(textColor),
     "sub-border-color" to mpvColor(borderColor),

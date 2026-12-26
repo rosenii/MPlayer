@@ -14,8 +14,6 @@ interface PlayerVideoOutput {
     fun setTransform(scale: Float, offsetX: Float, offsetY: Float)
     /** Sets mpv properties (audio and subtitle settings). */
     fun setProperties(properties: Map<String, String>)
-    /** Runs [source] as the only user shader over the picture, or none when null. */
-    fun setShader(source: String?)
     fun pictureInPictureSupported(): Boolean
     /** Moves the picture into the system's floating window; [listener] hears if that is not possible. */
     fun startPictureInPicture(listener: PictureInPictureListener)

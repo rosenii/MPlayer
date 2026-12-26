@@ -278,6 +278,7 @@ class PlaybackService : MediaSessionService() {
         controller.setSkipIntroOutro(prefs.getBoolean(PREF_SKIP_INTRO_OUTRO, false))
         controller.setSkipSettings(SkipSettings.read(SharedPreferencesStore(prefs)))
         controller.setSubtitleStyle(SubtitleStyle.read(SharedPreferencesStore(prefs)))
+        controller.setVideoColor(com.rosenii.player.player.VideoColor.read(SharedPreferencesStore(prefs)))
         controller.setChannelMode(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2))
         controller.setVideoColor(VideoColor.read(prefs))
         controller.onPrefetchNext = { next -> LazySong.prefetch(applicationContext, next.url) }
