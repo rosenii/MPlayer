@@ -76,7 +76,6 @@ import com.rosenii.player.library.AppHistoryState
 import com.rosenii.player.library.FavoritesStore
 import com.rosenii.player.library.PlaylistStore
 import com.rosenii.player.library.favoriteKey
-import com.rosenii.player.library.networkSongKey
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.LocalMediaTypes
 import com.rosenii.player.library.MediaEntry
@@ -1996,21 +1995,6 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val downloadFailedText = stringResource(R.string.music_download_failed)
     val netSongActions = remember(favoritesStore, mediaLibrary) {
         NetSongActions(
-            isFavorite = { info -> favoritesStore.isFavorite(networkSongKey(info.siteKey, info.itemId)) },
-            setFavorite = { info, favorite ->
-                favoritesStore.setFavorite(
-                    FavoriteItem(
-                        kind = FavoriteKind.NetworkSong,
-                        name = info.title,
-                        target = info.itemId,
-                        thumbnailUri = info.coverUrl,
-                        siteKey = info.siteKey,
-                        artist = info.artist,
-                        extra = info.extra,
-                    ),
-                    favorite,
-                )
-            },
             switchQuality = { info, level ->
                 // Only a music-source (plugin) song has levels; its plugin resolves the same song again at [level].
                 val c = servicePlayback
@@ -2078,21 +2062,20 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     }
                 }
             },
-            download = { info, queuedUrl ->
-                val url = LazySong.streamOf(queuedUrl)
-                if (SongDownloader.statusOf(url) == SongDownloader.Status.Idle) {
-                    Toast.makeText(context, downloadStartedText, Toast.LENGTH_SHORT).show()
-                    scope.launch {
-                        val saved = SongDownloader.download(context, url, info)
-                        if (saved != null) {
-                            Toast.makeText(context, downloadDoneText, Toast.LENGTH_SHORT).show()
-                            // The new file joins the local music list.
-                            mediaLibrary.refresh()
-                        } else {
-                            Toast.makeText(context, downloadFailedText, Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
+            download = { info, url ->
+                SongDownloads.start(
+                    scope = scope,
+                    key = SongDownloader.keyOf(url),
+                    song = SongDownload(url, info.title, info.artist),
+                    saver = SongDownloader(context),
+                    onStarted = { Toast.makeText(context, downloadStartedText, Toast.LENGTH_SHORT).show() },
+                    onFinished = { saved ->
+                        val text = if (saved) downloadDoneText else downloadFailedText
+                        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                        // The new file joins the local music list.
+                        if (saved) mediaLibrary.refresh()
+                    },
+                )
             },
         )
     }
@@ -2867,7 +2850,6 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         }
                     } else if (p != null) {
                         PlayerScreen(
-                            player = p,
                             renderMode = renderMode,
                             gestures = gestureSettings,
                             media3 = media3Settings,
@@ -2933,14 +2915,8 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             netSong = netSongActions,
                             userPlaylists = playlistStore.playlists,
                             onAddToPlaylist = { target, song -> playlistStore.addSongs(target.id, listOf(song)) },
-                            // The music screen's star: only for local files, which is what the Home favorites hold.
-                            isFavorite = { uri -> favoritesStore.isFavorite(favoriteKey(FavoriteKind.LocalMedia, 0L, uri)) },
-                            onSetFavorite = { uri, name, favorite ->
-                                favoritesStore.setFavorite(
-                                    FavoriteItem(kind = FavoriteKind.LocalMedia, name = name, target = uri, isVideo = false),
-                                    favorite,
-                                )
-                            },
+                            isFavorite = { favoritesStore.isFavorite(it.key) },
+                            onSetFavorite = favoritesStore::setFavorite,
                         )
                     }
                 }

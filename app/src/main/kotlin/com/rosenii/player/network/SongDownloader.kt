@@ -1,5 +1,7 @@
 package com.rosenii.player.network
 
+import com.rosenii.player.ui.SongSaver
+import com.rosenii.player.ui.SongDownload
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
@@ -7,60 +9,34 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 
-/**
- * Saves a streamed site song into the device's Music folder (Music/MPlayer), so it shows up in the local music
- * list. The status of each download is observable state, which the music screen's download button reads.
- */
-object SongDownloader {
-    enum class Status { Idle, Downloading, Done }
+/** Saves a streamed site song into the device's Music folder (Music/MPlayer), so it shows up in the local music list. */
+class SongDownloader(context: Context) : SongSaver {
+    private val app = context.applicationContext
 
-    private val status = mutableStateMapOf<String, Status>()
+    override suspend fun save(song: SongDownload): Boolean =
+        withContext(Dispatchers.IO) { save(app, song) != null }
 
-    /** Status of the song streamed from [url]; reading it in a composable recomposes when it changes. */
-    fun statusOf(url: String): Status = status[SearchSongs.keyOf(url)] ?: Status.Idle
-
-    /**
-     * Downloads [url] as [info]'s song. Returns the saved file's URI, or null when it failed (or when the same
-     * song is already being downloaded / was saved in this session).
-     */
-    suspend fun download(context: Context, url: String, info: SearchSongInfo): Uri? {
-        val key = SearchSongs.keyOf(url)
-        if (status[key] != null && status[key] != Status.Idle) return null
-        status[key] = Status.Downloading
-        val app = context.applicationContext
-        val saved = try {
-            withContext(Dispatchers.IO) { save(app, url, info) }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            status.remove(key)
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        if (saved != null) status[key] = Status.Done else status.remove(key)
-        return saved
-    }
-
-    private fun save(context: Context, url: String, info: SearchSongInfo): Uri? {
+    private fun save(context: Context, song: SongDownload): Uri? {
+        val url = song.url
         val request = Request.Builder().url(url).build()
         HttpClients.forPin("").newCall(request).execute().use { response ->
             val body = response.body
             if (!response.isSuccessful || body == null) return null
             val extension = AudioDownload.extensionOf(url, response.header("Content-Type"))
             val mime = AudioDownload.mimeOf(extension)
-            val fileName = AudioDownload.safeName(info.title.ifBlank { "song" }) + "." + extension
+            val fileName = AudioDownload.safeName(song.title.ifBlank { "song" }) + "." + extension
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver
                 val values = ContentValues().apply {
                     put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
                     put(MediaStore.Audio.Media.MIME_TYPE, mime)
-                    put(MediaStore.Audio.Media.TITLE, info.title)
-                    info.artist?.let { put(MediaStore.Audio.Media.ARTIST, it) }
+                    put(MediaStore.Audio.Media.TITLE, song.title)
+                    song.artist?.let { put(MediaStore.Audio.Media.ARTIST, it) }
                     put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/$FOLDER")
                     put(MediaStore.Audio.Media.IS_PENDING, 1)
                 }
@@ -99,5 +75,10 @@ object SongDownloader {
         return file
     }
 
-    private const val FOLDER = "MPlayer"
+    companion object {
+        private const val FOLDER = "MPlayer"
+
+        /** The name of the song streamed from [url] in [com.rosenii.player.ui.SongDownloads]. */
+        fun keyOf(url: String): String = SearchSongs.keyOf(url)
+    }
 }

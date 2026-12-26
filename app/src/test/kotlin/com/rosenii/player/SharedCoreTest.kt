@@ -712,4 +712,63 @@ class SharedCoreTest {
             notices,
         )
     }
+
+    @Test
+    fun onlyRemoteWebStreamsCanBeDownloaded() {
+        assertEquals("https://a/b.mp3", com.rosenii.player.network.downloadableAddress("https://a/b.mp3", false, false))
+        assertEquals(null, com.rosenii.player.network.downloadableAddress("https://a/b.mp3", true, false))
+        assertEquals(null, com.rosenii.player.network.downloadableAddress("https://a/b.mp3", false, true))
+        assertEquals(null, com.rosenii.player.network.downloadableAddress("content://media/1", false, false))
+        assertEquals(null, com.rosenii.player.network.downloadableAddress(null, false, false))
+    }
+
+    @Test
+    fun songDownloadRunsOnceAndCanBeRetriedAfterAFailure() = runBlocking {
+        val song = com.rosenii.player.ui.SongDownload("https://a/b.mp3", "b")
+        val results = mutableListOf<Boolean>()
+        var calls = 0
+        fun start(ok: Boolean) = com.rosenii.player.ui.SongDownloads.start(
+            scope = this,
+            key = "test-song",
+            song = song,
+            saver = { calls++; kotlinx.coroutines.yield(); ok },
+            onStarted = {},
+            onFinished = { results += it },
+        )
+        start(false)
+        start(false)
+        kotlinx.coroutines.delay(50)
+        start(true)
+        kotlinx.coroutines.delay(50)
+        start(true)
+        assertEquals(2, calls)
+        assertEquals(listOf(false, true), results)
+        assertEquals(com.rosenii.player.ui.DownloadState.Done, com.rosenii.player.ui.SongDownloads.statusOf("test-song"))
+    }
+
+    @Test
+    fun qualityMenuKeepsTheLevelUntilTheSwitchSucceeds() = runBlocking {
+        val switcher = com.rosenii.player.ui.QualitySwitcher(this, "standard")
+        var failures = 0
+        fun select(result: Boolean?) {
+            switcher.toggle()
+            switcher.select("high", { kotlinx.coroutines.yield(); result }, { failures++ })
+        }
+        select(false)
+        kotlinx.coroutines.delay(50)
+        assertEquals("standard", switcher.level)
+        assertEquals(true, switcher.open)
+        assertEquals(1, failures)
+        switcher.dismiss()
+        select(null)
+        kotlinx.coroutines.delay(50)
+        assertEquals("standard", switcher.level)
+        assertEquals(1, failures)
+        switcher.dismiss()
+        select(true)
+        kotlinx.coroutines.delay(50)
+        assertEquals("high", switcher.level)
+        assertEquals(false, switcher.open)
+        assertEquals(false, switcher.busy)
+    }
 }

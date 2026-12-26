@@ -34,6 +34,8 @@
 - [ ] 两端：歌词（同名 .lrc、内嵌、插件）、封面与背景取色、歌词偏移切歌归零、获取封面和歌词（自动 / 菜单）
 - [ ] iOS：只有 .srt / .vtt 的本地歌曲能显示歌词
 - [ ] iOS：发现页浮动条显示当前歌词行，切歌和暂停时正常
+- [ ] 两端：收藏 / 取消收藏（本地、站点歌曲）、下载中 / 已下载状态、下载失败后重试、加入歌单
+- [ ] 两端：音质切换（成功 / 失败）、睡眠定时（预设 / 自定义 / 取消 / 到时按钮收起）、评论、点歌手名和歌曲信息里的歌手 / 专辑
 - [ ] 两端：队列点击 / 拖动排序 / 删除、播放模式切换
 - [ ] 两端：投放中切歌、单曲循环、队列放完、停止投放后续播
 
@@ -69,20 +71,24 @@
   - iOS 的封面和歌词加载移到 `IosSongArt.kt`，删除 `IosArtworkColors.kt`
   - iOS 发现页浮动条接入歌词，与播放页共用 `rememberIosLyrics`
   - 读文件、插件调用、磁盘缓存仍在各平台
-- [ ] M4 收藏与下载
-  - 统一“当前歌曲能否收藏 / 下载、当前状态”的判断
-  - 下载器定义接口，安卓 `SongDownloader`、iOS `IosSongDownloader` 实现
-- [ ] M5 更多菜单：音质切换、评论、歌手 / 专辑跳转、睡眠定时
-- [ ] M6 音乐页状态组装
-  - commonMain 提供音乐页状态与操作，两端只注入平台能力
-  - `PlayerScreen.kt` 删掉音乐页用不到的 Media3 代码；先确认视频分支是否仍可达
-  - 完成后勾掉“PlayerScreen 音乐页只读 PlayerController”
+- [x] M4 收藏与下载（代码已写；待 CI 与两端真机验证）
+  - commonMain：收藏 / 下载按钮状态 `songButtons`，下载状态与流程 `SongDownloads`，接口 `SongSaver`，地址规则 `downloadableAddress`
+  - 安卓 `SongDownloader`、iOS `IosSongDownloader` 只负责抓取和写入本地音乐
+  - 待定：下载范围两端不同（iOS 任意 http 音频，安卓仅音乐源 / 站点搜索歌曲；安卓下载器不带请求头和证书设置）
+- [x] M5 更多菜单（代码已写；待 CI 与两端真机验证）
+  - commonMain：音质切换 `QualitySwitcher`、睡眠定时 `rememberSleepTimer`、歌手页规则 `songPages`
+  - 评论面板原本已共享（`MusicCommentsSheet`），取数仍由各平台注入
+- [x] M6 音乐页状态组装（代码已写；待 CI 与两端真机验证）
+  - commonMain：`MusicPageState`（播放 / 缓冲 / 进度 / 时长 / 播放模式状态，播放、拖动、切歌、队列操作，含投放分流）
+  - 安卓 `PlayerContent` 改为只做音乐页，直接读 `PlayerController`，删掉不可达的视频代码和 250ms 轮询
+  - 两端行为统一：投放时不显示本机缓冲、时长优先用设备的、拖动只控制投放设备
+  - 菜单、弹窗、音量、封面歌词加载仍由各平台组装
 
 每步完成标准：两端编译通过、旧实现已删、该功能在两端各测一遍。
 
 ## 阶段 3：去掉 mpv 版的 Media3（M6 之后）
 
-- [ ] PlayerScreen 音乐页只读 PlayerController（播放控制、队列、投放、音质已完成，其余在 M2、M6）
+- [x] PlayerScreen 音乐页只读 PlayerController（待 CI 验证）
 - [ ] MPlayerApp 不再引用 Media3 类型
 - [ ] PlaybackService 拆成公共部分和 nompv / mpv 两份
 - [ ] mpv 版用系统 MediaSession 和通知

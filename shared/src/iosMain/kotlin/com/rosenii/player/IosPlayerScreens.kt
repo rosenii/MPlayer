@@ -1,5 +1,10 @@
 package com.rosenii.player
 
+import com.rosenii.player.ui.SongDownloads
+import com.rosenii.player.ui.SongDownload
+import com.rosenii.player.ui.songButtons
+import com.rosenii.player.network.downloadableAddress
+import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.AudioFileProbe
 import com.rosenii.player.library.toAudioFacts
 import com.rosenii.player.player.SongTags
@@ -45,7 +50,6 @@ import com.rosenii.player.ui.VideoBadges
 import com.rosenii.player.ui.VideoGestureState
 import com.rosenii.player.ui.VideoTags
 import com.rosenii.player.ui.Route
-import com.rosenii.player.network.AUDIO_SITE_PREFIX
 import com.rosenii.player.ui.rememberVideoGestureState
 import com.rosenii.player.ui.videoGestures
 import com.rosenii.player.ui.LiveBadgeRow
@@ -123,9 +127,7 @@ import com.rosenii.player.ui.PlayerSpeedChoices
 import com.rosenii.player.ui.QualityCapsuleHeight
 import com.rosenii.player.ui.QualityButtonLabel
 import com.rosenii.player.ui.SleepCustomDialog
-import com.rosenii.player.ui.SleepMenu
 import com.rosenii.player.ui.SleepTimerIconSize
-import com.rosenii.player.ui.SleepTimerMinutes
 import com.rosenii.player.ui.VideoMoreMenu
 import com.rosenii.player.ui.choiceEntries
 import com.rosenii.player.ui.icon
@@ -141,11 +143,16 @@ import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.icon.symbol.Timer
 import com.rosenii.player.ui.LyricsState
 import com.rosenii.player.ui.TrackInfo
+import com.rosenii.player.ui.songPages
+import com.rosenii.player.ui.rememberSleepTimer
+import com.rosenii.player.ui.rememberQualitySwitcher
+import com.rosenii.player.ui.qualityLevelLabels
 import com.rosenii.player.ui.rememberLyricsOffset
 import com.rosenii.player.ui.rememberSongMetaFetch
 import com.rosenii.player.ui.MusicPlayerScreen
 import com.rosenii.player.ui.MusicCommentsSheet
 import com.rosenii.player.ui.PlayMode
+import com.rosenii.player.ui.rememberMusicPageState
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.readBytes
@@ -168,7 +175,6 @@ import platform.Foundation.NSDateFormatterMediumStyle
 import platform.Foundation.NSDateFormatterNoStyle
 import platform.Foundation.dateWithTimeIntervalSince1970
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -246,9 +252,8 @@ fun IosPlayerScreen(
     var showMore by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var videoAspect by remember(track?.id) { mutableStateOf(IosVideoAspect.fromDefault(state.playbackSettings.defaultAspect)) }
-    var showSleep by remember { mutableStateOf(false) }
-    var showSleepCustom by remember { mutableStateOf(false) }
     var showMode by remember { mutableStateOf(false) }
+    val sleep = rememberSleepTimer(playback, onCustom = { showMore = false })
     var showLyricsOffset by remember { mutableStateOf(false) }
     var showAudioTrack by remember(track?.id) { mutableStateOf(false) }
     var showMusicCast by remember { mutableStateOf(false) }
@@ -347,19 +352,8 @@ fun IosPlayerScreen(
     }
     Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
     if (musicLayout) {
-        val artistName = track.artist?.takeIf { it.isNotBlank() }
-        val artistRoute = if (track.pluginArtist != null && artistName != null) {
-            track.pluginSiteKey?.let { siteKey ->
-                Route.DiscoverList(
-                    sourceKey = siteKey.removePrefix(AUDIO_SITE_PREFIX),
-                    topList = false,
-                    id = artistName,
-                    artist = true,
-                )
-            }
-        } else {
-            null
-        }
+        val pages = songPages(track.pluginSiteKey.takeIf { track.pluginArtist != null }, track.artist)
+        val artistRoute = pages?.firstArtist?.let { pages.artistRoute(it) }
         val artistClick: (() -> Unit)? = if (onOpenArtist != null && artistRoute != null) {
             { onOpenArtist(artistRoute) }
         } else {
@@ -378,9 +372,9 @@ fun IosPlayerScreen(
             onMore = { showMore = true },
             queueMode = showQueue,
             onQueueClick = { showQueue = !showQueue },
-            onSleep = { showSleep = !showSleep },
+            onSleep = { sleep.ui.showMenu = !sleep.ui.showMenu },
             onMode = { showMode = !showMode },
-            remainingSleep = playback.sleepRemainingMinutes,
+            sleepVisible = sleep.ui.buttonVisible,
             lyricsOffsetMs = lyricsOffsetMs,
             onSpeed = { showSpeed = !showSpeed },
             speedAnchor = speedAnchor,
@@ -414,10 +408,7 @@ fun IosPlayerScreen(
     }
     }
 
-    val currentFile = track.localFileName
-    val playlistSong = (track.favoriteItem ?: currentFile?.let {
-        state.collections.localFavoriteItem(it, track.title, track.isVideo)
-    })?.takeIf { it.kind == FavoriteKind.NetworkSong || it.kind == FavoriteKind.LocalMedia }
+    val playlistSong = state.favoriteOf(track)?.takeIf { it.kind == FavoriteKind.NetworkSong || it.kind == FavoriteKind.LocalMedia }
     val live = track.live
     if (showQueue && live != null) {
         androidx.compose.ui.window.Popup(onDismissRequest = { showQueue = false }) {
@@ -472,19 +463,6 @@ fun IosPlayerScreen(
         null
     }
     val noSubtitle = stringResource(Res.string.subtitle_none)
-    val timerMinutes = playback.sleepTimerMinutes.takeIf { it > 0 }
-    val sleepMenu = SleepMenu(
-        minuteLabels = SleepTimerMinutes.map { stringResource(Res.string.music_sleep_minutes, it) },
-        selectedMinutes = timerMinutes,
-        onStart = { playback.startSleepTimer(it) },
-        onCustom = { showMore = false; showSleepCustom = true },
-        onCancel = { playback.cancelSleepTimer() },
-    )
-    val sleepSummary = if (timerMinutes != null && playback.sleepRemainingMinutes > 0) {
-        stringResource(Res.string.music_sleep_running, playback.sleepRemainingMinutes)
-    } else {
-        null
-    }
     val listenOnly = MenuToggle(state.audioOnly) {
         showMore = false
         state.audioOnly = !state.audioOnly
@@ -527,7 +505,7 @@ fun IosPlayerScreen(
                             }
                         },
                     ),
-                    sleep = sleepTimerItem(labels, sleepMenu, sleepSummary),
+                    sleep = sleepTimerItem(labels, sleep.menu, sleep.summary),
                     lyricsOffset = MenuLink { showMore = false; showLyricsOffset = true },
                     listenOnly = if (track.isVideo) listenOnly else null,
                     audioTrack = if (track.isVideo) audioTrackLink else null,
@@ -647,7 +625,7 @@ fun IosPlayerScreen(
                     },
                     queue = MenuLink { showMore = false; showQueue = true },
                     queueIsLive = track.live != null,
-                    sleep = sleepTimerItem(labels, sleepMenu, sleepSummary, withIcon = false),
+                    sleep = sleepTimerItem(labels, sleep.menu, sleep.summary, withIcon = false),
                     info = MenuLink { showMore = false; showInfo = true },
                     addToPlaylist = addToPlaylist,
                 ),
@@ -728,8 +706,8 @@ fun IosPlayerScreen(
                     collapseOnSelection = true,
                 )
                 GlassIconDropdownMenu(
-                    show = showSleep,
-                    onDismissRequest = { showSleep = false },
+                    show = sleep.ui.showMenu,
+                    onDismissRequest = { sleep.ui.showMenu = false },
                     anchor = sleepAnchor,
                     anchorContent = {
                         Icon(
@@ -739,7 +717,7 @@ fun IosPlayerScreen(
                             modifier = Modifier.size(SleepTimerIconSize),
                         )
                     },
-                    entries = sleepTimerEntries(labels, sleepMenu),
+                    entries = sleepTimerEntries(labels, sleep.menu),
                     backdrop = backdrop,
                     visuals = visuals,
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -749,12 +727,12 @@ fun IosPlayerScreen(
         }
 
         SleepCustomDialog(
-            show = showSleepCustom,
-            onDismiss = { showSleepCustom = false },
+            show = sleep.ui.showCustom,
+            onDismiss = { sleep.ui.showCustom = false },
             backdrop = backdrop,
             onConfirm = { minutes ->
                 playback.startSleepTimer(minutes)
-                showSleepCustom = false
+                sleep.ui.showCustom = false
             },
         )
         OffsetAdjustDialog(
@@ -861,22 +839,10 @@ fun IosPlayerScreen(
         )
         // Only music-source songs have artist / album pages; local files keep plain text.
         val infoSiteKey = track.pluginSiteKey
-        val infoArtistNames = if (track.pluginArtist != null && infoSiteKey != null) {
-            track.artist.orEmpty().split('、', '/', ',', ';', '|').map { it.trim() }.filter { it.isNotEmpty() }
-        } else {
-            emptyList()
-        }
-        val infoArtistOpen: ((String) -> Unit)? = if (onOpenArtist != null && infoSiteKey != null && infoArtistNames.isNotEmpty()) {
-            { name ->
-                onOpenArtist(
-                    Route.DiscoverList(
-                        sourceKey = infoSiteKey.removePrefix(AUDIO_SITE_PREFIX),
-                        topList = false,
-                        id = name,
-                        artist = true,
-                    ),
-                )
-            }
+        val infoPages = songPages(infoSiteKey.takeIf { track.pluginArtist != null }, track.artist)
+        val infoArtistNames = infoPages?.artists.orEmpty()
+        val infoArtistOpen: ((String) -> Unit)? = if (onOpenArtist != null && infoPages != null && infoArtistNames.isNotEmpty()) {
+            { name -> onOpenArtist(infoPages.artistRoute(name)) }
         } else {
             null
         }
@@ -1589,9 +1555,7 @@ private fun IosSharedVideoPage(
             IosCastSheet(state, track, playback, showCast) { showCast = false }
             IosAddToPlaylist(
                 state = state,
-                song = (track.favoriteItem ?: track.localFileName?.let {
-                    state.collections.localFavoriteItem(it, track.title, track.isVideo)
-                })?.takeIf {
+                song = state.favoriteOf(track)?.takeIf {
                     showPlaylistPicker && (it.kind == FavoriteKind.NetworkSong || it.kind == FavoriteKind.LocalMedia)
                 },
                 backdrop = backdrop,
@@ -1640,7 +1604,7 @@ private fun IosMusicPlayerContent(
     onQueueClick: () -> Unit,
     onSleep: () -> Unit,
     onMode: () -> Unit,
-    remainingSleep: Int,
+    sleepVisible: Boolean,
     lyricsOffsetMs: Long,
     onSpeed: () -> Unit,
     speedAnchor: GlassPopupAnchor,
@@ -1652,35 +1616,17 @@ private fun IosMusicPlayerContent(
     val backdrop = rememberLayerBackdrop()
     val playback = state.playback
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val duration = if (playback.durationMs > 0L) playback.durationMs else track.durationMs
     val queueEntries = remember(playback.queue) { state.queueRows(playback.queue) }
-    val localFile = track.localFileName
-    val favoriteSong = track.favoriteItem ?: localFile?.let {
-        state.collections.localFavoriteItem(it, track.title, track.isVideo)
-    }
-    val isFavorite = favoriteSong?.let { state.collections.isFavorite(it) } == true
-    val toggleFavorite: (() -> Unit)? = favoriteSong?.let { song ->
-        { state.collections.toggleFavorite(song) }
-    }
     val speedLabel = remember(playback.speed) {
         if (playback.speed % 1f == 0f) "${playback.speed.toInt()}x" else "${playback.speed}x"
     }
-    val playMode = playback.playMode.toSharedPlayMode()
     val qualityLevels = SettingsKeys.QUALITY_LEVELS
-    val qualityLabels = listOf(
-        Res.string.music_quality_low,
-        Res.string.music_quality_standard,
-        Res.string.music_quality_high,
-        Res.string.music_quality_super,
-        Res.string.music_quality_lossless,
-    ).map { stringResource(it) }
+    val qualityLabels = qualityLevelLabels()
     val qualitySwitchable = track.resolveQuality != null
     val qualityAnchor = rememberGlassPopupAnchor()
-    var chosenLevel by remember(track.id) {
-        mutableStateOf(qualityLevels.getOrElse(state.misc.netMusicQuality) { SettingsKeys.DEFAULT_QUALITY })
+    val quality = rememberQualitySwitcher(track.id) {
+        qualityLevels.getOrElse(state.misc.netMusicQuality) { SettingsKeys.DEFAULT_QUALITY }
     }
-    var showQuality by remember(track.id) { mutableStateOf(false) }
-    var qualityBusy by remember(track.id) { mutableStateOf(false) }
     var showComments by remember(track.id) { mutableStateOf(false) }
     val commentLoader = track.pluginComments
     val commentDate = remember {
@@ -1690,17 +1636,45 @@ private fun IosMusicPlayerContent(
         }
     }
     val qualityFailed = stringResource(Res.string.music_quality_failed)
-    val qualityScope = rememberCoroutineScope()
     val downloadScope = rememberCoroutineScope()
-    val downloadUrl = playback.loadedAddress?.takeIf {
-        playback.currentTrack?.id == track.id && track.localPath == null && track.lanRequest == null &&
-            (it.startsWith("http://", true) || it.startsWith("https://", true))
-    }
+    val downloadUrl = downloadableAddress(
+        playback.loadedAddress.takeIf { playback.currentTrack?.id == track.id },
+        localFile = track.localPath != null,
+        viaLan = track.lanRequest != null,
+    )
+    val songButtons = songButtons(
+        favorite = state.favoriteOf(track),
+        isFavorite = state.collections::isFavorite,
+        setFavorite = state.collections::setFavorite,
+        downloadKey = downloadUrl?.let { track.id },
+        onDownload = {
+            if (downloadUrl != null) {
+                SongDownloads.start(
+                    scope = downloadScope,
+                    key = track.id,
+                    song = SongDownload(
+                        url = downloadUrl,
+                        title = track.title,
+                        artist = track.artist,
+                        headers = track.headers + IosPlayHeaders.forUrl(downloadUrl),
+                    ),
+                    saver = IosSongDownloader(state),
+                    onStarted = { state.toast = IosToast(getString(Res.string.music_download_started)) },
+                    onFinished = { saved ->
+                        val text = if (saved) Res.string.music_download_done else Res.string.music_download_failed
+                        state.toast = IosToast(getString(text))
+                    },
+                )
+            }
+        },
+    )
     val castDevice = IosMusicCast.device
     val castScope = rememberCoroutineScope()
     val castUnsupported = stringResource(Res.string.music_cast_unsupported)
     // The song as it stands now: the follower below outlives the track it was started with.
     fun castSong() = playback.currentTrack?.let { CastSong(playback.loadedAddress ?: it.url, it.title, it) }
+    val page = rememberMusicPageState(playback, IosMusicCast, { state.store }, ::castSong)
+    val duration = page.durationMs
     // A different song while casting goes to the renderer; the phone stays paused.
     LaunchedEffect(castDevice, track.id, playback.loadedAddress) {
         if (castDevice == null) return@LaunchedEffect
@@ -1716,33 +1690,23 @@ private fun IosMusicPlayerContent(
         lyrics = lyrics,
         lyricsOffsetMs = lyricsOffsetMs,
         effects = state.layout.musicEffects,
-        isPlaying = if (castDevice != null) IosMusicCast.playing else playback.status == PlayStatus.Playing,
-        loading = playback.status == PlayStatus.Loading,
+        isPlaying = page.isPlaying,
+        loading = page.loading,
         castDeviceName = castDevice?.name,
-        positionMs = if (castDevice != null) IosMusicCast.positionMs else playback.positionMs,
-        durationMs = if (castDevice != null && IosMusicCast.durationMs > 0L) IosMusicCast.durationMs else duration,
-        knownDuration = (if (castDevice != null && IosMusicCast.durationMs > 0L) IosMusicCast.durationMs else duration) > 0L,
+        positionMs = page.positionMs,
+        durationMs = duration,
+        knownDuration = duration > 0L,
         dragFraction = scrubbing,
         onSeekDrag = onScrubbing,
         onSeekFinished = {
-            val fraction = scrubbing
-            if (fraction != null && duration > 0L) {
-                val position = (fraction * duration).toLong()
-                if (castDevice != null) castScope.launch { IosMusicCast.seek(position) } else playback.seekToMs(position)
-            }
+            page.seekToFraction(scrubbing)
             onScrubbing(null)
         },
-        onSeekTo = { if (castDevice != null) castScope.launch { IosMusicCast.seek(it) } else playback.seekToMs(it) },
-        onTogglePlay = {
-            if (castDevice != null) {
-                castScope.launch { IosMusicCast.toggle(castSong()) }
-            } else {
-                playback.toggle()
-            }
-        },
+        onSeekTo = page::seekTo,
+        onTogglePlay = page::togglePlay,
         hasNext = playback.hasNext,
-        onPrevious = playback::previous,
-        onNext = playback::next,
+        onPrevious = page::previous,
+        onNext = page::next,
         volume = playback.volume,
         onVolumeChange = playback::setVolume,
         onVolumeFinished = {},
@@ -1750,37 +1714,18 @@ private fun IosMusicPlayerContent(
         queueMode = queueMode,
         onQueueClick = onQueueClick,
         queue = queueEntries,
-        queueIndex = playback.currentIndex.coerceAtLeast(0),
-        onQueueItemClick = playback::playFromQueue,
-        onQueueMove = playback::moveTrack,
-        onQueueRemove = { indices -> playback.removeTracks(indices.toSet()) },
-        isFavorite = isFavorite,
-        onToggleFavorite = toggleFavorite,
+        queueIndex = page.queueIndex,
+        onQueueItemClick = page::playAt,
+        onQueueMove = page::move,
+        onQueueRemove = page::remove,
+        isFavorite = songButtons.isFavorite,
+        onToggleFavorite = songButtons.onToggleFavorite,
         onArtistClick = onArtistClick,
         artistSourceRoute = artistSourceRoute,
-        onDownload = downloadUrl?.let { url ->
-            {
-                downloadScope.launch {
-                    state.toast = IosToast(getString(Res.string.music_download_started))
-                    val saved = IosSongDownloader.download(
-                        key = track.id,
-                        url = url,
-                        headers = track.headers + IosPlayHeaders.forUrl(url),
-                        title = track.title,
-                        state = state,
-                    )
-                    state.toast = IosToast(
-                        getString(if (saved) Res.string.music_download_done else Res.string.music_download_failed),
-                    )
-                }
-            }
-        },
-        downloadStatus = IosSongDownloader.statusOf(track.id),
-        playMode = playMode,
-        onPlayModeChange = {
-            playback.playMode = it.toIosPlayMode()
-            playback.savePlayMode(state.store, music = true)
-        },
+        onDownload = songButtons.onDownload,
+        downloadStatus = songButtons.downloadStatus,
+        playMode = page.playMode,
+        onPlayModeChange = page::selectPlayMode,
         speedText = speedLabel,
         onSpeedClick = onSpeed,
         speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = ButtonSize / 2, floating = true),
@@ -1788,12 +1733,12 @@ private fun IosMusicPlayerContent(
         commentVisible = commentLoader != null,
         onCommentClick = { showComments = true },
         quality = null,
-        qualityLabel = qualityLabels.getOrNull(qualityLevels.indexOf(chosenLevel)),
+        qualityLabel = qualityLabels.getOrNull(qualityLevels.indexOf(quality.level)),
         qualityAlways = qualitySwitchable,
-        onQualityClick = { if (!qualityBusy) showQuality = !showQuality },
+        onQualityClick = { quality.toggle() },
         qualityButtonModifier = Modifier.glassPopupAnchor(qualityAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
         qualityContentModifier = Modifier.glassPopupAnchorContent(qualityAnchor),
-        sleepTimerVisible = remainingSleep > 0,
+        sleepTimerVisible = sleepVisible,
         onSleepTimerClick = onSleep,
         sleepButtonModifier = Modifier.glassPopupAnchor(sleepAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
         sleepContentModifier = Modifier.glassPopupAnchorContent(sleepAnchor),
@@ -1810,50 +1755,36 @@ private fun IosMusicPlayerContent(
     )
     if (qualitySwitchable) {
         GlassIconDropdownMenu(
-            show = showQuality,
-            onDismissRequest = { showQuality = false },
+            show = quality.open,
+            onDismissRequest = { quality.dismiss() },
             anchor = qualityAnchor,
             anchorContent = {
                 QualityButtonLabel(
                     quality = null,
                     onColor = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.glassPopupAnchorContent(qualityAnchor),
-                    labelOverride = qualityLabels.getOrNull(qualityLevels.indexOf(chosenLevel)),
+                    labelOverride = qualityLabels.getOrNull(qualityLevels.indexOf(quality.level)),
                 )
             },
-            entries = choiceEntries(qualityLabels, qualityLevels.indexOf(chosenLevel).coerceAtLeast(0)) { index ->
-                val level = qualityLevels.getOrNull(index) ?: return@choiceEntries
-                if (level == chosenLevel) {
-                    showQuality = false
-                    return@choiceEntries
-                }
-                if (!qualityBusy) {
-                    qualityBusy = true
-                    qualityScope.launch {
-                        val next = try {
-                            track.resolveQuality?.invoke(level)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        qualityBusy = false
-                        if (next != null) {
-                            if (playback.currentTrack?.id == track.id) {
-                                chosenLevel = level
-                                showQuality = false
-                                playback.replaceCurrent(next, playback.positionMs)
-                            }
-                        } else {
-                            state.toast = IosToast(qualityFailed)
+            entries = quality.entries(
+                labels = qualityLabels,
+                switch = { level ->
+                    val next = track.resolveQuality?.invoke(level)
+                    when {
+                        next == null -> false
+                        playback.currentTrack?.id != track.id -> null
+                        else -> {
+                            playback.replaceCurrent(next, playback.positionMs)
+                            true
                         }
                     }
-                }
-            },
+                },
+                onFailed = { state.toast = IosToast(qualityFailed) },
+            ),
             backdrop = backdrop,
             visuals = GlassPopupDefaults.visuals(style = AppGlass.style(isDark)),
             horizontalAlignment = Alignment.CenterHorizontally,
-            collapseOnSelection = true,
+            collapseOnSelection = false,
         )
     }
     if (commentLoader != null) {
@@ -1925,3 +1856,7 @@ private fun IosQueueSheet(
         }
     }
 }
+
+/** What [track] is as a favorite or a playlist song: what it was queued from, else its local file. */
+private fun IosAppState.favoriteOf(track: PlayerItem): FavoriteItem? =
+    track.favoriteItem ?: track.localFileName?.let { collections.localFavoriteItem(it, track.title, track.isVideo) }

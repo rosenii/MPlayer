@@ -1,5 +1,7 @@
 package com.rosenii.player.network
 
+import com.rosenii.player.library.FavoriteKind
+import com.rosenii.player.library.FavoriteItem
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -148,3 +150,14 @@ object SearchSongs {
     /** The artist line shown for a search result (same choice as the result cards). */
     fun artistOf(item: EmbyItem): String? = com.rosenii.player.ui.siteArtistOf(item)
 }
+
+/** A song of a search as a favorite / playlist entry. */
+fun SearchSongInfo.toFavoriteItem(): FavoriteItem = FavoriteItem(
+    kind = FavoriteKind.NetworkSong,
+    name = title,
+    target = itemId,
+    thumbnailUri = coverUrl,
+    siteKey = siteKey,
+    artist = artist,
+    extra = extra,
+)
