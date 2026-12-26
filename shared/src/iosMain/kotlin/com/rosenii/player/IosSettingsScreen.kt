@@ -82,6 +82,7 @@ fun IosSettingsPage(
     val misc = state.misc
     var showSkip by remember { mutableStateOf(false) }
     var showSubtitleStyle by remember { mutableStateOf(false) }
+    var showAudioEffects by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<IosSettingsNotice?>(null) }
     val settingsScope = rememberCoroutineScope()
@@ -193,8 +194,7 @@ fun IosSettingsPage(
                 cacheRevision++
             }
         }
-        // Not rendered on iOS (see IosSettingsCapabilities).
-        override fun onOpenAudioOutput() = Unit
+        override fun onOpenAudioOutput() { showAudioEffects = true }
         // Not rendered on iOS (see IosSettingsCapabilities).
         override fun onOpenMedia3Settings() = Unit
         override fun onOpenDebug() = onOpenDebug.invoke()
@@ -251,6 +251,16 @@ fun IosSettingsPage(
                 style = com.rosenii.player.player.SubtitleStyle.read(state.store),
                 onStyleChange = { it.save(state.store) },
             )
+            com.rosenii.player.ui.AudioEffectsDialog(
+                show = showAudioEffects,
+                onDismiss = { showAudioEffects = false },
+                backdrop = backdrop,
+                settings = com.rosenii.player.player.AudioEffectSettings.read(state.store),
+                onChange = {
+                    it.save(state.store)
+                    applyIosAudioEffects(state.store)
+                },
+            )
             IosSettingsNoticeDialog(notice = notice, backdrop = backdrop, onDismiss = { notice = null })
             GlassDialog(
                 material = com.rosenii.player.ui.AppGlass.dialogMaterial(),
@@ -283,7 +293,7 @@ fun IosSettingsPage(
 
 /**
  * iOS supports the local library, the libmpv player, subscriptions and the shared appearance/layout choices.
- * Android-only engine rows (Media3, Surface/Texture rendering, PiP, audio output, APK cache,
+ * Android-only engine rows (Media3, Surface/Texture rendering, PiP, APK cache,
  * spider pop-up guard, custom DNS, private space and its home-pull switch) are not rendered at all, instead of
  * opening an explanatory dialog.
  */
@@ -305,7 +315,7 @@ val IosSettingsCapabilities = SettingsCapabilities(
     customDns = false,
     privateSpace = true,
     privateHideMode = false,
-    audioOutput = false,
+    audioOutput = true,
     media3 = false,
     debug = true,
 )

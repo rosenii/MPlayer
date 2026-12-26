@@ -115,6 +115,10 @@ class IosAppState(
 ) {
     val network = IosNetworkStore(store)
 
+    init {
+        applyIosAudioEffects(store)
+    }
+
     /** Bumped whenever fetched lyrics / covers were stored, so the player reloads them. */
     private var songMetaVersionState by mutableIntStateOf(0)
     val songMetaVersion: Int get() = songMetaVersionState

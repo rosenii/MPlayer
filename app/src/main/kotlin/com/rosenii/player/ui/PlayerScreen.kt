@@ -279,7 +279,6 @@ fun PlayerScreen(
         MiuixTheme(controller = controller) {
             AndroidVideoPlayerScreen(
                 controller = sharedController,
-                player = player,
                 renderMode = renderMode,
                 gestures = gestures,
                 onClose = onClose,

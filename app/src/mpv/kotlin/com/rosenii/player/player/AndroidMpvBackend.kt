@@ -1,5 +1,8 @@
 package com.rosenii.player.player
 
+import com.rosenii.player.network.MpvFileCache
+import com.rosenii.player.network.MpvStreamProxy
+import com.rosenii.player.network.NetworkMusicCache
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -116,6 +119,8 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
                 put("gpu-context", "android")
                 put("opengl-es", "yes")
                 put("hwdec", HWDEC)
+                // Also covers the resume position ("start"): no decoding from the keyframe up to the exact time.
+                put("hr-seek", "no")
                 put("ao", "audiotrack,opensles")
                 put("force-window", "no")
                 put("tls-ca-file", File(context.filesDir, "cacert.pem").absolutePath)
@@ -130,6 +135,7 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
             userAgent = USER_AGENT,
             capabilities = PlayerCapabilities(externalSubtitles = true, subtitleDelay = true),
             selectAddedSubtitle = true,
+            exactSeek = false,
         ),
     )
 
@@ -260,11 +266,15 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
             }
             PlayHeaders.headersFor(http.host).forEach { (name, value) -> headers.add("$name: $value") }
         }
+        // SMB, FTP, sources needing the app's login or pinned certificate, and cached songs are served locally.
+        val cache = media.cacheKey?.takeIf { it.isNotEmpty() }
+            ?.let { NetworkMusicCache.audioStore(context) as? MpvFileCache }
+        MpvStreamProxy.urlFor(url, media.cacheKey, cache)?.let { url = it }
         return MpvSource(url, headers + media.headers, null)
     }
 
     override fun resolveSubtitle(url: String): String? {
-        if (!url.startsWith("content://")) return url
+        if (!url.startsWith("content://")) return MpvStreamProxy.urlFor(url) ?: url
         val fd = runCatching { context.contentResolver.openFileDescriptor(Uri.parse(url), "r") }.getOrNull()
         return fd?.let { "fdclose://${it.detachFd()}" } // mpv owns and closes it
     }

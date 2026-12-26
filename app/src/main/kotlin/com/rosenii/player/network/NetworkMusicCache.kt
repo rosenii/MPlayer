@@ -1,26 +1,10 @@
-@file:OptIn(UnstableApi::class)
-
 package com.rosenii.player.network
 
 import android.content.Context
 import android.net.Uri
-import androidx.media3.common.C
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.database.StandaloneDatabaseProvider
-import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.TransferListener
-import androidx.media3.datasource.cache.Cache
-import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.CacheEvictor
-import androidx.media3.datasource.cache.CacheSpan
-import androidx.media3.datasource.cache.ContentMetadata
-import androidx.media3.datasource.cache.SimpleCache
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 import java.security.MessageDigest
-import java.util.TreeSet
 
 /**
  * Disk cache for songs streamed from the network (Settings → Music playback → Network music cache). Only
@@ -39,8 +23,7 @@ object NetworkMusicCache {
     /** Extra of a queue item's request metadata that marks it as a network song. */
     const val EXTRA = "net_music"
 
-    private const val KEY_PREFIX = "netmusic:"
-    private const val DIR = "net_music"
+    internal const val KEY_PREFIX = "netmusic:"
     private const val META_DIR = "net_music_meta"
     private const val MAX_META_SONGS = 600
     private const val BYTES_PER_MB = 1024L * 1024L
@@ -50,18 +33,16 @@ object NetworkMusicCache {
 
     private val AUDIO_EXTENSION = Regex("\\.(mp3|m4a|aac|flac|wav|ogg|opus|wma|ape)$", RegexOption.IGNORE_CASE)
 
-    private val evictor = ResizableLruEvictor(0L)
-
     @Volatile
     private var limitBytes = -1L
-    private var cache: SimpleCache? = null
+    private var store: MusicAudioStore? = null
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun limitMb(context: Context): Int = prefs(context).getInt(PREF_MB, 0).takeIf { it in OPTIONS_MB } ?: 0
 
-    private fun limitBytes(context: Context): Long {
+    internal fun limitBytes(context: Context): Long {
         var value = limitBytes
         if (value < 0L) {
             value = limitMb(context) * BYTES_PER_MB
@@ -76,35 +57,29 @@ object NetworkMusicCache {
         prefs(app).edit().putInt(PREF_MB, mb).apply()
         val bytes = mb * BYTES_PER_MB
         limitBytes = bytes
-        evictor.maxBytes = bytes
         Thread({
             try {
-                val c = synchronized(this) { cache }
-                when {
-                    mb == 0 && c != null -> clear(c)
-                    mb == 0 -> File(app.cacheDir, DIR).deleteRecursively()
-                    c != null -> evictor.trim(c)
+                val audio = audioStore(app)
+                if (mb == 0) {
+                    audio.clear()
+                    metaDir(app).deleteRecursively()
+                } else {
+                    audio.trim()
                 }
-                if (mb == 0) metaDir(app).deleteRecursively()
             } catch (_: Exception) {
             }
         }, "net-music-cache").start()
     }
 
-    private fun clear(c: Cache) {
-        for (key in c.keys.toList()) runCatching { c.removeResource(key) }
-    }
-
     private fun metaDir(context: Context) = File(context.applicationContext.cacheDir, META_DIR)
 
+    /** The audio of the cache, kept the way this build's player needs it. */
     @Synchronized
-    private fun cacheFor(context: Context): SimpleCache {
-        cache?.let { return it }
+    internal fun audioStore(context: Context): MusicAudioStore {
+        store?.let { return it }
         val app = context.applicationContext
-        evictor.maxBytes = limitBytes(app)
-        // The extras of a song (lyrics, cover, address) go when its last audio span does.
-        evictor.onKeyEmptied = { key -> deleteMeta(app, key) }
-        return SimpleCache(File(app.cacheDir, DIR), evictor, StandaloneDatabaseProvider(app)).also { cache = it }
+        // The extras of a song (lyrics, cover, address) go when its audio does.
+        return musicAudioStore(app, { limitBytes(app) }, { key -> deleteMeta(app, key) }).also { store = it }
     }
 
     /** Query parameters that only sign / time-stamp a stream address: they differ on every resolve of the same song. */
@@ -239,11 +214,7 @@ object NetworkMusicCache {
     /** True when every byte of the song under [key] is in the cache. Blocking disk work: call it off the main thread. */
     fun isFullyCached(context: Context, key: String): Boolean {
         if (limitMb(context) == 0) return false
-        return runCatching {
-            val c = cacheFor(context)
-            val length = ContentMetadata.getContentLength(c.getContentMetadata(key))
-            length > 0L && c.isCached(key, 0L, length)
-        }.getOrDefault(false)
+        return runCatching { audioStore(context).isFull(key) }.getOrDefault(false)
     }
 
     /**
@@ -264,17 +235,12 @@ object NetworkMusicCache {
     /** How many songs are in the cache right now. Blocking disk work: call it off the main thread. */
     fun songCount(context: Context): Int {
         if (limitMb(context) == 0) return 0
-        val c = cacheFor(context)
-        return c.keys.toList().count { key -> c.getCachedSpans(key).isNotEmpty() }
+        return audioStore(context).entries().size
     }
 
     /** Removes every cached song (the limit stays as it is). Blocking disk work: call it off the main thread. */
     fun clearAll(context: Context) {
-        if (limitMb(context) == 0) {
-            File(context.applicationContext.cacheDir, DIR).deleteRecursively()
-        } else {
-            clear(cacheFor(context))
-        }
+        audioStore(context).clear()
         metaDir(context).deleteRecursively()
     }
 
@@ -327,13 +293,8 @@ object NetworkMusicCache {
     /** Every song that has audio in the cache, most recently used first. Blocking disk work. */
     fun list(context: Context): List<CachedSong> {
         if (limitMb(context) == 0) return emptyList()
-        val c = cacheFor(context)
-        return c.keys.toList().mapNotNull { key ->
-            val spans = c.getCachedSpans(key)
-            if (spans.isEmpty()) return@mapNotNull null
-            val bytes = spans.sumOf { it.length }
-            val total = ContentMetadata.getContentLength(c.getContentMetadata(key))
-            val full = total > 0L && c.isCached(key, 0L, total)
+        return audioStore(context).entries().sortedByDescending { it.lastUsedMs }.map { entry ->
+            val key = entry.key
             val stream = readMeta(context, key, "stream")
                 ?.let { runCatching { JSONObject(it.toString(Charsets.UTF_8)).optString("url") }.getOrNull() }
                 ?.takeIf { it.isNotBlank() }
@@ -355,8 +316,8 @@ object NetworkMusicCache {
                     .ifBlank { registered?.title.orEmpty() }
                     .ifBlank { runCatching { Uri.decode(fallback) }.getOrDefault(fallback) },
                 artist = info?.optString("artist").orEmpty().ifBlank { registered?.artist.orEmpty() },
-                bytes = bytes,
-                fullyCached = full,
+                bytes = entry.bytes,
+                fullyCached = entry.full,
                 streamUrl = stream,
                 siteKey = info?.optString("siteKey").orEmpty().ifBlank { registered?.siteKey.orEmpty() },
                 itemId = info?.optString("itemId").orEmpty().ifBlank { registered?.itemId.orEmpty() },
@@ -365,124 +326,13 @@ object NetworkMusicCache {
                 coverUrl = info?.optString("coverUrl")?.takeIf { it.isNotBlank() }
                     ?: registered?.coverUrl
                     ?: coverFile,
-            ) to spans.maxOf { it.lastTouchTimestamp }
-        }.sortedByDescending { it.second }.map { it.first }
+            )
+        }
     }
 
     /** Drops one song (audio and extras) from the cache. Blocking disk work. */
     fun remove(context: Context, key: String) {
-        runCatching { cacheFor(context).removeResource(key) }
+        runCatching { audioStore(context).remove(key) }
         deleteMeta(context, key)
-    }
-
-    /** Wraps [upstream]: songs marked by [keyFor] go through the cache while it is on, everything else is untouched. */
-    class Factory(private val context: Context, private val upstream: DataSource.Factory) : DataSource.Factory {
-        override fun createDataSource(): DataSource = Routing(context.applicationContext, upstream)
-    }
-
-    private class Routing(private val context: Context, private val upstream: DataSource.Factory) : DataSource {
-        private val plain = upstream.createDataSource()
-        private var cached: DataSource? = null
-        private val listeners = ArrayList<TransferListener>()
-        private var active: DataSource? = null
-
-        override fun addTransferListener(transferListener: TransferListener) {
-            listeners += transferListener
-            plain.addTransferListener(transferListener)
-            cached?.addTransferListener(transferListener)
-        }
-
-        override fun open(dataSpec: DataSpec): Long {
-            check(active == null) { "Already open" }
-            val key = dataSpec.key
-            val useCache = key != null && key.startsWith(KEY_PREFIX) && limitBytes(context) > 0L
-            val source = if (useCache) {
-                cached ?: CacheDataSource.Factory()
-                    .setCache(cacheFor(context))
-                    .setUpstreamDataSourceFactory(upstream)
-                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-                    .createDataSource()
-                    .also { created ->
-                        cached = created
-                        listeners.forEach(created::addTransferListener)
-                    }
-            } else {
-                plain
-            }
-            active = source
-            return source.open(dataSpec)
-        }
-
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-            active?.read(buffer, offset, length) ?: throw IOException("Data source is not open")
-
-        override fun getUri(): Uri? = active?.uri
-
-        override fun getResponseHeaders(): Map<String, List<String>> = active?.responseHeaders ?: emptyMap()
-
-        override fun close() {
-            try {
-                active?.close()
-            } finally {
-                active = null
-            }
-        }
-    }
-}
-
-/** Least-recently-used eviction like ExoPlayer's own, but with a limit that can change while the cache is open. */
-private class ResizableLruEvictor(@Volatile var maxBytes: Long) : CacheEvictor {
-    /** Called when the last span of a key is gone (the song left the cache). */
-    @Volatile
-    var onKeyEmptied: ((String) -> Unit)? = null
-
-    private val spans = TreeSet<CacheSpan>(
-        Comparator { a, b ->
-            val diff = a.lastTouchTimestamp - b.lastTouchTimestamp
-            if (diff == 0L) a.compareTo(b) else if (diff < 0L) -1 else 1
-        },
-    )
-    private var currentSize = 0L
-
-    override fun requiresCacheSpanTouches(): Boolean = true
-
-    override fun onCacheInitialized() {}
-
-    override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
-        if (length != C.LENGTH_UNSET.toLong()) evict(cache, length)
-    }
-
-    override fun onSpanAdded(cache: Cache, span: CacheSpan) {
-        spans.add(span)
-        currentSize += span.length
-        evict(cache, 0L)
-    }
-
-    override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
-        forget(span)
-        if (cache.getCachedSpans(span.key).isEmpty()) onKeyEmptied?.invoke(span.key)
-    }
-
-    override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
-        forget(oldSpan)
-        onSpanAdded(cache, newSpan)
-    }
-
-    private fun forget(span: CacheSpan) {
-        spans.remove(span)
-        currentSize -= span.length
-    }
-
-    /** Applies a lowered limit to what is already cached. */
-    fun trim(cache: Cache) = evict(cache, 0L)
-
-    private fun evict(cache: Cache, requiredSpace: Long) {
-        while (currentSize + requiredSpace > maxBytes && spans.isNotEmpty()) {
-            try {
-                cache.removeSpan(spans.first())
-            } catch (_: Cache.CacheException) {
-                // Removed concurrently; the listener callback keeps the bookkeeping right.
-            }
-        }
     }
 }

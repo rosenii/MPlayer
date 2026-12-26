@@ -15,6 +15,8 @@ data class MpvPlatform(
     val capabilities: PlayerCapabilities,
     /** Whether an added subtitle file is switched to at once. */
     val selectAddedSubtitle: Boolean,
+    /** False seeks to the nearest keyframe: much quicker on large files, at the cost of a few seconds' accuracy. */
+    val exactSeek: Boolean = true,
 )
 
 /** What mpv is given to open. A null [url] means the media cannot be opened, for the reason in [error]. */

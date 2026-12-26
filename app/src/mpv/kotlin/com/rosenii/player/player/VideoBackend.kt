@@ -14,11 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.rosenii.player.network.LazySong
-import com.rosenii.player.network.NetworkAuthRegistry
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlin.concurrent.thread
 
-/** mpv build: video and music go to libmpv; [RoutingEngine] says what still needs Media3. */
+/** mpv build: all video and music play on libmpv. */
 object VideoBackend {
     const val musicOnMpv = true
 
@@ -27,10 +25,22 @@ object VideoBackend {
 
     private var engine: ThreadedMpvEngine? = null
 
+    // Kept because the service reads the settings before the engine exists.
+    private var effects = DspParams()
+    private var replayGain = false
+
+    fun setAudioEffects(params: DspParams, replayGain: Boolean) {
+        effects = params
+        this.replayGain = replayGain
+        engine?.setAudioEffects(params, replayGain)
+    }
+
     fun liftSubtitles(fraction: Float) {
         engine?.setSubtitleLift(fraction)
     }
 
+    // musicNeedsMedia3 is still passed by PlaybackService for the Media3 build; this build ignores it.
+    @Suppress("UNUSED_PARAMETER")
     fun wrap(
         context: Context,
         base: PlayerEngine,
@@ -42,13 +52,17 @@ object VideoBackend {
         val threaded = ThreadedMpvEngine(backend.core, isVideo)
         backend.expectsVideo = { threaded.video }
         engine = threaded
+        threaded.setAudioEffects(effects, replayGain)
         // Loading the libraries and initialising mpv happen now, on its thread, not when the first file is opened.
         threaded.prepare()
-        return RoutingEngine(app, base, threaded, isVideo, musicNeedsMedia3)
+        return MpvPlayback(app, base.capabilities, threaded, isVideo)
     }
 
+    /** "Listen only" needs nothing here: the page removes the surface and the controller keeps the state. */
+    fun setVideoDisabled(@Suppress("UNUSED_PARAMETER") disabled: Boolean) = Unit
+
     @Composable
-    fun Surface(modifier: Modifier) {
+    fun Surface(modifier: Modifier, @Suppress("UNUSED_PARAMETER") texture: Boolean) {
         // A TextureView, not a SurfaceView: the app decides when its texture dies, so nothing has to wait for
         // mpv on the main thread, and the picture follows the page transition.
         AndroidView(
@@ -84,6 +98,8 @@ object VideoBackend {
     }
 }
 
+private const val SPINNER_DELAY_MS = 500L
+
 /** [MpvEngineCore] as seen from the main thread: every call is queued, in order, on [MpvCore.thread]. */
 private class ThreadedMpvEngine(
     private val core: MpvEngineCore,
@@ -94,11 +110,33 @@ private class ThreadedMpvEngine(
     var video = true
         private set
 
-    override var listener: PlayerEngineListener?
-        get() = core.listener
+    // Only touched on the main thread, where the core delivers its events.
+    private val main = Handler(Looper.getMainLooper())
+    private var spinner: Runnable? = null
+    private var source: PlayerEngineListener? = null
+
+    override var listener: PlayerEngineListener? = null
         set(value) {
-            core.listener = value
+            if (value === source) return
+            cancelSpinner()
+            source = value
+            field = value?.let(::delayingBuffering)
+            core.listener = field
         }
+
+    private fun cancelSpinner() {
+        spinner?.let(main::removeCallbacks)
+        spinner = null
+    }
+
+    /** A quick seek or cache refill shows no loading indicator; only one that lasts does. */
+    private fun delayingBuffering(target: PlayerEngineListener) = object : PlayerEngineListener by target {
+        override fun onState(paused: Boolean, buffering: Boolean) {
+            cancelSpinner()
+            target.onState(paused, false)
+            if (buffering) spinner = Runnable { target.onState(paused, true) }.also { main.postDelayed(it, SPINNER_DELAY_MS) }
+        }
+    }
     override val capabilities: PlayerCapabilities get() = core.capabilities
 
     private fun onMpv(block: MpvEngineCore.() -> Unit) {
@@ -106,12 +144,14 @@ private class ThreadedMpvEngine(
     }
 
     override fun load(media: PlayerMedia) {
+        cancelSpinner()
         video = isVideo()
         val ticket = core.invalidate()
         onMpv { load(media, ticket) }
     }
 
     override fun stop() {
+        cancelSpinner()
         core.invalidate()
         onMpv { stop() }
     }
@@ -122,6 +162,7 @@ private class ThreadedMpvEngine(
     }
 
     fun setSubtitleLift(fraction: Float) = onMpv { setSubtitleLift(fraction) }
+    fun setAudioEffects(params: DspParams, replayGain: Boolean) = onMpv { setAudioEffects(params, replayGain) }
     override fun setPaused(paused: Boolean) = onMpv { setPaused(paused) }
     override fun seek(ms: Long) = onMpv { seek(ms) }
     override fun setSpeed(speed: Float) = onMpv { setSpeed(speed) }
@@ -138,22 +179,23 @@ private class ThreadedMpvEngine(
     override fun addExternalSubtitle(url: String, language: String?) = onMpv { addExternalSubtitle(url, language) }
 }
 
-/** Picks the engine per item. SMB / FTP need Media3's data sources, so they never reach mpv. */
-private class RoutingEngine(
+/**
+ * Everything plays on mpv. A placeholder song is resolved to its stream address first, and the CPU and Wi-Fi are kept
+ * awake while music plays.
+ */
+private class MpvPlayback(
     private val context: Context,
-    private val base: PlayerEngine,
+    private val idleCapabilities: PlayerCapabilities,
     private val mpv: PlayerEngine,
     private val isVideo: () -> Boolean,
-    private val musicNeedsMedia3: (PlayerMedia) -> Boolean,
 ) : PlayerEngine {
-    private var active = base
     private val main = Handler(Looper.getMainLooper())
-    /** An online song whose stream address is still being looked up for mpv. */
+    /** An online song whose stream address is still being looked up. */
     private var pending: PlayerMedia? = null
     private var generation = 0
-    private var musicOnMpv = false
+    private var playingMusic = false
 
-    // ExoPlayer keeps the CPU and Wi-Fi awake by itself; for music on mpv that is done here.
+    // mpv does not keep the CPU and Wi-Fi awake by itself.
     private val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MPlayer:mpv").apply { setReferenceCounted(false) }
     @Suppress("DEPRECATION")
@@ -189,23 +231,23 @@ private class RoutingEngine(
                     }
                 }
             }
-            if (pending == null) active.listener = forwarder
+            if (pending == null) mpv.listener = forwarder
         }
 
-    // Read through a getter: mpv can delay subtitles, Media3 cannot.
+    // mpv can delay subtitles, on top of what the controller was built with.
     override val capabilities: PlayerCapabilities
-        get() = if (VideoBackend.mpvActive) base.capabilities.copy(subtitleDelay = true) else base.capabilities
+        get() = idleCapabilities.copy(subtitleDelay = true)
 
     override fun load(media: PlayerMedia) {
         generation++
         pending = null
-        if (!isVideo() && LazySong.isLazy(media.url) && !musicNeedsMedia3(media)) resolveThenOpen(media) else open(media)
+        if (LazySong.isLazy(media.url)) resolveThenOpen(media) else open(media)
     }
 
-    /** Media3 resolves placeholders in its data source; mpv needs the real address up front. */
+    /** mpv needs the real address up front. */
     private fun resolveThenOpen(media: PlayerMedia) {
-        active.listener = null
-        active.stop()
+        mpv.listener = null
+        mpv.stop()
         pending = media
         keepAwake(!media.paused)
         val ticket = generation
@@ -225,31 +267,18 @@ private class RoutingEngine(
     }
 
     private fun open(media: PlayerMedia) {
-        val video = isVideo()
-        val scheme = media.url.substringBefore("://", "").lowercase()
-        val supported = media.lanRequest == null &&
-            (media.url.startsWith("/") || scheme in setOf("http", "https", "file", "content"))
-        val needsOkHttp = media.url.toHttpUrlOrNull()?.let {
-            NetworkAuthRegistry.credentialsFor(it) != null || NetworkAuthRegistry.trustedCertFor(it).isNotEmpty()
-        } == true
-        val next = if (supported && !needsOkHttp && (video || !musicNeedsMedia3(media))) mpv else base
-        if (next !== active) {
-            active.listener = null
-            active.stop()
-            active = next
-        }
-        VideoBackend.mpvActive = next === mpv
-        musicOnMpv = next === mpv && !video
-        keepAwake(musicOnMpv && !media.paused)
-        active.listener = forwarder
-        active.load(media)
+        VideoBackend.mpvActive = true
+        playingMusic = !isVideo()
+        keepAwake(playingMusic && !media.paused)
+        mpv.listener = forwarder
+        mpv.load(media)
     }
 
     override fun stop() {
         generation++
         pending = null
         keepAwake(false)
-        active.stop()
+        mpv.stop()
     }
 
     override fun setPaused(paused: Boolean) {
@@ -259,30 +288,25 @@ private class RoutingEngine(
             keepAwake(!paused)
             return
         }
-        keepAwake(musicOnMpv && !paused)
-        active.setPaused(paused)
+        keepAwake(playingMusic && !paused)
+        mpv.setPaused(paused)
     }
 
     override fun seek(ms: Long) {
         val waiting = pending
-        if (waiting != null) pending = waiting.copy(startMs = ms) else active.seek(ms)
+        if (waiting != null) pending = waiting.copy(startMs = ms) else mpv.seek(ms)
     }
 
-    // Settings go to both, so they survive a switch of engine.
-    private fun both(block: PlayerEngine.() -> Unit) {
-        base.block()
-        mpv.block()
-    }
-    override fun setSpeed(speed: Float) = both { setSpeed(speed) }
-    override fun setVolume(volume: Float) = both { setVolume(volume) }
-    override fun setAudioDelay(ms: Long) = both { setAudioDelay(ms) }
-    override fun setChannelMode(mode: Int) = both { setChannelMode(mode) }
-    override fun setDecoderMode(mode: Int) = both { setDecoderMode(mode) }
-    override fun setSubtitleDelay(ms: Long) = both { setSubtitleDelay(ms) }
-    override fun setVideoColor(color: VideoColor) = both { setVideoColor(color) }
-    override fun setSubtitleStyle(style: SubtitleStyle) = both { setSubtitleStyle(style) }
-    override fun selectTrack(trackId: Int, subtitle: Boolean) = active.selectTrack(trackId, subtitle)
+    override fun setSpeed(speed: Float) = mpv.setSpeed(speed)
+    override fun setVolume(volume: Float) = mpv.setVolume(volume)
+    override fun setAudioDelay(ms: Long) = mpv.setAudioDelay(ms)
+    override fun setChannelMode(mode: Int) = mpv.setChannelMode(mode)
+    override fun setDecoderMode(mode: Int) = mpv.setDecoderMode(mode)
+    override fun setSubtitleDelay(ms: Long) = mpv.setSubtitleDelay(ms)
+    override fun setVideoColor(color: VideoColor) = mpv.setVideoColor(color)
+    override fun setSubtitleStyle(style: SubtitleStyle) = mpv.setSubtitleStyle(style)
+    override fun selectTrack(trackId: Int, subtitle: Boolean) = mpv.selectTrack(trackId, subtitle)
     override fun selectSubtitles(primaryTrackId: Int, secondaryTrackId: Int) =
-        active.selectSubtitles(primaryTrackId, secondaryTrackId)
-    override fun addExternalSubtitle(url: String, language: String?) = active.addExternalSubtitle(url, language)
+        mpv.selectSubtitles(primaryTrackId, secondaryTrackId)
+    override fun addExternalSubtitle(url: String, language: String?) = mpv.addExternalSubtitle(url, language)
 }

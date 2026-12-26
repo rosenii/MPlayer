@@ -42,13 +42,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.media3.common.C
-import androidx.media3.common.Player
-import androidx.media3.common.Tracks
-import androidx.media3.common.VideoSize
-import androidx.media3.ui.compose.PlayerSurface
-import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
-import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.rosenii.player.R
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.player.AndroidPlayback
@@ -94,13 +87,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * The Android video page: the shared [SharedVideoPlayerPage] driven by the service's PlayerController, with the
- * Android-only pieces (Media3 surface, PiP, cast sheet, share, danmaku, decoder menu, system volume/brightness)
+ * Android-only pieces (video surface, PiP, cast sheet, share, danmaku, decoder menu, system volume/brightness)
  * supplied through slots and callbacks.
  */
 @Composable
 fun AndroidVideoPlayerScreen(
     controller: PlayerController,
-    player: Player,
     renderMode: Int,
     gestures: GestureSettings,
     onClose: () -> Unit,
@@ -398,15 +390,7 @@ fun AndroidVideoPlayerScreen(
                                 translationX = gestureState.panX
                                 translationY = gestureState.panY
                             }
-                        if (VideoBackend.mpvActive) {
-                            VideoBackend.Surface(frame)
-                        } else {
-                            PlayerSurface(
-                                player = player,
-                                modifier = frame,
-                                surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
-                            )
-                        }
+                        VideoBackend.Surface(frame, texture = renderMode == RenderMode.Texture)
                     } else if (audioOnly) {
                         AudioScene()
                     } else {
@@ -498,9 +482,7 @@ fun AndroidVideoPlayerScreen(
                     context.toastProLocked()
                 } else {
                     controller.updateVideoTrackDisabled(want)
-                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, want)
-                        .build()
+                    VideoBackend.setVideoDisabled(want)
                 }
             },
             proUnlocked = proUnlocked,

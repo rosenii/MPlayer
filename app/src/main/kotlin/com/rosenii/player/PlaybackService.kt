@@ -358,7 +358,7 @@ class PlaybackService : MediaSessionService() {
         val http = OkHttpDataSource.Factory(callFactory).setUserAgent(BROWSER_USER_AGENT)
         // smb:// goes to the SMB data source, ftp(es|s):// to the FTP one; every other scheme to ExoPlayer's default one.
         // Network songs (marked by the music player) go through the disk cache of Settings → Network music cache.
-        val cachingSources = com.rosenii.player.network.NetworkMusicCache.Factory(
+        val cachingSources = com.rosenii.player.network.musicCacheSources(
             this,
             NetworkDataSourceFactory(DefaultDataSource.Factory(this, http)),
         )
@@ -426,6 +426,7 @@ class PlaybackService : MediaSessionService() {
 
         val player = builder.build()
         audioEffects.params = output.dsp(songGain)
+        VideoBackend.setAudioEffects(output.dsp(1f), output.replayGain)
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 songGain = AudioDsp.replayGain(gainTags(tracks))
@@ -666,6 +667,7 @@ class PlaybackService : MediaSessionService() {
         output = readOutput()
         exoPlayer?.setAudioAttributes(audioAttributes(), output.audioFocus)
         audioEffects.params = output.dsp(songGain)
+        VideoBackend.setAudioEffects(output.dsp(1f), output.replayGain)
         controller?.setFadeEnabled(output.fade)
     }
 

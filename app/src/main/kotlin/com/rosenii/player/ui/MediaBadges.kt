@@ -7,8 +7,6 @@ import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
-import androidx.media3.common.C
-import androidx.media3.common.Tracks
 import com.rosenii.player.library.MediaEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
@@ -47,43 +45,6 @@ internal fun isDolbyVisionTrack(mime: String?, codecs: String?): Boolean =
         codecs?.startsWith("dvh1") == true ||
         codecs?.startsWith("dvhe") == true ||
         codecs?.startsWith("dav1") == true
-
-/**
- * The tags of the video that is playing now, read from the player's selected tracks (so it also covers streams).
- * The title / file name fills in what a container does not expose (scene-style "DV" / "Atmos" names).
- */
-internal fun playerVideoTags(tracks: Tracks, videoWidth: Int, videoHeight: Int, fileName: String): VideoTags? {
-    var width = videoWidth
-    var height = videoHeight
-    var codec: String? = null
-    var dolbyVision = false
-    var atmos = false
-    var hasVideo = false
-    for (group in tracks.groups) {
-        for (i in 0 until group.length) {
-            if (!group.isTrackSelected(i)) continue
-            val format = group.getTrackFormat(i)
-            when (group.type) {
-                C.TRACK_TYPE_VIDEO -> {
-                    hasVideo = true
-                    if (width <= 0 || height <= 0) {
-                        width = format.width.takeIf { it > 0 } ?: 0
-                        height = format.height.takeIf { it > 0 } ?: 0
-                    }
-                    if (isDolbyVisionTrack(format.sampleMimeType, format.codecs)) dolbyVision = true
-                    if (codec == null) codec = videoCodecLabel(format.sampleMimeType, format.codecs)
-                }
-                C.TRACK_TYPE_AUDIO -> {
-                    if (format.sampleMimeType == "audio/eac3-joc" || format.codecs?.contains("ec+3") == true) atmos = true
-                }
-            }
-        }
-    }
-    if (!hasVideo) return null
-    if (!dolbyVision && VideoTagStore.NameDolbyVision.containsMatchIn(fileName)) dolbyVision = true
-    if (!atmos && VideoTagStore.NameAtmos.containsMatchIn(fileName)) atmos = true
-    return VideoTags(width, height, dolbyVision, atmos, codec)
-}
 
 /**
  * Reads the video / audio track formats of a local file ([MediaExtractor], header only) and remembers the

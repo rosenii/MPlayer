@@ -45,6 +45,8 @@ class MpvEngineCore(
     private var videoColor = VideoColor()
     private var subtitleStyle = SubtitleStyle()
     private var subtitleLift = 0f
+    private var effects = DspParams()
+    private var replayGain = false
     private var shaderPath: String? = null
 
     /** Index + 1 is the shared trackId; the pair is mpv's (type, id). */
@@ -145,7 +147,9 @@ class MpvEngineCore(
     }
 
     override fun seek(ms: Long) {
-        if (isStarted) backend.command(listOf("seek", (ms / 1000.0).toString(), "absolute+exact"))
+        if (isStarted) backend.command(
+            listOf("seek", (ms / 1000.0).toString(), if (platform.exactSeek) "absolute+exact" else "absolute+keyframes"),
+        )
     }
 
     override fun setSpeed(speed: Float) {
@@ -221,6 +225,13 @@ class MpvEngineCore(
         applyAspect()
     }
 
+    /** The music effects; [replayGain] lets mpv apply the file's own ReplayGain tags. */
+    fun setAudioEffects(params: DspParams, replayGain: Boolean) {
+        effects = params
+        this.replayGain = replayGain
+        applyEffects()
+    }
+
     /** Starts mpv ahead of the first file, so that opening it does not pay for the initialisation. */
     fun prepare() {
         start()
@@ -239,6 +250,7 @@ class MpvEngineCore(
         set("speed", speed.toString())
         applyVolume()
         applyAudio()
+        applyEffects()
         set("sub-delay", (subtitleDelayMs / 1000.0).toString())
         applyDecoder()
         applyAspect()
@@ -255,6 +267,11 @@ class MpvEngineCore(
 
     private fun applyAudio() {
         audioTweakOptions(channelMode, audioDelayMs).forEach { (name, value) -> set(name, value) }
+    }
+
+    private fun applyEffects() {
+        set("replaygain", if (replayGain) "track" else "no")
+        set("af", effects.mpvAudioFilter())
     }
 
     private fun applyDecoder() {
