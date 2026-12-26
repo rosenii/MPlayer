@@ -443,4 +443,34 @@ class SharedCoreTest {
         assertTrue(engine.loaded.contains("https://example.invalid/second-resolved"))
         controller.release()
     }
+
+    @Test
+    fun iosOnlineSongIsRecordedInListeningHistory() {
+        val history = AppHistoryState.ios(MemoryStore())
+        val favorite = FavoriteItem(
+            kind = FavoriteKind.NetworkSong,
+            name = "Song",
+            target = "42",
+            siteKey = "audio:1:plugin",
+            artist = "Artist",
+            extra = "{\"id\":\"42\"}",
+        )
+        val track = PlayerItem(
+            id = "audiosrc:1:plugin:42",
+            url = "https://stream.example/song",
+            title = "Song",
+            artist = "Artist",
+            isVideo = false,
+            metaKey = "net:audiosrc:1:plugin:42",
+            favoriteItem = favorite,
+        )
+        history.recordPosition(track, 0L, 180_000L, 1_000L)
+        val entry = history.streamEntries.single()
+        assertEquals("online:${favorite.key}", entry.uri)
+        assertEquals("audio:1:plugin", entry.siteKey)
+        assertEquals("42", entry.itemId)
+        assertEquals(favorite.extra, entry.extra)
+        history.recordListen(track, 2_000L)
+        assertEquals(1, history.streamEntries.single().listenCount)
+    }
 }

@@ -21,6 +21,10 @@ data class RecentPlay(
     val listenCount: Int = 0,
     /** Cover address of a streamed song (a small cached file), remembered so the history can show it; null for none. */
     val artwork: String? = null,
+    /** Online song identity (music source / bound site) so the history can resolve it again; blank for files and URLs. */
+    val siteKey: String = "",
+    val itemId: String = "",
+    val extra: String = "",
 )
 
 /** One row of the Play history page: a [RecentPlay] seen as "how often, and when last". */
@@ -45,4 +49,3 @@ fun RecentPlay.toListenRecord() = ListenRecord(
     isVideo = isVideo,
     artwork = artwork,
 )
-

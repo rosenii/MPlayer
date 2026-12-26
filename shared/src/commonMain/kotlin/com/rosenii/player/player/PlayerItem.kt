@@ -1,5 +1,7 @@
 package com.rosenii.player.player
 
+import com.rosenii.player.library.FavoriteItem
+
 /** One playable item in the queue. [id] is the local file name, or the stream URL for a remote item. */
 data class PlayerItem(
     val id: String,
@@ -42,6 +44,8 @@ data class PlayerItem(
     val pluginSiteKey: String? = null,
     /** Set on a queued online song whose stream address is only asked for when it is played. */
     val resolve: (suspend () -> String)? = null,
+    /** The favorite this queue item stands for (an online song / title), so the player can toggle / add it to playlists. */
+    val favoriteItem: FavoriteItem? = null,
     /** Resolves the same online song at another quality level ("low" / "standard" / "high" / "super" / "lossless"). */
     val resolveQuality: (suspend (level: String) -> PlayerItem?)? = null,
     /** Android: a song from a bound music site / music source whose stream joins the network music cache. */

@@ -31,6 +31,11 @@ import com.rosenii.player.network.SONG_MATCH_MAX_SOURCES
 import com.rosenii.player.network.SongMetaFetcher
 import com.rosenii.player.network.SongMetaTried
 import com.rosenii.player.network.audioSongs
+import com.rosenii.player.network.EmbyItem
+import com.rosenii.player.network.VodAggregate
+import com.rosenii.player.network.VodLabels
+import com.rosenii.player.network.VodProvider
+import com.rosenii.player.network.bindKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -430,7 +435,8 @@ class IosAppState(
 
     /** A queued song of a music source as a player item, resolved when it is played (playlists / favorites). */
     fun networkFavoriteTrack(item: FavoriteItem): PlayerItem? {
-        if (item.kind != FavoriteKind.NetworkSong || !isMusicAudioSiteKey(item.siteKey)) return null
+        if (item.kind != FavoriteKind.NetworkSong) return null
+        if (!isMusicAudioSiteKey(item.siteKey)) return siteFavoriteTrack(item)
         val sources = AudioSources.list(network.subscriptions.entries)
         val preferred = musicAudioSourceOf(item.siteKey, sources)
         val preferredSong = preferred?.let { source ->
@@ -445,6 +451,7 @@ class IosAppState(
         val cacheKey = IosMusicCache.keyOf(item.siteKey, item.target, "standard")
         return remoteIosTrack(item.key, item.name, false, item.artist ?: preferredSong?.artist).copy(
             id = item.key,
+            favoriteItem = item,
             album = preferredSong?.album,
             durationMs = preferredSong?.durationMs ?: 0L,
             artworkUrl = item.thumbnailUri ?: preferredSong?.coverUrl,
@@ -483,6 +490,49 @@ class IosAppState(
                     )
                     media.url
                 }
+            },
+        )
+    }
+
+    /** A favorited song of a bound VOD music site: resolved through that site when it is played. */
+    private fun siteFavoriteTrack(item: FavoriteItem): PlayerItem? {
+        if (VodAggregate.sites(network.subscriptions.entries).none { it.bindKey == item.siteKey }) return null
+        val songItem = EmbyItem(
+            id = item.target,
+            name = item.name,
+            type = "Series",
+            isFolder = true,
+            mediaType = null,
+            overview = null,
+            genres = emptyList(),
+            productionYear = 0,
+            runtimeMs = 0L,
+            officialRating = item.artist,
+            communityRating = 0f,
+            imageTag = item.thumbnailUri,
+            backdropTag = null,
+            parentId = null,
+            seriesName = null,
+            seasonNumber = 0,
+            episodeNumber = 0,
+            played = false,
+            resumeMs = 0L,
+            playedPercentage = 0f,
+        )
+        return remoteIosTrack(item.key, item.name, false, item.artist).copy(
+            id = item.key,
+            favoriteItem = item,
+            artworkUrl = item.thumbnailUri?.let { if (it.startsWith("//")) "https:$it" else it },
+            metaKey = "net:${item.key}",
+            resolve = {
+                val current = VodAggregate.sites(network.subscriptions.entries)
+                    .firstOrNull { it.bindKey == item.siteKey }
+                    ?: error("站点已被移除或停用")
+                val provider = VodProvider(IosSourcePlatform, current.site, current.spider, VodLabels("", "", "", ""))
+                val target = provider.firstPlayable(songItem) ?: error("站点没有这首歌的播放线路")
+                val url = provider.immediatePlaybackUrl(target) ?: provider.playbackUrl(target)
+                if (!provider.isAudioUrl(url)) error("站点返回的不是音频")
+                url
             },
         )
     }
@@ -570,8 +620,18 @@ class IosAppState(
         val client = network.musicClient
         val cacheKey = IosMusicCache.keyOf(audioSiteKeyOf(source), song.id, "standard")
         val siteKey = audioSiteKeyOf(source)
+        val favorite = FavoriteItem(
+            kind = FavoriteKind.NetworkSong,
+            name = song.title,
+            target = song.id,
+            thumbnailUri = song.coverUrl,
+            siteKey = siteKey,
+            artist = song.artist,
+            extra = song.raw,
+        )
         return remoteIosTrack(song.entry.uri, song.title, false, song.artist).copy(
             id = song.entry.uri,
+            favoriteItem = favorite,
             album = song.album,
             durationMs = song.durationMs,
             artworkUrl = song.coverUrl,
@@ -708,15 +768,22 @@ fun IosAppState.sharedRecent(): List<RecentPlay> {
 fun IosAppState.sharedFavorites(): List<FavoriteItem> {
     val byName = library.associateBy { it.fileName }
     val hiddenNames = privateMedia.mapTo(HashSet()) { it.fileName }
-    val shown = collections.localFavoriteItems().filter { it.target in byName || it.target !in hiddenNames }
-    return collections.favoriteTitles() + shown.map { favorite ->
-        val media = byName[favorite.target]
-        FavoriteItem(
-            kind = FavoriteKind.LocalMedia,
-            name = media?.title ?: favorite.target.substringBeforeLast('.', favorite.target),
-            target = media?.uri ?: favorite.target,
-            isVideo = media?.isVideo ?: false,
-            addedAt = favorite.addedAt,
-        )
+    return collections.favoriteItems.mapNotNull { favorite ->
+        if (favorite.kind == FavoriteKind.LocalMedia) {
+            if (favorite.target in hiddenNames) {
+                null
+            } else {
+                val media = byName[favorite.target]
+                FavoriteItem(
+                    kind = FavoriteKind.LocalMedia,
+                    name = media?.title ?: favorite.target.substringBeforeLast('.', favorite.target),
+                    target = media?.uri ?: favorite.target,
+                    isVideo = media?.isVideo ?: false,
+                    addedAt = favorite.addedAt,
+                )
+            }
+        } else {
+            favorite
+        }
     }
 }

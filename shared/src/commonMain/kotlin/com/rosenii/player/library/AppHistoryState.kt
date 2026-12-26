@@ -119,6 +119,9 @@ class AppHistoryState(
             )
     }
 
+    /** Stable history key of an online song (its favorite identity), so it can be resolved again when tapped. */
+    private fun onlineHistoryUri(item: FavoriteItem): String = "online:${item.key}"
+
     // ---- player callbacks used by the shared playback state --------------------------------
 
     /** Records where playback is in the history. Called from the shared [PlayerController] position callback. */
@@ -144,6 +147,25 @@ class AppHistoryState(
         val name = track.localFileName
         if (name != null) {
             recordLocal(name, positionMs, durationMs, now, track.isVideo)
+            return
+        }
+        val online = track.favoriteItem?.takeIf { it.kind == FavoriteKind.NetworkSong }
+        if (online != null) {
+            streams?.record(
+                RecentPlay(
+                    uri = onlineHistoryUri(online),
+                    title = track.title,
+                    isVideo = track.isVideo,
+                    durationMs = durationMs.coerceAtLeast(0L),
+                    positionMs = 0L,
+                    updatedAt = now,
+                    artist = track.artist,
+                    artwork = track.artworkUrl,
+                    siteKey = online.siteKey,
+                    itemId = online.target,
+                    extra = online.extra,
+                ),
+            )
             return
         }
         val resumeKey = track.resumeKey
@@ -182,9 +204,22 @@ class AppHistoryState(
         val name = track.localFileName
         if (name != null) {
             addLocalListen(name, now)
-        } else {
-            replayableAddress(track)?.let { addValidListen(it, track.title, track.artist, now) }
+            return
         }
+        val online = track.favoriteItem?.takeIf { it.kind == FavoriteKind.NetworkSong }
+        if (online != null) {
+            streams?.addValidListen(
+                onlineHistoryUri(online),
+                track.title,
+                track.artist,
+                now,
+                siteKey = online.siteKey,
+                itemId = online.target,
+                extra = online.extra,
+            )
+            return
+        }
+        replayableAddress(track)?.let { addValidListen(it, track.title, track.artist, now) }
     }
 
     companion object {

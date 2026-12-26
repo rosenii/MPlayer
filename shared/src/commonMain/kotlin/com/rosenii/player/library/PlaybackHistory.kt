@@ -84,6 +84,9 @@ class PlaybackHistory(
                     artist = first.artist ?: entry.artist,
                     listenCount = first.listenCount + entry.listenCount,
                     artwork = first.artwork ?: entry.artwork,
+                    siteKey = first.siteKey.ifEmpty { entry.siteKey },
+                    itemId = first.itemId.ifEmpty { entry.itemId },
+                    extra = first.extra.ifEmpty { entry.extra },
                 )
             }
         }
@@ -117,6 +120,9 @@ class PlaybackHistory(
                 artist = entry.artist ?: existing.artist,
                 listenCount = existing.listenCount,
                 artwork = entry.artwork ?: existing.artwork,
+                siteKey = entry.siteKey.ifEmpty { existing.siteKey },
+                itemId = entry.itemId.ifEmpty { existing.itemId },
+                extra = entry.extra.ifEmpty { existing.extra },
             )
         }
         commit(listOf(merged) + entriesWithout(entry.uri))
@@ -159,7 +165,15 @@ class PlaybackHistory(
     }
 
     /** One valid listen was completed (heard past [VALID_FRACTION] of the song). */
-    fun addValidListen(uri: String, title: String, artist: String?, now: Long = epochMillis()) {
+    fun addValidListen(
+        uri: String,
+        title: String,
+        artist: String?,
+        now: Long = epochMillis(),
+        siteKey: String = "",
+        itemId: String = "",
+        extra: String = "",
+    ) {
         val existing = entryFor(uri)
         val updated = existing?.copy(uri = uri, listenCount = existing.listenCount + 1)
             ?: RecentPlay(
@@ -171,6 +185,9 @@ class PlaybackHistory(
                 updatedAt = now,
                 artist = artist,
                 listenCount = 1,
+                siteKey = siteKey,
+                itemId = itemId,
+                extra = extra,
             )
         commit(listOf(updated) + entriesWithout(uri))
     }
@@ -263,6 +280,9 @@ class PlaybackHistory(
                     artist = json.str(KEY_ARTIST).takeIf { it.isNotEmpty() },
                     listenCount = json.long(KEY_COUNT).toInt(),
                     artwork = json.str(KEY_ARTWORK).takeIf { it.isNotEmpty() },
+                    siteKey = json.str(KEY_SITE),
+                    itemId = json.str(KEY_ITEM),
+                    extra = json.str(KEY_EXTRA),
                 )
             }
         }.getOrDefault(emptyList())
@@ -280,6 +300,9 @@ class PlaybackHistory(
                 put(KEY_ARTIST, entry.artist ?: "")
                 put(KEY_COUNT, entry.listenCount)
                 put(KEY_ARTWORK, entry.artwork ?: "")
+                put(KEY_SITE, entry.siteKey)
+                put(KEY_ITEM, entry.itemId)
+                put(KEY_EXTRA, entry.extra)
             }
         },
     )
@@ -305,6 +328,9 @@ class PlaybackHistory(
         private const val KEY_ARTIST = "artist"
         private const val KEY_COUNT = "count"
         private const val KEY_ARTWORK = "artwork"
+        private const val KEY_SITE = "site"
+        private const val KEY_ITEM = "item"
+        private const val KEY_EXTRA = "extra"
 
         // The retired ListenStats store.
         const val LEGACY_PREFS_NAME = "listen_stats"

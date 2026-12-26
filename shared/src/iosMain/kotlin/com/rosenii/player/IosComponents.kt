@@ -31,6 +31,7 @@ import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.formatDuration
 import com.rosenii.player.library.formatFileSize
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import platform.Foundation.NSData
@@ -170,6 +171,16 @@ fun IosHint(text: String, modifier: Modifier = Modifier) {
 /** iOS implementation of the shared [MediaArtworkLoader]: read embedded artwork from local files via AVAsset. */
 object IosMediaArtworkLoader : MediaArtworkLoader {
     override suspend fun load(uri: String, isVideo: Boolean): Any? {
+        if (uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)) {
+            return try {
+                val response = iosHttp(uri, timeoutSeconds = 20.0, decodeText = false)
+                response.data?.takeIf { response.status in 200..299 && it.length <= 8_388_608UL }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
         val path = when {
             uri.startsWith("/") -> uri
             else -> NSURL.URLWithString(uri)?.path

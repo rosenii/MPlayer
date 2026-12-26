@@ -98,6 +98,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosenii.player.library.MediaEntry
+import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.MediaStorage
 import com.rosenii.player.network.SongMetaKeys
 import com.rosenii.player.network.SongMetaReason
@@ -500,6 +501,9 @@ fun IosPlayerScreen(
     }
 
     val currentFile = track.localFileName
+    val playlistSong = (track.favoriteItem ?: currentFile?.let {
+        state.collections.localFavoriteItem(it, track.title, track.isVideo)
+    })?.takeIf { it.kind == FavoriteKind.NetworkSong || it.kind == FavoriteKind.LocalMedia }
     val live = track.live
     if (showQueue && live != null) {
         androidx.compose.ui.window.Popup(onDismissRequest = { showQueue = false }) {
@@ -570,7 +574,7 @@ fun IosPlayerScreen(
         showMore = false
         state.audioOnly = !state.audioOnly
     }
-    val addToPlaylist = currentFile?.let { MenuLink { showMore = false; showPlaylistPicker = true } }
+    val addToPlaylist = playlistSong?.let { MenuLink { showMore = false; showPlaylistPicker = true } }
     val speeds = IosSpeeds.indexOfFirst { kotlin.math.abs(it - playback.speed) < 0.01f }
     val channelNames = listOf(
         stringResource(Res.string.audio_channels_auto),
@@ -964,7 +968,7 @@ fun IosPlayerScreen(
     }
     IosAddToPlaylist(
         state = state,
-        fileName = currentFile.takeIf { showPlaylistPicker },
+        song = playlistSong.takeIf { showPlaylistPicker },
         backdrop = backdrop,
         onDismiss = { showPlaylistPicker = false },
     )
@@ -1610,7 +1614,11 @@ private fun IosSharedVideoPage(
             IosCastSheet(state, track, playback, showCast) { showCast = false }
             IosAddToPlaylist(
                 state = state,
-                fileName = track.localFileName.takeIf { showPlaylistPicker },
+                song = (track.favoriteItem ?: track.localFileName?.let {
+                    state.collections.localFavoriteItem(it, track.title, track.isVideo)
+                })?.takeIf {
+                    showPlaylistPicker && (it.kind == FavoriteKind.NetworkSong || it.kind == FavoriteKind.LocalMedia)
+                },
                 backdrop = backdrop,
                 onDismiss = { showPlaylistPicker = false },
             )
@@ -1717,9 +1725,12 @@ private fun IosMusicPlayerContent(
         playback.queue.map { QueueEntry(key = it.id, uri = it.url, title = it.title, artist = it.artist) }
     }
     val localFile = track.localFileName
-    val isFavorite = localFile?.let { state.collections.isFavorite(it) } == true
-    val toggleFavorite: (() -> Unit)? = localFile?.let { name ->
-        { state.collections.toggleFavorite(name) }
+    val favoriteSong = track.favoriteItem ?: localFile?.let {
+        state.collections.localFavoriteItem(it, track.title, track.isVideo)
+    }
+    val isFavorite = favoriteSong?.let { state.collections.isFavorite(it) } == true
+    val toggleFavorite: (() -> Unit)? = favoriteSong?.let { song ->
+        { state.collections.toggleFavorite(song) }
     }
     val speedLabel = remember(playback.speed) {
         if (playback.speed % 1f == 0f) "${playback.speed.toInt()}x" else "${playback.speed}x"

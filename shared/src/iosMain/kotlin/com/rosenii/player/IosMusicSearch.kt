@@ -35,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaLibrary
+import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.network.MusicFreeClient
 import com.rosenii.player.network.AudioSong
 import com.rosenii.player.network.AudioSource
@@ -118,9 +120,18 @@ fun IosMusicSearchResults(
     }
     fun siteTrack(song: NetworkSong, url: String): PlayerItem {
         val title = song.item.displayTitle
+        val favorite = FavoriteItem(
+            kind = FavoriteKind.NetworkSong,
+            name = title,
+            target = song.item.id,
+            thumbnailUri = coverAddress(song.coverUrl),
+            siteKey = song.site.bindKey,
+            artist = song.entry.artist,
+        )
         return remoteIosTrack(url, title, false, song.entry.artist).copy(
             // The same identity resolved or not, so a queued song is moved rather than added twice.
             id = song.entry.uri,
+            favoriteItem = favorite,
             durationMs = song.entry.durationMs,
             artworkUrl = coverAddress(song.coverUrl),
             metaKey = "net:${song.entry.uri}",
@@ -143,6 +154,15 @@ fun IosMusicSearchResults(
     fun audioTrack(payload: IosAudioPayload): PlayerItem {
         val entry = payload.song.entry
         val siteKey = audioSiteKeyOf(payload.song.source)
+        val favorite = FavoriteItem(
+            kind = FavoriteKind.NetworkSong,
+            name = entry.title,
+            target = payload.song.id,
+            thumbnailUri = coverAddress(payload.song.coverUrl),
+            siteKey = siteKey,
+            artist = entry.artist,
+            extra = payload.song.raw,
+        )
         val loadComments: suspend (Int) -> com.rosenii.player.network.CommentPage? = { page ->
             try {
                 state.network.musicClient.comments(payload.source, payload.item, page)
@@ -182,6 +202,7 @@ fun IosMusicSearchResults(
                     withQuality(
                         remoteIosTrack(entry.uri, entry.title, false, entry.artist).copy(
                             url = cached ?: media!!.url,
+                            favoriteItem = favorite,
                             headers = media?.headers?.map { "${it.key}: ${it.value}" }.orEmpty(),
                             album = entry.album,
                             durationMs = entry.durationMs,
@@ -198,6 +219,7 @@ fun IosMusicSearchResults(
             },
         )
         return withQuality(remoteIosTrack(entry.uri, entry.title, false, entry.artist).copy(
+            favoriteItem = favorite,
             album = entry.album,
             durationMs = entry.durationMs,
             artworkUrl = coverAddress(payload.song.coverUrl),

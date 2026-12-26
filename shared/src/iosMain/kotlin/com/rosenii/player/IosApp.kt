@@ -118,6 +118,7 @@ import com.rosenii.player.ui.ViewPage
 import com.rosenii.player.ui.floatingBarLeft
 import com.rosenii.player.ui.pages.PlaylistSearch
 import com.rosenii.player.ui.pages.LocalSearchResults
+import com.rosenii.player.ui.pages.LocalFavoriteArtwork
 import com.rosenii.player.ui.pages.NetworkAddMenu
 import com.rosenii.player.ui.pages.NetworkMoreMenu
 import com.rosenii.player.ui.pages.NetworkSourceEditor
@@ -328,7 +329,7 @@ fun IosApp() {
                     DiscoverBarTrack(
                         title = track.title,
                         artist = track.artist,
-                        coverUri = track.artworkUrl ?: track.localPath ?: track.url,
+                        coverUri = track.artworkUrl ?: track.localPath,
                         playing = state.playback.status == PlayStatus.Playing,
                         positionMs = state.playback.positionMs,
                         mediaUri = track.url,
@@ -350,6 +351,7 @@ fun IosApp() {
         LocalMusicNetworkSearch provides musicNetworkSearch,
         LocalDiscoverBarHost provides discoverBarHost,
         LocalRemoteImageLoader provides IosRemoteImageLoader,
+        LocalFavoriteArtwork provides IosFavoriteArtwork,
         LocalProUnlocked provides state.proUnlocked,
     ) {
     MiuixTheme(controller = controller) {
@@ -463,7 +465,9 @@ fun IosApp() {
                 )
                 IosAddToPlaylist(
                     state = state,
-                    fileName = playlistTarget?.fileName,
+                    song = playlistTarget?.let {
+                        state.collections.localFavoriteItem(it.fileName, it.title, it.isVideo)
+                    },
                     backdrop = rootBackdrop,
                     onDismiss = { playlistTarget = null },
                 )
@@ -1203,6 +1207,11 @@ private fun IosMainShell(
                                         onOpenVodTitle(favorite.siteKey, favorite.target)
                                     } else if (favorite.kind == FavoriteKind.EmbyTitle) {
                                         onOpenEmbyTitle(favorite.sourceId, favorite.target)
+                                    } else if (favorite.kind == FavoriteKind.NetworkSong) {
+                                        state.networkFavoriteTrack(favorite)?.let { track ->
+                                            state.playQueue(listOf(track), 0)
+                                            onOpenPlayer()
+                                        }
                                     } else state.library.firstOrNull { it.uri == favorite.target }?.let { media ->
                                         state.open(media)
                                         onOpenPlayer()
@@ -1565,9 +1574,9 @@ private fun IosLibraryContent(
         privateKeys = emptySet(),
         onSetPrivate = { favorite, private -> if (private) addToPrivate(listOf(favorite)) },
         onSetPrivateMany = addToPrivate,
-        favoriteMusicCount = state.library.count { !it.isVideo && state.collections.isFavorite(it.fileName) },
+        favoriteMusicCount = state.sharedFavorites().count { !it.isFolder && !it.isVideo },
         onOpenFavoriteMusic = onOpenFavorites,
-        listenHistoryCount = state.history.entries.size + state.history.streamEntries.size,
+        listenHistoryCount = state.history.entries.count { !it.isVideo } + state.history.streamEntries.count { !it.isVideo },
         onOpenListenHistory = onOpenHistory,
         onOpenPlaylists = onOpenPlaylists,
         onOpenDiscover = onOpenDiscover,
@@ -1629,7 +1638,7 @@ internal fun IosPlayerFloatingBar(
         FloatingBarState(
             title = it.title,
             artist = it.artist ?: it.album,
-            coverUri = it.localPath ?: it.url,
+            coverUri = it.artworkUrl ?: it.localPath,
             isVideo = it.isVideo && state.audioOnly,
             playing = playing,
         )

@@ -49,6 +49,22 @@ fun IosFavoritesScreen(
 
     // As on Android: a video brings the other videos of its folder, a song of the Music tab the favorites' queue.
     fun play(start: FavoriteItem, queue: List<FavoriteItem> = emptyList()) {
+        val list = queue.ifEmpty { listOf(start) }
+        val onlineInQueue = start.kind == FavoriteKind.NetworkSong || list.any { it.kind == FavoriteKind.NetworkSong }
+        if (onlineInQueue) {
+            val resolved = list.mapNotNull { item ->
+                when (item.kind) {
+                    FavoriteKind.LocalMedia -> byPath[item.target]?.toIosTrack()?.let { item.key to it }
+                    FavoriteKind.NetworkSong -> state.networkFavoriteTrack(item)?.let { item.key to it }
+                    else -> null
+                }
+            }
+            val index = resolved.indexOfFirst { it.first == start.key }
+            if (index < 0) return
+            state.playQueue(resolved.map { it.second }, index)
+            onOpenPlayer()
+            return
+        }
         val media = byPath[start.target] ?: return
         state.open(media, queue.mapNotNull { byPath[it.target] })
         onOpenPlayer()
@@ -95,6 +111,7 @@ fun IosHistoryScreen(
     val byName = state.library.associateBy { it.fileName }
     val streams = state.history.streamEntries
     val streamByUrl = streams.associateBy { it.uri }
+    val onlineByUri = streams.filter { it.siteKey.isNotEmpty() && it.itemId.isNotEmpty() }.associateBy { it.uri }
     val localRecords = state.history.entries.mapNotNull { recent ->
         val media = byName[recent.uri] ?: return@mapNotNull null
         ListenRecord(
@@ -109,9 +126,22 @@ fun IosHistoryScreen(
 
     val records = localRecords + streams.map { it.toListenRecord() }
 
-    fun queueItem(entry: MediaEntry): PlayerItem? =
-        byPath[entry.uri]?.toIosTrack()
-            ?: streamByUrl[entry.uri]?.let { state.historyTrack(it.uri, it.title, it.isVideo, it.artist) }
+    fun queueItem(entry: MediaEntry): PlayerItem? {
+        byPath[entry.uri]?.toIosTrack()?.let { return it }
+        onlineByUri[entry.uri]?.let { recent ->
+            val favorite = FavoriteItem(
+                kind = FavoriteKind.NetworkSong,
+                name = recent.title,
+                target = recent.itemId,
+                thumbnailUri = recent.artwork,
+                siteKey = recent.siteKey,
+                artist = recent.artist,
+                extra = recent.extra,
+            )
+            return state.networkFavoriteTrack(favorite)
+        }
+        return streamByUrl[entry.uri]?.let { state.historyTrack(it.uri, it.title, it.isVideo, it.artist) }
+    }
 
     fun play(start: MediaEntry, queue: List<MediaEntry>) {
         val media = byPath[start.uri]
@@ -376,16 +406,16 @@ fun IosMediaManageDialog(
 @Composable
 fun IosAddToPlaylist(
     state: IosAppState,
-    fileName: String?,
+    song: FavoriteItem?,
     backdrop: Backdrop,
     onDismiss: () -> Unit,
 ) {
-    // The sheet keeps showing this file's marks while it animates out.
-    var shown by remember { mutableStateOf(fileName) }
-    if (fileName != null && fileName != shown) shown = fileName
-    var creatingFor by remember { mutableStateOf<String?>(null) }
+    // The sheet keeps showing this song's marks while it animates out.
+    var shown by remember { mutableStateOf(song) }
+    if (song != null && song != shown) shown = song
+    var creatingFor by remember { mutableStateOf<FavoriteItem?>(null) }
     PlaylistPickSheet(
-        show = fileName != null,
+        show = song != null,
         onDismiss = onDismiss,
         backdrop = backdrop,
         playlists = state.collections.sharedPlaylists,
@@ -393,14 +423,14 @@ fun IosAddToPlaylist(
         name = { it.name },
         songCount = { it.songs.size },
         holdsSong = { playlist ->
-            shown?.let { name -> playlist.songs.any { it.key == state.collections.localFileKey(name) } } == true
+            shown?.let { item -> playlist.songs.any { it.key == item.key } } == true
         },
         onPick = { playlist ->
-            fileName?.let { state.collections.addToPlaylist(playlist.id, listOf(it)) }
+            song?.let { state.collections.addFavoriteToPlaylist(playlist.id, it) }
             onDismiss()
         },
         onCreate = {
-            creatingFor = fileName
+            creatingFor = song
             onDismiss()
         },
     )
@@ -413,7 +443,7 @@ fun IosAddToPlaylist(
         onDismiss = { creatingFor = null },
         onConfirm = { name ->
             creatingFor?.let {
-                state.collections.addToPlaylist(state.collections.createPlaylist(name).id, listOf(it))
+                state.collections.addFavoriteToPlaylist(state.collections.createPlaylist(name).id, it)
             }
             creatingFor = null
         },

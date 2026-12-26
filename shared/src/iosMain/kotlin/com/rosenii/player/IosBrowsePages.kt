@@ -7,6 +7,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.basic.Text
 import com.rosenii.player.ui.pages.vodFavorite
+import com.rosenii.player.ui.siteArtistOf
 import com.rosenii.player.ui.pages.resolve
 import com.rosenii.player.ui.pages.rememberAggregateCover
 import com.rosenii.player.ui.pages.loadSiteCover
@@ -40,6 +41,7 @@ import com.rosenii.player.network.VodLabels
 import com.rosenii.player.network.VodProvider
 import com.rosenii.player.network.VodSiteEntry
 import com.rosenii.player.network.toggleId
+import com.rosenii.player.network.bindKey
 import com.rosenii.player.player.PlayerItem
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.PageHorizontalPadding
@@ -142,14 +144,28 @@ internal fun IosVodPage(
             val start = state.vodPosition(resumeKey(itemId)).takeIf { it > 0L } ?: startMs
             val others = queue?.items?.filter { it.isPlayable }.orEmpty()
             val index = others.indexOfFirst { it.id == itemId }
+            val videoFavorite = FavoriteItem(
+                kind = FavoriteKind.VodTitle,
+                name = title,
+                target = itemId,
+                siteKey = entry.name,
+                isVideo = true,
+                thumbnailUri = others.firstOrNull { it.id == itemId }?.let {
+                    (queue?.provider ?: provider).imageUrl(it, EmbyImageType.Primary)
+                },
+            )
             if (queue == null || index < 0) {
-                state.playQueue(listOf(remoteIosTrack(url, title, isVideo = true).copy(resumeKey = resumeKey(itemId))), 0, start)
+                state.playQueue(
+                    listOf(remoteIosTrack(url, title, isVideo = true).copy(resumeKey = resumeKey(itemId), favoriteItem = videoFavorite)),
+                    0,
+                    start,
+                )
             } else {
                 val tracks = others.mapIndexed { i, item ->
                     if (i == index) {
-                        remoteIosTrack(url, title, isVideo = true).copy(resumeKey = resumeKey(itemId))
+                        remoteIosTrack(url, title, isVideo = true).copy(resumeKey = resumeKey(itemId), favoriteItem = videoFavorite)
                     } else {
-                        browseTrack(queue.provider, item, isVideo = true, artist = queue.title)
+                        browseTrack(queue.provider, item, isVideo = true, artist = queue.title, favorite = vodFavorite(item, entry.name, queue.provider))
                             .copy(resumeKey = resumeKey(item.id))
                     }
                 }
@@ -158,9 +174,24 @@ internal fun IosVodPage(
             navigation.openPlayer()
         },
         // Songs of a music site: the songs after the tapped one join its queue.
-        onPlayAudio = { source, _, url, following, title ->
-            val tracks = listOf(remoteIosTrack(url, title, isVideo = false)) +
-                following.map { browseTrack(source, it, isVideo = false) }
+        onPlayAudio = { source, item, url, following, _ ->
+            fun audioFavorite(other: EmbyItem) = FavoriteItem(
+                kind = FavoriteKind.NetworkSong,
+                name = other.displayTitle,
+                target = other.id,
+                thumbnailUri = source.imageUrl(other, EmbyImageType.Primary),
+                siteKey = entry.bindKey,
+                artist = siteArtistOf(other),
+            )
+            val tracks = listOf(
+                remoteIosTrack(url, item.displayTitle, isVideo = false, siteArtistOf(item))
+                    .copy(
+                        favoriteItem = audioFavorite(item),
+                        artworkUrl = source.imageUrl(item, EmbyImageType.Primary),
+                    ),
+            ) + following.map { other ->
+                browseTrack(source, other, isVideo = false, artist = siteArtistOf(other), favorite = audioFavorite(other))
+            }
             state.playQueue(tracks, 0)
             navigation.openPlayer()
         },
@@ -259,13 +290,20 @@ internal fun IosAggregateCard(
 }
 
 /** A queue entry whose address may only be known after asking the site. */
-private fun browseTrack(provider: EmbyBackend, item: EmbyItem, isVideo: Boolean, artist: String? = null): PlayerItem {
+private fun browseTrack(
+    provider: EmbyBackend,
+    item: EmbyItem,
+    isVideo: Boolean,
+    artist: String? = null,
+    favorite: FavoriteItem? = null,
+): PlayerItem {
     val immediate = provider.immediatePlaybackUrl(item)
+    val cover = (if (!isVideo) provider.imageUrl(item, EmbyImageType.Primary) else null)?.takeIf { it.isNotBlank() }
     return if (immediate != null) {
-        remoteIosTrack(immediate, item.displayTitle, isVideo, artist)
+        remoteIosTrack(immediate, item.displayTitle, isVideo, artist).copy(favoriteItem = favorite, artworkUrl = cover)
     } else {
         remoteIosTrack("lazy:${provider.cacheKey}:${item.id}", item.displayTitle, isVideo, artist)
-            .copy(resolve = { provider.playbackUrl(item) })
+            .copy(resolve = { provider.playbackUrl(item) }, favoriteItem = favorite, artworkUrl = cover)
     }
 }
 
@@ -364,9 +402,23 @@ internal fun IosEmbyPage(
     val scope = rememberCoroutineScope()
 
     /** A queue entry that reports its progress back to the server. */
-    fun embyTrack(provider: EmbyBackend, item: EmbyItem, url: String?, isVideo: Boolean, artist: String? = null) =
-        (if (url != null) remoteIosTrack(url, item.displayTitle, isVideo, artist) else browseTrack(provider, item, isVideo, artist))
-            .copy(embySourceId = source.id, embyItemId = item.id)
+    fun embyTrack(provider: EmbyBackend, item: EmbyItem, url: String?, isVideo: Boolean, artist: String? = null): PlayerItem {
+        val favorite = FavoriteItem(
+            kind = FavoriteKind.EmbyTitle,
+            name = item.displayTitle,
+            target = item.id,
+            sourceId = source.id,
+            isVideo = isVideo,
+            thumbnailUri = provider.imageUrl(item, EmbyImageType.Primary),
+        )
+        return (if (url != null) remoteIosTrack(url, item.displayTitle, isVideo, artist) else browseTrack(provider, item, isVideo, artist))
+            .copy(
+                embySourceId = source.id,
+                embyItemId = item.id,
+                favoriteItem = favorite,
+                artworkUrl = if (!isVideo) provider.imageUrl(item, EmbyImageType.Primary) else null,
+            )
+    }
 
     EmbyBrowseScreen(
         host = host,
@@ -389,7 +441,19 @@ internal fun IosEmbyPage(
                 val others = queue?.items?.filter { it.isPlayable }.orEmpty()
                 val at = others.indexOfFirst { it.id == itemId }
                 val tracks = if (queue == null || at < 0) {
-                    listOf(remoteIosTrack(url, title, isVideo = true).copy(embySourceId = source.id, embyItemId = itemId))
+                    listOf(
+                        remoteIosTrack(url, title, isVideo = true).copy(
+                            embySourceId = source.id,
+                            embyItemId = itemId,
+                            favoriteItem = FavoriteItem(
+                                kind = FavoriteKind.EmbyTitle,
+                                name = title,
+                                target = itemId,
+                                sourceId = source.id,
+                                isVideo = true,
+                            ),
+                        ),
+                    )
                 } else {
                     others.mapIndexed { i, item ->
                         embyTrack(queue.provider, item, url.takeIf { i == at }, isVideo = true, artist = queue.title)
