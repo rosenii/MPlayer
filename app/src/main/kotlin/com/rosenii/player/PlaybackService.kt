@@ -44,14 +44,12 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.rosenii.player.network.HttpClients
-import com.rosenii.player.network.AudioFeed
 import com.rosenii.player.network.LazySong
 import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.NetSongMeta
 import com.rosenii.player.network.NetworkDataSourceFactory
 import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SourceCallFactory
-import com.rosenii.player.player.SongTags
 import com.rosenii.player.player.AudioDsp
 import com.rosenii.player.player.AudioEffectsProcessor
 import com.rosenii.player.player.AudioOutputSettings
@@ -60,7 +58,6 @@ import com.rosenii.player.player.AudioTweakProcessor
 import com.rosenii.player.player.ControllerPlayer
 import com.rosenii.player.player.AndroidPlayerSystem
 import com.rosenii.player.player.AndroidPlayback
-import com.rosenii.player.player.LocalSongTags
 import com.rosenii.player.player.AndroidPlayerCommands
 import com.rosenii.player.player.FocusLoss
 import com.rosenii.player.player.DecoderChoice
@@ -70,15 +67,8 @@ import com.rosenii.player.player.VideoBackend
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.network.NetworkMusicCache
-import com.rosenii.player.player.PlayerItem
 import com.rosenii.player.player.PlayerMedia
-import com.rosenii.player.player.androidPlaybackItem
-import com.rosenii.player.player.hasActiveQueue
 import com.rosenii.player.player.ProSettings
-import com.rosenii.player.player.SkipSettings
-import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
-import com.rosenii.player.player.PREF_CHANNEL_MODE
-import com.rosenii.player.player.SubtitleStyle
 import com.rosenii.player.player.UsbExclusive
 import com.rosenii.player.player.SeekPrecision
 import com.rosenii.player.player.SubtitleBus
@@ -112,8 +102,9 @@ class PlaybackService : MediaSessionService() {
     private var controller: PlayerController? = null
     private var engine: Media3PlayerEngine? = null
     private var controllerPlayer: ControllerPlayer? = null
-    private var lazyFailuresInRow = 0
-    private var seenLazyResolved = 0
+    private var core: PlaybackCore? = null
+    private val coverScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val coverLimit = Semaphore(2)
 
     /** The output device the user picked in the music player's 音乐流转 menu (an AudioDeviceInfo id); -1 = the system's choice. */
     private var preferredOutputId = -1
@@ -218,53 +209,7 @@ class PlaybackService : MediaSessionService() {
         // The UI no longer binds with a MediaController, so register the session ourselves: the service then shows
         // the media notification and handles media buttons for it without any external controller connection.
         addSession(builtSession)
-        startMusicFeedPump()
-    }
-
-    /**
-     * Keeps a music site's queue fed: when the songs left in the queue run low, the next batch of the same list is
-     * resolved and appended. This used to run in the activity's composition, so it stopped as soon as the app was
-     * in the background (or the activity was gone) even though the playback service was still playing.
-     */
-    private fun startMusicFeedPump() {
-        serviceScope.launch {
-            var lastId: String? = null
-            while (true) {
-                delay(250)
-                val c = controller ?: continue
-                val track = c.currentTrack
-                if (track?.id == lastId) continue
-                lastId = track?.id
-                if (track != null) fillCurrentCover(track)
-                if (!c.hasActiveQueue() || !AudioFeed.owns(track?.url)) continue
-                if (c.queue.size - c.currentIndex > AudioFeed.REMAINING) continue
-                AudioFeed.loadNext { entries -> appendFeedEntries(entries) }
-            }
-        }
-    }
-
-    private fun appendFeedEntries(entries: List<com.rosenii.player.library.MediaEntry>) {
-        if (entries.isEmpty()) return
-        serviceScope.launch {
-            repeat(20) {
-                val c = controller
-                if (c != null && c.hasActiveQueue()) {
-                    c.append(
-                        entries.map {
-                            androidPlaybackItem(
-                                this@PlaybackService,
-                                Uri.parse(it.uri),
-                                it.title,
-                                it.artist,
-                                isVideo = it.isVideo,
-                            )
-                        },
-                    )
-                    return@launch
-                }
-                delay(500)
-            }
-        }
+        core?.startMusicFeedPump()
     }
 
     /** Features of the music player that only the Media3 pipeline has (mpv build). */
@@ -272,34 +217,6 @@ class PlaybackService : MediaSessionService() {
         !audioFocus || replayGain || equalizer || reverb || compressor || sampleRate != 0 || usbExclusive ||
             preferredOutputId >= 0 ||
             (!media.cacheKey.isNullOrEmpty() && NetworkMusicCache.limitMb(this@PlaybackService) > 0)
-    }
-
-    /** CoverFiller only sees what ExoPlayer plays; this covers the song mpv is playing. */
-    private fun fillCurrentCover(track: PlayerItem) {
-        if (!VideoBackend.musicOnMpv || track.isVideo) return
-        val uri = Uri.parse(track.url)
-        if (uri.scheme == "content" || uri.scheme == "file") {
-            fillLocalTags(track, uri)
-            return
-        }
-        if (track.artworkUrl != null) return
-        val info = SearchSongs.find(track.url) ?: return
-        coverScope.launch {
-            val file = coverLimit.withPermit { NetSongMeta.coverFile(applicationContext, info) } ?: return@launch
-            serviceScope.launch {
-                if (controller?.currentTrack?.id == track.id) controller?.updateCurrentArtwork(Uri.fromFile(file).toString())
-            }
-        }
-    }
-
-    /** What ExoPlayer reads from a local file by itself: the embedded cover and the artist / album tags. */
-    private fun fillLocalTags(track: PlayerItem, uri: Uri) {
-        coverScope.launch {
-            val tags = coverLimit.withPermit { LocalSongTags.read(applicationContext, uri) } ?: return@launch
-            if (controller?.currentTrack?.id != track.id) return@launch
-            controller?.updateCurrentTags(SongTags(artist = tags.artist, album = tags.album))
-            if (track.artworkUrl == null) tags.cover?.let { controller?.updateCurrentArtwork(Uri.fromFile(it).toString()) }
-        }
     }
 
     private fun createController(player: ExoPlayer): PlayerController {
@@ -326,35 +243,9 @@ class PlaybackService : MediaSessionService() {
         )
         val controller = PlayerController(routed, AndroidPlayerSystem())
         current = controller
-        controller.setFadeEnabled(output.fade)
-        controller.setChannelMode(audioTweak.channelMode)
-        controller.setAudioDelay(audioTweak.delayMs)
-        val decoderPref = prefs.getInt(DecoderChoice.PREF, -1)
-        if (decoderPref >= 0) controller.setDecoderMode(decoderPref.coerceIn(0, 1))
-        controller.setSkipIntroOutro(prefs.getBoolean(PREF_SKIP_INTRO_OUTRO, false))
-        controller.setSkipSettings(SkipSettings.read(SharedPreferencesStore(prefs)))
-        controller.setSubtitleStyle(SubtitleStyle.read(SharedPreferencesStore(prefs)))
-        controller.setVideoColor(com.rosenii.player.player.VideoColor.read(SharedPreferencesStore(prefs)))
-        controller.setChannelMode(prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2))
-        controller.setVideoColor(VideoColor.read(prefs))
-        controller.onPrefetchNext = { next -> LazySong.prefetch(applicationContext, next.url) }
-        controller.onPlaybackFailed = { track, _ ->
-            if (track != null && LazySong.isLazy(track.url)) {
-                val resolved = LazySong.resolvedCount
-                if (resolved != seenLazyResolved) {
-                    seenLazyResolved = resolved
-                    lazyFailuresInRow = 0
-                }
-                if (++lazyFailuresInRow <= MAX_SKIPS_IN_ROW && controller.queue.size > 1) {
-                    android.widget.Toast.makeText(
-                        applicationContext,
-                        getString(R.string.queue_song_skipped, track.title),
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
-                    controller.next()
-                }
-            }
-        }
+        val core = PlaybackCore(this, controller, serviceScope, coverScope, coverLimit)
+        core.configure(output.fade, audioTweak.channelMode, audioTweak.delayMs)
+        this.core = core
         this.controller = controller
         AndroidPlayback.controller = controller
         return controller
@@ -756,6 +647,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         coverScope.cancel()
+        core = null
         serviceScope.cancel()
         closeSession()
         session?.let { active ->
@@ -775,9 +667,6 @@ class PlaybackService : MediaSessionService() {
         exoPlayer = null
         super.onDestroy()
     }
-
-    private val coverScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val coverLimit = Semaphore(2)
 
     /**
      * A song of a music source is queued without a cover: its search result's cover (or the plugin's) is only found out
@@ -830,83 +719,6 @@ class PlaybackService : MediaSessionService() {
     }
 
     /**
-     * A song of the queue that cannot be resolved when its turn comes (its music source is gone, the plugin has no stream,
-     * the site is down) must not stop the music. ExoPlayer reports such a failure when it prepares the NEXT song, which
-     * is up to a buffer's length before the current one ends, and stops playing: so the failed song is taken out of the
-     * queue and the player resumes where it was, with the song after it as the next one.
-     * A queued song that fails on its stream while it is playing (a signed address that expired) is opened once more
-     * first, which resolves it again. Gives up after a run of failures with no song resolved in between, so a lost
-     * connection does not take the whole queue away one song at a time.
-     */
-    private inner class LazySongSkipper(private val player: ExoPlayer) : Player.Listener {
-        private var failuresInRow = 0
-        private var seenResolved = 0
-        private var retriedUri: String? = null
-
-        private fun uriAt(index: Int): String? =
-            player.getMediaItemAt(index).let { (it.localConfiguration?.uri ?: it.requestMetadata.mediaUri)?.toString() }
-
-        override fun onPlayerError(error: PlaybackException) {
-            if (exoPlayer !== player || player.mediaItemCount == 0) return
-            var failedUri: String? = null
-            var cause: Throwable? = error
-            while (cause != null) {
-                if (cause is LazySong.ResolveException) {
-                    failedUri = cause.uri
-                    break
-                }
-                cause = cause.cause
-            }
-            val current = player.currentMediaItemIndex
-            val failed = if (failedUri != null) {
-                (0 until player.mediaItemCount).firstOrNull { uriAt(it) == failedUri } ?: return
-            } else {
-                if (!LazySong.isLazy(uriAt(current))) return
-                // The stream of a queued song broke while it was playing: resolving it again may give a good one.
-                val uri = uriAt(current)
-                if (retriedUri != uri && player.currentPosition > 0L) {
-                    retriedUri = uri
-                    player.prepare()
-                    return
-                }
-                current
-            }
-            val resolved = LazySong.resolvedCount
-            if (resolved != seenResolved) {
-                seenResolved = resolved
-                failuresInRow = 0
-            }
-            val title = player.getMediaItemAt(failed).mediaMetadata.title?.toString().orEmpty()
-            AppLog.playback("队列歌曲无法播放，已跳过：$title", error.message.orEmpty())
-            if (player.mediaItemCount < 2 || ++failuresInRow > MAX_SKIPS_IN_ROW) return
-            android.widget.Toast.makeText(
-                applicationContext,
-                getString(R.string.queue_song_skipped, title),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
-            player.removeMediaItem(failed)
-            player.prepare()
-            player.play()
-        }
-    }
-
-    /**
-     * Music never stops at the end of the queue: in order wraps round to the first song, shuffle keeps going.
-     * Done here so it also holds with the player screen closed. Videos keep their own play mode.
-     */
-    private class MusicQueueLoop(private val player: ExoPlayer) : Player.Listener {
-        override fun onEvents(source: Player, events: Player.Events) {
-            if (player.repeatMode != Player.REPEAT_MODE_OFF || player.playbackState != Player.STATE_READY) return
-            val tracks = player.currentTracks
-            if (!tracks.containsType(C.TRACK_TYPE_AUDIO) || tracks.containsType(C.TRACK_TYPE_VIDEO)) return
-            // A lone live radio stream stays unlooped, so a dropped connection still reaches ENDED and reconnects.
-            val loneStream = player.mediaItemCount == 1 &&
-                (player.isCurrentMediaItemLive || player.duration == C.TIME_UNSET)
-            if (!loneStream) player.repeatMode = Player.REPEAT_MODE_ALL
-        }
-    }
-
-    /**
      * Media3's stuck-player detection reports a stalled player as [PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK].
      * Re-preparing resumes from the same position; gives up after [MAX_RECOVERY_ATTEMPTS] tries close to one spot.
      */
@@ -948,7 +760,6 @@ class PlaybackService : MediaSessionService() {
         const val BYTES_PER_MEGABYTE = 1024 * 1024
         const val MAX_RECOVERY_ATTEMPTS = 2
         const val FILL_WINDOW = 40
-        const val MAX_SKIPS_IN_ROW = 8
         const val RECOVERY_RESET_DISTANCE_MS = 10_000L
         const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"

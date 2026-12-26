@@ -63,9 +63,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.media3.common.C
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Tracks
 import com.rosenii.player.AppLocale
 import com.rosenii.player.AppLog
 import com.rosenii.player.R
@@ -316,7 +313,6 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // The Emby source whose home page is the Home tab while LibraryKind.Emby is the app's Home.
     val homeEmbySource = appPreferences.homeEmbySource
     // The service runs in the same process and publishes its controller and session player directly.
-    val player = AndroidPlayback.player
     var pendingPlay by remember { mutableStateOf<PlayRequest?>(null) }
     // A site song was tapped and its stream is being resolved: the player page is already open (so it expands
     // from the tapped card and closes back into it) and shows its black loading surface until playback is handed over.
@@ -663,7 +659,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     // Permissions can also change in system settings while the app is in the background.
     val activity = context as? ComponentActivity
     val backgroundPlaybackNow = rememberUpdatedState(backgroundPlayback)
-    val playerNow = rememberUpdatedState(player)
+    val controllerNow = rememberUpdatedState(servicePlayback)
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -672,8 +668,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 // "Background playback" off: a video stops with the screen (home, lock, app switch).
                 // Audio-only playback (music, or a video in listen-only mode) is not affected.
                 if (!backgroundPlaybackNow.value) {
-                    playerNow.value?.let {
-                        if (it.isPlaying && it.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) it.pause()
+                    controllerNow.value?.let {
+                        val video = it.currentTrack?.isVideo == true || it.videoInfo != null
+                        if (it.playWhenReady && video && !it.videoTrackDisabled) it.pause()
                     }
                 }
                 // The private space locks again whenever the app leaves the foreground.
@@ -717,7 +714,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     }
 
     // Starts playback once both the request and the service connection are available.
-    LaunchedEffect(pendingPlay, servicePlayback, player) {
+    LaunchedEffect(pendingPlay, servicePlayback) {
         val request = pendingPlay ?: return@LaunchedEffect
         val c = servicePlayback ?: return@LaunchedEffect
         // Tapping the song that is already loaded (playing or paused) must not restart or rewind it:
@@ -959,9 +956,9 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
 
     // "Open with" / the share menu of another app: play what it handed over, once per request.
     var handledExternal by remember { mutableStateOf<com.rosenii.player.ExternalOpen?>(null) }
-    LaunchedEffect(externalOpen, player) {
+    LaunchedEffect(externalOpen, servicePlayback) {
         val request = externalOpen ?: return@LaunchedEffect
-        if (request === handledExternal || player == null) return@LaunchedEffect
+        if (request === handledExternal || servicePlayback == null) return@LaunchedEffect
         handledExternal = request
         val first = request.items.firstOrNull() ?: return@LaunchedEffect
         if (request.items.size == 1) {
@@ -2792,7 +2789,6 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.Player>(transition = PlayerRouteTransition) {
-                    val p = player
                     DisposableEffect(Unit) {
                         onDispose {
                             // Leaving while the black loading page is up cancels the queued playback instead
@@ -2805,7 +2801,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             videoPlaylist = null
                         }
                     }
-                    if (p != null) {
+                    if (servicePlayback != null) {
                         DisposableEffect(servicePlayback) {
                             onDispose {
                                 // System back pops the route without going through closePlayer. A page opened on top of
@@ -2848,7 +2844,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         } else {
                             Box(modifier = Modifier.fillMaxSize().background(Color.Black))
                         }
-                    } else if (p != null) {
+                    } else if (servicePlayback != null) {
                         PlayerScreen(
                             renderMode = renderMode,
                             gestures = gestureSettings,
@@ -3180,9 +3176,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                     val speedChanged = speed != audioOutput.effective(proSettings.unlocked).speed
                     audioOutput = changed
                     AudioOutputSettings.write(prefs, changed)
-                    player?.let { p ->
-                        applyAudioOutput()
-                    }
+                    applyAudioOutput()
                     val c = servicePlayback
                     if (c != null && speedChanged && c.currentTrack?.let {
                             isMusicUri(context, it.url, publicLibrary)

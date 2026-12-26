@@ -89,9 +89,13 @@
 ## 阶段 3：去掉 mpv 版的 Media3（M6 之后）
 
 - [x] PlayerScreen 音乐页只读 PlayerController（待 CI 验证）
-- [ ] MPlayerApp 不再引用 Media3 类型
+- [x] MPlayerApp 不再引用 Media3 类型（待 CI 与真机验证）
 - [ ] PlaybackService 拆成公共部分和 nompv / mpv 两份
+  - [x] 公共部分抽到 `PlaybackCore`（控制器设置、失败跳歌、续队列、封面与标签；待 CI 与真机验证）
+  - [ ] 两份服务随下一项（系统 MediaSession 和通知）一起拆
 - [ ] mpv 版用系统 MediaSession 和通知
+  - [x] `src/mpv` 的 `SystemMediaControls`（仅用 Android 框架，已单独对 android-36 编译；尚未接线）
+  - [ ] mpv 版服务接线（前台服务、封面位图、进度刷新），替换 Media3 会话
 - [ ] 字幕叠加层、ControllerPlayer、DataSource、音效处理器移到 src/nompv
 - [ ] shared/androidMain 里的 Media3PlayerEngine、AudioTweakProcessor 移出公共模块
 - [ ] Media3 依赖只给默认版；mpv 的 CI 任务去掉 FFmpeg 解码器构建
