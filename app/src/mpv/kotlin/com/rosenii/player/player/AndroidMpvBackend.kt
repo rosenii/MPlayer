@@ -31,6 +31,10 @@ private const val USER_AGENT =
 
 private const val HWDEC = "mediacodec,mediacodec-copy"
 
+private const val AUDIO_OUTPUTS = "audiotrack,opensles"
+// Only AAudio can be told which device to play on; the others stay as fallbacks if it cannot open.
+private const val DEVICE_AUDIO_OUTPUTS = "aaudio,audiotrack,opensles"
+
 /** The one mpv instance of the process. */
 internal object MpvCore {
     /**
@@ -121,7 +125,7 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
                 put("hwdec", HWDEC)
                 // Also covers the resume position ("start"): no decoding from the keyframe up to the exact time.
                 put("hr-seek", "no")
-                put("ao", "audiotrack,opensles")
+                put("ao", AUDIO_OUTPUTS)
                 put("force-window", "no")
                 put("tls-ca-file", File(context.filesDir, "cacert.pem").absolutePath)
                 put("demuxer-max-back-bytes", "32MiB")
@@ -136,6 +140,8 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
             capabilities = PlayerCapabilities(externalSubtitles = true, subtitleDelay = true),
             selectAddedSubtitle = true,
             exactSeek = false,
+            // What scripts/publish-libmpv.sh enables.
+            audioFilters = setOf("volume", "equalizer", "aecho", "acompressor"),
         ),
     )
 
@@ -152,6 +158,9 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var hasFocus = false
+    private var useFocus = true
+    /** AudioDeviceInfo id of the picked output; -1 = the system's choice. */
+    private var outputDevice = -1
     private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -178,7 +187,7 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
     }
 
     private fun focus(want: Boolean) {
-        if (want && !hasFocus) {
+        if (want && useFocus && !hasFocus) {
             hasFocus = audioManager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         } else if (!want && hasFocus) {
             audioManager.abandonAudioFocusRequest(focusRequest)
@@ -193,6 +202,32 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
             context.unregisterReceiver(noisy)
             noisyRegistered = false
         }
+    }
+
+    /** The "audio focus" switch. Main thread; [playing] says whether to take focus right away. */
+    fun setAudioFocus(enabled: Boolean, playing: Boolean) {
+        if (enabled == useFocus) return
+        useFocus = enabled
+        if (!enabled && hasFocus) {
+            audioManager.abandonAudioFocusRequest(focusRequest)
+            hasFocus = false
+        } else if (enabled && playing) {
+            focus(true)
+        }
+    }
+
+    /** The output device picked in the music player. Called on [MpvCore.thread]. */
+    fun setOutputDevice(id: Int) {
+        if (id == outputDevice) return
+        outputDevice = id
+        if (MpvCore.lib == null) return // applied by launch()
+        applyOutputDevice()
+        command(listOf("ao-reload"))
+    }
+
+    private fun applyOutputDevice() {
+        setProperty("aaudio-device-id", if (outputDevice < 0) "auto" else outputDevice.toString())
+        setProperty("ao", if (outputDevice < 0) AUDIO_OUTPUTS else DEVICE_AUDIO_OUTPUTS)
     }
 
     override fun create(): Boolean {
@@ -222,6 +257,7 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
             }
         })
         MpvCore.reattach()
+        applyOutputDevice() // an mpv instance from before may still be set to another device
         return true
     }
 

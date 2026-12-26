@@ -12,3 +12,5 @@ iosApp/Info.plist
 iosApp/Payload/
 iosApp/*.ipa
 iosApp/build/
+# Source tree of scripts/publish-libmpv.sh
+libmpv-android-src/

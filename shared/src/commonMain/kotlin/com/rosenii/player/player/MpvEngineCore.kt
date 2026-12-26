@@ -29,6 +29,8 @@ class MpvEngineCore(
     @Volatile
     override var listener: PlayerEngineListener? = null
     override val capabilities: PlayerCapabilities get() = platform.capabilities
+    /** For platform settings pages: which effects to offer. */
+    val audioFilters: Set<String> get() = platform.audioFilters
 
     var isStarted = false
         private set
@@ -47,6 +49,7 @@ class MpvEngineCore(
     private var subtitleLift = 0f
     private var effects = DspParams()
     private var replayGain = false
+    private var sampleRate = 0
     private var shaderPath: String? = null
 
     /** Index + 1 is the shared trackId; the pair is mpv's (type, id). */
@@ -232,6 +235,12 @@ class MpvEngineCore(
         applyEffects()
     }
 
+    /** Output sample rate in Hz; 0 keeps the file's own. */
+    fun setAudioSampleRate(hz: Int) {
+        sampleRate = hz
+        set("audio-samplerate", hz.toString())
+    }
+
     /** Starts mpv ahead of the first file, so that opening it does not pay for the initialisation. */
     fun prepare() {
         start()
@@ -251,6 +260,7 @@ class MpvEngineCore(
         applyVolume()
         applyAudio()
         applyEffects()
+        set("audio-samplerate", sampleRate.toString())
         set("sub-delay", (subtitleDelayMs / 1000.0).toString())
         applyDecoder()
         applyAspect()
@@ -271,7 +281,7 @@ class MpvEngineCore(
 
     private fun applyEffects() {
         set("replaygain", if (replayGain) "track" else "no")
-        set("af", effects.mpvAudioFilter())
+        set("af", effects.mpvAudioFilter(platform.audioFilters))
     }
 
     private fun applyDecoder() {

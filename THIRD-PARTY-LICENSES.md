@@ -783,3 +783,7 @@ necessary.  Here is a sample; alter the names:
 
 That's all there is to it!
 ```
+
+## 安卓 mpv 版播放内核（libmpv-android v1.0.0，自编译）
+
+`-Pmpv` 构建使用 `scripts/publish-libmpv.sh` 编译的 libmpv：<https://github.com/jarnedemeulemeester/libmpv-android>（封装层为 MIT），mpv 0.41.0、FFmpeg 8.1（以 `--enable-gpl --enable-version3` 配置，适用 GPL v3）。相对上游的改动只有该脚本中的补丁（启用音频滤镜、仅 arm64-v8a、版本号）。

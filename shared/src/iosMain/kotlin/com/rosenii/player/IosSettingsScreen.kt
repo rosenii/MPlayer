@@ -255,6 +255,7 @@ fun IosSettingsPage(
                 show = showAudioEffects,
                 onDismiss = { showAudioEffects = false },
                 backdrop = backdrop,
+                audioFilters = (PlayerEngineBridge.engine as? com.rosenii.player.player.MpvEngineCore)?.audioFilters.orEmpty(),
                 settings = com.rosenii.player.player.AudioEffectSettings.read(state.store),
                 onChange = {
                     it.save(state.store)

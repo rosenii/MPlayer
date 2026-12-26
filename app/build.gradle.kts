@@ -5,6 +5,8 @@ plugins {
 
 // -Pmpv: arm64-only build that plays video with libmpv; released next to the default Media3 build.
 val mpv = providers.gradleProperty("mpv").isPresent
+// Built with audio filters by scripts/publish-libmpv.sh and taken from mavenLocal (see settings.gradle.kts).
+val libmpvVersion = "1.0.0-mplayer.1"
 
 android {
     namespace = "com.rosenii.player"
@@ -147,6 +149,6 @@ dependencies {
     implementation(libs.quickjs)
     // The toast guard of 订阅源净化 has to replace Toast.sService, which apps targeting API 29+ may not touch by reflection.
     implementation(libs.hiddenapibypass)
-    if (mpv) implementation("dev.jdtech.mpv:libmpv:1.0.0")
+    if (mpv) implementation("dev.jdtech.mpv:libmpv:$libmpvVersion")
     testImplementation("junit:junit:4.13.2")
 }

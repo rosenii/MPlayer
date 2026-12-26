@@ -37,12 +37,13 @@ import kotlin.math.roundToInt
 
 private const val EQ_RANGE = 12f
 
-/** ReplayGain, equalizer, reverb and compressor for the platforms that play with mpv. */
+/** ReplayGain, equalizer, reverb and compressor for the platforms that play with mpv; [audioFilters] hides the rest. */
 @Composable
 fun AudioEffectsDialog(
     show: Boolean,
     onDismiss: () -> Unit,
     backdrop: Backdrop?,
+    audioFilters: Set<String>,
     settings: AudioEffectSettings,
     onChange: (AudioEffectSettings) -> Unit,
 ) {
@@ -65,10 +66,16 @@ fun AudioEffectsDialog(
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 SwitchRow(stringResource(Res.string.audio_replay_gain), draft.replayGain) { draft = draft.copy(replayGain = it) }
-                SwitchRow(stringResource(Res.string.audio_reverb), draft.reverb) { draft = draft.copy(reverb = it) }
-                SwitchRow(stringResource(Res.string.audio_compressor), draft.compressor) { draft = draft.copy(compressor = it) }
-                SwitchRow(stringResource(Res.string.audio_eq), draft.equalizer) { draft = draft.copy(equalizer = it) }
-                if (draft.equalizer) {
+                if ("aecho" in audioFilters) {
+                    SwitchRow(stringResource(Res.string.audio_reverb), draft.reverb) { draft = draft.copy(reverb = it) }
+                }
+                if ("acompressor" in audioFilters) {
+                    SwitchRow(stringResource(Res.string.audio_compressor), draft.compressor) { draft = draft.copy(compressor = it) }
+                }
+                if ("equalizer" in audioFilters) {
+                    SwitchRow(stringResource(Res.string.audio_eq), draft.equalizer) { draft = draft.copy(equalizer = it) }
+                }
+                if ("equalizer" in audioFilters && draft.equalizer) {
                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         presets.forEach { (label, bands) ->
                             GlassDialogButton(onClick = { draft = draft.copy(eqDb = bands) }, modifier = Modifier.weight(1f)) {

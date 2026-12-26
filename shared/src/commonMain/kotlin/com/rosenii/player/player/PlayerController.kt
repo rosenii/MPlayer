@@ -777,6 +777,19 @@ class PlayerController(
         onChange?.invoke()
     }
 
+    /** Fills the current item's missing artist / album from tags read after it was queued. */
+    fun updateCurrentTags(artist: String?, album: String?) {
+        val track = currentTrack ?: return
+        val updated = track.copy(
+            artist = track.artist?.takeIf { it.isNotBlank() } ?: artist,
+            album = track.album?.takeIf { it.isNotBlank() } ?: album,
+        )
+        if (updated == track) return
+        queue = queue.toMutableList().apply { set(currentIndex, updated) }
+        if (loadedTrack?.id == updated.id) loadedTrack = updated
+        onChange?.invoke()
+    }
+
     fun addExternalSubtitle(url: String, language: String? = null) {
         if (capabilities.externalSubtitles) engine.addExternalSubtitle(url, language)
     }

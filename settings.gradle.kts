@@ -30,11 +30,12 @@ dependencyResolutionManagement {
             forRepository { mavenLocal() }
             filter { includeModule("androidx.media3", "media3-decoder-ffmpeg") }
         }
-        google()
-        // A mirror of Maven Central for libmpv: Central can answer CI runners with 429.
-        maven("https://maven-central.storage-download.googleapis.com/maven2/") {
-            content { includeGroup("dev.jdtech.mpv") }
+        // libmpv with audio filters, only for -Pmpv: built by scripts/publish-libmpv.sh.
+        exclusiveContent {
+            forRepository { mavenLocal() }
+            filter { includeVersion("dev.jdtech.mpv", "libmpv", "1.0.0-mplayer.1") }
         }
+        google()
         mavenCentral()
     }
 }

@@ -19,6 +19,12 @@ object VideoBackend {
     /** Media3 runs the effects in its own audio processor. */
     fun setAudioEffects(params: DspParams, replayGain: Boolean) = Unit
 
+    const val audioEffectsSupported = true
+    const val usbExclusiveSupported = true
+
+    /** Media3 applies these to its own player. */
+    fun setAudioOutput(sampleRate: Int, outputDevice: Int, audioFocus: Boolean) = Unit
+
     fun wrap(
         context: Context,
         base: PlayerEngine,

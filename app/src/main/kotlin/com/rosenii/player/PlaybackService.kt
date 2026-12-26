@@ -59,6 +59,7 @@ import com.rosenii.player.player.AudioTweakProcessor
 import com.rosenii.player.player.ControllerPlayer
 import com.rosenii.player.player.AndroidPlayerSystem
 import com.rosenii.player.player.AndroidPlayback
+import com.rosenii.player.player.LocalSongTags
 import com.rosenii.player.player.AndroidPlayerCommands
 import com.rosenii.player.player.FocusLoss
 import com.rosenii.player.player.DecoderChoice
@@ -127,6 +128,15 @@ class PlaybackService : MediaSessionService() {
         }
         player.setPreferredAudioDevice(device)
     }
+
+    /** The same settings for the mpv build; a picked device that is gone leaves the system's choice. */
+    private fun applyBackendOutput() {
+        val present = preferredOutputId >= 0 &&
+            (getSystemService(AUDIO_SERVICE) as android.media.AudioManager)
+                .getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+                .any { it.id == preferredOutputId }
+        VideoBackend.setAudioOutput(output.sampleRate, if (present) preferredOutputId else -1, output.audioFocus)
+    }
     private var appliedKey: Media3Settings? = null
 
     /** The decoder the player menu asked for (null = never chosen: follow the Media3 settings). Read on every codec init. */
@@ -179,6 +189,7 @@ class PlaybackService : MediaSessionService() {
             setPreferredAudioOutput = { id ->
                 preferredOutputId = id
                 exoPlayer?.let { applyPreferredOutput(it) }
+                applyBackendOutput()
             },
             applyVideoColor = {
                 val color = VideoColor.read(prefs)
@@ -264,13 +275,29 @@ class PlaybackService : MediaSessionService() {
 
     /** CoverFiller only sees what ExoPlayer plays; this covers the song mpv is playing. */
     private fun fillCurrentCover(track: PlayerItem) {
-        if (!VideoBackend.musicOnMpv || track.isVideo || track.artworkUrl != null) return
+        if (!VideoBackend.musicOnMpv || track.isVideo) return
+        val uri = Uri.parse(track.url)
+        if (uri.scheme == "content" || uri.scheme == "file") {
+            fillLocalTags(track, uri)
+            return
+        }
+        if (track.artworkUrl != null) return
         val info = SearchSongs.find(track.url) ?: return
         coverScope.launch {
             val file = coverLimit.withPermit { NetSongMeta.coverFile(applicationContext, info) } ?: return@launch
             serviceScope.launch {
                 if (controller?.currentTrack?.id == track.id) controller?.updateCurrentArtwork(Uri.fromFile(file).toString())
             }
+        }
+    }
+
+    /** What ExoPlayer reads from a local file by itself: the embedded cover and the artist / album tags. */
+    private fun fillLocalTags(track: PlayerItem, uri: Uri) {
+        coverScope.launch {
+            val tags = coverLimit.withPermit { LocalSongTags.read(applicationContext, uri) } ?: return@launch
+            if (controller?.currentTrack?.id != track.id) return@launch
+            controller?.updateCurrentTags(tags.artist, tags.album)
+            if (track.artworkUrl == null) tags.cover?.let { controller?.updateCurrentArtwork(Uri.fromFile(it).toString()) }
         }
     }
 
@@ -427,6 +454,7 @@ class PlaybackService : MediaSessionService() {
         val player = builder.build()
         audioEffects.params = output.dsp(songGain)
         VideoBackend.setAudioEffects(output.dsp(1f), output.replayGain)
+        applyBackendOutput()
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 songGain = AudioDsp.replayGain(gainTags(tracks))
@@ -651,7 +679,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun readOutput(): AudioOutputSettings =
-        AudioOutputSettings.read(prefs).effective(ProSettings.read(SharedPreferencesStore(prefs)).unlocked).also {
+        AudioOutputSettings.read(prefs).effective(
+            ProSettings.read(SharedPreferencesStore(prefs)).unlocked && VideoBackend.usbExclusiveSupported,
+        ).also {
             // The USB output reads its page settings on every write, so volume and dither change at once.
             UsbExclusive.options = it.usb
         }
@@ -668,6 +698,7 @@ class PlaybackService : MediaSessionService() {
         exoPlayer?.setAudioAttributes(audioAttributes(), output.audioFocus)
         audioEffects.params = output.dsp(songGain)
         VideoBackend.setAudioEffects(output.dsp(1f), output.replayGain)
+        applyBackendOutput()
         controller?.setFadeEnabled(output.fade)
     }
 

@@ -28,6 +28,21 @@ object VideoBackend {
     // Kept because the service reads the settings before the engine exists.
     private var effects = DspParams()
     private var replayGain = false
+    private var sampleRate = 0
+    private var outputDevice = -1
+    private var audioFocus = true
+
+    /** What this build's libmpv can do; the settings pages leave the rest out. */
+    const val audioEffectsSupported = true
+    const val usbExclusiveSupported = false
+
+    /** The audio output settings Media3 handles in its own player. Main thread. */
+    fun setAudioOutput(sampleRate: Int, outputDevice: Int, audioFocus: Boolean) {
+        this.sampleRate = sampleRate
+        this.outputDevice = outputDevice
+        this.audioFocus = audioFocus
+        engine?.setAudioOutput(sampleRate, outputDevice, audioFocus)
+    }
 
     fun setAudioEffects(params: DspParams, replayGain: Boolean) {
         effects = params
@@ -49,10 +64,11 @@ object VideoBackend {
     ): PlayerEngine {
         val app = context.applicationContext
         val backend = AndroidMpvBackend(app)
-        val threaded = ThreadedMpvEngine(backend.core, isVideo)
+        val threaded = ThreadedMpvEngine(backend, isVideo)
         backend.expectsVideo = { threaded.video }
         engine = threaded
         threaded.setAudioEffects(effects, replayGain)
+        threaded.setAudioOutput(sampleRate, outputDevice, audioFocus)
         // Loading the libraries and initialising mpv happen now, on its thread, not when the first file is opened.
         threaded.prepare()
         return MpvPlayback(app, base.capabilities, threaded, isVideo)
@@ -102,9 +118,20 @@ private const val SPINNER_DELAY_MS = 500L
 
 /** [MpvEngineCore] as seen from the main thread: every call is queued, in order, on [MpvCore.thread]. */
 private class ThreadedMpvEngine(
-    private val core: MpvEngineCore,
+    private val backend: AndroidMpvBackend,
     private val isVideo: () -> Boolean,
 ) : PlayerEngine {
+    private val core = backend.core
+    // Main thread: whether playback is wanted, for taking audio focus when its switch is turned back on.
+    private var playing = false
+
+    fun setAudioOutput(sampleRate: Int, outputDevice: Int, audioFocus: Boolean) {
+        backend.setAudioFocus(audioFocus, playing)
+        onMpv {
+            setAudioSampleRate(sampleRate)
+            backend.setOutputDevice(outputDevice)
+        }
+    }
     /** Whether the item being loaded is a video, read on the main thread for the mpv thread. */
     @Volatile
     var video = true
@@ -146,12 +173,14 @@ private class ThreadedMpvEngine(
     override fun load(media: PlayerMedia) {
         cancelSpinner()
         video = isVideo()
+        playing = !media.paused
         val ticket = core.invalidate()
         onMpv { load(media, ticket) }
     }
 
     override fun stop() {
         cancelSpinner()
+        playing = false
         core.invalidate()
         onMpv { stop() }
     }
@@ -163,7 +192,10 @@ private class ThreadedMpvEngine(
 
     fun setSubtitleLift(fraction: Float) = onMpv { setSubtitleLift(fraction) }
     fun setAudioEffects(params: DspParams, replayGain: Boolean) = onMpv { setAudioEffects(params, replayGain) }
-    override fun setPaused(paused: Boolean) = onMpv { setPaused(paused) }
+    override fun setPaused(paused: Boolean) {
+        playing = !paused
+        onMpv { setPaused(paused) }
+    }
     override fun seek(ms: Long) = onMpv { seek(ms) }
     override fun setSpeed(speed: Float) = onMpv { setSpeed(speed) }
     override fun setVolume(volume: Float) = onMpv { setVolume(volume) }

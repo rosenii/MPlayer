@@ -19,14 +19,16 @@
 ## 阶段 2：公共层
 - [x] 本机代理移到 shared/jvmCommon，去掉 android.net.Uri
 - [x] 均衡器、混响（近似）、压缩器、ReplayGain 写进 commonMain
-- [ ] 确认安卓 / iOS 的 libmpv 构建带 equalizer、aecho、acompressor、volume 滤镜
+- [x] 确认滤镜（依据上游构建脚本，未对二进制实测）：安卓 libmpv 1.0.0 一个都没有；iOS MPVKit 1.1.1 只有 equalizer、volume。代码按此只下发可用滤镜，并隐藏无效开关
+- [x] 安卓 mpv 版补回均衡器 / 混响 / 压缩器：`scripts/publish-libmpv.sh` 自编译（CI 尚未跑过）
+- [ ] iOS 补回混响 / 压缩器（待定：需自编译 MPVKit）
 - [x] iOS 设置页接入音效和 ReplayGain
 - [x] 网络音乐缓存（代理边下边存）和离线重播：安卓 mpv 版；只缓存从头完整下载的歌曲
 - [x] NetworkMusicCache 去掉 Media3 引用，SimpleCache 移到 src/nompv
 - [x] iOS 缓存：沿用原有 IosMusicCache，不接 MpvFileCache
-- [ ] 输出采样率、指定输出设备、关闭音频焦点
-- [ ] USB 独占（先验证 mpv 能否做到）
-- [ ] 本地歌曲内嵌封面、标签读取
+- [x] 输出采样率、指定输出设备（切到 AAudio）、关闭音频焦点：安卓 mpv 版，需真机验证
+- [x] USB 独占：mpv 0.41.0 没有直接写 USB 设备的音频输出，现有实现依赖 Media3；mpv 版隐藏入口并忽略已存开关
+- [x] 本地歌曲内嵌封面、标签读取（通知 / 锁屏）；同时修复 mpv 版封面取到后通知不刷新
 
 ## 阶段 3：去掉 mpv 版的 Media3
 - [ ] PlayerScreen 音乐页只读 PlayerController

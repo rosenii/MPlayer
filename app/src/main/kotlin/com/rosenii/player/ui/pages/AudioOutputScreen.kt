@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.audiofx.AudioEffect
 import android.widget.Toast
+import com.rosenii.player.player.VideoBackend
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -98,7 +99,7 @@ fun AudioOutputScreen(
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
     }
     val proUnlocked = LocalProUnlocked.current
-    val exclusive = proUnlocked && settings.usbExclusive
+    val exclusive = VideoBackend.usbExclusiveSupported && proUnlocked && settings.usbExclusive
     val usbStatus = when (UsbExclusive.state) {
         UsbExclusive.State.Idle -> stringResource(R.string.audio_usb_idle)
         UsbExclusive.State.Active -> stringResource(R.string.audio_usb_active, UsbExclusive.format)
@@ -149,14 +150,16 @@ fun AudioOutputScreen(
                         item(key = "warning") {
                             Card(modifier = card) { Note(stringResource(R.string.audio_warning)) }
                         }
-                        item(key = "usb") {
-                            Card(modifier = card) {
-                                // The master switch and everything else about the DAC live on the page behind it.
-                                ArrowPreference(
-                                    title = stringResource(R.string.audio_usb),
-                                    summary = if (exclusive) usbStatus else stringResource(R.string.audio_usb_summary),
-                                    onClick = onOpenUsb,
-                                )
+                        if (VideoBackend.usbExclusiveSupported) {
+                            item(key = "usb") {
+                                Card(modifier = card) {
+                                    // The master switch and everything else about the DAC live on the page behind it.
+                                    ArrowPreference(
+                                        title = stringResource(R.string.audio_usb),
+                                        summary = if (exclusive) usbStatus else stringResource(R.string.audio_usb_summary),
+                                        onClick = onOpenUsb,
+                                    )
+                                }
                             }
                         }
 
@@ -222,25 +225,27 @@ fun AudioOutputScreen(
                                         onSelectedIndexChange = { onChange(settings.copy(speed = AudioOutputSettings.SPEEDS[it])) },
                                         backdrop = backdrop,
                                     )
-                                    SwitchPreference(
-                                        title = stringResource(R.string.audio_eq),
-                                        checked = settings.equalizer,
-                                        onCheckedChange = { onChange(settings.copy(equalizer = it)) },
-                                    )
-                                    if (settings.equalizer) {
-                                        Chips(
-                                            labels = EqPresets.map { stringResource(it.first) },
-                                            selected = EqPresets.indexOfFirst { it.second == settings.eqDb },
-                                            onSelect = { onChange(settings.copy(eqDb = EqPresets[it].second)) },
+                                    if (VideoBackend.audioEffectsSupported) {
+                                        SwitchPreference(
+                                            title = stringResource(R.string.audio_eq),
+                                            checked = settings.equalizer,
+                                            onCheckedChange = { onChange(settings.copy(equalizer = it)) },
                                         )
-                                        AudioDsp.BANDS.forEachIndexed { i, freq ->
-                                            EqBand(
-                                                label = if (freq >= 1000f) "${(freq / 1000).toInt()}k" else "${freq.toInt()}",
-                                                db = settings.eqDb[i],
-                                                onChange = { db ->
-                                                    onChange(settings.copy(eqDb = settings.eqDb.toMutableList().also { it[i] = db }))
-                                                },
+                                        if (settings.equalizer) {
+                                            Chips(
+                                                labels = EqPresets.map { stringResource(it.first) },
+                                                selected = EqPresets.indexOfFirst { it.second == settings.eqDb },
+                                                onSelect = { onChange(settings.copy(eqDb = EqPresets[it].second)) },
                                             )
+                                            AudioDsp.BANDS.forEachIndexed { i, freq ->
+                                                EqBand(
+                                                    label = if (freq >= 1000f) "${(freq / 1000).toInt()}k" else "${freq.toInt()}",
+                                                    db = settings.eqDb[i],
+                                                    onChange = { db ->
+                                                        onChange(settings.copy(eqDb = settings.eqDb.toMutableList().also { it[i] = db }))
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                     ArrowPreference(
@@ -255,17 +260,19 @@ fun AudioOutputScreen(
                                                 .onFailure { Toast.makeText(context, noPanel, Toast.LENGTH_SHORT).show() }
                                         },
                                     )
-                                    SwitchPreference(
-                                        title = stringResource(R.string.audio_reverb),
-                                        checked = settings.reverb,
-                                        onCheckedChange = { onChange(settings.copy(reverb = it)) },
-                                    )
-                                    SwitchPreference(
-                                        title = stringResource(R.string.audio_compressor),
-                                        summary = stringResource(R.string.audio_compressor_summary),
-                                        checked = settings.compressor,
-                                        onCheckedChange = { onChange(settings.copy(compressor = it)) },
-                                    )
+                                    if (VideoBackend.audioEffectsSupported) {
+                                        SwitchPreference(
+                                            title = stringResource(R.string.audio_reverb),
+                                            checked = settings.reverb,
+                                            onCheckedChange = { onChange(settings.copy(reverb = it)) },
+                                        )
+                                        SwitchPreference(
+                                            title = stringResource(R.string.audio_compressor),
+                                            summary = stringResource(R.string.audio_compressor_summary),
+                                            checked = settings.compressor,
+                                            onCheckedChange = { onChange(settings.copy(compressor = it)) },
+                                        )
+                                    }
                                 }
                             }
                         }

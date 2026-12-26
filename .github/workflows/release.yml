@@ -204,7 +204,7 @@ jobs:
       MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
     name: Android mpv APK (arm64)
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -250,6 +250,21 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           chmod +x scripts/publish-media3-ffmpeg.sh
           scripts/publish-media3-ffmpeg.sh "$RUNNER_TEMP/media3-src"
+
+      - name: Cache libmpv
+        id: libmpv-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/dev/jdtech/mpv
+          key: libmpv-${{ runner.os }}-${{ hashFiles('scripts/publish-libmpv.sh') }}
+
+      - name: Build libmpv with audio filters
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf pkgconf libtool ninja-build python3-pip python3-jinja2 gperf nasm
+          sudo pip3 install --break-system-packages meson
+          bash scripts/publish-libmpv.sh "$RUNNER_TEMP/libmpv-src"
 
       - name: Check signing availability
         id: signing

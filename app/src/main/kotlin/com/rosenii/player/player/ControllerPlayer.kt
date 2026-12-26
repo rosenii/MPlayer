@@ -133,7 +133,7 @@ class ControllerPlayer(
         val seen = HashSet<String>()
         for (index in queue.indices) {
             val item = queue[index]
-            val mediaItem = mediaItems[index]
+            val mediaItem = withLateMetadata(mediaItems[index], item).also { mediaItems[index] = it }
             val isCurrent = index == current
             val uidBase = item.id.ifBlank { "item-$index" }
             val uid = if (seen.add(uidBase)) uidBase else "$uidBase#$index"
@@ -406,6 +406,26 @@ class ControllerPlayer(
             cacheKey = config?.customCacheKey,
             mimeType = config?.mimeType,
         )
+    }
+
+    /**
+     * The controller can learn a cover or tags after [cached] was built (mpv build: nothing else reports them), so
+     * what the cached item still lacks is taken over for the notification and lock screen.
+     */
+    private fun withLateMetadata(cached: MediaItem, item: PlayerItem): MediaItem {
+        val old = cached.mediaMetadata
+        val artwork = item.artworkUrl.takeIf { old.artworkUri == null }
+        val artist = item.artist.takeIf { old.artist == null }
+        val album = item.album.takeIf { old.albumTitle == null }
+        if (artwork == null && artist == null && album == null) return cached
+        // The list can be rearranged under us: never put one song's cover on another.
+        val uri = cached.localConfiguration?.uri ?: cached.requestMetadata.mediaUri
+        if (uri?.toString() != item.url) return cached
+        val metadata = old.buildUpon()
+        artwork?.let { metadata.setArtworkUri(Uri.parse(it)) }
+        artist?.let { metadata.setArtist(it) }
+        album?.let { metadata.setAlbumTitle(it) }
+        return cached.buildUpon().setMediaMetadata(metadata.build()).build()
     }
 
     private fun fallbackMediaItem(item: PlayerItem): MediaItem {

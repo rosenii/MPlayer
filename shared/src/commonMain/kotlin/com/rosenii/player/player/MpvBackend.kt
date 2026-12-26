@@ -17,6 +17,8 @@ data class MpvPlatform(
     val selectAddedSubtitle: Boolean,
     /** False seeks to the nearest keyframe: much quicker on large files, at the cost of a few seconds' accuracy. */
     val exactSeek: Boolean = true,
+    /** The libavfilter audio filters this libmpv was built with, of those [mpvAudioFilter] can use. */
+    val audioFilters: Set<String> = emptySet(),
 )
 
 /** What mpv is given to open. A null [url] means the media cannot be opened, for the reason in [error]. */
