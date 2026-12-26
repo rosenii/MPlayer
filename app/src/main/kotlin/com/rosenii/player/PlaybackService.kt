@@ -51,6 +51,7 @@ import com.rosenii.player.network.NetSongMeta
 import com.rosenii.player.network.NetworkDataSourceFactory
 import com.rosenii.player.network.SearchSongs
 import com.rosenii.player.network.SourceCallFactory
+import com.rosenii.player.player.SongTags
 import com.rosenii.player.player.AudioDsp
 import com.rosenii.player.player.AudioEffectsProcessor
 import com.rosenii.player.player.AudioOutputSettings
@@ -296,7 +297,7 @@ class PlaybackService : MediaSessionService() {
         coverScope.launch {
             val tags = coverLimit.withPermit { LocalSongTags.read(applicationContext, uri) } ?: return@launch
             if (controller?.currentTrack?.id != track.id) return@launch
-            controller?.updateCurrentTags(tags.artist, tags.album)
+            controller?.updateCurrentTags(SongTags(artist = tags.artist, album = tags.album))
             if (track.artworkUrl == null) tags.cover?.let { controller?.updateCurrentArtwork(Uri.fromFile(it).toString()) }
         }
     }

@@ -334,6 +334,7 @@ class MpvEngineCore(
         val duration = backend.getProperty("duration")?.toDoubleOrNull()
         post(eventEntry) { if (duration != null) it.onDuration((duration * 1000).toLong()) }
         postTracks()
+        postSongTags()
         post(eventEntry) {
             it.onLoaded()
             it.onState(paused, false)
@@ -405,6 +406,23 @@ class MpvEngineCore(
 
     private fun fail(ticket: Int, error: PlayerError) {
         backend.runOnMain { if (ticket == epoch) listener?.onError(error) }
+    }
+
+    // mpv keeps the tag names of the container; FFmpeg has already unified the common ones.
+    private fun postSongTags() {
+        fun tag(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
+            backend.getProperty("metadata/by-key/$key")?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        val tags = SongTags(
+            artist = tag("artist"),
+            album = tag("album"),
+            albumArtist = tag("album_artist", "albumartist"),
+            releaseDate = tag("date", "year"),
+            lyricist = tag("lyricist", "TEXT"),
+            composer = tag("composer"),
+            genre = tag("genre"),
+        )
+        if (tags != SongTags()) post(eventEntry) { it.onSongTags(tags) }
     }
 
     private fun postTracks() {

@@ -133,7 +133,10 @@ class ControllerPlayer(
         val seen = HashSet<String>()
         for (index in queue.indices) {
             val item = queue[index]
-            val mediaItem = withLateMetadata(mediaItems[index], item).also { mediaItems[index] = it }
+            // The cache is by index, and the controller replaces or reorders its queue without telling this player:
+            // an entry left over from another song would keep that song's title and cover in the notification.
+            val cached = mediaItems[index].takeIf { describes(it, item) } ?: fallbackMediaItem(item)
+            val mediaItem = withLateMetadata(cached, item).also { mediaItems[index] = it }
             val isCurrent = index == current
             val uidBase = item.id.ifBlank { "item-$index" }
             val uid = if (seen.add(uidBase)) uidBase else "$uidBase#$index"
@@ -186,7 +189,7 @@ class ControllerPlayer(
         if (!own.isEmpty || controller.currentTrack?.isVideo == true) return own
         val audio = controller.tracks.firstOrNull { it.kind == TrackKind.Audio && it.selected } ?: return own
         val format = Format.Builder()
-            .setSampleMimeType(audioMime(audio.codec))
+            .setSampleMimeType(audio.mimeType)
             .setSampleRate(audio.sampleRate.takeIf { it > 0 } ?: Format.NO_VALUE)
             .setChannelCount(audio.channels.takeIf { it > 0 } ?: Format.NO_VALUE)
             .setAverageBitrate(audio.bitrate.takeIf { it > 0 } ?: Format.NO_VALUE)
@@ -203,14 +206,6 @@ class ControllerPlayer(
                 Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)),
             ),
         )
-    }
-
-    private fun audioMime(codec: String?): String? = when {
-        codec == null -> null
-        codec == "mp3" -> "audio/mpeg"
-        codec == "aac" -> "audio/mp4a-latm"
-        codec.startsWith("pcm_") -> "audio/raw"
-        else -> "audio/$codec"
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
@@ -391,12 +386,18 @@ class ControllerPlayer(
         val isVideo = LocalMediaTypes.isVideo(fileName ?: extension) == true ||
             metadata.mediaType == MediaMetadata.MEDIA_TYPE_VIDEO
         val identity = SearchSongs.find(url)?.let { "${it.siteKey}\u0000${it.itemId}" } ?: url
+        val tags = metadata.toSongTags()
         return PlayerItem(
             id = identity,
             url = url,
             title = title,
             artist = metadata.artist?.toString(),
             album = metadata.albumTitle?.toString(),
+            albumArtist = tags.albumArtist,
+            releaseDate = tags.releaseDate,
+            lyricist = tags.lyricist,
+            composer = tags.composer,
+            genre = tags.genre,
             isVideo = isVideo,
             localFileName = fileName,
             localPath = uri?.path?.takeIf { uri.scheme == "file" },
@@ -406,6 +407,12 @@ class ControllerPlayer(
             cacheKey = config?.customCacheKey,
             mimeType = config?.mimeType,
         )
+    }
+
+    private fun describes(cached: MediaItem, item: PlayerItem): Boolean {
+        val uri = cached.localConfiguration?.uri ?: cached.requestMetadata.mediaUri
+        val title = cached.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
+        return uri?.toString() == item.url && (title == null || title == item.title)
     }
 
     /**

@@ -82,6 +82,10 @@ class Media3PlayerEngine(
             sendVideoInfo()
         }
 
+        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+            listener?.onSongTags(mediaMetadata.toSongTags())
+        }
+
         override fun onVideoSizeChanged(videoSize: VideoSize) = sendVideoInfo()
 
         override fun onPlayerError(error: PlaybackException) {
@@ -104,6 +108,8 @@ class Media3PlayerEngine(
         listener?.onTracks(
             groups.mapIndexed { index, group ->
                 val format = group.getTrackFormat(0)
+                // Quality facts describe the track that is playing, which need not be the group's first.
+                val playing = group.getTrackFormat((0 until group.length).firstOrNull { group.isTrackSelected(it) } ?: 0)
                 PlayerTrack(
                     trackId = index + 1,
                     label = listOfNotNull("#${index + 1}", format.label, format.language).joinToString(" · "),
@@ -111,6 +117,17 @@ class Media3PlayerEngine(
                     selected = group.isSelected,
                     language = format.language,
                     codec = format.codecs ?: format.sampleMimeType,
+                    sampleRate = playing.sampleRate.coerceAtLeast(0),
+                    channels = playing.channelCount.coerceAtLeast(0),
+                    bitrate = maxOf(playing.averageBitrate, playing.bitrate, 0),
+                    bitDepth = when (playing.pcmEncoding) {
+                        C.ENCODING_PCM_8BIT -> 8
+                        C.ENCODING_PCM_16BIT -> 16
+                        C.ENCODING_PCM_24BIT -> 24
+                        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32
+                        else -> 0
+                    },
+                    sampleMime = playing.sampleMimeType,
                 )
             },
         )
@@ -329,4 +346,27 @@ class Media3PlayerEngine(
             newPlayer.prepare()
         }
     }
+}
+
+/** The tags Media3 knows: the item's own metadata joined with what it parsed from the stream. */
+fun MediaMetadata.toSongTags(): SongTags {
+    fun clean(value: CharSequence?) = value?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+    fun ymd(y: Int?, m: Int?, d: Int?): String? = y?.takeIf { it > 0 }?.let { year ->
+        buildString {
+            append(year)
+            if (m != null && m in 1..12) {
+                append('-').append(m.toString().padStart(2, '0'))
+                if (d != null && d in 1..31) append('-').append(d.toString().padStart(2, '0'))
+            }
+        }
+    }
+    return SongTags(
+        artist = clean(artist),
+        album = clean(albumTitle),
+        albumArtist = clean(albumArtist),
+        releaseDate = ymd(releaseYear, releaseMonth, releaseDay) ?: ymd(recordingYear, recordingMonth, recordingDay),
+        lyricist = clean(writer),
+        composer = clean(composer),
+        genre = clean(genre),
+    )
 }

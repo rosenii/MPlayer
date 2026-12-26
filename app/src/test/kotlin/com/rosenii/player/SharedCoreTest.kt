@@ -3,6 +3,8 @@ package com.rosenii.player
 import com.rosenii.player.library.AppCollectionsState
 import com.rosenii.player.library.AudioFileProbe
 import com.rosenii.player.library.AudioFileSource
+import com.rosenii.player.library.AudioFacts
+import com.rosenii.player.library.AudioProbeInfo
 import com.rosenii.player.library.AppHistoryState
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
@@ -31,6 +33,7 @@ import com.rosenii.player.player.PlayerMedia
 import com.rosenii.player.player.PlayerSystem
 import com.rosenii.player.player.QueueMode
 import com.rosenii.player.player.QueueRules
+import com.rosenii.player.player.SongTags
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.pinyinIndexLetter
 import kotlinx.serialization.decodeFromString
@@ -576,6 +579,69 @@ class SharedCoreTest {
         assertEquals("Album Artist", info.albumArtist)
         assertEquals("Lyricist", info.lyricist)
         assertEquals("Rock", info.genre)
+    }
+
+    @Test
+    fun embeddedCoverDoesNotCountTowardsMp3Bitrate() {
+        // 192 kbit/s for 200 s plus a 3 MB tag: the file average alone would read as HQ.
+        val tagSize = 3_000_000
+        val header = "ID3".encodeToByteArray() + byteArrayOf(3, 0, 0) +
+            byteArrayOf(((tagSize shr 21) and 0x7F).toByte(), ((tagSize shr 14) and 0x7F).toByte(),
+                ((tagSize shr 7) and 0x7F).toByte(), (tagSize and 0x7F).toByte())
+        val data = header + ByteArray(tagSize)
+        val info = AudioFileProbe.probe(BytesSource(data), "song.mp3", 10L + tagSize + 4_800_000L, 200_000L)
+        assertEquals(192, info.bitrateKbps)
+        assertEquals(null, info.quality)
+    }
+
+    @Test
+    fun flacBehindAnId3TagKeepsItsDepth() {
+        val streamInfo = ByteArray(34)
+        streamInfo[10] = 0x17
+        streamInfo[11] = 0x70
+        streamInfo[12] = 0x03
+        streamInfo[13] = 0x70
+        val data = "ID3".encodeToByteArray() + byteArrayOf(3, 0, 0, 0, 0, 0, 16) + ByteArray(16) +
+            "fLaC".encodeToByteArray() + byteArrayOf(0x80.toByte(), 0, 0, 34) + streamInfo
+        val info = AudioFileProbe.probe(BytesSource(data), "song.flac", 30_000_000L, 180_000L)
+        assertEquals(24, info.bitDepth)
+        assertEquals(com.rosenii.player.ui.AudioQuality.HR, info.quality)
+    }
+
+    @Test
+    fun aacUsesItsDeclaredBitrate() {
+        fun box(type: String, body: ByteArray) = be32Bytes(8 + body.size) + type.encodeToByteArray() + body
+        // ES descriptor > decoder config: object type, stream type, buffer size, max and average bitrate.
+        val config = byteArrayOf(0x40, 0x15, 0, 0, 0) + be32Bytes(256_000) + be32Bytes(192_000)
+        val es = byteArrayOf(0, 1, 0, 0x04, config.size.toByte()) + config
+        val esds = box("esds", byteArrayOf(0, 0, 0, 0, 0x03, es.size.toByte()) + es)
+        val stsd = box("stsd", byteArrayOf(0, 0, 0, 0, 0, 0, 0, 1) + box("mp4a", ByteArray(28) + esds))
+        val moov = box("moov", box("trak", box("mdia", box("minf", box("stbl", stsd)))))
+        val data = box("ftyp", ByteArray(8)) + moov
+        val info = AudioFileProbe.probe(BytesSource(data), "song.m4a", 9_000_000L, 200_000L)
+        assertEquals(192, info.bitrateKbps)
+        assertEquals(null, info.quality)
+    }
+
+    @Test
+    fun playerFactsWinOverTheFileInSongDetails() {
+        val stream = AudioFileProbe.details(null, AudioFacts("audio/flac", 96_000, 2, 0, 24), "a", 0L, 0L)
+        assertEquals(com.rosenii.player.ui.AudioQuality.HR, stream.quality)
+        val file = AudioProbeInfo(bitDepth = 16, bitrateKbps = 128, sampleRate = 44_100)
+        val lossy = AudioFileProbe.details(file, AudioFacts("audio/mpeg", bitrate = 320_000), "a.mp3", 1L, 1L)
+        assertEquals(320, lossy.bitrateKbps)
+        assertEquals(com.rosenii.player.ui.AudioQuality.HQ, lossy.quality)
+    }
+
+    @Test
+    fun engineTagsFillOnlyWhatTheQueueItemLacks() {
+        val engine = FakeEngine()
+        val controller = PlayerController(engine, FakeSystem(), CoroutineScope(Dispatchers.Unconfined))
+        controller.playQueue(listOf(track("a").copy(artist = "Search result")), 0)
+        engine.listener?.onSongTags(SongTags(artist = "Tag", composer = "Composer", releaseDate = "20240501"))
+        assertEquals("Search result", controller.currentTrack?.artist)
+        assertEquals("Composer", controller.currentTrack?.composer)
+        assertEquals("20240501", controller.currentTrack?.releaseDate)
     }
 
     private class BytesSource(private val data: ByteArray) : AudioFileSource {

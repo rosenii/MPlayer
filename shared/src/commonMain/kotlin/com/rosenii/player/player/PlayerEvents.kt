@@ -13,6 +13,8 @@ interface PlayerEngineListener {
     fun onEnded()
     fun onError(error: PlayerError)
     fun onTracks(tracks: List<PlayerTrack>)
+    /** The tags the engine parsed from the media; may arrive more than once. */
+    fun onSongTags(tags: SongTags) {}
     fun onInterruption(began: Boolean, shouldResume: Boolean)
     fun onOutputLost()
 }

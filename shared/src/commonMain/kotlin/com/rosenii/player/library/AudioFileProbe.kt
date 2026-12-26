@@ -1,5 +1,6 @@
 package com.rosenii.player.library
 
+import com.rosenii.player.player.PlayerTrack
 import com.rosenii.player.ui.AudioQuality
 
 /** Everything the player pages show about a local audio file beyond its basic tags. */
@@ -12,6 +13,34 @@ data class AudioProbeInfo(
     val lyricist: String? = null,
     val composer: String? = null,
     val genre: String? = null,
+    val sampleRate: Int = 0,
+    /** The container or codec is lossless, whatever the file is named. */
+    val lossless: Boolean = false,
+)
+
+/** What a player engine reports about the audio stream; 0 / empty mean "not known". [bitrate] is bit/s. */
+data class AudioFacts(
+    val mime: String = "",
+    val sampleRate: Int = 0,
+    val channels: Int = 0,
+    val bitrate: Int = 0,
+    val bitDepth: Int = 0,
+)
+
+fun PlayerTrack.toAudioFacts() = AudioFacts(
+    mime = mimeType.orEmpty(),
+    sampleRate = sampleRate,
+    channels = channels,
+    bitrate = bitrate,
+    bitDepth = bitDepth,
+)
+
+/** What the song info sheet shows about the stream: size in bytes, bit depth and kbit/s (0 = unknown), tier. */
+data class AudioDetails(
+    val sizeBytes: Long,
+    val bitDepth: Int,
+    val bitrateKbps: Int,
+    val quality: AudioQuality?,
 )
 
 /** Random access to a local file; [read] returns fewer bytes only at the end of the file. */
@@ -21,6 +50,11 @@ interface AudioFileSource {
 
 private val LosslessExtensions = setOf(
     "flac", "wav", "wave", "aif", "aiff", "ape", "wv", "tta", "alac", "dsf", "dff",
+)
+
+private val LosslessMimes = setOf(
+    "audio/flac", "audio/x-flac", "audio/alac", "audio/raw", "audio/x-wav", "audio/wav",
+    "audio/ape", "audio/x-ape", "audio/aiff", "audio/x-aiff",
 )
 
 /**
@@ -46,12 +80,48 @@ object AudioFileProbe {
         }
     }
 
-    private fun flac(source: AudioFileSource, extension: String, sizeBytes: Long, durationMs: Long): AudioProbeInfo {
+    /**
+     * Joins what the player says about the playing stream ([player], also covers network streams) with what was
+     * read from the local file ([file], null for streams). The player wins where it knows a value.
+     */
+    fun details(
+        file: AudioProbeInfo?,
+        player: AudioFacts?,
+        fileName: String,
+        sizeBytes: Long,
+        durationMs: Long,
+    ): AudioDetails {
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        val mime = player?.mime.orEmpty()
+        val lossless = file?.lossless == true || mime in LosslessMimes ||
+            (extension in LosslessExtensions && mime != "audio/mp4a-latm")
+        val bitDepth = player?.bitDepth?.takeIf { it > 0 } ?: file?.bitDepth ?: 0
+        val sampleRate = player?.sampleRate?.takeIf { it > 0 } ?: file?.sampleRate ?: 0
+        val kbps = player?.bitrate?.takeIf { it > 0 }?.let { it / 1000 }
+            ?: file?.bitrateKbps?.takeIf { it > 0 }
+            ?: averageKbps(sizeBytes, durationMs)
+        return AudioDetails(sizeBytes, bitDepth, kbps, tier(lossless, bitDepth, sampleRate, kbps))
+    }
+
+    /** Hi-Res needs both 24 bit or more and 96 kHz or more; a lossy file counts from 256 kbit/s. */
+    private fun tier(lossless: Boolean, bitDepth: Int, sampleRate: Int, kbps: Int): AudioQuality? = when {
+        lossless -> if (bitDepth >= 24 && sampleRate >= 96_000) AudioQuality.HR else AudioQuality.SQ
+        kbps >= 256 -> AudioQuality.HQ
+        else -> null
+    }
+
+    /** [start] is where the "fLaC" marker sits: 0, or behind an ID3 tag. */
+    private fun flac(
+        source: AudioFileSource,
+        extension: String,
+        sizeBytes: Long,
+        durationMs: Long,
+        start: Long = 0L,
+    ): AudioProbeInfo {
         var sampleRate = 0
         var bitDepth = 0
-        var headerKbps = 0
         val tags = LinkedHashMap<String, String>()
-        var offset = 4L
+        var offset = start + 4
         var blocks = 0
         while (blocks++ < 64) {
             val h = source.read(offset, 4) ?: break
@@ -80,8 +150,8 @@ object AudioFileProbe {
             if (last) break
             offset += length.toLong()
         }
-        if (headerKbps == 0) headerKbps = averageKbps(sizeBytes, durationMs)
-        return finish(extension, sizeBytes, durationMs, bitDepth, sampleRate, headerKbps, tags)
+        val kbps = averageKbps(sizeBytes, durationMs)
+        return finish(extension, sizeBytes, durationMs, bitDepth, sampleRate, kbps, tags, lossless = true)
     }
 
     private fun wav(source: AudioFileSource, extension: String, sizeBytes: Long, durationMs: Long): AudioProbeInfo {
@@ -110,7 +180,7 @@ object AudioFileProbe {
             offset += length.toLong() + (length and 1).toLong()
         }
         if (headerKbps == 0) headerKbps = averageKbps(sizeBytes, durationMs)
-        return finish(extension, sizeBytes, durationMs, bitDepth, sampleRate, headerKbps)
+        return finish(extension, sizeBytes, durationMs, bitDepth, sampleRate, headerKbps, lossless = true)
     }
 
     private fun aiff(source: AudioFileSource, extension: String, sizeBytes: Long, durationMs: Long): AudioProbeInfo {
@@ -136,21 +206,37 @@ object AudioFileProbe {
             offset += length.toLong() + (length and 1).toLong()
         }
         val kbps = averageKbps(sizeBytes, durationMs)
-        return finish(extension, sizeBytes, durationMs, bitDepth, sampleRate.toInt(), kbps)
+        return finish(extension, sizeBytes, durationMs, bitDepth, sampleRate.toInt(), kbps, lossless = true)
     }
 
     private fun id3(source: AudioFileSource, extension: String, sizeBytes: Long, durationMs: Long): AudioProbeInfo {
         val tags = LinkedHashMap<String, String>()
+        var tagBytes = 0L
         val header = source.read(0, 10)
         if (header != null && header.size >= 10) {
             val version = header[3].toInt() and 0xFF
             val size = syncsafe(header, 6)
             if (size > 0) {
+                tagBytes = 10L + size
                 val body = source.read(10, minOf(size, MAX_TAG_BYTES))
                 if (body != null) parseId3Frames(body, version, tags)
             }
         }
-        val kbps = averageKbps(sizeBytes, durationMs)
+        // Some FLAC files carry an ID3 tag in front of the stream; the audio facts are behind it.
+        val after = if (tagBytes > 0L) source.read(tagBytes, 4) else null
+        if (after != null && startsWith(after, "fLaC")) {
+            val info = flac(source, extension, sizeBytes, durationMs, tagBytes)
+            return info.copy(
+                albumArtist = info.albumArtist ?: tags["ALBUMARTIST"],
+                released = info.released ?: tags["TDRC"],
+                lyricist = info.lyricist ?: tags["LYRICIST"],
+                composer = info.composer ?: tags["COMPOSER"],
+                genre = info.genre ?: tags["GENRE"],
+            )
+        }
+        // An embedded cover must not count towards the bitrate (rounded, so a small tag changes nothing).
+        val audioBytes = (sizeBytes - tagBytes).coerceAtLeast(0L)
+        val kbps = if (audioBytes > 0L && durationMs > 0L) ((audioBytes * 8L + durationMs / 2) / durationMs).toInt() else 0
         return finish(extension, sizeBytes, durationMs, 0, 0, kbps, tags)
     }
 
@@ -176,7 +262,9 @@ object AudioFileProbe {
                 sampleRate = le32(start, 12)
             }
         }
-        return finish(extension, sizeBytes, durationMs, bitDepth, sampleRate, averageKbps(sizeBytes, durationMs))
+        return finish(
+            extension, sizeBytes, durationMs, bitDepth, sampleRate, averageKbps(sizeBytes, durationMs), lossless = true,
+        )
     }
 
     /** DSD Stream File: a 28 byte "DSD " chunk, then "fmt ". */
@@ -185,26 +273,31 @@ object AudioFileProbe {
         val valid = d != null && d.size >= 36 && ascii(d, 0, 4) == "fmt "
         val sampleRate = if (valid) le32(d!!, 28) else 0
         val bitDepth = if (valid) le32(d!!, 32) else 0
-        return finish(extension, sizeBytes, durationMs, bitDepth, sampleRate, averageKbps(sizeBytes, durationMs))
+        return finish(
+            extension, sizeBytes, durationMs, bitDepth, sampleRate, averageKbps(sizeBytes, durationMs), lossless = true,
+        )
     }
 
     /**
      * MP4 / M4A: the extension does not say whether the audio is AAC or Apple Lossless, the sample description does.
-     * An ALAC track counts as lossless, like Android's "audio/alac".
+     * An ALAC track counts as lossless; for AAC the track's own average bitrate is used when it is written down,
+     * so that an embedded cover does not count towards it.
      */
     private fun mp4(source: AudioFileSource, extension: String, sizeBytes: Long, durationMs: Long): AudioProbeInfo {
-        val cookie = alacCookie(source, 0L, Long.MAX_VALUE, 0)
+        val description = sampleDescription(source, 0L, Long.MAX_VALUE, 0)
+        val cookie = description?.let(::alacCookie)
         val kbps = averageKbps(sizeBytes, durationMs)
         return if (cookie == null) {
-            finish(extension, sizeBytes, durationMs, 0, 0, 0)
+            val declared = description?.let(::esdsBitrate)?.let { (it + 500) / 1000 } ?: 0
+            finish(extension, sizeBytes, durationMs, 0, 0, declared)
         } else {
             // ALACSpecificConfig: bit depth at byte 5, sample rate in the last four of its 24 bytes.
-            finish("alac", sizeBytes, durationMs, u8(cookie, 5), be32(cookie, 20), kbps)
+            finish(extension, sizeBytes, durationMs, u8(cookie, 5), be32(cookie, 20), kbps, lossless = true)
         }
     }
 
-    /** Walks moov/trak/mdia/minf/stbl/stsd and returns the ALAC decoder configuration, if there is one. */
-    private fun alacCookie(source: AudioFileSource, from: Long, to: Long, depth: Int): ByteArray? {
+    /** Walks moov/trak/mdia/minf/stbl and returns the body of the first audio "stsd" box. */
+    private fun sampleDescription(source: AudioFileSource, from: Long, to: Long, depth: Int): ByteArray? {
         var offset = from
         var boxes = 0
         while (boxes++ < 256 && offset + 8 <= to) {
@@ -223,19 +316,48 @@ object AudioFileProbe {
             val end = offset + size
             when (ascii(h, 4, 4)) {
                 "moov", "trak", "mdia", "minf", "stbl" ->
-                    if (depth < 8) alacCookie(source, offset + header, end, depth + 1)?.let { return it }
+                    if (depth < 8) sampleDescription(source, offset + header, end, depth + 1)?.let { return it }
 
                 "stsd" -> {
                     val d = source.read(offset + header, minOf(size - header, 4096L).toInt()) ?: return null
-                    // The configuration is a 36 byte "alac" box inside the "alac" sample entry.
-                    for (i in 0..d.size - 36) {
-                        if (be32(d, i) == 36 && ascii(d, i + 4, 4) == "alac") return d.copyOfRange(i + 12, i + 36)
-                    }
+                    // A video track has its own "stsd": keep looking for the audio one.
+                    if (ascii(d, 12, 4) == "mp4a" || ascii(d, 12, 4) == "alac") return d
                 }
             }
             offset = end
         }
         return null
+    }
+
+    /** The configuration is a 36 byte "alac" box inside the "alac" sample entry. */
+    private fun alacCookie(d: ByteArray): ByteArray? {
+        for (i in 0..d.size - 36) {
+            if (be32(d, i) == 36 && ascii(d, i + 4, 4) == "alac") return d.copyOfRange(i + 12, i + 36)
+        }
+        return null
+    }
+
+    /** avgBitrate (bit/s) of the decoder configuration inside an AAC track's "esds" box; null when absent or 0. */
+    private fun esdsBitrate(d: ByteArray): Int? {
+        val box = (0..d.size - 4).firstOrNull { ascii(d, it, 4) == "esds" } ?: return null
+        var pos = box + 8 // type, version and flags
+        // A descriptor is a tag byte, a length of up to four bytes (high bit = more), then its body.
+        fun enter(tag: Int): Boolean {
+            if (u8(d, pos) != tag) return false
+            pos++
+            var bytes = 0
+            while (bytes++ < 4 && u8(d, pos) and 0x80 != 0) pos++
+            pos++
+            return true
+        }
+        if (!enter(0x03)) return null
+        val flags = u8(d, pos + 2)
+        pos += 3
+        if (flags and 0x80 != 0) pos += 2
+        if (flags and 0x40 != 0) pos += 1 + u8(d, pos)
+        if (flags and 0x20 != 0) pos += 2
+        if (!enter(0x04) || pos + 13 > d.size) return null
+        return be32(d, pos + 9).takeIf { it > 0 }
     }
 
     private fun finish(
@@ -246,26 +368,23 @@ object AudioFileProbe {
         sampleRate: Int,
         headerKbps: Int,
         tags: Map<String, String> = emptyMap(),
+        lossless: Boolean = extension in LosslessExtensions,
     ): AudioProbeInfo {
         val average = averageKbps(sizeBytes, durationMs)
         val bitrateKbps = headerKbps.takeIf { it > 0 } ?: average
-        val lossless = extension in LosslessExtensions
-        val quality = when {
-            lossless -> if (bitDepth >= 24 && sampleRate >= 96_000) AudioQuality.HR else AudioQuality.SQ
-            bitrateKbps >= 256 -> AudioQuality.HQ
-            else -> null
-        }
         fun tag(vararg keys: String): String? =
             keys.firstNotNullOfOrNull { tags[it]?.takeIf(String::isNotBlank) }
         return AudioProbeInfo(
             bitDepth = bitDepth,
             bitrateKbps = bitrateKbps,
-            quality = quality,
+            quality = tier(lossless, bitDepth, sampleRate, bitrateKbps),
             albumArtist = tag("ALBUMARTIST", "ALBUM ARTIST"),
             released = tag("DATE", "YEAR", "TDRC", "TYER", "TORY"),
             lyricist = tag("LYRICIST", "TEXT", "TXT"),
             composer = tag("COMPOSER", "TCOM", "TCM"),
             genre = tag("GENRE", "TCON", "TCO"),
+            sampleRate = sampleRate,
+            lossless = lossless,
         )
     }
 

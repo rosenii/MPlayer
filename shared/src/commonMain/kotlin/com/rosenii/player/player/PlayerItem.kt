@@ -54,4 +54,10 @@ data class PlayerItem(
     val cacheKey: String? = null,
     /** MIME type override for addresses that do not tell the engine what they are (HLS without `.m3u8`). */
     val mimeType: String? = null,
+    /** Further tags for the song info sheet; the engine fills them once it has read the file. */
+    val albumArtist: String? = null,
+    val releaseDate: String? = null,
+    val lyricist: String? = null,
+    val composer: String? = null,
+    val genre: String? = null,
 )

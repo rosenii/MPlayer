@@ -1,7 +1,10 @@
 package com.rosenii.player.ui
 
+import com.rosenii.player.library.AudioDetails
+import com.rosenii.player.library.toAudioFacts
+import com.rosenii.player.player.SongTags
+import com.rosenii.player.player.songTags
 import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
-import com.rosenii.player.player.MusicPlayMode
 import com.rosenii.player.player.AndroidPlayback
 import com.rosenii.player.player.PlayStatus
 import com.rosenii.player.player.PlayerController
@@ -134,6 +137,8 @@ import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.rosenii.player.R
 import com.rosenii.player.network.CastDevice
 import com.rosenii.player.network.DlnaCast
+import com.rosenii.player.player.CastSong
+import com.rosenii.player.player.playFromQueue
 import com.rosenii.player.player.DanmakuItem
 import com.rosenii.player.player.DanmakuLoader
 import com.rosenii.player.player.DanmakuRegistry
@@ -443,10 +448,13 @@ private fun PlayerContent(
 
     // Changes when the engine learns more about the audio stream, so the quality badge is judged again.
     var audioStream by remember { mutableStateOf<com.rosenii.player.player.PlayerTrack?>(null) }
+    // The queue item being played, for the tags the song info shows.
+    var currentItem by remember { mutableStateOf<com.rosenii.player.player.PlayerItem?>(null) }
 
     fun sync() {
         // The music page reads the shared controller directly; the Media3 Player is only its session view.
         val track = controller.currentTrack
+        currentItem = track
         isPlaying = controller.status == PlayStatus.Playing
         isBuffering = controller.status == PlayStatus.Loading || controller.buffering
         playbackEnded = controller.status == PlayStatus.Ended
@@ -616,7 +624,7 @@ private fun PlayerContent(
     // The music screen shares nothing with the video gestures: drop any state they left behind.
     LaunchedEffect(musicMode) {
         if (musicMode) {
-            gestureState.reset { controller?.setSpeed(it) ?: player.setPlaybackSpeed(it) }
+            gestureState.reset { controller.setSpeed(it) }
             controlsVisible = true
         }
     }
@@ -897,26 +905,7 @@ private fun PlayerContent(
         value = if (!musicMode || uri == null || tracksStale) {
             null
         } else {
-            val group = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
-            val index = group?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) } }
-            val facts = if (group != null && index != null) {
-                val f = group.getTrackFormat(index)
-                AudioFacts(
-                    mime = f.sampleMimeType.orEmpty(),
-                    sampleRate = f.sampleRate.coerceAtLeast(0),
-                    channels = f.channelCount.coerceAtLeast(0),
-                    bitrate = maxOf(f.averageBitrate, f.bitrate, 0),
-                    bitDepth = when (f.pcmEncoding) {
-                        C.ENCODING_PCM_8BIT -> 8
-                        C.ENCODING_PCM_16BIT -> 16
-                        C.ENCODING_PCM_24BIT -> 24
-                        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32
-                        else -> 0
-                    },
-                )
-            } else {
-                null
-            }
+            val facts = audioStream?.toAudioFacts()
             AudioQualityStore.details(musicQualityContext, uri, duration.coerceAtLeast(0L), facts).quality
         }
     }
@@ -1022,7 +1011,7 @@ private fun PlayerContent(
                 if (now - lastLiveSeek >= LIVE_SEEK_INTERVAL_MS) {
                     lastLiveSeek = now
                     val targetMs = (fraction * duration).toLong()
-                    controller?.seekToMs(targetMs) ?: player.seekTo(targetMs)
+                    controller.seekToMs(targetMs)
                 }
             }
             val second = (fraction * duration / 1000).toLong()
@@ -1038,10 +1027,10 @@ private fun PlayerContent(
         if (m3.dragSeek == DragSeek.LiveScrubbing) setScrubbingMode(false)
         dragFraction?.let { f ->
             val targetMs = (f * duration).toLong()
-            if (controller?.currentTrack?.isVideo != true) controller?.seekToMs(targetMs) ?: player.seekTo(targetMs)
+            if (controller.currentTrack?.isVideo != true) controller.seekToMs(targetMs)
             else player.seekTo(targetMs)
         }
-        position = controller?.takeIf { it.currentTrack?.isVideo != true }?.positionMs ?: player.currentPosition
+        position = controller.takeIf { it.currentTrack?.isVideo != true }?.positionMs ?: player.currentPosition
         dragFraction = null
     }
 
@@ -1059,7 +1048,7 @@ private fun PlayerContent(
     }
     val speedEntries = remember(speed) {
         choiceEntries(PlayerSpeedChoices.map(::playerSpeedLabel), PlayerSpeedChoices.indexOf(speed)) { index ->
-            controller?.setSpeed(PlayerSpeedChoices[index]) ?: player.setPlaybackSpeed(PlayerSpeedChoices[index])
+            controller.setSpeed(PlayerSpeedChoices[index])
             gestureState.forgetSpeedToggle()
             showSpeedMenu = false
         }
@@ -1341,26 +1330,12 @@ private fun PlayerContent(
     fun applyPlayMode(mode: PlayMode) {
         touch()
         playMode = mode
-        val c = controller
-        if (c != null) {
-            c.playMode = when (mode) {
-                PlayMode.Shuffle -> QueueMode.Shuffle
-                PlayMode.RepeatOne -> QueueMode.RepeatOne
-                PlayMode.Sequential -> QueueMode.RepeatAll
-            }
-            c.savePlayMode(SharedPreferencesStore(context), music = true)
-        } else {
-            player.shuffleModeEnabled = mode == PlayMode.Shuffle
-            player.repeatMode = if (mode == PlayMode.RepeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
-            PlaybackModes.writeMusic(
-                SharedPreferencesStore(context),
-                when (mode) {
-                    PlayMode.Shuffle -> MusicPlayMode.Shuffle
-                    PlayMode.RepeatOne -> MusicPlayMode.RepeatOne
-                    PlayMode.Sequential -> MusicPlayMode.Sequential
-                },
-            )
+        controller.playMode = when (mode) {
+            PlayMode.Shuffle -> QueueMode.Shuffle
+            PlayMode.RepeatOne -> QueueMode.RepeatOne
+            PlayMode.Sequential -> QueueMode.RepeatAll
         }
+        controller.savePlayMode(SharedPreferencesStore(context), music = true)
     }
     var showModeMenu by remember { mutableStateOf(false) }
     val modeAnchor = rememberGlassPopupAnchor()
@@ -1385,7 +1360,8 @@ private fun PlayerContent(
     }
 
     // ---- 音乐流转: hand the song to a DLNA renderer on the LAN --------------------------------
-    val castDevice = MusicCast.device
+    val musicCast = remember(context) { MusicCast.session(context) }
+    val castDevice = musicCast.device
     val castScope = rememberCoroutineScope()
     val castUri by rememberUpdatedState(mediaUri)
     val castTitle by rememberUpdatedState(musicTitle)
@@ -1439,8 +1415,8 @@ private fun PlayerContent(
             return
         }
         castScope.launch {
-            if (MusicCast.push(context, target, uri, castTitle)) {
-                controller?.pause() ?: player.pause()
+            if (musicCast.push(target, CastSong(uri.toString(), castTitle))) {
+                controller.pause()
                 Toast.makeText(context, context.getString(R.string.cast_started, target.name), Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(context, R.string.cast_failed, Toast.LENGTH_LONG).show()
@@ -1455,74 +1431,21 @@ private fun PlayerContent(
     }
 
     fun stopMusicCast() {
-        castScope.launch {
-            val resumeAt = position
-            MusicCast.stop()
-            val c = controller
-            if (c != null) {
-                c.seekToMs(resumeAt)
-                c.play()
-            } else {
-                player.seekTo(resumeAt)
-                player.play()
-            }
-        }
+        castScope.launch { musicCast.handBack(controller) }
     }
 
+    fun castSong() = castUri?.let { CastSong(it.toString(), castTitle) }
+
     // While casting: follow the renderer (state, position) and move on to the next song when it finishes.
-    LaunchedEffect(castDevice) {
-        val target = castDevice ?: return@LaunchedEffect
-        var wasPlaying = false
-        while (true) {
-            delay(1000)
-            val status = DlnaCast.status(target) ?: continue
-            when (status.state) {
-                "PLAYING" -> {
-                    wasPlaying = true
-                    MusicCast.playing = true
-                }
-                "PAUSED_PLAYBACK" -> MusicCast.playing = false
-                "STOPPED", "NO_MEDIA_PRESENT" -> if (wasPlaying && !MusicCast.justPushed) {
-                    wasPlaying = false
-                    MusicCast.playing = false
-                    val uri = castUri
-                    val c = controller
-                    when {
-                        c != null && c.playMode == QueueMode.RepeatOne && uri != null ->
-                            MusicCast.push(context, target, uri, castTitle)
-                        // A one-song queue "loops" to itself: the address does not change, so send it again.
-                        c != null && c.queue.size == 1 && c.playMode == QueueMode.RepeatAll && uri != null ->
-                            MusicCast.push(context, target, uri, castTitle)
-                        c != null && c.currentIndex < c.queue.lastIndex -> c.next()
-                        c != null -> position = 0L
-                        player.repeatMode == Player.REPEAT_MODE_ONE && uri != null ->
-                            MusicCast.push(context, target, uri, castTitle)
-                        player.mediaItemCount == 1 && player.repeatMode == Player.REPEAT_MODE_ALL && uri != null ->
-                            MusicCast.push(context, target, uri, castTitle)
-                        player.hasNextMediaItem() -> player.seekToNext()
-                        else -> position = 0L
-                    }
-                }
-            }
-            if ((status.state == "PLAYING" || status.state == "PAUSED_PLAYBACK") && dragFraction == null) {
-                position = status.positionMs
-            }
-        }
-    }
+    LaunchedEffect(castDevice) { musicCast.follow(controller, ::castSong) }
 
     // A different song while casting (next / previous / queue tap): send it to the renderer, keep this phone silent.
     LaunchedEffect(mediaUri, castDevice) {
-        val target = castDevice ?: return@LaunchedEffect
         val uri = mediaUri ?: return@LaunchedEffect
-        if (MusicCast.lastUri == uri.toString()) return@LaunchedEffect
-        controller?.pause() ?: player.pause()
-        if (!DlnaCast.canCast(uri.toString())) {
-            // E.g. a network-share song the renderer cannot reach: bring playback back to the phone.
+        if (castDevice == null) return@LaunchedEffect
+        // A song the renderer cannot reach (e.g. on a network share) fails here and plays on the phone instead.
+        if (!musicCast.songChanged(controller, CastSong(uri.toString(), musicTitle))) {
             Toast.makeText(context, R.string.music_cast_unsupported, Toast.LENGTH_LONG).show()
-            MusicCast.stop()
-            controller?.play() ?: player.play()
-        } else if (!MusicCast.push(context, target, uri, castTitle)) {
-            Toast.makeText(context, R.string.cast_failed, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1758,10 +1681,10 @@ private fun PlayerContent(
                     lyrics = lyricsState,
                     lyricsOffsetMs = lyricsOffsetMs,
                     effects = musicEffects,
-                    isPlaying = if (castDevice != null) MusicCast.playing else isPlaying,
+                    isPlaying = if (castDevice != null) musicCast.playing else isPlaying,
                     loading = castDevice == null && isBuffering && !playbackFailed,
                     castDeviceName = castDevice?.name,
-                    positionMs = position,
+                    positionMs = if (castDevice != null) musicCast.positionMs else position,
                     durationMs = duration,
                     knownDuration = knownDuration,
                     dragFraction = dragFraction,
@@ -1773,28 +1696,28 @@ private fun PlayerContent(
                         if (target != null && fraction != null && knownDuration) {
                             val ms = (fraction * duration).toLong()
                             position = ms
-                            castScope.launch { DlnaCast.seek(target, ms) }
+                            castScope.launch { musicCast.seek(ms) }
                         }
                     },
                     onSeekTo = { targetMs ->
                         touch()
                         if (knownDuration) {
                             val ms = targetMs.coerceIn(0L, duration)
-                            if (controller != null) controller.seekToMs(ms) else player.seekTo(ms)
+                            controller.seekToMs(ms)
                         }
                         val target = castDevice
                         if (target != null && knownDuration) {
                             val ms = targetMs.coerceIn(0L, duration)
                             position = ms
-                            castScope.launch { DlnaCast.seek(target, ms) }
+                            castScope.launch { musicCast.seek(ms) }
                         } else {
-                            position = controller?.positionMs ?: player.currentPosition
+                            position = controller.positionMs
                         }
                     },
                     onTogglePlay = {
                         if (castDevice != null) {
                             touch()
-                            castScope.launch { MusicCast.toggle(context, castUri, castTitle) }
+                            castScope.launch { musicCast.toggle(castSong()) }
                         } else {
                             toggleVideo()
                         }
@@ -1802,12 +1725,12 @@ private fun PlayerContent(
                     hasNext = hasNext,
                     onPrevious = {
                         touch()
-                        if (controller != null) controller.previous() else player.seekToPrevious()
-                        position = controller?.positionMs ?: player.currentPosition
+                        controller.previous()
+                        position = controller.positionMs
                     },
                     onNext = {
                         touch()
-                        if (controller != null) controller.next() else player.seekToNext()
+                        controller.next()
                     },
                     volume = volume,
                     onVolumeChange = {
@@ -1824,29 +1747,10 @@ private fun PlayerContent(
                     onQueueItemClick = { index ->
                         touch()
                         // The song that is already playing just carries on: no jump back to its start.
-                        val c = controller
-                        if (c != null) {
-                            if (index != c.currentIndex) c.playIndex(index)
-                            if (c.status != PlayStatus.Playing) c.play()
-                        } else {
-                            if (index != player.currentMediaItemIndex) player.seekTo(index, 0L)
-                            if (!player.isPlaying) player.play()
-                        }
+                        controller.playFromQueue(index)
                     },
-                    onQueueMove = { from, to ->
-                        val c = controller
-                        if (c != null) c.moveTrack(from, to) else player.moveMediaItem(from, to)
-                    },
-                    onQueueRemove = { indices ->
-                        val c = controller
-                        if (c != null) {
-                            c.removeTracks(indices.toSet())
-                        } else {
-                            indices.sortedDescending().forEach {
-                                if (it in 0 until player.mediaItemCount) player.removeMediaItem(it)
-                            }
-                        }
-                    },
+                    onQueueMove = { from, to -> controller.moveTrack(from, to) },
+                    onQueueRemove = { indices -> controller.removeTracks(indices.toSet()) },
                     isFavorite = isFavoriteNow,
                     downloadStatus = if (searchSong != null && mediaUri != null) {
                         when (SongDownloader.statusOf(LazySong.streamOf(mediaUri).toString())) {
@@ -2038,7 +1942,8 @@ private fun PlayerContent(
                     },
                 )
                 MusicMoreDialogs(
-                    player = player,
+                    track = currentItem,
+                    audioStream = audioStream,
                     backdrop = backdrop,
                     title = musicTitle,
                     info = trackInfo,
@@ -2225,7 +2130,8 @@ private fun Context.findActivity(): Activity? {
 /** The two dialogs behind the music "more" menu: song info and the lyrics offset. */
 @Composable
 private fun MusicMoreDialogs(
-    player: Player,
+    track: com.rosenii.player.player.PlayerItem?,
+    audioStream: com.rosenii.player.player.PlayerTrack?,
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
     title: String,
     info: TrackInfo?,
@@ -2245,55 +2151,31 @@ private fun MusicMoreDialogs(
     offsetMs: Long,
     onOffsetChange: (Long) -> Unit,
 ) {
-    // Everything beyond title / duration / source is shown only when the file's tags (or the player's own
-    // parsed metadata, which also covers streams) actually carry it.
+    // Everything beyond title / duration / source is shown only when the file's tags (or the engine's parsed
+    // metadata, which also covers streams and is kept on the queue item) actually carry it.
     if (showInfo) {
-        val meta = player.mediaMetadata
-        fun clean(v: CharSequence?) = v?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-        fun ymd(y: Int?, m: Int?, d: Int?): String? = y?.takeIf { it > 0 }?.let { year ->
-            buildString {
-                append(year)
-                if (m != null && m in 1..12) {
-                    append('-').append("%02d".format(m))
-                    if (d != null && d in 1..31) append('-').append("%02d".format(d))
-                }
-            }
-        }
-        val artist = info?.artist ?: clean(meta.artist)
-        val album = info?.album ?: clean(meta.albumTitle) ?: songAlbum
-        val albumArtist = (info?.albumArtist ?: clean(meta.albumArtist))?.takeIf { it != artist }
-        val released = formatReleaseDate(info?.date)
-            ?: ymd(meta.releaseYear, meta.releaseMonth, meta.releaseDay)
-            ?: ymd(meta.recordingYear, meta.recordingMonth, meta.recordingDay)
-        val lyricist = info?.lyricist ?: clean(meta.writer)
-        val composer = info?.composer ?: clean(meta.composer)
-        val genre = info?.genre ?: clean(meta.genre)
+        val fileTags = SongTags(
+            artist = info?.artist,
+            album = info?.album,
+            albumArtist = info?.albumArtist,
+            releaseDate = info?.date,
+            lyricist = info?.lyricist,
+            composer = info?.composer,
+            genre = info?.genre,
+        )
+        val tags = fileTags.orElse(track?.songTags ?: SongTags())
+        val artist = tags.artist
+        val album = tags.album ?: songAlbum
+        val albumArtist = tags.albumArtist?.takeIf { it != artist }
+        val released = formatReleaseDate(tags.releaseDate)
+        val lyricist = tags.lyricist
+        val composer = tags.composer
+        val genre = tags.genre
         // Size, bit depth, quality and bitrate: the player's own audio track format first (it also covers streams),
         // the local file's header and size for whatever it does not say.
         val infoContext = LocalContext.current
-        val playerFacts = remember(mediaUri) {
-            val group = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
-            val index = group?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) } }
-            if (group != null && index != null) {
-                val f = group.getTrackFormat(index)
-                AudioFacts(
-                    mime = f.sampleMimeType.orEmpty(),
-                    sampleRate = f.sampleRate.coerceAtLeast(0),
-                    channels = f.channelCount.coerceAtLeast(0),
-                    bitrate = maxOf(f.averageBitrate, f.bitrate, 0),
-                    bitDepth = when (f.pcmEncoding) {
-                        C.ENCODING_PCM_8BIT -> 8
-                        C.ENCODING_PCM_16BIT -> 16
-                        C.ENCODING_PCM_24BIT -> 24
-                        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32
-                        else -> 0
-                    },
-                )
-            } else {
-                null
-            }
-        }
-        val audioDetails by produceState<AudioDetails?>(null, mediaUri, duration) {
+        val playerFacts = remember(mediaUri, audioStream) { audioStream?.toAudioFacts() }
+        val audioDetails by produceState<AudioDetails?>(null, mediaUri, duration, playerFacts) {
             value = mediaUri?.let { AudioQualityStore.details(infoContext, it, duration, playerFacts) }
         }
         PlayerInfoSheet(

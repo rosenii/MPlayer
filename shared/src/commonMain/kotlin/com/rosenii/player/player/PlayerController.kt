@@ -777,13 +777,10 @@ class PlayerController(
         onChange?.invoke()
     }
 
-    /** Fills the current item's missing artist / album from tags read after it was queued. */
-    fun updateCurrentTags(artist: String?, album: String?) {
+    /** Fills the current item's missing tags from ones read after it was queued. */
+    fun updateCurrentTags(tags: SongTags) {
         val track = currentTrack ?: return
-        val updated = track.copy(
-            artist = track.artist?.takeIf { it.isNotBlank() } ?: artist,
-            album = track.album?.takeIf { it.isNotBlank() } ?: album,
-        )
+        val updated = track.withSongTags(track.songTags.orElse(tags))
         if (updated == track) return
         queue = queue.toMutableList().apply { set(currentIndex, updated) }
         if (loadedTrack?.id == updated.id) loadedTrack = updated
@@ -1134,6 +1131,12 @@ class PlayerController(
         override fun onTracks(tracks: List<PlayerTrack>) {
             this@PlayerController.tracks = tracks
             onChange?.invoke()
+        }
+
+        override fun onSongTags(tags: SongTags) {
+            // Not while another song is being resolved: the tags would be those of the one before.
+            if (resolving || loadedTrack?.id != currentTrack?.id) return
+            updateCurrentTags(tags)
         }
 
         override fun onInterruption(began: Boolean, shouldResume: Boolean) {

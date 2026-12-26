@@ -1,5 +1,10 @@
 package com.rosenii.player
 
+import com.rosenii.player.library.AudioFileProbe
+import com.rosenii.player.library.toAudioFacts
+import com.rosenii.player.player.SongTags
+import com.rosenii.player.player.songTags
+import com.rosenii.player.ui.formatReleaseDate
 import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
 import com.rosenii.player.player.SkipRules
 import com.rosenii.player.player.PlaybackModes
@@ -52,7 +57,9 @@ import androidx.compose.runtime.produceState
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
 import com.rosenii.player.player.QueueMode
+import com.rosenii.player.player.CastSong
 import com.rosenii.player.player.PlayStatus
+import com.rosenii.player.player.playFromQueue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -615,12 +622,7 @@ fun IosPlayerScreen(
                             if (!state.proUnlocked) {
                                 state.toast = IosToast(proLocked)
                             } else if (IosMusicCast.device != null) {
-                                castScope.launch {
-                                    val resumeAt = IosMusicCast.positionMs
-                                    IosMusicCast.stop()
-                                    if (resumeAt > 0L) playback.seekToMs(resumeAt)
-                                    playback.play()
-                                }
+                                castScope.launch { IosMusicCast.handBack(playback) }
                             } else {
                                 showMusicCast = true
                             }
@@ -984,6 +986,24 @@ fun IosPlayerScreen(
         } else {
             null
         }
+        // The engine's own audio track format (it also covers streams) joined with the local file's header.
+        val audioStream = playback.tracks.firstOrNull { !it.isSubtitle && it.selected }
+        val details = AudioFileProbe.details(
+            file = audioProbe,
+            player = audioStream?.toAudioFacts(),
+            fileName = local?.fileName ?: track.url.substringBefore('?').substringAfterLast('/'),
+            sizeBytes = local?.sizeBytes ?: 0L,
+            durationMs = if (playback.durationMs > 0L) playback.durationMs else track.durationMs,
+        )
+        // No verdict before anything is known about the audio (a stream still opening, a file still being read).
+        val judged = audioProbe != null || audioStream != null
+        val tags = SongTags(
+            albumArtist = audioProbe?.albumArtist,
+            releaseDate = audioProbe?.released,
+            lyricist = audioProbe?.lyricist,
+            composer = audioProbe?.composer,
+            genre = audioProbe?.genre,
+        ).orElse(track.songTags)
         PlayerInfoSheet(
             show = showInfo,
             onDismiss = { showInfo = false },
@@ -995,11 +1015,11 @@ fun IosPlayerScreen(
                 onArtistOpen = infoArtistOpen,
                 album = track.album ?: stringResource(Res.string.ios_no_metadata),
                 onAlbumOpen = infoAlbumOpen,
-                albumArtist = audioProbe?.albumArtist,
-                released = audioProbe?.released,
-                lyricist = audioProbe?.lyricist,
-                composer = audioProbe?.composer,
-                genre = audioProbe?.genre,
+                albumArtist = tags.albumArtist?.takeIf { it != track.artist },
+                released = formatReleaseDate(tags.releaseDate),
+                lyricist = tags.lyricist,
+                composer = tags.composer,
+                genre = tags.genre,
                 duration = formatDuration(if (playback.durationMs > 0L) playback.durationMs else track.durationMs),
                 source = if (local != null) {
                     local.folderPath.ifEmpty { local.folderName }
@@ -1007,10 +1027,10 @@ fun IosPlayerScreen(
                     stringResource(Res.string.ios_stream_title)
                 },
                 size = local?.let { formatFileSize(it.sizeBytes) },
-                bitDepth = audioProbe?.bitDepth ?: 0,
-                quality = audioProbe?.quality?.label,
-                qualityColor = audioProbe?.quality?.color ?: Color.Unspecified,
-                bitrateKbps = audioProbe?.bitrateKbps ?: 0,
+                bitDepth = details.bitDepth,
+                quality = details.quality?.label?.takeIf { judged },
+                qualityColor = details.quality?.color ?: Color.Unspecified,
+                bitrateKbps = details.bitrateKbps,
                 fileName = local?.fileName,
             ),
         )
@@ -1823,46 +1843,16 @@ private fun IosMusicPlayerContent(
     val castDevice = IosMusicCast.device
     val castScope = rememberCoroutineScope()
     val castUnsupported = stringResource(Res.string.music_cast_unsupported)
+    // The song as it stands now: the follower below outlives the track it was started with.
+    fun castSong() = playback.currentTrack?.let { CastSong(playback.loadedAddress ?: it.url, it.title, it) }
     // A different song while casting goes to the renderer; the phone stays paused.
     LaunchedEffect(castDevice, track.id, playback.loadedAddress) {
-        val target = castDevice ?: return@LaunchedEffect
-        val address = playback.loadedAddress ?: track.url
-        if (IosMusicCast.lastAddress == address) return@LaunchedEffect
-        val wasPlaying = playback.status == PlayStatus.Playing || IosMusicCast.playing
-        if (wasPlaying) playback.pause()
-        if (!IosMusicCast.push(target, track, address)) {
-            state.toast = IosToast(castUnsupported)
-            IosMusicCast.stop()
-            if (wasPlaying) playback.play()
-        }
+        if (castDevice == null) return@LaunchedEffect
+        val song = CastSong(playback.loadedAddress ?: track.url, track.title, track)
+        if (!IosMusicCast.songChanged(playback, song)) state.toast = IosToast(castUnsupported)
     }
     // Follow the renderer's state and position, and move on to the next song when one finishes.
-    LaunchedEffect(castDevice) {
-        val target = castDevice ?: return@LaunchedEffect
-        var wasPlaying = false
-        while (true) {
-            delay(1000)
-            val transport = IosMusicCast.poll() ?: continue
-            if (transport == "PLAYING") wasPlaying = true
-            if ((transport == "STOPPED" || transport == "NO_MEDIA_PRESENT") && wasPlaying && !IosMusicCast.justPushed) {
-                wasPlaying = false
-                val address = playback.loadedAddress ?: track.url
-                when {
-                    playback.playMode == QueueMode.RepeatOne -> {
-                        wasPlaying = IosMusicCast.push(target, track, address)
-                    }
-                    playback.queue.size == 1 && playback.playMode == QueueMode.RepeatAll -> {
-                        wasPlaying = IosMusicCast.push(target, track, address)
-                    }
-                    playback.currentIndex < playback.queue.lastIndex -> playback.next()
-                    else -> {
-                        playback.pause()
-                        playback.seekToMs(0L)
-                    }
-                }
-            }
-        }
-    }
+    LaunchedEffect(castDevice) { IosMusicCast.follow(playback, ::castSong) }
     Box(modifier = Modifier.fillMaxSize()) {
     MusicPlayerScreen(
         title = track.title,
@@ -1889,7 +1879,7 @@ private fun IosMusicPlayerContent(
         onSeekTo = { if (castDevice != null) castScope.launch { IosMusicCast.seek(it) } else playback.seekToMs(it) },
         onTogglePlay = {
             if (castDevice != null) {
-                castScope.launch { IosMusicCast.toggle(track, playback.loadedAddress ?: track.url) }
+                castScope.launch { IosMusicCast.toggle(castSong()) }
             } else {
                 playback.toggle()
             }
@@ -1905,7 +1895,7 @@ private fun IosMusicPlayerContent(
         onQueueClick = onQueueClick,
         queue = queueEntries,
         queueIndex = playback.currentIndex.coerceAtLeast(0),
-        onQueueItemClick = playback::playIndex,
+        onQueueItemClick = playback::playFromQueue,
         onQueueMove = playback::moveTrack,
         onQueueRemove = { indices -> playback.removeTracks(indices.toSet()) },
         isFavorite = isFavorite,

@@ -9,6 +9,9 @@ import com.rosenii.player.network.CastDevice
 import com.rosenii.player.network.CastRules
 import com.rosenii.player.network.DlnaClient
 import com.rosenii.player.network.DlnaHttp
+import com.rosenii.player.player.CastSong
+import com.rosenii.player.player.MusicCastSession
+import com.rosenii.player.player.MusicRenderer
 import com.rosenii.player.player.PlayStatus
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
@@ -111,80 +114,26 @@ private suspend fun cast(device: CastDevice, track: PlayerItem, address: String,
 }
 
 /**
- * 音乐流转: the song playing on the phone is handed to a DLNA renderer. While [device] is set the phone stays paused
- * and the music screen shows / controls the renderer (play, pause, seek, next). The video sheet's [IosCastSheet] stays
- * the way to pick a device; this object keeps the state after the pick.
+ * iOS's side of the shared [MusicCastSession]. The video sheet's [IosCastSheet] stays the way to pick a device; the
+ * session keeps the state after the pick.
  */
-internal object IosMusicCast {
-    var device by mutableStateOf<CastDevice?>(null)
-        private set
-
-    /** Whether the renderer reports PLAYING. */
-    var playing by mutableStateOf(false)
-        private set
-
-    var lastAddress: String? = null
-        private set
-
-    var positionMs by mutableStateOf(0L)
-        private set
-
-    var durationMs by mutableStateOf(0L)
-        private set
-
-    private var lastPushAt = 0L
-
-    /** True shortly after a push: renderers briefly report STOPPED while switching songs. */
-    val justPushed: Boolean get() = nowMs() - lastPushAt < 5_000L
-
-    suspend fun push(target: CastDevice, track: PlayerItem, address: String): Boolean {
-        lastPushAt = nowMs()
-        val result = cast(target, track, address, audio = true)
-        lastPushAt = nowMs()
-        if (result != CastResult.Started) return false
-        device = target
-        playing = true
-        lastAddress = address
-        positionMs = 0L
-        durationMs = 0L
-        return true
-    }
-
-    suspend fun toggle(track: PlayerItem, address: String?) {
-        val target = device ?: return
-        if (playing) {
-            if (dlna.pause(target)) playing = false
-        } else if (dlna.resume(target)) {
-            playing = true
-        } else if (address != null) {
-            push(target, track, address)
+internal val IosMusicCast = MusicCastSession(
+    object : MusicRenderer {
+        override suspend fun send(target: CastDevice, song: CastSong): Boolean {
+            val track = song.item ?: return false
+            return cast(target, track, song.address, audio = true) == CastResult.Started
         }
-    }
 
-    suspend fun seek(position: Long) {
-        val target = device ?: return
-        if (dlna.seek(target, position)) positionMs = position
-    }
-
-    suspend fun stop() {
-        val target = device ?: return
-        device = null
-        playing = false
-        lastAddress = null
-        dlna.stop(target)
-        IosCastSession.end()
-    }
-
-    /** Reads the renderer's transport state and position; null when it does not answer. */
-    suspend fun poll(): String? {
-        val target = device ?: return null
-        val status = dlna.status(target) ?: return null
-        positionMs = status.positionMs
-        if (status.durationMs > 0L) durationMs = status.durationMs
-        playing = status.state == "PLAYING"
-        return status.state
-    }
-}
+        override suspend fun pause(target: CastDevice) = dlna.pause(target)
+        override suspend fun resume(target: CastDevice) = dlna.resume(target)
+        override suspend fun seek(target: CastDevice, positionMs: Long) = dlna.seek(target, positionMs)
+        override suspend fun status(target: CastDevice) = dlna.status(target)
+        override suspend fun stop(target: CastDevice) {
+            dlna.stop(target)
+            IosCastSession.end()
+        }
+    },
+)
 
 @Composable
 internal fun IosMusicCastSheet(
@@ -205,7 +154,7 @@ internal fun IosMusicCastSheet(
         discover = ::discoverDevices,
         onPick = { device ->
             val address = state.playback.loadedAddress ?: track.url
-            if (IosMusicCast.push(device, track, address)) {
+            if (IosMusicCast.push(device, CastSong(address, track.title, track))) {
                 state.playback.pause()
                 state.toast = IosToast(started.replace("\u0001", device.name))
                 onDismiss()

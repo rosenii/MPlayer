@@ -14,6 +14,16 @@ data class PlayerTrack(
     val channels: Int = 0,
     val bitrate: Int = 0,
     val bitDepth: Int = 0,
+    /** The stream's MIME type where the engine reports one (Media3); mpv only names the codec. */
+    val sampleMime: String? = null,
 ) {
     val isSubtitle: Boolean get() = kind == TrackKind.Subtitle
+
+    val mimeType: String? get() = sampleMime ?: when {
+        codec == null -> null
+        codec == "mp3" -> "audio/mpeg"
+        codec == "aac" -> "audio/mp4a-latm"
+        codec.startsWith("pcm_") -> "audio/raw"
+        else -> "audio/$codec"
+    }
 }
