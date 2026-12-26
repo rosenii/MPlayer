@@ -9,7 +9,7 @@ import com.rosenii.player.player.PlayStatus
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.QueueMode
 import com.rosenii.player.player.playFromQueue
-import com.rosenii.player.store.KeyValueStore
+import com.rosenii.player.KeyValueStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
