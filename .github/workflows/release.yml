@@ -8,11 +8,16 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0). Leave empty to only build artifacts."
+        description: "Release tag (e.g. v0.1.0). Leave empty to only build artifacts. "
         required: false
         type: string
       prerelease:
         description: "Mark as pre-release"
+        required: false
+        type: boolean
+        default: false
+      mpv_only:
+        description: "Only build the experimental arm64 mpv APK (never published)"
         required: false
         type: boolean
         default: false
@@ -50,6 +55,7 @@ jobs:
 
   android:
     needs: miuix
+    if: ${{ !inputs.mpv_only }}
     env:
       MIUIX_REF: ${{ needs.miuix.outputs.sha }}
       MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
@@ -197,8 +203,122 @@ jobs:
           archive: false
           if-no-files-found: error
 
+  android-mpv:
+    needs: miuix
+    if: ${{ inputs.mpv_only }}
+    env:
+      MIUIX_REF: ${{ needs.miuix.outputs.sha }}
+      MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
+    name: Android mpv APK (arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate shared source layout
+        run: python3 scripts/check-shared.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Cache Miuix publications
+        id: miuix-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/top/yukonga
+          # Cache per published Miuix version, not per upstream commit: main moves often while the version string
+          # stays the same, and invalidating ~/.m2 on every commit rebuilt nine Miuix modules for each run.
+          key: miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'scripts/check-miuix-ios.py', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            miuix-split-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.MIUIX_VERSION }}-
+
+      - name: Publish Miuix for Android
+        if: steps.miuix-cache.outputs.cache-hit != 'true'
+        run: bash scripts/publish-miuix-main.sh "$RUNNER_TEMP/miuix-src"
+
+      - name: Cache Media3 FFmpeg decoder
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/androidx/media3/media3-decoder-ffmpeg
+          key: media3-ffmpeg-${{ hashFiles('scripts/publish-media3-ffmpeg.sh', 'gradle/libs.versions.toml') }}
+
+      - name: Build Media3 FFmpeg audio decoder
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null || true
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          chmod +x scripts/publish-media3-ffmpeg.sh
+          scripts/publish-media3-ffmpeg.sh "$RUNNER_TEMP/media3-src"
+
+      - name: Check signing availability
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            if [ -n "$TAG" ]; then
+              echo "::error::A release tag requires signing secrets"; exit 1
+            fi
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Android without release credentials
+        if: steps.signing.outputs.ready == 'false'
+        run: bash gradlew :app:assembleDebug -Pmpv --no-daemon
+
+      - name: Build signed release APKs (R8 enabled)
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease -Pmpv --no-daemon
+
+      - name: Collect mpv APK
+        id: apk
+        env:
+          SIGNED: ${{ steps.signing.outputs.ready }}
+        run: |
+          set -euo pipefail
+          VER=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          test -n "$VER"
+          variant=release
+          name="MPlayer-v${VER}-mpv-arm64-v8a"
+          if [[ "$SIGNED" != true ]]; then variant=debug; name="${name}-debug"; fi
+          files=(app/build/outputs/apk/"$variant"/*-arm64-v8a-*.apk)
+          [[ ${#files[@]} == 1 && -s "${files[0]}" ]] || { echo '::error::Expected one arm64 APK'; exit 1; }
+          unzip -l "${files[0]}" | grep -q 'lib/arm64-v8a/libmpv.so' || { echo '::error::libmpv.so missing'; exit 1; }
+          mkdir -p dist
+          cp "${files[0]}" "dist/${name}.apk"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Check Compose startup assets
+        run: python3 scripts/check-android-assets.py dist/*.apk
+
+      - name: Upload mpv APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/${{ steps.apk.outputs.name }}.apk
+          archive: false
+          if-no-files-found: error
+
   ios:
     needs: miuix
+    if: ${{ !inputs.mpv_only }}
     env:
       MIUIX_REF: ${{ needs.miuix.outputs.sha }}
       MIUIX_VERSION: ${{ needs.miuix.outputs.version }}
@@ -394,3 +514,4 @@ jobs:
           body_path: release-notes.md
           fail_on_unmatched_files: true
           files: dist/*
+          

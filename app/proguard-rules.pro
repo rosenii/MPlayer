@@ -50,3 +50,6 @@
 # QuickJS (MusicFree plugins): the native library calls back into these classes by name.
 -keep class com.whl.quickjs.** { *; }
 -dontwarn com.whl.quickjs.**
+
+# libmpv calls back into these from native code (-Pmpv build).
+-keep class dev.jdtech.mpv.** { *; }

@@ -65,6 +65,7 @@ import com.rosenii.player.player.PREF_CHANNEL_MODE
 import com.rosenii.player.player.PREF_SKIP_INTRO_OUTRO
 import com.rosenii.player.player.PlayStatus
 import com.rosenii.player.player.PlaybackModes
+import com.rosenii.player.player.VideoBackend
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.VideoPlayMode
 import com.rosenii.player.network.VideoDownloader
@@ -166,7 +167,7 @@ fun AndroidVideoPlayerScreen(
         androidx.compose.ui.res.stringResource(R.string.player_decoder_software),
     )
     val showSurface = hasVideo && !audioOnly
-    val solidButtons = renderMode != RenderMode.Texture && showSurface
+    val solidButtons = (renderMode != RenderMode.Texture || VideoBackend.mpvActive) && showSurface
     // As on the original Android video page: a SurfaceView is not part of the recorded layer, so draw a solid grey
     // underlay for the glass (menus, dialogs, buttons) instead of letting it sample the page behind the video.
     SideEffect { solidBackdrop = solidButtons }
@@ -382,18 +383,23 @@ fun AndroidVideoPlayerScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showSurface) {
-                        PlayerSurface(
-                            player = player,
-                            modifier = Modifier
-                                .videoFrame(aspect, videoRatio)
-                                .graphicsLayer {
-                                    scaleX = gestureState.zoom
-                                    scaleY = gestureState.zoom
-                                    translationX = gestureState.panX
-                                    translationY = gestureState.panY
-                                },
-                            surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
-                        )
+                        val frame = Modifier
+                            .videoFrame(aspect, videoRatio)
+                            .graphicsLayer {
+                                scaleX = gestureState.zoom
+                                scaleY = gestureState.zoom
+                                translationX = gestureState.panX
+                                translationY = gestureState.panY
+                            }
+                        if (VideoBackend.mpvActive) {
+                            VideoBackend.Surface(frame)
+                        } else {
+                            PlayerSurface(
+                                player = player,
+                                modifier = frame,
+                                surfaceType = if (renderMode == RenderMode.Texture) SURFACE_TYPE_TEXTURE_VIEW else SURFACE_TYPE_SURFACE_VIEW,
+                            )
+                        }
                     } else if (audioOnly) {
                         AudioScene()
                     } else {

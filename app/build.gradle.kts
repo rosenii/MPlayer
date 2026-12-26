@@ -3,6 +3,9 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+// -Pmpv: experimental arm64-only build that plays video with libmpv.
+val mpv = providers.gradleProperty("mpv").isPresent
+
 android {
     namespace = "com.rosenii.player"
     // Miuix main and androidx.compose 1.13 require compiling against Android API 37.2.
@@ -14,7 +17,7 @@ android {
 
     defaultConfig {
         applicationId = "com.rosenii.player"
-        minSdk = 24
+        minSdk = if (mpv) 26 else 24
         targetSdk = 37
         versionCode = 1413
         versionName = "1.4.1"
@@ -60,6 +63,12 @@ android {
     // folders as Android resources, so the code that has not been moved to :shared yet keeps using R.string.
     sourceSets.getByName("main").res.srcDir("../shared/src/commonMain/composeResources")
 
+    sourceSets.getByName("main").kotlin.srcDir(if (mpv) "src/mpv/kotlin" else "src/nompv/kotlin")
+    if (mpv) {
+        sourceSets.getByName("main").assets.srcDir("src/mpv/assets")
+        packaging.jniLibs.pickFirsts += "**/libc++_shared.so"
+    }
+
     // Signing values come from environment variables (set by the GitHub workflow from secrets).
     val keystorePath: String? = System.getenv("KEYSTORE_PATH")
     signingConfigs {
@@ -79,8 +88,8 @@ android {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86_64")
-            isUniversalApk = true
+            if (mpv) include("arm64-v8a") else include("armeabi-v7a", "arm64-v8a", "x86_64")
+            isUniversalApk = !mpv
         }
     }
 
@@ -138,5 +147,6 @@ dependencies {
     implementation(libs.quickjs)
     // The toast guard of 订阅源净化 has to replace Toast.sService, which apps targeting API 29+ may not touch by reflection.
     implementation(libs.hiddenapibypass)
+    if (mpv) implementation("dev.jdtech.mpv:libmpv:1.0.0")
     testImplementation("junit:junit:4.13.2")
 }

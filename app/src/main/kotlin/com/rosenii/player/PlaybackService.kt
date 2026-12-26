@@ -64,6 +64,7 @@ import com.rosenii.player.player.FocusLoss
 import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.DecoderMode
 import com.rosenii.player.player.Media3PlayerEngine
+import com.rosenii.player.player.VideoBackend
 import com.rosenii.player.player.Media3Settings
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.androidPlaybackItem
@@ -265,7 +266,10 @@ class PlaybackService : MediaSessionService() {
             onDecoderMode = { choice -> setVideoDecoder(choice) },
         )
         this.engine = engine
-        val controller = PlayerController(engine, AndroidPlayerSystem())
+        var current: PlayerController? = null
+        val routed = VideoBackend.wrap(this, engine) { current?.currentTrack?.isVideo == true }
+        val controller = PlayerController(routed, AndroidPlayerSystem())
+        current = controller
         controller.setFadeEnabled(output.fade)
         controller.setChannelMode(audioTweak.channelMode)
         controller.setAudioDelay(audioTweak.delayMs)
