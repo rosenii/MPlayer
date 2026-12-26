@@ -6,7 +6,7 @@ plugins {
 // -Pmpv: arm64-only build that plays video with libmpv; released next to the default Media3 build.
 val mpv = providers.gradleProperty("mpv").isPresent
 // Built with audio filters by scripts/publish-libmpv.sh and taken from mavenLocal (see settings.gradle.kts).
-val libmpvVersion = "1.0.0-mplayer.1"
+val libmpvVersion = "latest.release"
 
 android {
     namespace = "com.rosenii.player"

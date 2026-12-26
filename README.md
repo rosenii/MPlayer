@@ -233,7 +233,7 @@ MPlayer 是一款面向 Android 的本地 / 网络媒体播放器。它想解决
 **编译报找不到 `top.yukonga.miuix.kmp:*` 或 `media3-decoder-ffmpeg`？**
 没有先执行 `scripts/publish-miuix-main.sh` 与 `scripts/publish-media3-ffmpeg.sh`。`settings.gradle.kts` 对这两组依赖只查 `mavenLocal`。
 
-**`-Pmpv` 构建报找不到 `dev.jdtech.mpv:libmpv:1.0.0-mplayer.1`？**
+**`-Pmpv` 构建报找不到 `dev.jdtech.mpv:libmpv`？**
 先在 Linux（或 WSL）上运行一次 `scripts/publish-libmpv.sh`，依赖见脚本开头。默认的 Media3 版不需要这一步。
 
 **找不到 `compileSdk 37.2` / 构建提示 SDK 版本不匹配？**

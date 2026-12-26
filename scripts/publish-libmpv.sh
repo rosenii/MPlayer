@@ -1,19 +1,27 @@
 #!/usr/bin/env bash
-# Builds libmpv-android with the audio filters the app's effects need and publishes it to ~/.m2 (mavenLocal) as
+# Builds the latest release of libmpv-android with the audio filters the app's effects need and publishes it to ~/.m2 (mavenLocal) as
 # dev.jdtech.mpv:libmpv:<LIBMPV_VERSION>, arm64-v8a only (the only ABI of the -Pmpv build). The Maven Central
 # artifact is built with --disable-filters, so equalizer, reverb and compressor cannot work with it.
 #
 # Usage: scripts/publish-libmpv.sh [work-dir]      (default ./libmpv-android-src; Linux, run once before -Pmpv)
 #   ANDROID_HOME must point to an Android SDK with cmdline-tools; NDK, CMake etc. are installed by upstream's script.
-#   Needs: git wget unzip autoconf pkg-config libtool ninja nasm gperf python3-jinja2 meson, JDK 21.
+#   LIBMPV_REF=vX.Y.Z builds that release tag instead of the latest one.
+#   Needs: curl git wget unzip autoconf pkg-config libtool ninja nasm gperf python3-jinja2 meson, JDK 21.
 set -euo pipefail
 
 DIR="${1:-libmpv-android-src}"
 REPO=https://github.com/jarnedemeulemeester/libmpv-android.git
-REF=v1.0.0
-COMMIT=fcf6745703dc1265bca88f12fee8fc355ddf251e
-# Must match `libmpvVersion` in app/build.gradle.kts and settings.gradle.kts; raise it when this script changes the build.
-LIBMPV_VERSION=1.0.0-mplayer.1
+REF="${LIBMPV_REF:-}"
+if [ -z "$REF" ]; then
+  # /releases/latest redirects to /releases/tag/<tag>; unlike the REST API it has no anonymous rate limit.
+  url=$(curl -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "${REPO%.git}/releases/latest")
+  REF="${url##*/}"
+fi
+[[ "$REF" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || { echo "Unexpected libmpv-android release tag: '$REF'" >&2; exit 1; }
+UPSTREAM_VERSION="${REF#v}"
+# app/build.gradle.kts takes the newest version found in mavenLocal.
+LIBMPV_VERSION="$UPSTREAM_VERSION-mplayer.1"
+echo "Building libmpv-android $REF as $LIBMPV_VERSION"
 # aresample / aformat / anull: FFmpeg inserts them to convert sample formats between the decoder and the effects.
 FILTERS=(aresample aformat anull volume equalizer aecho acompressor)
 
@@ -24,7 +32,7 @@ fi
 [ -d "$DIR/.git" ] || git clone "$REPO" "$DIR"
 DIR="$(cd "$DIR" && pwd)"
 git -C "$DIR" fetch --depth 1 origin "refs/tags/$REF"
-git -C "$DIR" checkout --force "$COMMIT"
+git -C "$DIR" checkout --force FETCH_HEAD
 
 FFMPEG_SH="$DIR/buildscripts/scripts/ffmpeg.sh"
 GRADLE="$DIR/libmpv/build.gradle.kts"
@@ -34,7 +42,7 @@ sed -i "s|^\(\s*\)--disable-{muxers,encoders,devices,filters} \\\\|&\n\1--enable
 grep -q -- "--enable-filter=$list" "$FFMPEG_SH" || { echo "Could not patch $FFMPEG_SH" >&2; exit 1; }
 # Own version, no signing (mavenLocal only), and no JNI build for the ABIs that are not compiled below.
 sed -i \
-  -e "s|version = \"1.0.0\"|version = \"$LIBMPV_VERSION\"|" \
+  -e "s|version = \"$UPSTREAM_VERSION\"|version = \"$LIBMPV_VERSION\"|" \
   -e '/signAllPublications()/d' \
   -e 's|^\(\s*\)minSdk = 26|&\n\1ndk { abiFilters += "arm64-v8a" }|' \
   "$GRADLE"

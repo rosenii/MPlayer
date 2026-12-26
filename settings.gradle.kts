@@ -33,7 +33,7 @@ dependencyResolutionManagement {
         // libmpv with audio filters, only for -Pmpv: built by scripts/publish-libmpv.sh.
         exclusiveContent {
             forRepository { mavenLocal() }
-            filter { includeVersion("dev.jdtech.mpv", "libmpv", "1.0.0-mplayer.1") }
+            filter { includeModule("dev.jdtech.mpv", "libmpv") }
         }
         google()
         mavenCentral()

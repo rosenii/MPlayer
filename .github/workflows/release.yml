@@ -251,12 +251,18 @@ jobs:
           chmod +x scripts/publish-media3-ffmpeg.sh
           scripts/publish-media3-ffmpeg.sh "$RUNNER_TEMP/media3-src"
 
+      - name: Resolve latest libmpv-android release
+        run: |
+          set -euo pipefail
+          url=$(curl -fsSL --retry 3 -o /dev/null -w '%{url_effective}' https://github.com/jarnedemeulemeester/libmpv-android/releases/latest)
+          echo "LIBMPV_REF=${url##*/}" >> "$GITHUB_ENV"
+
       - name: Cache libmpv
         id: libmpv-cache
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/dev/jdtech/mpv
-          key: libmpv-${{ runner.os }}-${{ hashFiles('scripts/publish-libmpv.sh') }}
+          key: libmpv-${{ runner.os }}-${{ env.LIBMPV_REF }}-${{ hashFiles('scripts/publish-libmpv.sh') }}
 
       - name: Build libmpv with audio filters
         if: steps.libmpv-cache.outputs.cache-hit != 'true'
