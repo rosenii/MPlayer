@@ -221,6 +221,11 @@ class MpvEngineCore(
         applyAspect()
     }
 
+    /** Starts mpv ahead of the first file, so that opening it does not pay for the initialisation. */
+    fun prepare() {
+        start()
+    }
+
     /** Raw properties from platform UI; starts mpv if needed. */
     fun setProperties(properties: Map<String, String>) {
         if (start()) properties.forEach { (name, value) -> set(name, value) }

@@ -1,12 +1,12 @@
 package com.rosenii.player.player
 
 import android.content.Context
+import android.graphics.SurfaceTexture
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,23 +42,42 @@ object VideoBackend {
         val threaded = ThreadedMpvEngine(backend.core, isVideo)
         backend.expectsVideo = { threaded.video }
         engine = threaded
-        // Loading the native libraries is the slow part of the first file; do it off the main thread.
-        thread(name = "mpv-preload") { runCatching { Class.forName("dev.jdtech.mpv.MPVLib") } }
+        // Loading the libraries and initialising mpv happen now, on its thread, not when the first file is opened.
+        threaded.prepare()
         return RoutingEngine(app, base, threaded, isVideo, musicNeedsMedia3)
     }
 
     @Composable
     fun Surface(modifier: Modifier) {
+        // A TextureView, not a SurfaceView: the app decides when its texture dies, so nothing has to wait for
+        // mpv on the main thread, and the picture follows the page transition.
         AndroidView(
             modifier = modifier,
             factory = { context ->
-                SurfaceView(context).apply {
-                    holder.addCallback(object : SurfaceHolder.Callback {
-                        override fun surfaceCreated(holder: SurfaceHolder) = MpvCore.attach(holder.surface)
-                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
+                TextureView(context).apply {
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        private var surface: android.view.Surface? = null
+
+                        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                            surface = android.view.Surface(texture).also(MpvCore::attach)
                             MpvCore.resize(width, height)
-                        override fun surfaceDestroyed(holder: SurfaceHolder) = MpvCore.detach()
-                    })
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) =
+                            MpvCore.resize(width, height)
+
+                        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                            val old = surface ?: return true
+                            surface = null
+                            MpvCore.detach(old) {
+                                old.release()
+                                texture.release()
+                            }
+                            return false // released above, once mpv is done with it
+                        }
+
+                        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+                    }
                 }
             },
         )
@@ -95,6 +114,11 @@ private class ThreadedMpvEngine(
     override fun stop() {
         core.invalidate()
         onMpv { stop() }
+    }
+
+    // A failure here is reported by the first load, which tries again.
+    fun prepare() {
+        onMpv { runCatching { prepare() } }
     }
 
     fun setSubtitleLift(fraction: Float) = onMpv { setSubtitleLift(fraction) }

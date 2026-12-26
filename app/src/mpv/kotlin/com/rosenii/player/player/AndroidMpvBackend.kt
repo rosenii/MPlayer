@@ -21,8 +21,6 @@ import dev.jdtech.mpv.MPVLib.MpvEvent
 import dev.jdtech.mpv.MPVLib.MpvFormat as NativeFormat
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 // Same as PlaybackService's: many VOD / CDN hosts refuse a player's own User-Agent.
 private const val USER_AGENT =
@@ -63,7 +61,7 @@ internal object MpvCore {
     val hasSurface: Boolean get() = surface != null
     var onSurface: (() -> Unit)? = null
 
-    // The three surface callbacks come from the main thread.
+    // The surface callbacks come from the main thread.
     fun attach(value: Surface) {
         thread.post { if (value.isValid) bind(value) }
     }
@@ -72,17 +70,16 @@ internal object MpvCore {
         thread.post { lib?.setPropertyString("android-surface-size", "${width}x$height") }
     }
 
-    /** Waits, because mpv has to let go of the surface before Android destroys it. */
-    fun detach() {
-        val done = CountDownLatch(1)
+    /** Returns at once; [released] runs after mpv has let go of [value]. */
+    fun detach(value: Surface, released: () -> Unit) {
         thread.post {
-            unbind()
-            done.countDown()
+            if (surface === value) unbind() // a newer surface may already have replaced it
+            released()
         }
-        done.await(2, TimeUnit.SECONDS)
     }
 
     private fun bind(value: Surface) {
+        if (surface != null && surface !== value) unbind()
         surface = value
         val mpv = lib ?: return
         mpv.attachSurface(value)

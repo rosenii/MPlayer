@@ -385,12 +385,7 @@ fun MusicPlayerScreen(
             onDragEnd = {
                 val offset = panY.value
                 when {
-                    // Back in place first, then close: the page shrinks into its source as one piece, instead of
-                    // the transition's opaque container flashing into the gap left above a dragged page.
-                    offset > panThreshold -> scope.launch {
-                        panY.animateTo(0f, tween(140))
-                        onClose()
-                    }
+                    offset > panThreshold -> onClose()
                     offset < -panThreshold && !queueMode && !lyricsMode -> {
                         scope.launch { panY.animateTo(0f) }
                         onQueueClick()
