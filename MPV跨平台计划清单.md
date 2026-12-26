@@ -31,6 +31,9 @@
 - [ ] mpv 版：通知栏标题和封面随歌曲切换
 - [ ] 默认版和 mpv 版：音质角标、歌曲信息（M2 重点：MP3 大封面不误标 HQ、AAC / ALAC 的 m4a、APE / DSD、在线歌曲）
 - [ ] iOS：歌曲信息里的音质、码率，在线歌曲和本地歌曲各看一次
+- [ ] 两端：歌词（同名 .lrc、内嵌、插件）、封面与背景取色、歌词偏移切歌归零、获取封面和歌词（自动 / 菜单）
+- [ ] iOS：只有 .srt / .vtt 的本地歌曲能显示歌词
+- [ ] iOS：发现页浮动条显示当前歌词行，切歌和暂停时正常
 - [ ] 两端：队列点击 / 拖动排序 / 删除、播放模式切换
 - [ ] 两端：投放中切歌、单曲循环、队列放完、停止投放后续播
 
@@ -60,9 +63,12 @@
   - 判定和文件头解析并到 commonMain 的 `AudioFileProbe`，安卓角标缓存升到 v5
   - `PlayerItem` 增加专辑艺人、发行日期、作词、作曲、流派；两个引擎经 `onSongTags` 填写（`SongTags.kt`）
   - 歌曲信息不再读 `player.mediaMetadata`（原阶段 3 第一项剩余部分）
-- [ ] M3 歌词与封面
-  - 合并安卓 `MusicTrackInfo.kt` / 歌词读取与 `IosLyrics.kt`，复用已共享的 `SongMetaFetcher`
-  - 歌词偏移状态移到 commonMain
+- [x] M3 歌词与封面（代码已写；待 CI 与两端真机验证）
+  - commonMain：歌词会话缓存 `rememberSongLyrics`、偏移状态 `rememberLyricsOffset`、封面取色 `trackInfoOf`
+  - “获取封面和歌词”并到 `SongMetaRequests` + `rememberSongMetaFetch`（自动查找、菜单、提示）
+  - iOS 的封面和歌词加载移到 `IosSongArt.kt`，删除 `IosArtworkColors.kt`
+  - iOS 发现页浮动条接入歌词，与播放页共用 `rememberIosLyrics`
+  - 读文件、插件调用、磁盘缓存仍在各平台
 - [ ] M4 收藏与下载
   - 统一“当前歌曲能否收藏 / 下载、当前状态”的判断
   - 下载器定义接口，安卓 `SongDownloader`、iOS `IosSongDownloader` 实现

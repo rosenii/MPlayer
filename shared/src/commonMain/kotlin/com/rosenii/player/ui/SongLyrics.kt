@@ -1,11 +1,17 @@
 package com.rosenii.player.ui
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 /**
  * The order lyrics are looked up in, the same on every platform: each source is asked only when the ones
  * before it had nothing usable.
  */
 suspend fun firstLyrics(vararg sources: suspend () -> String?): LyricsState.Ready? {
-    for (source in sources) source()?.let(::parseLyrics)?.let { return it }
+    for (source in sources) {
+        val text = source() ?: continue
+        withContext(Dispatchers.Default) { parseLyrics(text) }?.let { return it }
+    }
     return null
 }
 

@@ -15,7 +15,6 @@ import com.rosenii.player.player.PREF_CHANNEL_MODE
 import androidx.compose.foundation.layout.width
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.icon.symbol.ScreenCasting
-import com.rosenii.player.ui.MAX_LYRICS_FILE_BYTES
 import com.rosenii.player.ui.LocalVideoDownloads
 import com.rosenii.player.network.VideoDownloadState
 import com.rosenii.player.ui.ControlButton
@@ -51,9 +50,6 @@ import com.rosenii.player.ui.rememberVideoGestureState
 import com.rosenii.player.ui.videoGestures
 import com.rosenii.player.ui.LiveBadgeRow
 import com.rosenii.player.ui.PlayerSeekButtonSize
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import androidx.compose.runtime.produceState
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
 import com.rosenii.player.player.QueueMode
@@ -108,8 +104,6 @@ import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.AudioProbeInfo
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.MediaStorage
-import com.rosenii.player.network.SongMetaKeys
-import com.rosenii.player.network.SongMetaReason
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.AppGlass
@@ -145,13 +139,13 @@ import com.rosenii.player.ui.sleepTimerItem
 import com.rosenii.player.ui.videoMoreEntries
 import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.icon.symbol.Timer
-import com.rosenii.player.ui.LyricLine
 import com.rosenii.player.ui.LyricsState
+import com.rosenii.player.ui.TrackInfo
+import com.rosenii.player.ui.rememberLyricsOffset
+import com.rosenii.player.ui.rememberSongMetaFetch
 import com.rosenii.player.ui.MusicPlayerScreen
 import com.rosenii.player.ui.MusicCommentsSheet
 import com.rosenii.player.ui.PlayMode
-import com.rosenii.player.ui.decodeArtwork
-import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.readBytes
@@ -162,10 +156,6 @@ import com.rosenii.player.ui.SharedVideoPlayerScene
 import com.rosenii.player.ui.PlayerPageController
 import com.rosenii.player.ui.SharedVideoPlayerPage
 import com.rosenii.player.ui.videoShareUrl
-import com.rosenii.player.ui.TimedText
-import com.rosenii.player.ui.parseLyrics
-import com.rosenii.player.ui.firstLyrics
-import com.rosenii.player.ui.TimedTextLine
 import com.rosenii.player.ui.effect.BgEffectBackground
 import com.rosenii.player.ui.formatDuration
 import org.jetbrains.compose.resources.getString
@@ -271,7 +261,7 @@ fun IosPlayerScreen(
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var scrubbing by remember(track?.id) { mutableStateOf<Float?>(null) }
     var showSpeed by remember { mutableStateOf(false) }
-    var lyricsOffsetMs by remember(track?.id) { mutableStateOf(0L) }
+    var lyricsOffsetMs by rememberLyricsOffset(track?.id)
     val backdrop = rememberLayerBackdrop()
     val speedAnchor = rememberGlassPopupAnchor()
     val modeAnchor = rememberGlassPopupAnchor()
@@ -307,9 +297,7 @@ fun IosPlayerScreen(
         return
     }
 
-    val local = remember(track.localFileName, state.library, state.privateMedia) {
-        track.localFileName?.let { name -> (state.library + state.privateMedia).firstOrNull { it.fileName == name } }
-    }
+    val local = rememberIosLocalEntry(state, track)
     val artwork = remember(local?.uri, local?.sizeBytes) {
         local?.uri?.let { MediaStorage.artwork(it) }
     }
@@ -320,115 +308,29 @@ fun IosPlayerScreen(
         val file = local
         audioProbe = if (file != null) probeIosAudio(file) else null
     }
-    val timedLines = remember(local?.lyricsPath, local?.sizeBytes) {
-        local?.lyricsPath?.let { path ->
-            MediaStorage.readText(path)?.let { raw -> TimedText.parse(raw) }
-        } ?: emptyList()
-    }
-    // Same order and parser as Android: the .lrc next to the file, then the lyrics in its tags.
-    // .srt / .vtt sidecars are subtitles and stay with TimedText.
-    val songLyrics by produceState<LyricsState.Ready?>(null, local?.uri, local?.lyricsPath, local?.sizeBytes) {
-        value = null
-        val file = local ?: return@produceState
-        value = withContext(Dispatchers.Default) {
-            firstLyrics(
-                { file.lyricsPath?.takeIf { it.endsWith(".lrc", ignoreCase = true) }?.let { MediaStorage.readText(it, MAX_LYRICS_FILE_BYTES) } },
-                { readIosEmbeddedLyrics(file.uri) },
-            )
-        }
-    }
-
     val musicLayout = !track.isVideo || state.audioOnly
     // Lyrics / cover fetched for a local song or a VOD site's song (shared with Android); plugin songs keep their
     // own metaKey and pluginLyric.
-    val metaKey = track.metaKey ?: track.localPath?.let { SongMetaKeys.local(track.url) }
-    val metaVersion = state.songMetaVersion
+    val metaKey = track.songMetaKey
 
-    var onlineLyrics by remember(track.id) { mutableStateOf<LyricsState?>(null) }
-    LaunchedEffect(track.id, metaKey, metaVersion) {
-        val key = metaKey
-        val load = track.pluginLyric
-        if (key == null && load == null) return@LaunchedEffect
-        onlineLyrics = LyricsState.Loading
-        val cached = key?.let { withContext(Dispatchers.Default) { iosSongMeta.readLyrics(it) } }
-        val text = cached ?: load?.invoke()
-        val parsed = text?.let { parseLyrics(it) }
-        onlineLyrics = parsed ?: LyricsState.None
-        // Only text that could be shown is kept, so a bad answer is asked for again.
-        if (cached == null && key != null && text != null && parsed != null) {
-            withContext(Dispatchers.Default) { iosSongMeta.writeLyrics(key, text) }
-        }
-    }
+    val art = rememberIosTrackArt(state, track, metaKey.takeIf { musicLayout }, artwork.takeIf { musicLayout })
+    val lyrics = rememberIosLyrics(state, track, enabled = musicLayout)
 
-    val metaRunningText = stringResource(Res.string.music_fetch_meta_running)
-    val metaHaveText = stringResource(Res.string.music_fetch_meta_have)
-    val metaScope = rememberCoroutineScope()
     val castScope = rememberCoroutineScope()
-    var metaFetching by remember(track.id) { mutableStateOf(false) }
-    var metaAsked by remember(track.id) { mutableStateOf(false) }
-    val startMetaFetch: (Boolean) -> Unit = startFetch@{ auto ->
-        val key = metaKey ?: return@startFetch
-        if (metaFetching) {
-            if (!auto) state.toast = IosToast(metaRunningText)
-            return@startFetch
-        }
-        val needLyricsNow = track.pluginLyric == null && songLyrics == null && timedLines.isEmpty() && iosSongMeta.readLyrics(key) == null
-        val needCoverNow = artwork == null && track.artworkUrl == null && iosSongMeta.readCover(key) == null
-        if (!needLyricsNow && !needCoverNow) {
-            if (!auto) state.toast = IosToast(metaHaveText)
-            return@startFetch
-        }
-        metaFetching = true
-        metaAsked = !auto
-        metaScope.launch {
-            val outcome = try {
-                state.songMetaFetcher.fetch(
-                    key = key,
-                    title = local?.title ?: track.title,
-                    artist = local?.artist ?: track.artist,
-                    durationMs = local?.durationMs ?: track.durationMs,
-                    needLyrics = needLyricsNow,
-                    needCover = needCoverNow,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            } finally {
-                metaFetching = false
-            }
-            if (outcome != null && outcome.reason != SongMetaReason.NoSource) {
-                state.songMetaFetcher.markTried(key)
-            }
-            if (metaAsked) {
-                metaAsked = false
-                val message = if (outcome == null) {
-                    getString(Res.string.music_fetch_meta_none)
-                } else {
-                    val matched = outcome.matched.orEmpty()
-                    when (outcome.reason) {
-                        SongMetaReason.NotFound -> getString(Res.string.music_fetch_meta_none)
-                        SongMetaReason.NoSource -> getString(Res.string.music_fetch_meta_no_source)
-                        SongMetaReason.Ok -> when {
-                            outcome.lyrics && outcome.cover -> getString(Res.string.music_fetch_meta_done_both, matched)
-                            outcome.lyrics -> getString(Res.string.music_fetch_meta_done_lyrics, matched)
-                            else -> getString(Res.string.music_fetch_meta_done_cover, matched)
-                        }
-                    }
-                }
-                state.toast = IosToast(message)
-            }
-        }
-    }
-
-    LaunchedEffect(track.id, metaKey, metaVersion, musicLayout, state.misc.autoFetchSongMeta, songLyrics, artwork) {
-        val key = metaKey
-        if (!musicLayout || key == null || !state.misc.autoFetchSongMeta || metaFetching) return@LaunchedEffect
-        // Skipping through songs cancels this before anything is searched.
-        delay(1500)
-        if (metaFetching) return@LaunchedEffect
-        if (state.songMetaFetcher.shouldAutoTry(key)) startMetaFetch(true)
-    }
+    val fetchMeta = rememberSongMetaFetch(
+        key = metaKey.takeIf { musicLayout },
+        title = local?.title ?: track.title,
+        artist = local?.artist ?: track.artist,
+        durationMs = local?.durationMs ?: track.durationMs,
+        lyrics = lyrics,
+        coverLoading = art.loading,
+        hasCover = art.info.artwork != null,
+        autoEnabled = { state.misc.autoFetchSongMeta },
+        shouldAutoTry = state.songMetaFetcher::shouldAutoTry,
+        markTried = state.songMetaFetcher::markTried,
+        fetch = { state.songMetaFetcher.fetch(it.key, it.title, it.artist, it.durationMs, it.needLyrics, it.needCover) },
+        toast = { message, _ -> state.toast = IosToast(message) },
+    )
 
     DisposableEffect(track.id, state.playbackSettings.keepScreenOn, state.audioOnly, IosCastSession.relaying) {
         // A renderer fetching from this phone needs it awake: a locked phone suspends the app.
@@ -466,12 +368,10 @@ fun IosPlayerScreen(
         IosMusicPlayerContent(
             state = state,
             track = track,
-            metaKey = metaKey,
             onArtistClick = artistClick,
             artistSourceRoute = artistRoute,
-            artwork = artwork,
-            timedLines = timedLines,
-            songLyrics = songLyrics,
+            info = art.info,
+            lyrics = lyrics,
             scrubbing = scrubbing,
             onScrubbing = { scrubbing = it },
             onBack = onBack,
@@ -481,7 +381,6 @@ fun IosPlayerScreen(
             onSleep = { showSleep = !showSleep },
             onMode = { showMode = !showMode },
             remainingSleep = playback.sleepRemainingMinutes,
-            onlineLyrics = onlineLyrics,
             lyricsOffsetMs = lyricsOffsetMs,
             onSpeed = { showSpeed = !showSpeed },
             speedAnchor = speedAnchor,
@@ -611,7 +510,7 @@ fun IosPlayerScreen(
                 labels,
                 MusicMoreMenu(
                     info = MenuLink { showMore = false; showInfo = true },
-                    fetchMeta = if (metaKey != null) MenuLink { showMore = false; startMetaFetch(false) } else null,
+                    fetchMeta = if (metaKey != null) MenuLink { showMore = false; fetchMeta() } else null,
                     addToPlaylist = addToPlaylist,
                     cast = DropdownItem(
                         text = stringResource(Res.string.music_cast),
@@ -1729,12 +1628,10 @@ private fun PlayMode.toIosPlayMode(): QueueMode = when (this) {
 private fun IosMusicPlayerContent(
     state: IosAppState,
     track: PlayerItem,
-    metaKey: String?,
     onArtistClick: (() -> Unit)? = null,
     artistSourceRoute: Route? = null,
-    artwork: platform.Foundation.NSData?,
-    timedLines: List<TimedTextLine>,
-    songLyrics: LyricsState.Ready?,
+    info: TrackInfo,
+    lyrics: LyricsState,
     scrubbing: Float?,
     onScrubbing: (Float?) -> Unit,
     onBack: () -> Unit,
@@ -1744,7 +1641,6 @@ private fun IosMusicPlayerContent(
     onSleep: () -> Unit,
     onMode: () -> Unit,
     remainingSleep: Int,
-    onlineLyrics: LyricsState?,
     lyricsOffsetMs: Long,
     onSpeed: () -> Unit,
     speedAnchor: GlassPopupAnchor,
@@ -1757,46 +1653,6 @@ private fun IosMusicPlayerContent(
     val playback = state.playback
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val duration = if (playback.durationMs > 0L) playback.durationMs else track.durationMs
-    val localCover: ImageBitmap? = remember(track.id, artwork) {
-        artwork?.let { runCatching { decodeArtwork(it.toByteArray()) }.getOrNull() }
-    }
-    var remoteCover by remember(track.id) { mutableStateOf<ImageBitmap?>(null) }
-    val metaVersion = state.songMetaVersion
-    LaunchedEffect(track.id, metaKey, metaVersion) {
-        val key = metaKey
-        val cached = key?.let {
-            withContext(Dispatchers.Default) {
-                iosSongMeta.readCover(it)?.let { bytes -> runCatching { decodeArtwork(bytes) }.getOrNull() }
-            }
-        }
-        if (cached != null) {
-            remoteCover = cached
-            return@LaunchedEffect
-        }
-        val url = track.artworkUrl ?: return@LaunchedEffect
-        remoteCover = runCatching {
-            val bytes = state.network.fetchData(url)?.toByteArray() ?: return@runCatching null
-            decodeArtwork(bytes)?.also {
-                if (key != null) withContext(Dispatchers.Default) { iosSongMeta.writeCover(key, bytes) }
-            }
-        }.getOrNull()
-    }
-    val bitmap = localCover ?: remoteCover
-    val info = remember(track.id, bitmap, track.artist, track.album) {
-        iosTrackInfo(track.artist, track.album, bitmap)
-    }
-    val lyrics = remember(songLyrics, onlineLyrics, timedLines, playback.status) {
-        when {
-            songLyrics != null -> songLyrics
-            onlineLyrics != null -> onlineLyrics
-            timedLines.isNotEmpty() -> LyricsState.Ready(
-                lines = timedLines.map { LyricLine(it.startMs, it.text, it.endMs) },
-                synced = timedLines.any { it.startMs > 0L },
-            )
-            playback.status == PlayStatus.Loading -> LyricsState.Loading
-            else -> LyricsState.None
-        }
-    }
     val queueEntries = remember(playback.queue) { state.queueRows(playback.queue) }
     val localFile = track.localFileName
     val favoriteSong = track.favoriteItem ?: localFile?.let {

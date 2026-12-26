@@ -3,14 +3,8 @@ package com.rosenii.player.ui
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
-import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.rosenii.player.network.FetchedSongMeta
 import com.rosenii.player.network.NetSongMeta
@@ -26,10 +20,8 @@ import java.nio.charset.Charset
 // Lyrics are read from a sibling .lrc file first and from the audio tags second. Everything here is
 // deliberately forgiving: a damaged tag must never cost the user the player, it just shows "no lyrics".
 
-private val LyricsCache = LruCache<String, LyricsState.Ready>(12)
-
 /**
- * Loads the lyrics for [uri] off the main thread and remembers them for the session.
+ * Loads the lyrics for [uri] off the main thread (remembered for the session, see [rememberSongLyrics]).
  * Returns [LyricsState.None] for streams and for files without usable lyrics. A song streamed from a music
  * source ([remote], see [SearchSongs]) has no local file: its lyrics come from its plugin instead, and are
  * keyed by the song (not the stream address, which changes with the sound quality).
@@ -41,35 +33,13 @@ internal fun rememberLyrics(uri: Uri?, remote: SearchSongInfo? = null): LyricsSt
     // Changes when "Get cover & lyrics" stored something: the lyrics are looked up again.
     val fetched = FetchedSongMeta.version
     val key = songKey?.let { "$it#$fetched" }
-    var state by remember(key) {
-        mutableStateOf<LyricsState>(
-            if (key == null) LyricsState.None else (LyricsCache.get(key) ?: LyricsState.Loading),
-        )
-    }
-    LaunchedEffect(key) {
-        if (uri == null || key == null) {
-            state = LyricsState.None
-            return@LaunchedEffect
-        }
-        val cached = LyricsCache.get(key)
-        if (cached != null) {
-            state = cached
-            return@LaunchedEffect
-        }
-        state = LyricsState.Loading
-        val loaded = if (remote != null) {
+    return rememberSongLyrics(key.takeIf { uri != null }) {
+        if (remote != null) {
             NetSongMeta.lyricsText(context, remote)?.let { text -> withContext(Dispatchers.Default) { parseLyrics(text) } }
         } else {
-            withContext(Dispatchers.IO) { loadLyrics(context, uri) }
-        }
-        if (loaded != null) {
-            LyricsCache.put(key, loaded)
-            state = loaded
-        } else {
-            state = LyricsState.None
+            uri?.let { withContext(Dispatchers.IO) { loadLyrics(context, it) } }
         }
     }
-    return state
 }
 
 private suspend fun loadLyrics(context: Context, uri: Uri): LyricsState.Ready? = firstLyrics(

@@ -1316,8 +1316,7 @@ private fun PlayerContent(
     var showPlaylistPick by remember { mutableStateOf(false) }
     var showOffsetDialog by remember { mutableStateOf(false) }
     // Positive: lyrics show later lines earlier. Per track, so it starts at 0 for every song.
-    var lyricsOffsetMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(mediaUri) { lyricsOffsetMs = 0L }
+    var lyricsOffsetMs by rememberLyricsOffset(mediaUri)
     val sleepRemainingMs = controller?.sleepRemainingMs ?: 0L
     val sleepMinutes = controller?.sleepTimerMinutes ?: 0
     val sleepMinuteLabels = SleepTimerMinutes.map { stringResource(R.string.music_sleep_minutes, it) }
@@ -1477,69 +1476,22 @@ private fun PlayerContent(
         }
     }
     val canAddToPlaylist = onAddToPlaylist != null && playlistSong != null
-    val fetchMetaScope = rememberCoroutineScope()
-    // Songs being searched right now, and those of them the user asked for from the menu (they get the toasts).
-    val fetchingMeta = remember { mutableSetOf<String>() }
-    val askedMeta = remember { mutableSetOf<String>() }
-    val metaKey: String? = mediaUri?.let { remoteSong?.let(FetchedSongMeta::keyOf) ?: FetchedSongMeta.keyOfLocal(it) }
-    val startFetch: (Boolean) -> Unit = startFetch@{ auto ->
-        val key = metaKey ?: return@startFetch
-        if (key in fetchingMeta) {
-            // Already searching by itself: from now on report to the user, who asked for it.
-            if (!auto) {
-                askedMeta += key
-                Toast.makeText(context, R.string.music_fetch_meta_running, Toast.LENGTH_SHORT).show()
-            }
-            return@startFetch
-        }
-        val needLyrics = lyricsState !is LyricsState.Ready
-        val needCover = trackInfo?.artwork == null
-        if (!needLyrics && !needCover) {
-            if (!auto) Toast.makeText(context, R.string.music_fetch_meta_have, Toast.LENGTH_SHORT).show()
-            return@startFetch
-        }
-        val songTitle = remoteSong?.title?.takeIf { it.isNotBlank() } ?: musicTitle
-        val songArtist = remoteSong?.artist ?: trackInfo?.artist
-        val songLength = remoteSong?.durationMs?.takeIf { it > 0L } ?: duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
-        fetchingMeta += key
-        if (!auto) {
-            askedMeta += key
-            Toast.makeText(context, R.string.music_fetch_meta_running, Toast.LENGTH_SHORT).show()
-        }
-        fetchMetaScope.launch {
-            val outcome = try {
-                FetchedSongMeta.fetch(context, key, songTitle, songArtist, songLength, needLyrics, needCover)
-            } finally {
-                fetchingMeta -= key
-            }
-            val asked = askedMeta.remove(key)
-            if (outcome.reason != FetchedSongMeta.Reason.NoSource) FetchedSongMeta.markTried(context, key)
-            val message = when {
-                outcome.reason == FetchedSongMeta.Reason.NoSource -> context.getString(R.string.music_fetch_meta_no_source)
-                outcome.reason == FetchedSongMeta.Reason.NotFound -> context.getString(R.string.music_fetch_meta_none)
-                else -> {
-                    val what = when {
-                        outcome.lyrics && outcome.cover -> R.string.music_fetch_meta_done_both
-                        outcome.lyrics -> R.string.music_fetch_meta_done_lyrics
-                        else -> R.string.music_fetch_meta_done_cover
-                    }
-                    context.getString(what, outcome.matched.orEmpty())
-                }
-            }
-            if (asked) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        }
-    }
-    val startFetchNow by rememberUpdatedState(startFetch)
-    LaunchedEffect(mediaUri, musicMode, lyricsState, trackInfo) {
-        val key = metaKey
-        if (!musicMode || key == null || trackInfo == null || lyricsState is LyricsState.Loading) return@LaunchedEffect
-        if (lyricsState is LyricsState.Ready && trackInfo.artwork != null) return@LaunchedEffect
-        if (!settingsPrefs.getBoolean(FetchedSongMeta.PREF_AUTO, true)) return@LaunchedEffect
-        if (!FetchedSongMeta.shouldAutoTry(context, key)) return@LaunchedEffect
-        // Skipping through songs cancels this before anything is searched.
-        delay(1500)
-        startFetchNow(true)
-    }
+    val metaKey: String? = mediaUri?.takeIf { musicMode }
+        ?.let { remoteSong?.let(FetchedSongMeta::keyOf) ?: FetchedSongMeta.keyOfLocal(it) }
+    val fetchMeta = rememberSongMetaFetch(
+        key = metaKey,
+        title = remoteSong?.title?.takeIf { it.isNotBlank() } ?: musicTitle,
+        artist = remoteSong?.artist ?: trackInfo?.artist,
+        durationMs = remoteSong?.durationMs?.takeIf { it > 0L } ?: duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
+        lyrics = lyricsState,
+        coverLoading = trackInfo == null,
+        hasCover = trackInfo?.artwork != null,
+        autoEnabled = { settingsPrefs.getBoolean(FetchedSongMeta.PREF_AUTO, true) },
+        shouldAutoTry = { FetchedSongMeta.shouldAutoTry(context, it) },
+        markTried = { FetchedSongMeta.markTried(context, it) },
+        fetch = { FetchedSongMeta.fetch(context, it.key, it.title, it.artist, it.durationMs, it.needLyrics, it.needCover) },
+        toast = { message, long -> Toast.makeText(context, message, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show() },
+    )
     val sleepMenu = SleepMenu(
         minuteLabels = sleepMinuteLabels,
         selectedMinutes = sleepMinutes.takeIf { sleepRemainingMs > 0L },
@@ -1617,7 +1569,7 @@ private fun PlayerContent(
             menuLabels,
             MusicMoreMenu(
                 info = MenuLink { showInfoDialog = true },
-                fetchMeta = MenuLink { startFetchNow(false) },
+                fetchMeta = MenuLink { fetchMeta() },
                 addToPlaylist = if (canAddToPlaylist) MenuLink { showPlaylistPick = true } else null,
                 cast = castItem,
                 sleep = sleepTimerItem(menuLabels, sleepMenu, sleepRunningLabel),

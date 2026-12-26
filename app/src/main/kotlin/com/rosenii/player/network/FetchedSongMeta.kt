@@ -27,11 +27,6 @@ import okhttp3.Request
  * shared with iOS.
  */
 object FetchedSongMeta {
-    enum class Reason { Ok, NoSource, NotFound }
-
-    /** What [fetch] found: [matched] names the song of the music source that was used ("title - artist"). */
-    data class Outcome(val reason: Reason, val lyrics: Boolean = false, val cover: Boolean = false, val matched: String? = null)
-
     /** Settings → Music playback → "Get cover & lyrics automatically" (on by default). */
     const val PREF_AUTO = "auto_fetch_song_meta"
 
@@ -98,18 +93,8 @@ object FetchedSongMeta {
         durationMs: Long,
         needLyrics: Boolean,
         needCover: Boolean,
-    ): Outcome = withContext(Dispatchers.IO) {
-        val result = fetcher(context).fetch(key, title, artist, durationMs, needLyrics, needCover)
-        Outcome(
-            reason = when (result.reason) {
-                SongMetaReason.Ok -> Reason.Ok
-                SongMetaReason.NoSource -> Reason.NoSource
-                SongMetaReason.NotFound -> Reason.NotFound
-            },
-            lyrics = result.lyrics,
-            cover = result.cover,
-            matched = result.matched,
-        )
+    ): SongMetaOutcome = withContext(Dispatchers.IO) {
+        fetcher(context).fetch(key, title, artist, durationMs, needLyrics, needCover)
     }
 
     private class DirectoryMetaFiles(private val dir: File) : MetaFiles {

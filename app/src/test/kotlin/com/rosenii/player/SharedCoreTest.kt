@@ -668,4 +668,48 @@ class SharedCoreTest {
         assertEquals("#", pinyinIndexLetter("123"))
         assertEquals("A", pinyinIndexLetter("abc"))
     }
+
+    @Test
+    fun sessionLruDropsTheLeastRecentlyUsed() {
+        val cache = com.rosenii.player.ui.SessionLru<String>(2)
+        cache.put("a", "1")
+        cache.put("b", "2")
+        cache.get("a")
+        cache.put("c", "3")
+        assertEquals("1", cache.get("a"))
+        assertEquals(null, cache.get("b"))
+        assertEquals("3", cache.get("c"))
+    }
+
+    @Test
+    fun songMetaRequestsSearchOnceAndReportOnlyWhenAsked() = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var searches = 0
+        val tried = mutableListOf<String>()
+        val notices = mutableListOf<com.rosenii.player.network.SongMetaNotice>()
+        val found = com.rosenii.player.network.SongMetaOutcome(com.rosenii.player.network.SongMetaReason.Ok, lyrics = true)
+        val job = kotlinx.coroutines.Job()
+        val requests = com.rosenii.player.network.SongMetaRequests(
+            scope = CoroutineScope(coroutineContext + job),
+            fetch = { searches++; gate.await(); found },
+            markTried = { tried += it },
+            notify = { notices += it },
+        )
+        val song = com.rosenii.player.network.SongMetaRequest("k", "title", null, 0L, needLyrics = true, needCover = false)
+        requests.start(song, auto = true)
+        requests.start(song, auto = false)
+        kotlinx.coroutines.yield()
+        gate.complete(Unit)
+        job.complete()
+        job.join()
+        assertEquals(1, searches)
+        assertEquals(listOf("k"), tried)
+        assertEquals(
+            listOf(
+                com.rosenii.player.network.SongMetaNotice.Running,
+                com.rosenii.player.network.SongMetaNotice.Finished(found),
+            ),
+            notices,
+        )
+    }
 }

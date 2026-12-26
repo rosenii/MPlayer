@@ -8,7 +8,6 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
-import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.navigationevent.DirectNavigationEventInput
@@ -129,7 +128,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 
 private const val ARTWORK_PX = 1024
 
-private val TrackInfoCache = LruCache<String, TrackInfo>(24)
+private val TrackInfoCache = SessionLru<TrackInfo>(24)
 
 /**
  * Loads [TrackInfo] for a local audio file off the main thread; null while loading or for streams. A song streamed
@@ -200,11 +199,11 @@ private fun loadTrackInfo(context: Context, uri: Uri, remote: SearchSongInfo? = 
             }.getOrNull()
         }
     }
-    val base = bitmap?.let { averageOf(it) } ?: DefaultBase
-    val palette = bitmap?.let { paletteOf(it, base) } ?: variantsOf(base)
-    val bottomEdge = bitmap?.let { edgeColors(it, bottom = true) } ?: palette.take(3)
-    val rightEdge = bitmap?.let { edgeColors(it, bottom = false) } ?: palette.take(3)
-    return TrackInfo(artist, album, bitmap?.asImageBitmap(), base, palette, bottomEdge, rightEdge, albumArtist, composer, lyricist, date, genre)
+    val image = bitmap
+    return trackInfoOf(
+        artist, album, image?.asImageBitmap(), image?.let { source -> { n: Int -> grid(source, n) } },
+        albumArtist, composer, lyricist, date, genre,
+    )
 }
 
 /** [source] scaled to n x n, its pixels row by row, for [ArtworkPalette]. */
@@ -215,10 +214,6 @@ private fun grid(source: Bitmap, n: Int): IntArray {
     return pixels
 }
 
-private fun edgeColors(source: Bitmap, bottom: Boolean): List<Color> = runCatching {
-    ArtworkPalette.edge(grid(source, ArtworkPalette.EDGE_GRID), bottom).map { Color(it) }
-}.getOrElse { listOf(DefaultBase, DefaultBase, DefaultBase) }
-
 private fun decodeSampled(bytes: ByteArray): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -227,16 +222,3 @@ private fun decodeSampled(bytes: ByteArray): Bitmap? {
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
 }
 
-private fun averageOf(source: Bitmap): Color = runCatching {
-    Color(ArtworkPalette.average(grid(source, ArtworkPalette.AVERAGE_GRID)))
-}.getOrDefault(DefaultBase)
-
-/** Dominant hues of the artwork, filled up with relatives of the first so there are always four blobs. */
-private fun paletteOf(source: Bitmap, base: Color): List<Color> = runCatching {
-    val picked = ArtworkPalette.dominant(grid(source, ArtworkPalette.PALETTE_GRID)).map { Color(it) }
-    if (picked.size >= 4) {
-        picked
-    } else {
-        picked + variantsOf(picked.firstOrNull() ?: base).drop(picked.size.coerceAtLeast(1)).take(4 - picked.size)
-    }
-}.getOrElse { variantsOf(base) }

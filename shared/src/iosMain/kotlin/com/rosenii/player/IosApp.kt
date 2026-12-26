@@ -401,6 +401,12 @@ fun IosApp() {
                     )
                 }
             },
+            lyrics = { shown ->
+                // The player's own loading and session cache; a video that shows its picture has no lyrics here.
+                state.playback.currentTrack?.takeIf { shown != null }?.let {
+                    rememberIosLyrics(state, it, enabled = !it.isVideo || state.audioOnly)
+                }
+            },
             onHome = routes::clearToMain,
             onOpenPlayer = { openRoute(Route.Player) },
             onPlayPause = { state.playback.toggle() },
