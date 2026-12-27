@@ -9,9 +9,14 @@ data class AudioEffectSettings(
     /** Gain in dB per band of [AudioDsp.BANDS]. */
     val eqDb: List<Float> = List(AudioDsp.BANDS.size) { 0f },
     val reverb: Boolean = false,
+    val reverbAmount: Int = REVERB_DEFAULT,
+    val reverbSize: Int = REVERB_DEFAULT,
     val compressor: Boolean = false,
 ) {
-    fun dsp() = DspParams(eqDb = if (equalizer) eqDb else emptyList(), reverb = reverb, compressor = compressor)
+    fun dsp() = DspParams(
+        eqDb = if (equalizer) eqDb else emptyList(), reverb = reverb,
+        reverbAmount = reverbAmount, reverbSize = reverbSize, compressor = compressor,
+    )
 
     fun save(store: KeyValueStore) {
         store.edit()
@@ -19,6 +24,8 @@ data class AudioEffectSettings(
             .putBoolean("ao_eq", equalizer)
             .putString("ao_eq_db", eqDb.joinToString(","))
             .putBoolean("ao_reverb", reverb)
+            .putInt("ao_reverb_amount", reverbAmount)
+            .putInt("ao_reverb_size", reverbSize)
             .putBoolean("ao_compressor", compressor)
             .apply()
     }
@@ -31,6 +38,8 @@ data class AudioEffectSettings(
                 equalizer = store.getBoolean("ao_eq", false),
                 eqDb = bands?.takeIf { it.size == AudioDsp.BANDS.size } ?: List(AudioDsp.BANDS.size) { 0f },
                 reverb = store.getBoolean("ao_reverb", false),
+                reverbAmount = store.getInt("ao_reverb_amount", REVERB_DEFAULT).coerceIn(0, 100),
+                reverbSize = store.getInt("ao_reverb_size", REVERB_DEFAULT).coerceIn(0, 100),
                 compressor = store.getBoolean("ao_compressor", false),
             )
         }

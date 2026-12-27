@@ -20,6 +20,8 @@ data class AudioOutputSettings(
     val equalizer: Boolean = false,
     val eqDb: List<Float> = List(AudioDsp.BANDS.size) { 0f },
     val reverb: Boolean = false,
+    val reverbAmount: Int = REVERB_DEFAULT,
+    val reverbSize: Int = REVERB_DEFAULT,
     val compressor: Boolean = false,
     /** Bit-perfect output to a USB DAC (M Pro). */
     val usbExclusive: Boolean = false,
@@ -53,6 +55,8 @@ data class AudioOutputSettings(
         gain = if (replayGain) gain else 1f,
         eqDb = if (equalizer) eqDb else emptyList(),
         reverb = reverb,
+        reverbAmount = reverbAmount,
+        reverbSize = reverbSize,
         compressor = compressor,
     )
 
@@ -74,6 +78,8 @@ data class AudioOutputSettings(
                 equalizer = prefs.getBoolean(P + "eq", false),
                 eqDb = bands?.takeIf { it.size == AudioDsp.BANDS.size } ?: List(AudioDsp.BANDS.size) { 0f },
                 reverb = prefs.getBoolean(P + "reverb", false),
+                reverbAmount = prefs.getInt(P + "reverb_amount", REVERB_DEFAULT).coerceIn(0, 100),
+                reverbSize = prefs.getInt(P + "reverb_size", REVERB_DEFAULT).coerceIn(0, 100),
                 compressor = prefs.getBoolean(P + "compressor", false),
                 usbExclusive = prefs.getBoolean(P + "usb_exclusive", false),
                 usb = UsbExclusiveSettings.read(prefs),
@@ -91,6 +97,8 @@ data class AudioOutputSettings(
                 .putBoolean(P + "eq", s.equalizer)
                 .putString(P + "eq_db", s.eqDb.joinToString(","))
                 .putBoolean(P + "reverb", s.reverb)
+                .putInt(P + "reverb_amount", s.reverbAmount)
+                .putInt(P + "reverb_size", s.reverbSize)
                 .putBoolean(P + "compressor", s.compressor)
                 .putBoolean(P + "usb_exclusive", s.usbExclusive)
             UsbExclusiveSettings.write(editor, s.usb).apply()

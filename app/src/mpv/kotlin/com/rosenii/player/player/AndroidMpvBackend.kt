@@ -44,6 +44,18 @@ internal object MpvCore {
      */
     val thread: Handler by lazy { Handler(HandlerThread("mpv-control").apply { start() }.looper) }
 
+    private var session = 0
+
+    /**
+     * The audio session of mpv's output, so a system equalizer can attach to it. One per process, like the mpv
+     * instance that is told about it only once. 0 or less = the system could not give one.
+     */
+    @Synchronized
+    fun audioSession(context: Context): Int {
+        if (session <= 0) session = (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
+        return session
+    }
+
     /** Set once the instance is initialised. */
     var lib: MPVLib? = null
 
@@ -126,6 +138,11 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
                 // Also covers the resume position ("start"): no decoding from the keyframe up to the exact time.
                 put("hr-seek", "no")
                 put("ao", AUDIO_OUTPUTS)
+                // Each output has its own option; OpenSL ES, the last fallback, has none.
+                MpvCore.audioSession(context).takeIf { it > 0 }?.let {
+                    put("audiotrack-session-id", it.toString())
+                    put("aaudio-session-id", it.toString())
+                }
                 put("force-window", "no")
                 put("tls-ca-file", File(context.filesDir, "cacert.pem").absolutePath)
                 put("demuxer-max-back-bytes", "32MiB")
@@ -144,6 +161,14 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
             audioFilters = setOf("volume", "equalizer", "aecho", "acompressor"),
         ),
     )
+
+    private val usb = MpvUsbOutput(context) {
+        applyOutputDevice()
+        setProperty("audiotrack-session-id", MpvCore.audioSession(context).coerceAtLeast(0).toString())
+    }
+
+    /** USB exclusive output; null = off. Called on [MpvCore.thread]. */
+    fun setUsbExclusive(settings: UsbExclusiveSettings?) = usb.configure(settings)
 
     /** Only video waits for a surface before it is opened. */
     var expectsVideo: () -> Boolean = { true }
@@ -227,7 +252,14 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
 
     private fun applyOutputDevice() {
         setProperty("aaudio-device-id", if (outputDevice < 0) "auto" else outputDevice.toString())
-        setProperty("ao", if (outputDevice < 0) AUDIO_OUTPUTS else DEVICE_AUDIO_OUTPUTS)
+        setProperty(
+            "ao",
+            when {
+                usb.applied -> "audiotrack,opensles" // only AudioTrack can open the DAC's format
+                outputDevice < 0 -> AUDIO_OUTPUTS
+                else -> DEVICE_AUDIO_OUTPUTS
+            },
+        )
     }
 
     override fun create(): Boolean {
@@ -253,6 +285,7 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
         mpv.addObserver(this)
         mpv.addLogObserver(object : MPVLib.LogObserver {
             override fun logMessage(prefix: String, level: Int, text: String) {
+                usb.onLog(prefix, text)
                 if (level <= MPVLib.MpvLogLevel.MPV_LOG_LEVEL_ERROR) lastError = "$prefix: ${text.trim()}"
             }
         })
@@ -355,6 +388,7 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
 
     override fun onStop() {
         main.post { focus(false) }
+        usb.stop()
         closeFd()
     }
 
@@ -365,7 +399,10 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
 
     // mpv calls these on its own thread; the core is driven from [MpvCore.thread].
     override fun eventProperty(property: String) {
-        MpvCore.thread.post { core.onPropertyChanged(property) }
+        MpvCore.thread.post {
+            core.onPropertyChanged(property)
+            if (property == "audio-params") usb.update()
+        }
     }
 
     override fun eventProperty(property: String, value: Long) = Unit

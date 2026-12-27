@@ -98,6 +98,8 @@ fun usbExclusiveStatus(): String = when (UsbExclusive.state) {
     UsbExclusive.State.Unsupported -> stringResource(R.string.audio_usb_unsupported)
     UsbExclusive.State.NoDevice -> stringResource(R.string.audio_usb_no_device)
     UsbExclusive.State.NoFormat -> stringResource(R.string.audio_usb_no_format)
+    // Only the mpv build has this state.
+    else -> stringResource(R.string.audio_usb_no_build)
 }
 
 /**
@@ -331,16 +333,6 @@ fun UsbExclusiveScreen(
                                     onCommit = { update(usb.copy(frontBufferMs = it)) },
                                     defaultValue = UsbExclusiveSettings().frontBufferMs,
                                 )
-                                ValueSlider(
-                                    title = stringResource(R.string.usb_buffer_back),
-                                    min = UsbExclusiveSettings.BACK_MIN,
-                                    max = UsbExclusiveSettings.BACK_MAX,
-                                    step = 100,
-                                    value = usb.backBufferMs,
-                                    format = { "$it ms" },
-                                    onCommit = { update(usb.copy(backBufferMs = it)) },
-                                    defaultValue = UsbExclusiveSettings().backBufferMs,
-                                )
                             }
                         }
                         item(key = "buffer-note") { Footnote(stringResource(R.string.usb_buffer_note)) }
@@ -354,24 +346,6 @@ fun UsbExclusiveScreen(
                                     summary = stringResource(R.string.usb_depth_compat_summary),
                                     checked = usb.depthCompat,
                                     onCheckedChange = { update(usb.copy(depthCompat = it)) },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.usb_channel_compat),
-                                    summary = stringResource(R.string.usb_channel_compat_summary),
-                                    checked = usb.channelCompat,
-                                    onCheckedChange = { update(usb.copy(channelCompat = it)) },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.usb_delayed_link),
-                                    summary = stringResource(R.string.usb_delayed_link_summary),
-                                    checked = usb.delayedLink,
-                                    onCheckedChange = { update(usb.copy(delayedLink = it)) },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.usb_auth_entry),
-                                    summary = stringResource(R.string.usb_auth_entry_summary),
-                                    checked = usb.authEntry,
-                                    onCheckedChange = { update(usb.copy(authEntry = it)) },
                                 )
                             }
                         }
@@ -496,6 +470,7 @@ private fun DeviceCard(modifier: Modifier, exclusive: Boolean, device: UsbExclus
     )
     val subtitle = when {
         device == null -> stringResource(R.string.usb_device_hint)
+        exclusive && state.name == "NoBuild" -> stringResource(R.string.audio_usb_no_build)
         exclusive && state == UsbExclusive.State.NoFormat -> stringResource(R.string.audio_usb_no_format)
         exclusive && state == UsbExclusive.State.Unsupported -> stringResource(R.string.audio_usb_unsupported)
         else -> stringResource(R.string.usb_device_connected)

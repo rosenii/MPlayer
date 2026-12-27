@@ -261,6 +261,18 @@ fun AudioOutputScreen(
                                             checked = settings.reverb,
                                             onCheckedChange = { onChange(settings.copy(reverb = it)) },
                                         )
+                                        if (settings.reverb) {
+                                            ReverbSlider(
+                                                label = stringResource(R.string.audio_reverb_amount),
+                                                percent = settings.reverbAmount,
+                                                onChange = { onChange(settings.copy(reverbAmount = it)) },
+                                            )
+                                            ReverbSlider(
+                                                label = stringResource(R.string.audio_reverb_size),
+                                                percent = settings.reverbSize,
+                                                onChange = { onChange(settings.copy(reverbSize = it)) },
+                                            )
+                                        }
                                         SwitchPreference(
                                             title = stringResource(R.string.audio_compressor),
                                             summary = stringResource(R.string.audio_compressor_summary),
@@ -361,5 +373,34 @@ private fun EqBand(label: String, db: Float, onChange: (Float) -> Unit) {
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
         Text(text = "%+d".format(shown.toInt()), textAlign = TextAlign.End, modifier = Modifier.width(36.dp))
+    }
+}
+
+/** A reverb setting in percent, in steps of 5; the value is saved when the finger lifts. */
+@Composable
+private fun ReverbSlider(label: String, percent: Int, onChange: (Int) -> Unit) {
+    var dragged by remember { mutableStateOf<Int?>(null) }
+    val latest by rememberUpdatedState(onChange)
+    val shown = dragged ?: percent
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, modifier = Modifier.width(88.dp))
+        GlassSlider(
+            fraction = shown / 100f,
+            onFractionChange = { dragged = Math.round(it * 20) * 5 },
+            onFractionChangeFinished = {
+                dragged?.let(latest)
+                dragged = null
+            },
+            backdrop = null,
+            style = AppGlass.style(isDark),
+            playedColor = MiuixTheme.colorScheme.primary,
+            fallbackColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+        )
+        Text(text = "$shown%", textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
     }
 }

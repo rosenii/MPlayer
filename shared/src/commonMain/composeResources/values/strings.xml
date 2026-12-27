@@ -812,6 +812,8 @@
     <string name="audio_system_eq_summary">Opens the system or vendor sound effects panel</string>
     <string name="audio_system_eq_missing">No system equalizer found</string>
     <string name="audio_reverb">Reverb</string>
+    <string name="audio_reverb_amount">Strength</string>
+    <string name="audio_reverb_size">Room size</string>
     <string name="audio_compressor">Compressor</string>
     <string name="audio_compressor_summary">Makes loud parts quieter and quiet parts louder.</string>
     <string name="audio_decoding">Audio decoding</string>
@@ -824,6 +826,7 @@
     <string name="audio_usb_unsupported">Needs Android 14 or later; playing normally</string>
     <string name="audio_usb_no_device">No USB audio device; playing normally</string>
     <string name="audio_usb_no_format">The phone or DAC has no bit-perfect mode for this format; playing normally</string>
+    <string name="audio_usb_no_build">The bundled libmpv lacks USB exclusive output; playing normally</string>
     <string name="usb_state_off">Off</string>
     <string name="usb_state_waiting">Waiting for DAC</string>
     <string name="usb_state_ready">Connected</string>
@@ -875,17 +878,10 @@
     <string name="usb_dsp_note">Applied before quantisation; lowers the risk of overload after DSP or resampling</string>
     <string name="usb_group_buffer">Transfer buffers</string>
     <string name="usb_buffer_front">Foreground buffer</string>
-    <string name="usb_buffer_back">Background buffer</string>
-    <string name="usb_buffer_note">If playback stutters while a large app is open in the background, raise the background buffer. Larger values are steadier, but skipping and seeking may respond a little slower.</string>
+    <string name="usb_buffer_note">A larger buffer is steadier; skipping and seeking may respond a little slower</string>
     <string name="usb_group_compat">Compatibility</string>
     <string name="usb_depth_compat">Bit depth fallback</string>
     <string name="usb_depth_compat_summary">Falls back automatically when the DAC lacks the chosen depth</string>
-    <string name="usb_channel_compat">Channel fallback</string>
-    <string name="usb_channel_compat_summary">Falls back automatically when the DAC lacks the song\'s channel layout</string>
-    <string name="usb_delayed_link">Delay creating the USB link</string>
-    <string name="usb_delayed_link_summary">Opens the output session when playback starts; use it when a DAC with a screen freezes or its controls misbehave</string>
-    <string name="usb_auth_entry">USB permission prompt when closed</string>
-    <string name="usb_auth_entry_summary">Shows the system permission prompt when a USB DAC is plugged in, even if the app is not open</string>
     <string name="usb_group_monitor">Signal monitor</string>
     <string name="usb_peak">Peak hold</string>
     <string name="usb_clipped">Clipped samples</string>

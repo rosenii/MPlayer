@@ -7,6 +7,9 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
 
+/** The reverb sliders' middle position, which is the sound the reverb had before it could be adjusted. */
+const val REVERB_DEFAULT = 50
+
 /** What the DSP stage does. Replaced as a whole, so the audio thread always sees a consistent set. */
 data class DspParams(
     /** Linear replay-gain factor of the current song (1 = unchanged). */
@@ -14,6 +17,10 @@ data class DspParams(
     /** Gain in dB per band of [AudioDsp.BANDS]; empty = equalizer off. */
     val eqDb: List<Float> = emptyList(),
     val reverb: Boolean = false,
+    /** Reverb strength in percent; only used while [reverb] is on. */
+    val reverbAmount: Int = REVERB_DEFAULT,
+    /** Reverb room size in percent: longer delays, and on Media3 a longer tail. */
+    val reverbSize: Int = REVERB_DEFAULT,
     val compressor: Boolean = false,
 ) {
     val idle: Boolean get() = gain == 1f && eqDb.all { it == 0f } && !reverb && !compressor
@@ -55,9 +62,17 @@ class AudioDsp(private val sampleRate: Int, private val channels: Int, val param
         .filter { params.eqDb.getOrElse(it) { 0f } != 0f && BANDS[it] < sampleRate * 0.45f }
         .map { Biquad(BANDS[it], params.eqDb[it]) }
 
+    private val roomSize = params.reverbSize.coerceIn(0, 100) / 100f
+    /** Delay lengths relative to the default room: 0.5x to 1.5x. */
+    private val roomScale = 0.5f + roomSize
+    private val feedback = 0.70f + 0.16f * roomSize
+    private val amount = params.reverbAmount.coerceIn(0, 100) / 100f
+    private val dry = 1f - 0.3f * amount
+    private val wet = 0.6f * amount
+
     // Schroeder reverb: four damped combs side by side, then one all-pass.
     private val combs = if (params.reverb) {
-        List(channels) { c -> COMB_MS.map { Delay((sampleRate * (it + c * 0.5f) / 1000f).toInt()) } }
+        List(channels) { c -> COMB_MS.map { Delay((sampleRate * (it * roomScale + c * 0.5f) / 1000f).toInt()) } }
     } else {
         emptyList()
     }
@@ -74,7 +89,7 @@ class AudioDsp(private val sampleRate: Int, private val channels: Int, val param
         for (comb in combs[c]) {
             val out = comb.line[comb.at]
             comb.low = out * 0.7f + comb.low * 0.3f
-            comb.line[comb.at] = x + comb.low * 0.78f
+            comb.line[comb.at] = x + comb.low * feedback
             comb.next()
             sum += out
         }
@@ -83,7 +98,7 @@ class AudioDsp(private val sampleRate: Int, private val channels: Int, val param
         val input = sum / COMB_MS.size
         all.line[all.at] = input + delayed * 0.5f
         all.next()
-        return x * 0.85f + (delayed - input * 0.5f) * 0.3f
+        return x * dry + (delayed - input * 0.5f) * wet
     }
 
     /** Processes one frame (one sample per channel) in place. */

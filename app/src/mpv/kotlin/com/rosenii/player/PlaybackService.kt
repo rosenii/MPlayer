@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
+import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -20,8 +21,10 @@ import com.rosenii.player.network.SourceCallFactory
 import com.rosenii.player.player.AndroidPlayback
 import com.rosenii.player.player.AndroidPlayerCommands
 import com.rosenii.player.player.AudioOutputSettings
+import com.rosenii.player.player.AudioSessionHolder
 import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.MediaTransport
+import com.rosenii.player.player.MpvCore
 import com.rosenii.player.player.NowPlaying
 import com.rosenii.player.player.PREF_CHANNEL_MODE
 import com.rosenii.player.player.PlayStatus
@@ -106,6 +109,7 @@ class PlaybackService : Service() {
         val controller = PlayerController(engine, system)
         current = controller
         this.controller = controller
+        openEffectSession()
 
         val core = PlaybackCore(this, controller, serviceScope, coverScope, coverLimit)
         core.configure(output.fade, prefs.getInt(PREF_CHANNEL_MODE, 0).coerceIn(0, 2), 0L)
@@ -160,6 +164,8 @@ class PlaybackService : Service() {
             it.onChange = null
             it.release()
         }
+        VideoBackend.setUsbExclusive(null)
+        closeEffectSession()
         hide()
         controls?.release()
         controls = null
@@ -168,6 +174,26 @@ class PlaybackService : Service() {
         AndroidPlayback.commands = null
         super.onDestroy()
     }
+
+    /** Lets system and third-party equalizers attach to what is playing. */
+    private fun openEffectSession() {
+        val id = MpvCore.audioSession(this)
+        if (id <= 0) return
+        AudioSessionHolder.id = id
+        sendBroadcast(effectSessionIntent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION, id))
+    }
+
+    private fun closeEffectSession() {
+        val id = AudioSessionHolder.id
+        if (id <= 0) return
+        AudioSessionHolder.id = 0
+        sendBroadcast(effectSessionIntent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION, id))
+    }
+
+    private fun effectSessionIntent(action: String, id: Int) = Intent(action)
+        .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, id)
+        .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+        .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
 
     private val transport = object : MediaTransport {
         override fun play() {
@@ -352,6 +378,7 @@ class PlaybackService : Service() {
                 .any { it.id == preferredOutputId }
         VideoBackend.setAudioEffects(output.dsp(1f), output.replayGain)
         VideoBackend.setAudioOutput(output.sampleRate, if (present) preferredOutputId else -1, output.audioFocus)
+        VideoBackend.setUsbExclusive(if (output.usbExclusive) output.usb else null)
     }
 
     private fun applyAudioOutput() {

@@ -807,6 +807,8 @@
     <string name="audio_system_eq_summary">打开系统或厂商的音效面板</string>
     <string name="audio_system_eq_missing">未找到系统均衡器</string>
     <string name="audio_reverb">混响</string>
+    <string name="audio_reverb_amount">混响强度</string>
+    <string name="audio_reverb_size">空间大小</string>
     <string name="audio_compressor">压限器（Compressor）</string>
     <string name="audio_compressor_summary">使响亮的部分更安静，安静的部分更响亮。</string>
     <string name="audio_decoding">音频解码</string>
@@ -819,6 +821,7 @@
     <string name="audio_usb_unsupported">需要 Android 14 及以上，当前按普通模式播放</string>
     <string name="audio_usb_no_device">未检测到 USB 音频设备，当前按普通模式播放</string>
     <string name="audio_usb_no_format">手机或解码器不支持该格式的比特完美输出，当前按普通模式播放</string>
+    <string name="audio_usb_no_build">内置的 libmpv 不支持 USB 独占，当前按普通模式播放</string>
     <string name="usb_state_off">未开启</string>
     <string name="usb_state_waiting">等待连接</string>
     <string name="usb_state_ready">已连接</string>
@@ -870,17 +873,10 @@
     <string name="usb_dsp_note">量化前衰减，降低 DSP 和重采样过载风险</string>
     <string name="usb_group_buffer">传输缓冲</string>
     <string name="usb_buffer_front">前台缓冲区</string>
-    <string name="usb_buffer_back">后台缓冲区</string>
-    <string name="usb_buffer_note">后台打开大型 App 出现卡顿时优先提高后台缓冲区；数值越大越稳定，切歌与拖动响应可能稍慢</string>
+    <string name="usb_buffer_note">缓冲区越大越稳定，切歌与拖动响应可能稍慢</string>
     <string name="usb_group_compat">兼容性</string>
     <string name="usb_depth_compat">位深兼容</string>
     <string name="usb_depth_compat_summary">设备不支持所选位深时自动回退</string>
-    <string name="usb_channel_compat">声道兼容</string>
-    <string name="usb_channel_compat_summary">设备不支持歌曲声道时自动回退</string>
-    <string name="usb_delayed_link">延迟建立 USB 输出链路</string>
-    <string name="usb_delayed_link_summary">播放开始时建立输出会话，适合带屏 DAC 卡死或控制界面异常时使用</string>
-    <string name="usb_auth_entry">未打开时 USB 授权入口</string>
-    <string name="usb_auth_entry_summary">开启后，即使 App 未打开，插入 USB DAC 时也会出现系统授权提示</string>
     <string name="usb_group_monitor">信号监测</string>
     <string name="usb_peak">采样峰值保持</string>
     <string name="usb_clipped">削波采样</string>

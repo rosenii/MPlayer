@@ -9,6 +9,7 @@
 #   Needs: curl git wget unzip autoconf pkg-config libtool ninja nasm gperf python3-jinja2 meson, JDK 21.
 set -euo pipefail
 
+SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 DIR="${1:-libmpv-android-src}"
 REPO=https://github.com/jarnedemeulemeester/libmpv-android.git
 REF="${LIBMPV_REF:-}"
@@ -20,7 +21,7 @@ fi
 [[ "$REF" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || { echo "Unexpected libmpv-android release tag: '$REF'" >&2; exit 1; }
 UPSTREAM_VERSION="${REF#v}"
 # app/build.gradle.kts takes the newest version found in mavenLocal.
-LIBMPV_VERSION="$UPSTREAM_VERSION-mplayer.1"
+LIBMPV_VERSION="$UPSTREAM_VERSION-mplayer.2"
 echo "Building libmpv-android $REF as $LIBMPV_VERSION"
 # aresample / aformat / anull: FFmpeg inserts them to convert sample formats between the decoder and the effects.
 FILTERS=(aresample aformat anull volume equalizer aecho acompressor)
@@ -68,6 +69,8 @@ ln -sfn "$ANDROID_HOME" "$DIR/buildscripts/sdk/android-sdk-linux"
   cd "$DIR/buildscripts"
   IN_CI=1 ./download.sh
   ./patch.sh
+  # Bit-perfect (USB exclusive) output in ao_audiotrack.
+  python3 "$SCRIPTS/patch-mpv-usb.py" deps/mpv
   ./build.sh --arch arm64
 )
 

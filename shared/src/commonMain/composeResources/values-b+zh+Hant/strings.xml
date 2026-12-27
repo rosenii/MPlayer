@@ -797,6 +797,8 @@
     <string name="audio_system_eq_summary">開啟系統或廠商的音效面板</string>
     <string name="audio_system_eq_missing">找不到系統等化器</string>
     <string name="audio_reverb">混響</string>
+    <string name="audio_reverb_amount">混響強度</string>
+    <string name="audio_reverb_size">空間大小</string>
     <string name="audio_compressor">壓限器（Compressor）</string>
     <string name="audio_compressor_summary">使響亮的部分更安靜，安靜的部分更響亮。</string>
     <string name="audio_decoding">音訊解碼</string>
@@ -809,6 +811,7 @@
     <string name="audio_usb_unsupported">需要 Android 14 以上，目前以一般模式播放</string>
     <string name="audio_usb_no_device">未偵測到 USB 音訊裝置，目前以一般模式播放</string>
     <string name="audio_usb_no_format">手機或解碼器不支援此格式的位元完美輸出，目前以一般模式播放</string>
+    <string name="audio_usb_no_build">內建的 libmpv 不支援 USB 獨佔，目前按一般模式播放</string>
     <string name="usb_state_off">未開啟</string>
     <string name="usb_state_waiting">等待連接</string>
     <string name="usb_state_ready">已連接</string>
@@ -860,17 +863,10 @@
     <string name="usb_dsp_note">量化前衰減，降低 DSP 與重新取樣過載風險</string>
     <string name="usb_group_buffer">傳輸緩衝</string>
     <string name="usb_buffer_front">前台緩衝區</string>
-    <string name="usb_buffer_back">背景緩衝區</string>
-    <string name="usb_buffer_note">背景開啟大型 App 出現卡頓時優先提高背景緩衝區；數值越大越穩定，切歌與拖曳回應可能稍慢</string>
+    <string name="usb_buffer_note">緩衝區越大越穩定，切歌與拖動回應可能稍慢</string>
     <string name="usb_group_compat">相容性</string>
     <string name="usb_depth_compat">位元深度相容</string>
     <string name="usb_depth_compat_summary">裝置不支援所選位元深度時自動回退</string>
-    <string name="usb_channel_compat">聲道相容</string>
-    <string name="usb_channel_compat_summary">裝置不支援歌曲聲道時自動回退</string>
-    <string name="usb_delayed_link">延遲建立 USB 輸出鏈路</string>
-    <string name="usb_delayed_link_summary">播放開始時建立輸出工作階段，適合帶螢幕 DAC 卡死或控制介面異常時使用</string>
-    <string name="usb_auth_entry">未開啟時 USB 授權入口</string>
-    <string name="usb_auth_entry_summary">開啟後，即使 App 未開啟，插入 USB DAC 時也會出現系統授權提示</string>
     <string name="usb_group_monitor">訊號監測</string>
     <string name="usb_peak">取樣峰值保持</string>
     <string name="usb_clipped">削波取樣</string>

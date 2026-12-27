@@ -27,6 +27,8 @@ import com.rosenii.player.resources.audio_eq_vocal
 import com.rosenii.player.resources.audio_output_title
 import com.rosenii.player.resources.audio_replay_gain
 import com.rosenii.player.resources.audio_reverb
+import com.rosenii.player.resources.audio_reverb_amount
+import com.rosenii.player.resources.audio_reverb_size
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -68,6 +70,22 @@ fun AudioEffectsDialog(
                 SwitchRow(stringResource(Res.string.audio_replay_gain), draft.replayGain) { draft = draft.copy(replayGain = it) }
                 if ("aecho" in audioFilters) {
                     SwitchRow(stringResource(Res.string.audio_reverb), draft.reverb) { draft = draft.copy(reverb = it) }
+                    if (draft.reverb) {
+                        SliderRow(
+                            label = stringResource(Res.string.audio_reverb_amount),
+                            valueText = "${draft.reverbAmount}%",
+                            fraction = draft.reverbAmount / 100f,
+                            glass = glass,
+                            onFraction = { draft = draft.copy(reverbAmount = (it * 20).roundToInt() * 5) },
+                        )
+                        SliderRow(
+                            label = stringResource(Res.string.audio_reverb_size),
+                            valueText = "${draft.reverbSize}%",
+                            fraction = draft.reverbSize / 100f,
+                            glass = glass,
+                            onFraction = { draft = draft.copy(reverbSize = (it * 20).roundToInt() * 5) },
+                        )
+                    }
                 }
                 if ("acompressor" in audioFilters) {
                     SwitchRow(stringResource(Res.string.audio_compressor), draft.compressor) { draft = draft.copy(compressor = it) }

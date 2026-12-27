@@ -35,9 +35,9 @@ object VideoBackend {
 
     /** What this build's libmpv can do; the settings pages leave the rest out. */
     const val audioEffectsSupported = true
-    const val usbExclusiveSupported = false
-    /** mpv's output has no audio session a system equalizer panel could attach to. */
-    const val systemEqualizerSupported = false
+    const val usbExclusiveSupported = true
+    /** mpv's outputs are given an audio session ([MpvCore.audioSession]). */
+    const val systemEqualizerSupported = true
 
     /** The audio output settings Media3 handles in its own player. Main thread. */
     fun setAudioOutput(sampleRate: Int, outputDevice: Int, audioFocus: Boolean) {
@@ -53,6 +53,14 @@ object VideoBackend {
         engine?.setAudioEffects(params, replayGain)
     }
 
+    private var usb: UsbExclusiveSettings? = null
+
+    /** USB exclusive output; null = off. Main thread. */
+    fun setUsbExclusive(settings: UsbExclusiveSettings?) {
+        usb = settings
+        engine?.setUsbExclusive(settings)
+    }
+
     fun liftSubtitles(fraction: Float) {
         engine?.setSubtitleLift(fraction)
     }
@@ -66,6 +74,7 @@ object VideoBackend {
         engine = threaded
         threaded.setAudioEffects(effects, replayGain)
         threaded.setAudioOutput(sampleRate, outputDevice, audioFocus)
+        threaded.setUsbExclusive(usb)
         // Loading the libraries and initialising mpv happen now, on its thread, not when the first file is opened.
         threaded.prepare()
         return MpvPlayback(app, threaded, isVideo)
@@ -187,6 +196,7 @@ private class ThreadedMpvEngine(
         onMpv { runCatching { prepare() } }
     }
 
+    fun setUsbExclusive(settings: UsbExclusiveSettings?) = onMpv { backend.setUsbExclusive(settings) }
     fun setSubtitleLift(fraction: Float) = onMpv { setSubtitleLift(fraction) }
     fun setAudioEffects(params: DspParams, replayGain: Boolean) = onMpv { setAudioEffects(params, replayGain) }
     override fun setPaused(paused: Boolean) {

@@ -786,4 +786,4 @@ That's all there is to it!
 
 ## 安卓 mpv 版播放内核（libmpv-android 最新 release，自编译）
 
-`-Pmpv` 构建使用 `scripts/publish-libmpv.sh` 编译的 libmpv：<https://github.com/jarnedemeulemeester/libmpv-android>（封装层为 MIT），构建时取其最新 release；mpv、FFmpeg 等版本见对应 tag 的 `buildscripts/include/depinfo.sh`（FFmpeg 以 `--enable-gpl --enable-version3` 配置，适用 GPL v3）。相对上游的改动只有该脚本中的补丁（启用音频滤镜、仅 arm64-v8a、版本号）。
+`-Pmpv` 构建使用 `scripts/publish-libmpv.sh` 编译的 libmpv：<https://github.com/jarnedemeulemeester/libmpv-android>（封装层为 MIT），构建时取其最新 release；mpv、FFmpeg 等版本见对应 tag 的 `buildscripts/include/depinfo.sh`（FFmpeg 以 `--enable-gpl --enable-version3` 配置，适用 GPL v3）。相对上游的改动只有该脚本中的补丁（启用音频滤镜、仅 arm64-v8a、版本号）以及 `scripts/patch-mpv-usb.py` 对 mpv AudioTrack 输出的 USB 独占补丁。
