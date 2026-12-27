@@ -385,7 +385,12 @@ fun MusicPlayerScreen(
             onDragEnd = {
                 val offset = panY.value
                 when {
-                    offset > panThreshold -> onClose()
+                    offset > panThreshold -> {
+                        // The page collapses from the full screen: content left dragged down would land below
+                        // the cover or card it returns to.
+                        scope.launch { panY.animateTo(0f, tween(260)) }
+                        onClose()
+                    }
                     offset < -panThreshold && !queueMode && !lyricsMode -> {
                         scope.launch { panY.animateTo(0f) }
                         onQueueClick()

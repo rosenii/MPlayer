@@ -1,5 +1,18 @@
 package com.rosenii.player
 
+import com.rosenii.player.ui.decodeArtwork
+import com.rosenii.player.player.PlayerItem
+import com.rosenii.player.network.SongMetaKeys
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,7 +47,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
-import platform.Foundation.NSData
 import platform.Foundation.NSURL
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -168,31 +180,83 @@ fun IosHint(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** iOS implementation of the shared [MediaArtworkLoader]: read embedded artwork from local files via AVAsset. */
+/** A cover that is not a file or a link: one fetched online and stored for a song. */
+internal const val SONG_META_COVER = "songmeta:"
+
+/** Where the bars and the play queue find a song's cover. */
+internal val PlayerItem.iosCoverUri: String?
+    get() = artworkUrl?.takeIf { it.isNotBlank() } ?: localPath ?: songMetaKey?.let { SONG_META_COVER + it }
+
+/**
+ * iOS implementation of the shared [MediaArtworkLoader]. The cover is decoded and drawn by Compose: a UIKitView
+ * stays behind the glass layers, ignores transforms and takes the touches of the button it sits on.
+ */
 object IosMediaArtworkLoader : MediaArtworkLoader {
+    private const val MAX_EDGE = 384
+    private const val MAX_ENTRIES = 64
+    private const val MAX_DOWNLOAD_BYTES = 8_388_608UL
+
+    /** Follows [IosAppState.songMetaVersion], so a cover fetched later replaces the placeholder. */
+    var version by mutableStateOf(0)
+
+    // Main thread only.
+    private val memory = LinkedHashMap<String, ImageBitmap>()
+
+    override fun cacheKey(uri: String?, isVideo: Boolean): Any? = "$uri#$version"
+
+    override fun cached(uri: String, isVideo: Boolean): Any? = memory[uri]
+
     override suspend fun load(uri: String, isVideo: Boolean): Any? {
-        if (uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)) {
-            return try {
-                val response = iosHttp(uri, timeoutSeconds = 20.0, decodeText = false)
-                response.data?.takeIf { response.status in 200..299 && it.length <= 8_388_608UL }
+        val address = if (uri.startsWith("//")) "https:$uri" else uri
+        val data = if (address.startsWith("http://", ignoreCase = true) || address.startsWith("https://", ignoreCase = true)) {
+            val downloaded = try {
+                val response = iosHttp(address, timeoutSeconds = 20.0, decodeText = false)
+                response.data?.takeIf { response.status in 200..299 && it.length <= MAX_DOWNLOAD_BYTES }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
+            downloaded?.toByteArray()
+        } else {
+            withContext(Dispatchers.Default) { runCatching { localCover(address) }.getOrNull() }
         }
-        val path = when {
-            uri.startsWith("/") -> uri
-            else -> NSURL.URLWithString(uri)?.path
-        } ?: return null
+        val image = data?.let { bytes ->
+            withContext(Dispatchers.Default) { runCatching { decodeArtwork(bytes)?.scaledDown(MAX_EDGE) }.getOrNull() }
+        } ?: return memory[uri]
+        memory.remove(uri)
+        memory[uri] = image
+        while (memory.size > MAX_ENTRIES) memory.remove(memory.keys.first())
+        return image
+    }
+
+    /** The file's own cover, else the one stored for the song. */
+    private fun localCover(uri: String): ByteArray? {
+        if (uri.startsWith(SONG_META_COVER)) return iosSongMeta.readCover(uri.removePrefix(SONG_META_COVER))
+        val path = (if (uri.startsWith("/")) uri else NSURL.URLWithString(uri)?.path) ?: return null
         if (!path.startsWith("/")) return null
-        return withContext(Dispatchers.Default) {
-            runCatching { MediaStorage.artwork(path) }.getOrNull()
-        }
+        return MediaStorage.artwork(path)?.toByteArray()
+            ?: iosSongMeta.readCover(SongMetaKeys.local(NSURL.fileURLWithPath(path).absoluteString ?: path))
     }
 
     @Composable
     override fun Render(data: Any, modifier: Modifier) {
-        if (data is NSData) IosArtworkView(data, modifier)
+        if (data is ImageBitmap) {
+            Image(bitmap = data, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+        }
     }
+}
+
+private fun ImageBitmap.scaledDown(maxEdge: Int): ImageBitmap {
+    val edge = maxOf(width, height)
+    if (edge <= maxEdge) return this
+    val size = IntSize((width * maxEdge / edge).coerceAtLeast(1), (height * maxEdge / edge).coerceAtLeast(1))
+    val target = ImageBitmap(size.width, size.height)
+    Canvas(target).drawImageRect(
+        image = this,
+        srcSize = IntSize(width, height),
+        dstSize = size,
+        paint = Paint().apply { filterQuality = FilterQuality.Medium },
+    )
+    return target
 }

@@ -35,6 +35,9 @@ interface MediaArtworkLoader {
     /** Stable identity for one artwork; Android includes the fetched-cover version so a new cover refreshes the row. */
     fun cacheKey(uri: String?, isVideo: Boolean): Any? = uri
 
+    /** An artwork already in memory, shown in the first frame (a page being collapsed into must not flash). */
+    fun cached(uri: String, isVideo: Boolean): Any? = null
+
     /** Returns null when the item has no artwork; the shared UI then shows the original placeholder. */
     suspend fun load(uri: String, isVideo: Boolean): Any?
 
@@ -76,7 +79,7 @@ fun MediaArtwork(
 ) {
     val loader = LocalMediaArtworkLoader.current
     val key = if (loader != null && uri != null) loader.cacheKey(uri, isVideo) else null
-    var image by remember(key, loader, uri, isVideo) { mutableStateOf<Any?>(null) }
+    var image by remember(key, loader, uri, isVideo) { mutableStateOf(uri?.let { loader?.cached(it, isVideo) }) }
     LaunchedEffect(key, loader, uri, isVideo) {
         if (loader != null && uri != null) {
             image = runCatching { loader.load(uri, isVideo) }.getOrNull()

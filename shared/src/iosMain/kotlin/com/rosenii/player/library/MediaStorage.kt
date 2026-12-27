@@ -146,7 +146,7 @@ object MediaStorage {
         val asset = AVURLAsset.URLAssetWithURL(NSURL.fileURLWithPath(path), null)
         val item = asset.commonMetadata.mapNotNull { it as? AVMetadataItem }
             .firstOrNull { it.commonKey == AVMetadataCommonKeyArtwork }
-        return item?.dataValue ?: (item?.value() as? NSData)
+        return item?.dataValue ?: (item?.value() as? NSData) ?: com.rosenii.player.readIosEmbeddedCover(path)
     }
 
     fun readText(path: String, maxBytes: Long = Long.MAX_VALUE): String? {

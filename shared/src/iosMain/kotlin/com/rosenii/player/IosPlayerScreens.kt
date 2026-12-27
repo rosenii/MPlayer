@@ -1,5 +1,10 @@
 package com.rosenii.player
 
+import com.rosenii.player.resources.music_quality_standard
+import com.rosenii.player.resources.local_quality_hires
+import com.rosenii.player.resources.local_quality_sq
+import com.rosenii.player.resources.local_quality_hq
+import com.rosenii.player.ui.AudioQuality
 import com.rosenii.player.ui.SongDownloads
 import com.rosenii.player.ui.SongDownload
 import com.rosenii.player.ui.songButtons
@@ -246,6 +251,8 @@ fun IosPlayerScreen(
     onBack: () -> Unit,
     onOpenArtist: ((Route.DiscoverList) -> Unit)? = null,
     onOpenAlbum: ((album: String, artist: String?) -> Unit)? = null,
+    /** The page is collapsing: nothing opens any more, so it is no longer recorded for the menus. */
+    leaving: Boolean = false,
 ) {
     val playback = state.playback
     val track = playback.currentTrack
@@ -348,7 +355,7 @@ fun IosPlayerScreen(
         }
         return
     }
-    Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+    Box(modifier = Modifier.fillMaxSize().then(if (leaving) Modifier else Modifier.layerBackdrop(backdrop))) {
     if (musicLayout) {
         val pages = songPages(track.pluginSiteKey.takeIf { track.pluginArtist != null }, track.artist)
         val artistRoute = pages?.firstArtist?.let { pages.artistRoute(it) }
@@ -363,6 +370,9 @@ fun IosPlayerScreen(
             onArtistClick = artistClick,
             artistSourceRoute = artistRoute,
             info = art.info,
+            audioProbe = audioProbe,
+            localFileName = local?.fileName,
+            localSizeBytes = local?.sizeBytes ?: 0L,
             lyrics = lyrics,
             scrubbing = scrubbing,
             onScrubbing = { scrubbing = it },
@@ -1576,6 +1586,9 @@ private fun IosMusicPlayerContent(
     onArtistClick: (() -> Unit)? = null,
     artistSourceRoute: Route? = null,
     info: TrackInfo,
+    audioProbe: AudioProbeInfo?,
+    localFileName: String?,
+    localSizeBytes: Long,
     lyrics: LyricsState,
     scrubbing: Float?,
     onScrubbing: (Float?) -> Unit,
@@ -1607,6 +1620,29 @@ private fun IosMusicPlayerContent(
     val qualityAnchor = rememberGlassPopupAnchor()
     val quality = rememberQualitySwitcher(track.id) {
         qualityLevels.getOrElse(state.misc.netMusicQuality) { SettingsKeys.DEFAULT_QUALITY }
+    }
+    // HQ / SQ / Hi-Res of what is playing, judged the same way as on Android.
+    val audioStream = playback.tracks.firstOrNull { !it.isSubtitle && it.selected }
+    val musicQuality = remember(audioProbe, audioStream, localSizeBytes, playback.durationMs) {
+        if (audioProbe == null && audioStream == null) {
+            null
+        } else {
+            AudioFileProbe.details(
+                file = audioProbe,
+                player = audioStream?.toAudioFacts(),
+                fileName = localFileName ?: track.url.substringBefore('?').substringAfterLast('/'),
+                sizeBytes = localSizeBytes,
+                durationMs = if (playback.durationMs > 0L) playback.durationMs else track.durationMs,
+            ).quality
+        }
+    }
+    val standardQuality = stringResource(Res.string.music_quality_standard)
+    // What the menu calls the tier of a song that has only the one quality.
+    val tierName = when (musicQuality) {
+        AudioQuality.HQ -> stringResource(Res.string.local_quality_hq)
+        AudioQuality.SQ -> stringResource(Res.string.local_quality_sq)
+        AudioQuality.HR -> stringResource(Res.string.local_quality_hires)
+        null -> standardQuality
     }
     var showComments by remember(track.id) { mutableStateOf(false) }
     val commentLoader = track.pluginComments
@@ -1715,8 +1751,7 @@ private fun IosMusicPlayerContent(
         speedContentModifier = Modifier.glassPopupAnchorContent(speedAnchor),
         commentVisible = commentLoader != null,
         onCommentClick = { showComments = true },
-        quality = null,
-        qualityLabel = qualityLabels.getOrNull(qualityLevels.indexOf(quality.level)),
+        quality = musicQuality,
         qualityAlways = qualitySwitchable,
         onQualityClick = { quality.toggle() },
         qualityButtonModifier = Modifier.glassPopupAnchor(qualityAnchor, cornerRadius = QualityCapsuleHeight / 2, floating = true),
@@ -1736,20 +1771,21 @@ private fun IosMusicPlayerContent(
         darkTheme = isDark,
         onClose = onBack,
     )
-    if (qualitySwitchable) {
+    if (qualitySwitchable || musicQuality != null) {
         GlassIconDropdownMenu(
             show = quality.open,
             onDismissRequest = { quality.dismiss() },
             anchor = qualityAnchor,
             anchorContent = {
                 QualityButtonLabel(
-                    quality = null,
+                    quality = musicQuality,
                     onColor = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.glassPopupAnchorContent(qualityAnchor),
-                    labelOverride = qualityLabels.getOrNull(qualityLevels.indexOf(quality.level)),
                 )
             },
-            entries = quality.entries(
+            entries = if (!qualitySwitchable) {
+                listOf(DropdownEntry(listOf(DropdownItem(text = tierName, selected = true, onClick = { quality.dismiss() }))))
+            } else quality.entries(
                 labels = qualityLabels,
                 switch = { level ->
                     val next = track.resolveQuality?.invoke(level)

@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -96,24 +95,6 @@ fun IosVideoSurface(aspect: Int, modifier: Modifier) {
         factory = { IosVideoContainer(video.videoView()) },
         modifier = modifier,
     )
-}
-
-/** Embedded cover art. [data] is read from the media file once and passed in; null is handled by the caller. */
-@Composable
-fun IosArtworkView(data: NSData, modifier: Modifier) {
-    val image = remember(data) { UIImage.imageWithData(data) }
-    key(image) {
-        UIKitView(
-            factory = {
-                UIImageView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)).apply {
-                    contentMode = UIViewContentMode.UIViewContentModeScaleAspectFill
-                    clipsToBounds = true
-                    this.image = image
-                }
-            },
-            modifier = modifier,
-        )
-    }
 }
 
 private class IosPlayerSystem : PlayerSystem {

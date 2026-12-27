@@ -98,8 +98,9 @@ final class MPVPlayerEngine: NSObject, MpvBackend, PlayerVideoOutput {
             ),
             selectAddedSubtitle: false,
             exactSeek: true,
-            // MPVKit 1.1.1 is built with --disable-filters and re-enables a list without aecho and acompressor.
-            audioFilters: ["equalizer", "volume"]
+            // MPVKit 1.1.1 is built with --disable-filters and re-enables a list without aecho and acompressor;
+            // the reverb is built from firequalizer instead.
+            audioFilters: ["equalizer", "volume", "firequalizer", "aresample"]
         )
     }
 

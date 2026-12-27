@@ -68,7 +68,7 @@ fun AudioEffectsDialog(
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 SwitchRow(stringResource(Res.string.audio_replay_gain), draft.replayGain) { draft = draft.copy(replayGain = it) }
-                if ("aecho" in audioFilters) {
+                if ("aecho" in audioFilters || "firequalizer" in audioFilters) {
                     SwitchRow(stringResource(Res.string.audio_reverb), draft.reverb) { draft = draft.copy(reverb = it) }
                     if (draft.reverb) {
                         SliderRow(

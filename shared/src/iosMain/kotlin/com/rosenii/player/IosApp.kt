@@ -1,7 +1,13 @@
 package com.rosenii.player
 
+import androidx.compose.foundation.shape.CircleShape
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
+import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
+import top.yukonga.miuix.kmp.nav.transition.NavMotion
+import androidx.compose.runtime.SideEffect
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.Color
-import com.rosenii.player.ui.PlayerRouteTransition
 import com.rosenii.player.ui.pages.HiddenRow
 import com.rosenii.player.ui.pages.HiddenPrivatePage
 import com.rosenii.player.library.FavoriteItem
@@ -189,6 +195,17 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+
+/**
+ * The player page expands and collapses like Android's, on a shorter curve: every frame redraws its glass layers, and
+ * the default 500 ms felt slow on iOS.
+ */
+private val IosPlayerRouteTransition = NavTransitions.expansion(
+    motion = NavMotion(
+        commit = NavSettleSpec.Spring(stiffness = 500f),
+        programmatic = NavSettleSpec.Tween(durationMillis = 340, easing = FastOutSlowInEasing),
+    ),
+)
 
 /** What the About page shows: the bundle's version and the versions :shared was built with (generated into SharedBuildInfo). */
 private fun bundleAppInfo(): AppInfo {
@@ -394,7 +411,7 @@ fun IosApp() {
                     DiscoverBarTrack(
                         title = track.title,
                         artist = track.artist,
-                        coverUri = track.artworkUrl ?: track.localPath,
+                        coverUri = track.iosCoverUri,
                         playing = state.playback.status == PlayStatus.Playing,
                         positionMs = state.playback.positionMs,
                         mediaUri = track.url,
@@ -412,6 +429,8 @@ fun IosApp() {
             onPlayPause = { state.playback.toggle() },
         )
     }
+
+    SideEffect { IosMediaArtworkLoader.version = state.songMetaVersion }
 
     CompositionLocalProvider(
         LocalMediaArtworkLoader provides IosMediaArtworkLoader,
@@ -804,7 +823,7 @@ fun IosApp() {
                             onBack = popRoute,
                         )
                     }
-                    entry<Route.Player>(transition = PlayerRouteTransition) {
+                    entry<Route.Player>(transition = IosPlayerRouteTransition) {
                         DisposableEffect(Unit) {
                             onDispose {
                                 // System back pops the route without popRoute; a page opened on top of the player
@@ -827,6 +846,7 @@ fun IosApp() {
                                 IosPlayerScreen(
                                     state = state,
                                     onBack = popRoute,
+                                    leaving = Route.Player !in backStack,
                                     onOpenArtist = { route ->
                                         val source = AudioSources.list(state.network.subscriptions.entries)
                                             .firstOrNull { it.key == route.sourceKey }
@@ -1316,7 +1336,14 @@ private fun IosMainShell(
         }
     }
 
-    val nowPlaying = state.playbackState.nowPlaying(state.audioOnly)
+    val nowPlaying = state.playbackState.nowPlaying(state.audioOnly)?.let { playing ->
+        val track = state.playback.currentTrack
+        if (playing.artwork != null || track == null || track.localPath != null) {
+            playing
+        } else {
+            playing.copy(uri = track.iosCoverUri)
+        }
+    }
     // A video played as audio only does not count, as on Android.
     val musicHomeBar = homeTabIsPage && homeKind == LibraryKind.Music && nowPlaying != null && !nowPlaying.isVideo
     val musicBar = rememberShellMusicBar(musicHomeBar)
@@ -1424,6 +1451,16 @@ private fun IosMainShell(
                     onOpenSearch = openSearch,
                     homeSwitchEnabled = proUnlocked && homePages.pages.isNotEmpty(),
                     onSwitchHome = { showHomeSwitcher = true },
+                    // The player expands out of the round cover and shrinks back into it, as on Android.
+                    coverModifier = {
+                        Modifier.navTransitionSource(
+                            route = Route.Player,
+                            cornerRadius = GlassNavigationBarDefaults.Height * 0.5f,
+                            containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                            shape = CircleShape,
+                            sourceKey = "now-playing-cover",
+                        )
+                    },
                 ) {
                     if (destination == Destination.Network) {
                         com.rosenii.player.ui.pages.NetworkSelectionActions(
@@ -2034,7 +2071,7 @@ internal fun IosPlayerFloatingBar(
         FloatingBarState(
             title = it.title,
             artist = it.artist ?: it.album,
-            coverUri = it.artworkUrl ?: it.localPath,
+            coverUri = it.iosCoverUri,
             isVideo = it.isVideo && state.audioOnly,
             playing = playing,
         )

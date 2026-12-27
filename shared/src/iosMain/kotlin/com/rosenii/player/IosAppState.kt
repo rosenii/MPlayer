@@ -479,7 +479,7 @@ class IosAppState(
 
     /** The play queue as rows. A local song's cover is read from its file, so only other songs are looked up. */
     fun queueRows(tracks: List<PlayerItem>): List<QueueEntry> =
-        queueEntries(tracks, uriOf = { it.localPath }) { track -> if (track.localPath == null) queueCover(track) else null }
+        queueEntries(tracks, uriOf = { it.localPath ?: it.songMetaKey?.let { key -> SONG_META_COVER + key } }) { track -> if (track.localPath == null) queueCover(track) else null }
 
     /** The cover of a queued network song that has none yet, asked of its music source; the stream is not resolved. */
     private suspend fun queueCover(track: PlayerItem): String? {

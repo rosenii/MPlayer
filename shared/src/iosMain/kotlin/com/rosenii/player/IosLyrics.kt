@@ -4,6 +4,7 @@ package com.rosenii.player
 
 import com.rosenii.player.ui.LyricsByteSource
 import com.rosenii.player.ui.decodeLyricsText
+import com.rosenii.player.ui.readEmbeddedCover
 import com.rosenii.player.ui.readEmbeddedLyrics
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -37,6 +38,18 @@ private class FileLyricsSource(private val file: NSFileHandle) : LyricsByteSourc
         file.seekToFileOffset(file.offsetInFile + count.toULong())
         return true
     }
+}
+
+/** The cover in FLAC picture blocks / ID3 frames, which AVFoundation does not always report. */
+internal fun readIosEmbeddedCover(path: String): NSData? {
+    val file = NSFileHandle.fileHandleForReadingAtPath(path) ?: return null
+    val bytes = try {
+        runCatching { readEmbeddedCover(FileLyricsSource(file)) }.getOrNull()
+    } finally {
+        file.closeFile()
+    }
+    if (bytes == null || bytes.isEmpty()) return null
+    return bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
 }
 
 /** Lyrics from the audio file's own tags. */
