@@ -688,10 +688,18 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val activity = context as? ComponentActivity
     val backgroundPlaybackNow = rememberUpdatedState(backgroundPlayback)
     val controllerNow = rememberUpdatedState(servicePlayback)
+    var privateLocked by rememberSaveable { mutableStateOf(false) }
+    var promptOnReturn by remember { mutableStateOf(false) }
+    var promptRequest by remember { mutableIntStateOf(0) }
+    var authenticatingPrivate by remember { mutableStateOf(false) }
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasMediaPermission = context.hasMediaPermission()
+                if (promptOnReturn) {
+                    promptOnReturn = false
+                    promptRequest++
+                }
             } else if (event == Lifecycle.Event.ON_STOP) {
                 // "Background playback" off: a video stops with the screen (home, lock, app switch).
                 // Audio-only playback (music, or a video in listen-only mode) is not affected.
@@ -701,10 +709,13 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         if (it.playWhenReady && video && !it.videoTrackDisabled) it.pause()
                     }
                 }
-                // The private space locks again whenever the app leaves the foreground.
-                val index = backStack.indexOfFirst { it is Route.Private }
-                if (index >= 0) {
-                    while (backStack.size > index) backStack.removeAt(backStack.lastIndex)
+                // The private space locks again whenever the app leaves the foreground: it stays where it was,
+                // covered until the user verifies again.
+                if (backStack.any { it is Route.Private } && activity?.isChangingConfigurations != true) {
+                    privateLocked = true
+                    // Not while a prompt is up: its own credential screen must not ask again after a cancel.
+                    if (!authenticatingPrivate) promptOnReturn = true
+                    controllerNow.value?.let { if (it.currentTrack?.isVideo == true) it.pause() }
                 }
             }
         }
@@ -1016,25 +1027,24 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     val authSubtitle = stringResource(R.string.private_auth_subtitle)
     val authCancel = stringResource(R.string.action_cancel)
     val authUnavailable = stringResource(R.string.private_auth_unavailable)
-    var authenticating by remember { mutableStateOf(false) }
+    // Verified: unlock the space that is already open, or open it.
+    val onPrivateVerified: () -> Unit = {
+        if (privateLocked) privateLocked = false else openRoute(Route.Private())
+    }
     val legacyAuthLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        authenticating = false
-        if (result.resultCode == Activity.RESULT_OK) openRoute(Route.Private())
+        authenticatingPrivate = false
+        if (result.resultCode == Activity.RESULT_OK) onPrivateVerified()
     }
-    val requestPrivateSpace: () -> Unit = request@{
-        if (!proSettings.unlocked) {
-            context.toastProLocked()
-            return@request
-        }
-        if (authenticating || backStack.any { it is Route.Private }) return@request
-        authenticating = true
+    val verifyPrivate: () -> Unit = verify@{
+        if (authenticatingPrivate) return@verify
+        authenticatingPrivate = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             PrivateAuth.prompt(context, authTitle, authSubtitle, authCancel) { result ->
-                authenticating = false
+                authenticatingPrivate = false
                 when (result) {
-                    PrivateAuthResult.Success -> openRoute(Route.Private())
+                    PrivateAuthResult.Success -> onPrivateVerified()
                     PrivateAuthResult.Cancelled -> Unit
                     PrivateAuthResult.Unavailable ->
                         Toast.makeText(context, authUnavailable, Toast.LENGTH_LONG).show()
@@ -1046,12 +1056,40 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         } else {
             val intent = PrivateAuth.legacyCredentialIntent(context, authTitle, authSubtitle)
             if (intent == null) {
-                authenticating = false
+                authenticatingPrivate = false
                 Toast.makeText(context, authUnavailable, Toast.LENGTH_LONG).show()
             } else {
                 legacyAuthLauncher.launch(intent)
             }
         }
+    }
+    val requestPrivateSpace: () -> Unit = request@{
+        if (!proSettings.unlocked) {
+            context.toastProLocked()
+            return@request
+        }
+        if (backStack.none { it is Route.Private }) verifyPrivate()
+    }
+    // Coming back to a locked space asks at once; after a cancel the cover's button asks again.
+    val verifyNow by rememberUpdatedState(verifyPrivate)
+    LaunchedEffect(promptRequest) {
+        if (promptRequest > 0) verifyNow()
+    }
+    val privateLock = if (privateLocked && backStack.any { it is Route.Private }) {
+        val exit: () -> Unit = {
+            val index = backStack.indexOfFirst { it is Route.Private }
+            if (index >= 0) while (backStack.size > index) backStack.removeAt(backStack.lastIndex)
+            privateLocked = false
+        }
+        PrivateLock(
+            // RenderEffect needs Android 12, and a video surface is not blurred by it.
+            canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !playerOpen,
+            onUnlock = verifyPrivate,
+            onExit = exit,
+            backHandler = { androidx.activity.compose.BackHandler(onBack = exit) },
+        )
+    } else {
+        null
     }
 
     val sourceMissing = stringResource(R.string.favorite_source_missing)
@@ -2674,7 +2712,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         // The Discover pages' floating bar: home button goes back to the app's first page, the capsule opens the player.
         val discoverBarHost = rememberAndroidDiscoverBarHost(
             controller = servicePlayback,
-            onHome = { while (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+            onHome = routes::returnToMusicHome,
             onOpenPlayer = { openRoute(Route.Player) },
         )
         CompositionLocalProvider(
@@ -2686,6 +2724,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         SharedAppRouteHost(
             backStack = backStack,
             onBack = popRoute,
+            lock = privateLock,
             cornerClipRadius = rememberNavSystemCornerRadius(),
             overlays = {
                 // The update dialogs are glass dialogs, which only show inside a Scaffold (the popup host). Out here, above
@@ -3329,13 +3368,40 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onBack = popRoute,
                         onOpenFolder = { location -> openRoute(Route.Private(location)) },
                         initialLocation = route.location,
-                        onPlay = { entry ->
+                        onPlay = { entry, siblings ->
                             startMedia(
                                 uri = entry.uri,
                                 title = entry.title,
                                 startPositionMs = history.positionFor(entry.uri),
                                 durationMs = entry.durationMs,
                                 isVideo = entry.isVideo,
+                                // Private files are hidden from the public library, so the list comes from this page.
+                                playlist = if (entry.isVideo) {
+                                    listedVideoPlaylist(
+                                        entry.folderName,
+                                        siblings.filter { it.isVideo }.map { ListedVideo(it.uri, it.title, it.durationMs) },
+                                        entry.uri,
+                                        history,
+                                    )
+                                } else {
+                                    null
+                                },
+                            )
+                        },
+                        onPlayVideo = { item, siblings ->
+                            val durations = mediaLibrary.library.items.associate { it.uri to it.durationMs }
+                            startMedia(
+                                uri = item.target,
+                                title = item.name,
+                                startPositionMs = history.positionFor(item.target),
+                                durationMs = durations[item.target] ?: 0L,
+                                isVideo = true,
+                                playlist = listedVideoPlaylist(
+                                    "",
+                                    siblings.map { ListedVideo(it.target, it.name, durations[it.target] ?: 0L) },
+                                    item.target,
+                                    history,
+                                ),
                             )
                         },
                         onOpenItem = openFavorite,

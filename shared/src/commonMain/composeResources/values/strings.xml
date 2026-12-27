@@ -1401,4 +1401,6 @@
     <string name="cd_kind_file">Files</string>
     <string name="remote_download_title">Download file</string>
     <string name="remote_download_action">Download</string>
+    <string name="private_unlock">Unlock</string>
+    <string name="private_exit">Leave private space</string>
 </resources>

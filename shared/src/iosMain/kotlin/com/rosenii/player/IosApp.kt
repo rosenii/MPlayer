@@ -1,5 +1,8 @@
 package com.rosenii.player
 
+import androidx.compose.runtime.rememberUpdatedState
+import com.rosenii.player.ui.PrivateLock
+import com.rosenii.player.ui.MusicHomeState
 import androidx.compose.foundation.shape.CircleShape
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
@@ -424,7 +427,7 @@ fun IosApp() {
                     rememberIosLyrics(state, it, enabled = !it.isVideo || state.audioOnly)
                 }
             },
-            onHome = routes::clearToMain,
+            onHome = routes::returnToMusicHome,
             onOpenPlayer = { openRoute(Route.Player) },
             onPlayPause = { state.playback.toggle() },
         )
@@ -641,20 +644,27 @@ fun IosApp() {
         val authReason = stringResource(Res.string.private_auth_subtitle)
         val authUnavailable = stringResource(Res.string.private_auth_unavailable)
         var authenticating by remember { mutableStateOf(false) }
-        val openPrivate: () -> Unit = {
-            if (!authenticating && Route.Private() !in backStack) {
+        var privateLocked by remember { mutableStateOf(false) }
+        var promptOnReturn by remember { mutableStateOf(false) }
+        // Verified: unlock the space that is already open, or open it.
+        val verifyPrivate: () -> Unit = {
+            if (!authenticating) {
                 authenticating = true
                 authenticateOwner(authReason) { result ->
                     authenticating = false
                     when (result) {
-                        IosAuthResult.Success -> openRoute(Route.Private())
+                        IosAuthResult.Success -> if (privateLocked) privateLocked = false else openRoute(Route.Private())
                         IosAuthResult.Cancelled -> Unit
                         IosAuthResult.Unavailable -> state.toast = IosToast(authUnavailable)
                     }
                 }
             }
         }
-        // The private space locks again whenever the app leaves the foreground.
+        val openPrivate: () -> Unit = {
+            if (Route.Private() !in backStack) verifyPrivate()
+        }
+        val verifyNow by rememberUpdatedState(verifyPrivate)
+        // The private space locks again whenever the app leaves the foreground: it stays where it was, covered.
         DisposableEffect(backStack) {
             val center = NSNotificationCenter.defaultCenter
             val lock = center.addObserverForName(
@@ -662,12 +672,39 @@ fun IosApp() {
                 null,
                 NSOperationQueue.mainQueue,
             ) { _ ->
-                val index = backStack.indexOfFirst { it is Route.Private }
-                if (index >= 0) {
-                    while (backStack.size > index) backStack.removeAt(backStack.lastIndex)
+                if (backStack.any { it is Route.Private }) {
+                    privateLocked = true
+                    promptOnReturn = true
+                    if (state.playback.currentTrack?.isVideo == true) state.playback.pause()
                 }
             }
-            onDispose { center.removeObserver(lock) }
+            val active = center.addObserverForName(
+                UIApplicationDidBecomeActiveNotification,
+                null,
+                NSOperationQueue.mainQueue,
+            ) { _ ->
+                if (promptOnReturn) {
+                    promptOnReturn = false
+                    verifyNow()
+                }
+            }
+            onDispose {
+                center.removeObserver(lock)
+                center.removeObserver(active)
+            }
+        }
+        val privateLock = if (privateLocked && backStack.any { it is Route.Private }) {
+            PrivateLock(
+                canBlur = backStack.lastOrNull() !is Route.Player,
+                onUnlock = verifyPrivate,
+                onExit = {
+                    val index = backStack.indexOfFirst { it is Route.Private }
+                    if (index >= 0) while (backStack.size > index) backStack.removeAt(backStack.lastIndex)
+                    privateLocked = false
+                },
+            )
+        } else {
+            null
         }
 
         // Overflow sheets of a media row are hosted above the whole navigation stack, so they also work on pushed pages.
@@ -679,6 +716,7 @@ fun IosApp() {
         SharedAppRouteHost(
             backStack = backStack,
             onBack = popRoute,
+            lock = privateLock,
             modifier = Modifier.layerBackdrop(rootBackdrop),
             // iOS already rounds the window; clipping to a second system radius left black strips at the edges.
             cornerClipRadius = 0.dp,
@@ -804,10 +842,15 @@ fun IosApp() {
                                         if (row.isFolder) {
                                             media.folderPath == row.key || media.folderPath.startsWith("${row.key}/")
                                         } else {
-                                            mediaPath(media.folderPath, media.fileName) == row.key
+                                            // The other private files of the same type make up the queue.
+                                            mediaPath(media.folderPath, media.fileName) in state.hidden.files &&
+                                                LocalMediaTypes.isVideo(media.fileName) == LocalMediaTypes.isVideo(row.key.substringAfterLast('/'))
                                         }
                                     }
-                                    queue.firstOrNull()?.let {
+                                    val tapped = if (row.isFolder) null else queue.firstOrNull {
+                                        mediaPath(it.folderPath, it.fileName) == row.key
+                                    }
+                                    (tapped ?: queue.firstOrNull())?.let {
                                         state.play(it, queue)
                                         openRoute(Route.Player)
                                     }
@@ -1170,7 +1213,7 @@ fun IosApp() {
                             state = state,
                             playlistId = route.id,
                             onBack = popRoute,
-                            onHome = routes::clearToMain,
+                            onHome = routes::returnToMusicHome,
                             onOpenPlayer = { openRoute(Route.Player) },
                         )
                     }
@@ -1329,6 +1372,7 @@ private fun IosMainShell(
     val networkState = rememberIosNetworkPageState(state, networkScope)
 
     val homeTabIsPage = destination == Destination.Home && homeKind != null
+    SideEffect { MusicHomeState.onMainShell = homeTabIsPage && homeKind == LibraryKind.Music }
     val sortPage: ViewPage? = when {
         homeTabIsPage -> null
         destination == Destination.Home -> ViewPage.Home

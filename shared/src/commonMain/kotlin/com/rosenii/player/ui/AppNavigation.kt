@@ -16,6 +16,11 @@ import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 
+/** Whether the main shell last showed Music as its home; each platform's shell keeps it up to date. */
+object MusicHomeState {
+    var onMainShell: Boolean = false
+}
+
 /**
  * The app's navigation stack, shared by Android and iOS. The route values are the common [Route]s; only what a route
  * shows is platform-specific. Keeping the stack operations here gives both shells the same push / pop / return rules.
@@ -36,9 +41,12 @@ class AppRouteStack internal constructor(initial: SnapshotStateList<NavKey>? = n
 
     fun contains(route: Route): Boolean = route in navStack
 
-    /** Pushes [route]; a route already on the stack is not added twice. */
+    /**
+     * Pushes [route]; a route already on the stack is not added twice. The player can lie under another page (the
+     * artist page opened from it), so asking for the player again returns to it instead of doing nothing.
+     */
     fun open(route: Route) {
-        if (route !in navStack) navStack.add(route)
+        if (route == Route.Player) openOrReturn(route) else if (route !in navStack) navStack.add(route)
     }
 
     /** Pops the top page; false when only [Route.Main] is left. */
@@ -68,6 +76,20 @@ class AppRouteStack internal constructor(initial: SnapshotStateList<NavKey>? = n
     fun remove(route: Route) {
         val index = navStack.indexOf(route)
         if (index >= 0) navStack.removeAt(index)
+    }
+
+    /**
+     * The floating bar's home button: back to the music home. That is the music page already on the stack, else the
+     * main shell when it is showing Music as its home, else a newly opened music page.
+     */
+    fun returnToMusicHome() {
+        val index = navStack.indexOfLast { it is Route.Library && it.kind == LibraryKind.Music && it.folderPath == null }
+        if (index >= 0) {
+            while (navStack.size - 1 > index) navStack.removeAt(navStack.lastIndex)
+        } else {
+            clearToMain()
+            if (!MusicHomeState.onMainShell) navStack.add(Route.Library(LibraryKind.Music))
+        }
     }
 
     /** Pops pages above the topmost one matching [predicate]. */

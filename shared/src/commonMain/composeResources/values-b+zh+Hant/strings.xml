@@ -1220,4 +1220,6 @@
     <string name="cd_kind_file">檔案</string>
     <string name="remote_download_title">下載檔案</string>
     <string name="remote_download_action">下載</string>
+    <string name="private_unlock">驗證解鎖</string>
+    <string name="private_exit">退出隱私空間</string>
 </resources>

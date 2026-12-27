@@ -181,6 +181,7 @@ private class ThreadedMpvEngine(
         video = isVideo()
         playing = !media.paused
         val ticket = core.invalidate()
+        MpvCore.mark("load")
         onMpv { load(media, ticket) }
     }
 

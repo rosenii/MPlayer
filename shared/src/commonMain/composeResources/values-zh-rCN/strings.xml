@@ -1392,4 +1392,6 @@
     <string name="cd_kind_file">文件</string>
     <string name="remote_download_title">下载文件</string>
     <string name="remote_download_action">下载</string>
+    <string name="private_unlock">验证解锁</string>
+    <string name="private_exit">退出隐私空间</string>
 </resources>

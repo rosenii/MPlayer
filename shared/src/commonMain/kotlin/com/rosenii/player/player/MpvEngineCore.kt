@@ -498,9 +498,14 @@ class MpvEngineCore(
         // Display size, so that anamorphic video reports the shape it is shown in.
         val width = backend.getProperty("video-params/dw")?.toIntOrNull() ?: return
         val height = backend.getProperty("video-params/dh")?.toIntOrNull() ?: return
+        // dw/dh are the coded orientation; a phone's portrait recording is stored sideways and turned by mpv when drawn.
+        val rotate = backend.getProperty("video-params/rotate")?.toIntOrNull() ?: 0
+        val sideways = rotate % 180 != 0
         val codec = backend.getProperty("video-format")
         val dolbyVision = backend.getProperty("current-tracks/video/dolby-vision-profile") != null
         val atmos = backend.getProperty("current-tracks/audio/codec-profile")?.contains("Atmos") == true
-        post(eventEntry) { it.onVideoInfo(width, height, codec, dolbyVision, atmos) }
+        post(eventEntry) {
+            it.onVideoInfo(if (sideways) height else width, if (sideways) width else height, codec, dolbyVision, atmos)
+        }
     }
 }

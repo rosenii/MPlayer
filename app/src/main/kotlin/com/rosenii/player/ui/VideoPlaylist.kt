@@ -39,6 +39,29 @@ fun localVideoPlaylist(library: MediaLibrary, uri: String, history: AppHistorySt
     )
 }
 
+/** One video of a list a page hands in itself. */
+data class ListedVideo(val uri: String, val title: String, val durationMs: Long)
+
+/** The videos of a list in the order it shows them; null when there is nothing else to switch to. */
+fun listedVideoPlaylist(title: String, videos: List<ListedVideo>, uri: String, history: AppHistoryState): VideoPlaylist? {
+    if (videos.size < 2) return null
+    val byUri = videos.associateBy { it.uri }
+    return VideoPlaylist(
+        title = title,
+        entries = videos.map {
+            PlaylistEntry(
+                key = it.uri,
+                title = it.title,
+                subtitle = it.durationMs.takeIf { d -> d > 0L }?.let(::formatDuration),
+            )
+        },
+        currentKey = uri,
+        resolve = { entry ->
+            byUri[entry.key]?.let { PlaylistTarget(it.uri, it.title, history.positionFor(it.uri), it.durationMs) }
+        },
+    )
+}
+
 /** The episodes (or sibling videos) of an Emby / VOD page; null when there is nothing else to switch to. */
 fun embyVideoPlaylist(
     provider: EmbyBackend,

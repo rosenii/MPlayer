@@ -1,5 +1,7 @@
 package com.rosenii.player.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,21 +30,31 @@ fun SharedAppRouteHost(
     cornerClipRadius: Dp = 0.dp,
     /** Overlay content is placed above the root Box, so it gets its scope (for `Modifier.align`). */
     overlays: @Composable BoxScope.() -> Unit = {},
+    /** Set while the private space is locked: everything is blurred and covered. */
+    lock: PrivateLock? = null,
     entries: NavEntryBuilder.() -> Unit,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        NavDisplay(
-            backStack = backStack,
-            modifier = Modifier.fillMaxSize(),
-            onBack = onBack,
-            transition = KeepPagesBelowTransition,
-            effects = NavDisplayEffects(
-                cornerClipRadius = cornerClipRadius,
-                backdropColor = MiuixTheme.colorScheme.surface,
-            ),
+        // Blurred as one layer, so dialogs and overlays are hidden along with the pages.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (lock != null) Modifier.blur(48.dp).clearAndSetSemantics { } else Modifier),
         ) {
-            entries()
+            NavDisplay(
+                backStack = backStack,
+                modifier = Modifier.fillMaxSize(),
+                onBack = onBack,
+                transition = KeepPagesBelowTransition,
+                effects = NavDisplayEffects(
+                    cornerClipRadius = cornerClipRadius,
+                    backdropColor = MiuixTheme.colorScheme.surface,
+                ),
+            ) {
+                entries()
+            }
+            overlays()
         }
-        overlays()
+        if (lock != null) PrivateLockCover(lock)
     }
 }

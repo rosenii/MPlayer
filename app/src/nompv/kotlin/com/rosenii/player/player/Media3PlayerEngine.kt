@@ -150,8 +150,10 @@ class Media3PlayerEngine(
                     C.TRACK_TYPE_VIDEO -> {
                         hasVideo = true
                         if (width <= 0 || height <= 0) {
-                            width = format.width.takeIf { it > 0 } ?: width
-                            height = format.height.takeIf { it > 0 } ?: height
+                            // The format is in coded orientation, unlike player.videoSize.
+                            val sideways = format.rotationDegrees % 180 != 0
+                            width = (if (sideways) format.height else format.width).takeIf { it > 0 } ?: width
+                            height = (if (sideways) format.width else format.height).takeIf { it > 0 } ?: height
                         }
                         if (isDolbyVisionVideo(format.sampleMimeType, format.codecs)) dolbyVision = true
                         if (codec == null) codec = videoCodecName(format.sampleMimeType, format.codecs)

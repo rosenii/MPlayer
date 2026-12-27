@@ -1,5 +1,7 @@
 package com.rosenii.player.player
 
+import android.util.Log
+import android.os.SystemClock
 import com.rosenii.player.network.MpvFileCache
 import com.rosenii.player.network.MpvStreamProxy
 import com.rosenii.player.network.NetworkMusicCache
@@ -56,6 +58,17 @@ internal object MpvCore {
         return session
     }
 
+    @Volatile
+    private var openStartedAt = 0L
+
+    /** Timing of one open, to see which step is slow: `adb logcat -s MpvOpen`. */
+    fun mark(step: String) {
+        if (step == "load") openStartedAt = SystemClock.elapsedRealtime()
+        if (openStartedAt == 0L) return
+        Log.i("MpvOpen", "$step +${SystemClock.elapsedRealtime() - openStartedAt} ms")
+        if (step == "first frame") openStartedAt = 0L // later seeks are not part of the open
+    }
+
     /** Set once the instance is initialised. */
     var lib: MPVLib? = null
 
@@ -104,6 +117,7 @@ internal object MpvCore {
         mpv.attachSurface(value)
         mpv.setOptionString("force-window", "yes")
         mpv.setPropertyString("vo", "gpu")
+        mark("surface ready")
         onSurface?.invoke()
     }
 
@@ -129,6 +143,12 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
             options = buildMap {
                 // Cheaper scalers and a kept shader cache: the first frame appears sooner.
                 put("profile", "fast")
+                // Read at most 1 s of a stream to identify its tracks (FFmpeg's default is up to 5 s).
+                put("demuxer-lavf-analyzeduration", "1")
+                // The app has its own controls: none of mpv's scripts need to be loaded.
+                put("load-scripts", "no")
+                put("osc", "no")
+                put("ytdl", "no")
                 put("gpu-shader-cache-dir", context.cacheDir.absolutePath)
                 put("config", "no")
                 put("vo", "null")
@@ -350,12 +370,14 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
 
     override fun runWhenVideoReady(block: () -> Unit) {
         if (MpvCore.hasSurface || !expectsVideo()) {
+            MpvCore.mark("loadfile")
             block()
             return
         }
         // Wait for the video page's surface; without one (background playback) open anyway.
         val open = Runnable {
             cancelVideoReady()
+            MpvCore.mark("loadfile")
             block()
         }
         pendingOpen = open
@@ -421,7 +443,11 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
         MpvCore.thread.post {
             when (eventId) {
                 MpvEvent.MPV_EVENT_START_FILE -> core.onStartFile()
-                MpvEvent.MPV_EVENT_FILE_LOADED -> core.onFileLoaded()
+                MpvEvent.MPV_EVENT_FILE_LOADED -> {
+                    MpvCore.mark("file loaded")
+                    core.onFileLoaded()
+                }
+                MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> MpvCore.mark("first frame")
                 MpvEvent.MPV_EVENT_END_FILE -> core.onEndFile(null, null, lastError)
             }
         }

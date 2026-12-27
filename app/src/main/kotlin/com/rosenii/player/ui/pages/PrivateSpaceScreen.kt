@@ -141,7 +141,10 @@ fun PrivateSpaceScreen(
     onBack: () -> Unit,
     onOpenFolder: (String) -> Unit = {},
     initialLocation: String? = null,
-    onPlay: (MediaEntry) -> Unit,
+    /** A file of an imported device folder, with the files listed around it. */
+    onPlay: (MediaEntry, List<MediaEntry>) -> Unit,
+    /** A video moved into the private space, with the videos of the same private folder as listed. */
+    onPlayVideo: (FavoriteItem, List<FavoriteItem>) -> Unit,
     onOpenItem: (FavoriteItem) -> Unit,
     favorites: List<FavoriteItem>,
     onSetFavorite: (FavoriteItem, Boolean) -> Unit,
@@ -239,6 +242,10 @@ fun PrivateSpaceScreen(
                 val item = row.entry.item
                 if (item.kind == FavoriteKind.LocalFolder) {
                     onOpenFolder(LOCATION_LOCAL + item.target)
+                } else if (item.kind == FavoriteKind.LocalMedia && item.isVideo) {
+                    val videos = rows.filterIsInstance<PrivateRow.Entry>().map { it.entry.item }
+                        .filter { it.kind == FavoriteKind.LocalMedia && it.isVideo }
+                    onPlayVideo(item, videos)
                 } else {
                     onOpenItem(item)
                 }
@@ -376,7 +383,7 @@ fun PrivateSpaceScreen(
                                 if (localEntries.isEmpty()) {
                                     item(key = "local-empty") { PrivateEmptyCard(stringResource(R.string.library_empty_items)) }
                                 } else {
-                                    mediaItems(entries = localEntries, layout = fileLayout, onClick = onPlay, showPlayNext = false)
+                                    mediaItems(entries = localEntries, layout = fileLayout, onClick = { onPlay(it, localEntries) }, showPlayNext = false)
                                 }
                             } else {
                                 if (busy) {

@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -198,6 +199,7 @@ fun MainShell(
     // M Pro feature: without Pro the regular Home shows and the long-press menu stays closed.
     val homeKind = homePages.active.takeIf { proUnlocked }
     val homeTabIsPage = destination == Destination.Home && homeKind != null
+    SideEffect { MusicHomeState.onMainShell = homeTabIsPage && homeKind == LibraryKind.Music }
     var showHomeSwitcher by remember { mutableStateOf(false) }
     var showAiSearchHelp by remember { mutableStateOf(false) }
     // Home / Network have a top-bar sort + view menu; Media and Settings have none.
