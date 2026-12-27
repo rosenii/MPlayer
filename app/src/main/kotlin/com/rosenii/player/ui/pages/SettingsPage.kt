@@ -201,6 +201,7 @@ fun SettingsPage(
         capabilities = SettingsCapabilities(media3 = !VideoBackend.musicOnMpv, mpvConfig = VideoBackend.musicOnMpv),
         dialogs = {
             SubtitleStyleDialog(
+                secondaryStylable = com.rosenii.player.ui.SECONDARY_STYLABLE,
                 show = showSubtitleStyle,
                 onDismiss = { showSubtitleStyle = false },
                 backdrop = backdrop,

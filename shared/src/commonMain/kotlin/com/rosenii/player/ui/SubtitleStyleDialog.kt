@@ -1,5 +1,11 @@
 package com.rosenii.player.ui
 
+import com.rosenii.player.resources.subtitle_secondary
+import com.rosenii.player.resources.subtitle_primary
+import top.yukonga.miuix.kmp.basic.TabRow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -92,41 +98,60 @@ fun SubtitleStyleDialog(
     backdrop: Backdrop?,
     style: SubtitleStyle,
     onStyleChange: (SubtitleStyle) -> Unit,
+    // mpv can only place the secondary track on its own; its colours and size follow the primary.
+    secondaryStylable: Boolean = false,
 ) {
     val glass = AppGlass.style(true)
     // Edits go to a draft that starts from the saved style every time the dialog opens; only "Save" applies it.
     var draft by remember(show) { mutableStateOf(style) }
     GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(Res.string.subtitle_style)) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            var tab by remember(show) { mutableIntStateOf(0) }
+            TabRow(
+                tabs = listOf(stringResource(Res.string.subtitle_primary), stringResource(Res.string.subtitle_secondary)),
+                selectedTabIndex = tab,
+                onTabSelected = { tab = it },
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            val current = if (tab == 0) draft else draft.secondaryView()
+            fun edit(next: SubtitleStyle) {
+                draft = if (tab == 0) next else draft.withSecondary(next)
+            }
+            val full = tab == 0 || secondaryStylable
+            // Leaves room for the title, tabs and buttons, so they stay on screen in landscape fullscreen.
+            val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp)
+                    .heightIn(max = (windowHeight - 220.dp).coerceIn(80.dp, 420.dp))
                     .verticalScroll(rememberScrollState()),
             ) {
-                SwitchRow(
-                    title = stringResource(Res.string.subtitle_force_override),
-                    checked = draft.forceOverride,
-                    onCheckedChange = { draft = draft.copy(forceOverride = it) },
-                )
-                ColorRow(stringResource(Res.string.subtitle_font_color), draft.textColor) { draft = draft.copy(textColor = it) }
-                ColorRow(stringResource(Res.string.subtitle_border_color), draft.borderColor) { draft = draft.copy(borderColor = it) }
-                BorderWidthRow(draft.borderWidth) { draft = draft.copy(borderWidth = it) }
-                SliderRow(
-                    label = stringResource(Res.string.subtitle_size),
-                    valueText = oneDecimal(draft.sizeDelta),
-                    fraction = (draft.sizeDelta + 1f) / 2f,
-                    glass = glass,
-                    onFraction = { f -> draft = draft.copy(sizeDelta = ((f * 2f - 1f) * 10f).roundToInt() / 10f) },
-                    onReset = { draft = draft.copy(sizeDelta = SubtitleStyle().sizeDelta) },
-                )
+                if (full) {
+                    SwitchRow(
+                        title = stringResource(Res.string.subtitle_force_override),
+                        checked = current.forceOverride,
+                        onCheckedChange = { edit(current.copy(forceOverride = it)) },
+                    )
+                    ColorRow(stringResource(Res.string.subtitle_font_color), current.textColor) { edit(current.copy(textColor = it)) }
+                    ColorRow(stringResource(Res.string.subtitle_border_color), current.borderColor) { edit(current.copy(borderColor = it)) }
+                    BorderWidthRow(current.borderWidth) { edit(current.copy(borderWidth = it)) }
+                    SliderRow(
+                        label = stringResource(Res.string.subtitle_size),
+                        valueText = oneDecimal(current.sizeDelta),
+                        fraction = (current.sizeDelta + 5f) / 10f,
+                        glass = glass,
+                        onFraction = { f -> edit(current.copy(sizeDelta = ((f * 10f - 5f) * 10f).roundToInt() / 10f)) },
+                        onReset = { edit(current.copy(sizeDelta = if (tab == 0) 0f else SubtitleStyle.DEFAULT_SECONDARY_SIZE)) },
+                    )
+                }
+                val level = positionLevel(current.position)
                 SliderRow(
                     label = stringResource(Res.string.subtitle_position),
-                    valueText = null,
-                    fraction = draft.position,
+                    valueText = oneDecimal(level),
+                    fraction = (level + 5f) / 10f,
                     glass = glass,
-                    onFraction = { f -> draft = draft.copy(position = (f * 100f).roundToInt() / 100f) },
-                    onReset = { draft = draft.copy(position = SubtitleStyle().position) },
+                    onFraction = { f -> edit(current.copy(position = positionOf(((f * 10f - 5f) * 10f).roundToInt() / 10f))) },
+                    onReset = { edit(current.copy(position = if (tab == 0) SubtitleStyle.DEFAULT_POSITION else SubtitleStyle.DEFAULT_SECONDARY_POSITION)) },
                 )
             }
             ResetSaveButtons(
@@ -252,4 +277,13 @@ private fun oneDecimal(value: Float): String {
     val tenths = (value * 10f).roundToInt()
     val sign = if (tenths < 0) "-" else ""
     return "$sign${abs(tenths) / 10}.${abs(tenths) % 10}"
+}
+
+/** The slider's -5..+5 against [SubtitleStyle.position]: 0 is the default, +5 near the top, -5 below the edge. */
+private fun positionOf(level: Float): Float =
+    SubtitleStyle.DEFAULT_POSITION + level * (if (level >= 0f) 0.34f else 0.06f)
+
+private fun positionLevel(position: Float): Float {
+    val offset = position - SubtitleStyle.DEFAULT_POSITION
+    return (offset / (if (offset >= 0f) 0.34f else 0.06f)).coerceIn(-5f, 5f)
 }

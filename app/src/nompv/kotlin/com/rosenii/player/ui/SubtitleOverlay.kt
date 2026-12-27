@@ -1,5 +1,10 @@
 package com.rosenii.player.ui
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.offset
 import android.graphics.Typeface
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -71,17 +76,35 @@ fun SubtitleOverlay(style: SubtitleStyle, lift: Dp, modifier: Modifier = Modifie
     if (primary.isEmpty() && secondary.isEmpty()) return
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val bottom = 20.dp + maxHeight * (0.5f * style.position.coerceIn(0f, 1f)) + lift
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, bottom = bottom),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (secondary.isNotEmpty()) CueBlock(secondary, style, scale = 0.85f)
-            if (primary.isNotEmpty()) CueBlock(primary, style, scale = 1f)
+        val height = maxHeight
+        // The measured height of the secondary block: a primary above it moves up so they never overlap.
+        var secondaryHeight by remember { mutableStateOf(0.dp) }
+        val density = LocalDensity.current
+        fun bottomOf(look: SubtitleStyle) = 20.dp + height * (0.5f * look.position.coerceIn(-0.2f, 1.8f)) + lift
+
+        @Composable
+        fun Block(cues: List<Cue>, look: SubtitleStyle, bottom: Dp, measured: Modifier = Modifier) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .offset(y = -bottom)
+                    .padding(horizontal = 24.dp)
+                    .then(measured),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) { CueBlock(cues, look, scale = 1f) }
+        }
+
+        val below = style.secondaryView()
+        if (secondary.isNotEmpty()) {
+            Block(secondary, below, bottomOf(below), Modifier.onSizeChanged { secondaryHeight = with(density) { it.height.toDp() } })
+        }
+        if (primary.isNotEmpty()) {
+            var bottom = bottomOf(style)
+            if (secondary.isNotEmpty() && below.position <= style.position) {
+                bottom = maxOf(bottom, bottomOf(below) + secondaryHeight + 4.dp)
+            }
+            Block(primary, style, bottom)
         }
     }
 }
@@ -158,3 +181,6 @@ private fun CharSequence.toAnnotated(keepStyles: Boolean): AnnotatedString {
         }
     }
 }
+
+/** Media3 cues are drawn here, so the secondary track can have its own colours and size. */
+const val SECONDARY_STYLABLE = true

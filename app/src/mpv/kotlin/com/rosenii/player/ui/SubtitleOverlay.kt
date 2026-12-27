@@ -9,3 +9,5 @@ import com.rosenii.player.player.SubtitleStyle
 @Composable
 @Suppress("UNUSED_PARAMETER")
 fun SubtitleOverlay(style: SubtitleStyle, lift: Dp, modifier: Modifier = Modifier) = Unit
+
+const val SECONDARY_STYLABLE = false

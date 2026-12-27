@@ -1265,10 +1265,10 @@ private fun IosVideoPlayerContent(
             backdrop = null,
             moreModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = PlayerChromeButtonSize / 2, floating = true),
             moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
-            skipIntroLabel = if (canSkipIntro) skipIntroLabel else null,
-            onSkipIntro = if (canSkipIntro) ({ playback.seekToMs(introEndMs) }) else null,
-            skipOutroLabel = if (canSkipOutro) skipOutroLabel else null,
-            onSkipOutro = if (canSkipOutro) ({ playback.seekToMs(playback.durationMs) }) else null,
+            skipIntroLabel = null,
+            onSkipIntro = null,
+            skipOutroLabel = null,
+            onSkipOutro = null,
             )
             IosCastSheet(state, track, playback, showCast) { showCast = false }
             gestureState.hud?.let { current ->

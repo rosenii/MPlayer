@@ -41,6 +41,7 @@ class Media3PlayerEngine(
         subtitleStyle = true,
         subtitleDelay = false,
         secondarySubtitles = onSelectSubtitles != null,
+        secondaryStylable = true,
         externalSubtitles = true,
         decoderChoice = onDecoderMode != null,
     )

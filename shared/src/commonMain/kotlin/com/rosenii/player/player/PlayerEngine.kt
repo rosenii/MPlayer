@@ -37,6 +37,7 @@ data class PlayerCapabilities(
     val subtitleDelay: Boolean = false,
     /** [PlayerEngine.selectSubtitles] can show two subtitle tracks at once. */
     val secondarySubtitles: Boolean = false,
+    val secondaryStylable: Boolean = false,
     /** [PlayerEngine.addExternalSubtitle] loads a subtitle file or address. */
     val externalSubtitles: Boolean = false,
     /** [PlayerEngine.setDecoderMode] switches the video decoder. */

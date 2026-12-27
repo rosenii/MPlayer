@@ -17,8 +17,36 @@ data class SubtitleStyle(
     val borderWidth: Float = 0f,
     val sizeDelta: Float = 0f,
     val position: Float = DEFAULT_POSITION,
+    val secondaryTextColor: Int = DEFAULT_TEXT_COLOR,
+    val secondaryBorderColor: Int = DEFAULT_BORDER_COLOR,
+    val secondaryBorderWidth: Float = 0f,
+    val secondarySizeDelta: Float = DEFAULT_SECONDARY_SIZE,
+    val secondaryPosition: Float = DEFAULT_SECONDARY_POSITION,
 ) {
-    val sizeScale: Float get() = 1f + sizeDelta.coerceIn(-1f, 1f) * 0.5f
+    /** -1..1 draws 0.5x..1.5x as before; beyond that up to 3.5x, and down to 0.1x at -5. */
+    val sizeScale: Float get() {
+        val d = sizeDelta.coerceIn(-5f, 5f)
+        return if (d >= -1f) 1f + d * 0.5f else 0.5f + (d + 1f) * 0.1f
+    }
+
+    /** The secondary track's look, in the primary fields. */
+    fun secondaryView() = copy(
+        textColor = secondaryTextColor,
+        borderColor = secondaryBorderColor,
+        borderWidth = secondaryBorderWidth,
+        sizeDelta = secondarySizeDelta,
+        position = secondaryPosition,
+    )
+
+    /** Takes an edited [secondaryView] back. */
+    fun withSecondary(view: SubtitleStyle) = copy(
+        forceOverride = view.forceOverride,
+        secondaryTextColor = view.textColor,
+        secondaryBorderColor = view.borderColor,
+        secondaryBorderWidth = view.borderWidth,
+        secondarySizeDelta = view.sizeDelta,
+        secondaryPosition = view.position,
+    )
 
     fun save(prefs: KeyValueStore) {
         prefs.edit()
@@ -30,6 +58,11 @@ data class SubtitleStyle(
             .putFloat(K_BORDER_WIDTH, borderWidth)
             .putFloat(K_SIZE, sizeDelta)
             .putFloat(K_POSITION, position)
+            .putInt("${K_TEXT_COLOR}_2", secondaryTextColor)
+            .putInt("${K_BORDER_COLOR}_2", secondaryBorderColor)
+            .putFloat("${K_BORDER_WIDTH}_2", secondaryBorderWidth)
+            .putFloat("${K_SIZE}_below", secondarySizeDelta)
+            .putFloat("${K_POSITION}_below", secondaryPosition)
             .apply()
     }
 
@@ -37,6 +70,10 @@ data class SubtitleStyle(
         const val DEFAULT_TEXT_COLOR = 0xFFFFFFFF.toInt()
         const val DEFAULT_BORDER_COLOR = 0xFF000000.toInt()
         const val DEFAULT_POSITION = 0.1f
+        /** 0.75x: two sizes below the primary. */
+        const val DEFAULT_SECONDARY_SIZE = -0.5f
+        /** Just under the primary. */
+        const val DEFAULT_SECONDARY_POSITION = 0.04f
 
         /** The colours offered in the style dialog. */
         val Palette = listOf(
@@ -62,6 +99,11 @@ data class SubtitleStyle(
             borderWidth = prefs.getFloat(K_BORDER_WIDTH, 0f),
             sizeDelta = prefs.getFloat(K_SIZE, 0f),
             position = prefs.getFloat(K_POSITION, DEFAULT_POSITION),
+            secondaryTextColor = prefs.getInt("${K_TEXT_COLOR}_2", DEFAULT_TEXT_COLOR),
+            secondaryBorderColor = prefs.getInt("${K_BORDER_COLOR}_2", DEFAULT_BORDER_COLOR),
+            secondaryBorderWidth = prefs.getFloat("${K_BORDER_WIDTH}_2", 0f),
+            secondarySizeDelta = prefs.getFloat("${K_SIZE}_below", DEFAULT_SECONDARY_SIZE),
+            secondaryPosition = prefs.getFloat("${K_POSITION}_below", DEFAULT_SECONDARY_POSITION),
         )
     }
 }

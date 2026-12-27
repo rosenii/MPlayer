@@ -389,7 +389,6 @@ class PlaybackService : MediaSessionService() {
             }
             slot++
         }
-        SubtitleBus.setSlots(primarySlot, secondarySlot)
         logSubtitleState(player, primarySlot, secondarySlot)
     }
 

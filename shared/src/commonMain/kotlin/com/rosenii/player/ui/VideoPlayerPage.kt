@@ -620,10 +620,10 @@ fun SharedVideoPlayerPage(
                 overlay = {
                     VideoVolumePanel(showVolume, playback.volume, controlsBackdrop) { playback.setVolume(it) }
                 },
-                skipIntroLabel = if (canSkipIntro) skipIntroLabel else null,
-                onSkipIntro = if (canSkipIntro) ({ playback.seekToMs(introEndMs) }) else null,
-                skipOutroLabel = if (canSkipOutro) skipOutroLabel else null,
-                onSkipOutro = if (canSkipOutro) ({ playback.seekToMs(playback.durationMs) }) else null,
+                skipIntroLabel = null,
+                onSkipIntro = null,
+                skipOutroLabel = null,
+                onSkipOutro = null,
             )
             gestureState.hud?.let { current ->
                 GestureHudPill(
@@ -720,6 +720,7 @@ fun SharedVideoPlayerPage(
                         stepText = { if (it > 0) "+$it" else "$it" },
                     )
                     SubtitleStyleDialog(
+                        secondaryStylable = playback.capabilities.secondaryStylable,
                         show = showSubtitleStyle,
                         onDismiss = { showSubtitleStyle = false },
                         backdrop = controlsBackdrop,

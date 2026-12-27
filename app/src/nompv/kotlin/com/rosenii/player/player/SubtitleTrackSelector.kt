@@ -53,7 +53,11 @@ class SubtitleTrackSelector(context: Context) : DefaultTrackSelector(context) {
 
         val p = present(primary)
         val s = present(secondary)
-        if (p == null && s == null) return
+        if (p == null && s == null) {
+            SubtitleBus.setSlots(-1, -1)
+            return
+        }
+        SubtitleBus.setSlots(if (p != null) 0 else -1, if (s != null) 1 else -1)
         definitions[textRenderers[0]] = p?.let { ExoTrackSelection.Definition(it, 0) }
         definitions[textRenderers[1]] = s?.let { ExoTrackSelection.Definition(it, 0) }
     }

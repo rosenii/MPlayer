@@ -29,8 +29,13 @@ fun SubtitleStyle.mpvOptions(lift: Float = 0f): Map<String, String> = mapOf(
     "sub-shadow-offset" to if (borderWidth > 0f) "0" else "2",
     "sub-back-color" to "#CC000000",
     "sub-scale" to sizeScale.toString(),
-    "sub-pos" to (100 - (position * 50f + lift * 100f).roundToInt()).coerceIn(0, 100).toString(),
+    "sub-pos" to (100 - (primaryPosition() * 50f + lift * 100f).roundToInt()).coerceIn(0, 150).toString(),
+    "secondary-sub-pos" to (100 - (secondaryPosition * 50f + lift * 100f).roundToInt()).coerceIn(0, 150).toString(),
 )
+
+/** Keeps the primary at least one line above a secondary track placed under it. */
+private fun SubtitleStyle.primaryPosition(): Float =
+    if (secondaryOn && secondaryPosition <= position) maxOf(position, secondaryPosition + 0.14f) else position
 
 /** "#AARRGGBB". */
 internal fun mpvColor(argb: Int): String = "#" + argb.toUInt().toString(16).uppercase().padStart(8, '0')
