@@ -1,5 +1,6 @@
 package com.rosenii.player.ui
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -73,6 +74,9 @@ import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** For a platform that hides the system bars with the controls: room that stays the same while they are hidden. */
+val LocalPlayerChromeInsets = compositionLocalOf<WindowInsets?> { null }
 
 /** Player control sizes shared by the Android and iOS player screens. */
 val PlayerChromeButtonSize: Dp = 40.dp
@@ -237,7 +241,7 @@ fun SharedVideoControls(
                         1f to Color.Black.copy(alpha = 0.55f),
                     ),
                 )
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .windowInsetsPadding(LocalPlayerChromeInsets.current ?: WindowInsets.safeDrawing)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Row(

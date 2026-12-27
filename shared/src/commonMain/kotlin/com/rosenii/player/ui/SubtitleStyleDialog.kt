@@ -2,7 +2,6 @@ package com.rosenii.player.ui
 
 import com.rosenii.player.resources.subtitle_secondary
 import com.rosenii.player.resources.subtitle_primary
-import top.yukonga.miuix.kmp.basic.TabRow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,6 +57,8 @@ import top.yukonga.miuix.kmp.basic.ColorPalette
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
@@ -107,11 +108,14 @@ fun SubtitleStyleDialog(
     GlassDialog(material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(), show = show, onDismissRequest = onDismiss, backdrop = backdrop, title = stringResource(Res.string.subtitle_style)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             var tab by remember(show) { mutableIntStateOf(0) }
-            TabRow(
+            GlassSegmentedTabRow(
                 tabs = listOf(stringResource(Res.string.subtitle_primary), stringResource(Res.string.subtitle_secondary)),
-                selectedTabIndex = tab,
-                onTabSelected = { tab = it },
-                modifier = Modifier.padding(bottom = 8.dp),
+                selectedIndex = tab,
+                onSelect = { tab = it },
+                backdrop = backdrop ?: rememberLayerBackdrop(),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                // Inside the dialog: keep the flat track, don't sample the video behind it.
+                surfaceAlpha = 0f,
             )
             val current = if (tab == 0) draft else draft.secondaryView()
             fun edit(next: SubtitleStyle) {

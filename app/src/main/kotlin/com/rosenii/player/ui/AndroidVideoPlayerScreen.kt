@@ -1,5 +1,15 @@
 package com.rosenii.player.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.app.AlertDialog
@@ -90,6 +100,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * Android-only pieces (video surface, PiP, cast sheet, share, danmaku, decoder menu, system volume/brightness)
  * supplied through slots and callbacks.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AndroidVideoPlayerScreen(
     controller: PlayerController,
@@ -171,6 +182,30 @@ fun AndroidVideoPlayerScreen(
         VideoBackend.liftSubtitles(
             if (page.controlsVisible && isLandscape) 88f / configuration.screenHeightDp.coerceAtLeast(1) else 0f,
         )
+    }
+
+    // Full screen (landscape): the status and navigation bars come and go with the controls.
+    val barsVisible = !isLandscape || page.controlsVisible
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val insetsController = remember(activity, view) {
+        activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+    }
+    // Focus is a key: older Android shows the bars again after a system panel or another window.
+    LaunchedEffect(insetsController, barsVisible, windowFocused) {
+        insetsController ?: return@LaunchedEffect
+        insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (barsVisible) {
+            insetsController.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            insetsController.hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    DisposableEffect(insetsController) {
+        val behavior = insetsController?.systemBarsBehavior
+        onDispose {
+            insetsController?.show(WindowInsetsCompat.Type.systemBars())
+            if (behavior != null) insetsController.systemBarsBehavior = behavior
+        }
     }
 
     DisposableEffect(keepScreenOn, controller.status) {
@@ -338,171 +373,174 @@ fun AndroidVideoPlayerScreen(
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
-        SharedVideoPlayerPage(
-            playback = controller,
-            track = pageTrack,
-            gestureState = gestureState,
-            gestureSettings = gestures,
-            gestureHost = gestureHost,
-            page = page,
-            landscape = isLandscape,
-            onRotate = {
-                activity?.requestedOrientation = if (isLandscape) {
-                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                }
-            },
-            onBack = onClose,
-            playlist = playlist,
-            onPlaylistSelect = onPlaylistSelect,
-            livePanel = { dismiss ->
-                if (live != null) {
-                    LiveChannelPanel(
-                        session = live,
-                        onSelect = { index ->
-                            page.touch()
-                            onLiveSwitch(index, 0)
-                            dismiss()
-                        },
-                        onNextSource = {
-                            val count = live.channel?.urls?.size ?: 0
-                            if (count > 1) onLiveSwitch(live.index, (live.sourceIndex + 1) % count)
-                        },
-                        onDismiss = dismiss,
-                    )
-                }
-            },
-            videoSurface = { aspect ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { translationY = gestureState.switchY }
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (showSurface) {
-                        val frame = Modifier
-                            .videoFrame(aspect, videoRatio)
-                            .graphicsLayer {
-                                scaleX = gestureState.zoom
-                                scaleY = gestureState.zoom
-                                translationX = gestureState.panX
-                                translationY = gestureState.panY
-                            }
-                        VideoBackend.Surface(frame, texture = renderMode == RenderMode.Texture)
-                    } else if (audioOnly) {
-                        AudioScene()
+        val chromeInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+        CompositionLocalProvider(LocalPlayerChromeInsets provides chromeInsets) {
+            SharedVideoPlayerPage(
+                playback = controller,
+                track = pageTrack,
+                gestureState = gestureState,
+                gestureSettings = gestures,
+                gestureHost = gestureHost,
+                page = page,
+                landscape = isLandscape,
+                onRotate = {
+                    activity?.requestedOrientation = if (isLandscape) {
+                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                     } else {
-                        LoadingScene(
-                            title = track.title,
-                            failed = controller.status == PlayStatus.Failed,
-                            spinner = controller.status != PlayStatus.Failed,
+                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    }
+                },
+                onBack = onClose,
+                playlist = playlist,
+                onPlaylistSelect = onPlaylistSelect,
+                livePanel = { dismiss ->
+                    if (live != null) {
+                        LiveChannelPanel(
+                            session = live,
+                            onSelect = { index ->
+                                page.touch()
+                                onLiveSwitch(index, 0)
+                                dismiss()
+                            },
+                            onNextSource = {
+                                val count = live.channel?.urls?.size ?: 0
+                                if (count > 1) onLiveSwitch(live.index, (live.sourceIndex + 1) % count)
+                            },
+                            onDismiss = dismiss,
                         )
                     }
-                }
-            },
-            subtitleOverlay = {
-                // mpv draws its subtitles into the video itself.
-                if (showSurface && !VideoBackend.mpvActive) {
-                    SubtitleOverlay(style = controller.subtitleStyle, lift = subtitleLift)
-                }
-            },
-            extraTopActions = {
-                ControlButton(
-                    solid = solidButtons,
-                    icon = MiuixIcons.Symbol.ScreenCasting,
-                    description = castLabel,
-                    backdrop = uiBackdrop,
-                    onClick = {
-                        page.touch()
-                        showCastSheet = true
-                    },
-                )
-            },
-            bottomLeading = {
-                if (shareUrl != null) {
-                    Spacer(Modifier.width(8.dp))
-                    PlayerIconButton(
-                        solid = solidButtons,
-                        onClick = {
-                            page.touch()
-                            showShareMenu = !showShareMenu
-                        },
-                        backdrop = uiBackdrop,
-                        size = ButtonSize,
-                        style = AppGlass.style(true),
-                        modifier = Modifier.glassPopupAnchor(shareAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                },
+                videoSurface = { aspect ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { translationY = gestureState.switchY }
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        ShareButtonFace(showShareTask, Modifier.glassPopupAnchorContent(shareAnchor))
+                        if (showSurface) {
+                            val frame = Modifier
+                                .videoFrame(aspect, videoRatio)
+                                .graphicsLayer {
+                                    scaleX = gestureState.zoom
+                                    scaleY = gestureState.zoom
+                                    translationX = gestureState.panX
+                                    translationY = gestureState.panY
+                                }
+                            VideoBackend.Surface(frame, texture = renderMode == RenderMode.Texture)
+                        } else if (audioOnly) {
+                            AudioScene()
+                        } else {
+                            LoadingScene(
+                                title = track.title,
+                                failed = controller.status == PlayStatus.Failed,
+                                spinner = controller.status != PlayStatus.Failed,
+                            )
+                        }
                     }
-                }
-            },
-            bottomTrailing = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && showSurface) {
-                    Spacer(Modifier.width(8.dp))
+                },
+                subtitleOverlay = {
+                    // mpv draws its subtitles into the video itself.
+                    if (showSurface && !VideoBackend.mpvActive) {
+                        SubtitleOverlay(style = controller.subtitleStyle, lift = subtitleLift)
+                    }
+                },
+                extraTopActions = {
                     ControlButton(
                         solid = solidButtons,
-                        icon = MiuixIcons.Symbol.SmallWindow,
-                        description = pipLabel,
+                        icon = MiuixIcons.Symbol.ScreenCasting,
+                        description = castLabel,
                         backdrop = uiBackdrop,
                         onClick = {
                             page.touch()
-                            val ratio = (aspectRatioForPip(videoRatio)).coerceIn(0.5f, 2.39f)
-                            activity?.enterPictureInPictureMode(
-                                PictureInPictureParams.Builder()
-                                    .setAspectRatio(Rational((ratio * 1000).roundToInt(), 1000))
-                                    .build(),
-                            )
+                            showCastSheet = true
                         },
                     )
-                }
-            },
-            extraMenuEntries = { labels ->
-                val entries = ArrayList<DropdownEntry>()
-                entries += videoMoreEntries(
-                    labels,
-                    VideoMoreMenu(
-                        decoder = MenuPicker(decoderNames, videoDecoder) { index ->
-                            videoDecoder = index
-                            settingsPrefs.edit().putInt(DecoderChoice.PREF, index).apply()
-                            controller.setDecoderMode(index)
-                        },
-                    ),
-                )
-                entries
-            },
-            layerModifier = Modifier.layerBackdrop(backdrop),
-            controlsBackdrop = uiBackdrop,
-            solidButtons = solidButtons,
-            defaultAspect = settingsPrefs.getInt(PREF_ASPECT_MODE, 0),
-            audioOnly = audioOnly,
-            onListenOnly = { want ->
-                if (want && !proUnlocked) {
-                    context.toastProLocked()
-                } else {
-                    controller.updateVideoTrackDisabled(want)
-                    VideoBackend.setVideoDisabled(want)
-                }
-            },
-            proUnlocked = proUnlocked,
-            onProLocked = { context.toastProLocked() },
-            keepScreenOn = keepScreenOn,
-            onKeepScreenOnChange = { keepScreenOn = it },
-            info = info,
-            onSaveChannelMode = { settingsPrefs.edit().putInt(PREF_CHANNEL_MODE, it).apply() },
-            onSaveSkipSwitch = { settingsPrefs.edit().putBoolean(PREF_SKIP_INTRO_OUTRO, it).apply() },
-            onSaveSubtitleStyle = { it.save(settingsPrefs) },
-            onSaveVideoColor = { it.save(settingsPrefs) },
-            onSavePlayMode = { PlaybackModes.writeVideo(SharedPreferencesStore(settingsPrefs), it) },
-            danmakuSettings = danmakuSettings,
-            onSaveDanmakuSettings = {
-                danmakuSettings = it
-                it.save(SharedPreferencesStore(settingsPrefs))
-            },
-            dragPreview = dragPreview,
-            videoRatio = videoRatio,
-        )
+                },
+                bottomLeading = {
+                    if (shareUrl != null) {
+                        Spacer(Modifier.width(8.dp))
+                        PlayerIconButton(
+                            solid = solidButtons,
+                            onClick = {
+                                page.touch()
+                                showShareMenu = !showShareMenu
+                            },
+                            backdrop = uiBackdrop,
+                            size = ButtonSize,
+                            style = AppGlass.style(true),
+                            modifier = Modifier.glassPopupAnchor(shareAnchor, cornerRadius = ButtonSize / 2, floating = true),
+                        ) {
+                            ShareButtonFace(showShareTask, Modifier.glassPopupAnchorContent(shareAnchor))
+                        }
+                    }
+                },
+                bottomTrailing = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && showSurface) {
+                        Spacer(Modifier.width(8.dp))
+                        ControlButton(
+                            solid = solidButtons,
+                            icon = MiuixIcons.Symbol.SmallWindow,
+                            description = pipLabel,
+                            backdrop = uiBackdrop,
+                            onClick = {
+                                page.touch()
+                                val ratio = (aspectRatioForPip(videoRatio)).coerceIn(0.5f, 2.39f)
+                                activity?.enterPictureInPictureMode(
+                                    PictureInPictureParams.Builder()
+                                        .setAspectRatio(Rational((ratio * 1000).roundToInt(), 1000))
+                                        .build(),
+                                )
+                            },
+                        )
+                    }
+                },
+                extraMenuEntries = { labels ->
+                    val entries = ArrayList<DropdownEntry>()
+                    entries += videoMoreEntries(
+                        labels,
+                        VideoMoreMenu(
+                            decoder = MenuPicker(decoderNames, videoDecoder) { index ->
+                                videoDecoder = index
+                                settingsPrefs.edit().putInt(DecoderChoice.PREF, index).apply()
+                                controller.setDecoderMode(index)
+                            },
+                        ),
+                    )
+                    entries
+                },
+                layerModifier = Modifier.layerBackdrop(backdrop),
+                controlsBackdrop = uiBackdrop,
+                solidButtons = solidButtons,
+                defaultAspect = settingsPrefs.getInt(PREF_ASPECT_MODE, 0),
+                audioOnly = audioOnly,
+                onListenOnly = { want ->
+                    if (want && !proUnlocked) {
+                        context.toastProLocked()
+                    } else {
+                        controller.updateVideoTrackDisabled(want)
+                        VideoBackend.setVideoDisabled(want)
+                    }
+                },
+                proUnlocked = proUnlocked,
+                onProLocked = { context.toastProLocked() },
+                keepScreenOn = keepScreenOn,
+                onKeepScreenOnChange = { keepScreenOn = it },
+                info = info,
+                onSaveChannelMode = { settingsPrefs.edit().putInt(PREF_CHANNEL_MODE, it).apply() },
+                onSaveSkipSwitch = { settingsPrefs.edit().putBoolean(PREF_SKIP_INTRO_OUTRO, it).apply() },
+                onSaveSubtitleStyle = { it.save(settingsPrefs) },
+                onSaveVideoColor = { it.save(settingsPrefs) },
+                onSavePlayMode = { PlaybackModes.writeVideo(SharedPreferencesStore(settingsPrefs), it) },
+                danmakuSettings = danmakuSettings,
+                onSaveDanmakuSettings = {
+                    danmakuSettings = it
+                    it.save(SharedPreferencesStore(settingsPrefs))
+                },
+                dragPreview = dragPreview,
+                videoRatio = videoRatio,
+            )
+        }
         GlassIconDropdownMenu(
             show = showShareMenu,
             onDismissRequest = { showShareMenu = false },
