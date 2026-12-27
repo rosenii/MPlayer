@@ -47,6 +47,7 @@ import com.rosenii.player.resources.*
 import com.rosenii.player.library.formatFileSize
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.network.CachedMusicSong
+import com.rosenii.player.network.DownloadKind
 import com.rosenii.player.network.VideoDownloadState
 import com.rosenii.player.network.VideoDownloadTask
 import com.rosenii.player.ui.CoverPlaceholder
@@ -110,6 +111,8 @@ fun CacheDownloadsScreen(
     onPlayDownload: (uri: String, title: String) -> Unit,
     onPlayCached: (CachedMusicSong) -> Unit,
     initialTab: Int = 0,
+    onPlayAudio: (uri: String, title: String) -> Unit = onPlayDownload,
+    onOpenFile: (uri: String, title: String) -> Unit = { _, _ -> },
     /** Formats a byte count for the rows (Android: Formatter; iOS: the shared formatter). */
     formatSize: (Long) -> String = ::formatFileSize,
     /** A short message for the platform's toast. */
@@ -167,8 +170,16 @@ fun CacheDownloadsScreen(
     }
     val openDownload: (VideoDownloadTask) -> Unit = { task ->
         when (task.state) {
-            VideoDownloadState.Done -> task.uri?.let { onPlayDownload(it, task.title) }
-            VideoDownloadState.Failed -> downloadsApi?.start(task.url, task.title)
+            VideoDownloadState.Done -> task.uri?.let {
+                when (task.kind) {
+                    DownloadKind.Audio -> onPlayAudio(it, task.title)
+                    DownloadKind.Video -> onPlayDownload(it, task.title)
+                    DownloadKind.File -> onOpenFile(it, task.title)
+                }
+            }
+            VideoDownloadState.Failed ->
+                if (task.kind == DownloadKind.File) downloadsApi?.startFile(task.url, task.title)
+                else downloadsApi?.start(task.url, task.title)
             VideoDownloadState.Downloading -> Unit
         }
     }
@@ -264,8 +275,18 @@ fun CacheDownloadsScreen(
                             if (downloads.isEmpty()) {
                                 item(key = "downloads-empty") { EmptyCard(stringResource(Res.string.cd_downloads_empty)) }
                             } else {
-                                items(downloads, key = { "dl-" + it.id }) { task ->
-                                    DownloadRow(task, formatSize, onClick = { openDownload(task) }, onDelete = { confirmDownload = task })
+                                listOf(
+                                    DownloadKind.Audio to Res.string.cd_kind_music,
+                                    DownloadKind.Video to Res.string.cd_kind_video,
+                                    DownloadKind.File to Res.string.cd_kind_file,
+                                ).forEach { (kind, label) ->
+                                    val group = downloads.filter { it.kind == kind }
+                                    if (group.isNotEmpty()) {
+                                        item(key = "dl-title-$kind") { SmallTitle(text = stringResource(label)) }
+                                        items(group, key = { "dl-" + it.id }) { task ->
+                                            DownloadRow(task, formatSize, onClick = { openDownload(task) }, onDelete = { confirmDownload = task })
+                                        }
+                                    }
                                 }
                             }
                         } else {
@@ -532,7 +553,7 @@ private fun DownloadRow(
             mimeType = null,
             folderPath = "",
             folderName = "",
-            isVideo = true,
+            isVideo = task.kind == DownloadKind.Video,
         )
     }
     MediaRowCard(
@@ -540,10 +561,10 @@ private fun DownloadRow(
         onClick = onClick,
         description = summary,
         sourceKey = "cd-download-" + task.id,
-        videoArtwork = true,
+        videoArtwork = task.kind == DownloadKind.Video,
         artwork = { modifier, radius, icon ->
             // A saved video shows its own frame; a running / failed one shows the generic cover.
-            if (done) MediaArtwork(uri = task.uri, isVideo = true, modifier = modifier, cornerRadius = radius, iconSize = icon)
+            if (done && task.kind != DownloadKind.File) MediaArtwork(uri = task.uri, isVideo = task.kind == DownloadKind.Video, modifier = modifier, cornerRadius = radius, iconSize = icon)
             else GenericCover(modifier, radius)
         },
         trailing = { m -> DeleteButton(m, onDelete) },

@@ -183,6 +183,7 @@ fun RemoteBrowserPage(
     certificateTrusted: Boolean = false,
     onTrustCertificate: ((sha256: String) -> Unit)? = null,
     onPlaybackError: (title: String, error: Exception) -> Unit = { _, _ -> },
+    onDownload: ((file: RemoteEntry, url: String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
 
@@ -288,6 +289,7 @@ fun RemoteBrowserPage(
         }
     }
     // What the user is asked to type after an OtpRequired / PasswordRequired failure (a two-factor code or a folder password).
+    var pendingDownload by remember { mutableStateOf<RemoteEntry?>(null) }
     var pendingSecret by remember { mutableStateOf<RemoteException.Reason?>(null) }
     var secretInput by remember { mutableStateOf("") }
     val entries = (loadState as? RemoteLoadState.Loaded)?.entries.orEmpty()
@@ -649,6 +651,7 @@ fun RemoteBrowserPage(
                                                     file.sizeBytes.takeIf { it > 0L }?.let(formatSize),
                                                     file.modifiedMs.takeIf { it > 0L }?.let(formatDate),
                                                 ).joinToString(" · ").ifEmpty { null },
+                                                onClick = onDownload?.let { { pendingDownload = file } },
                                             )
                                         }
                                     }
@@ -656,6 +659,43 @@ fun RemoteBrowserPage(
                             }
                         }
                     }
+                }
+            }
+        }
+        val download = pendingDownload
+        GlassDialog(
+            material = AppGlass.dialogMaterial(), stroke = AppGlass.dialogStroke(),
+            show = download != null,
+            onDismissRequest = { pendingDownload = null },
+            backdrop = backdrop,
+            title = stringResource(Res.string.remote_download_title),
+            summary = download?.let { file ->
+                listOfNotNull(file.name, file.sizeBytes.takeIf { it > 0L }?.let(formatSize)).joinToString(" · ")
+            },
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassDialogButton(onClick = { pendingDownload = null }, modifier = Modifier.weight(1f)) {
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
+                    onClick = {
+                        pendingDownload = null
+                        if (download != null) {
+                            scope.launch {
+                                try {
+                                    onDownload?.invoke(download, provider.playbackUrl(download))
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    onMessage(e.message ?: e.toString(), true)
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                ) {
+                    Text(text = stringResource(Res.string.remote_download_action), style = MiuixTheme.textStyles.button)
                 }
             }
         }

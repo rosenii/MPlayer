@@ -5,6 +5,8 @@ import androidx.compose.runtime.Immutable
 /** The choices of the network music cache, in MB; 0 = no cache. */
 val MUSIC_CACHE_OPTIONS_MB = listOf(0, 100, 200, 500, 1000)
 
+enum class DownloadKind { Audio, Video, File }
+
 enum class VideoDownloadState { Downloading, Done, Failed }
 
 /** One network video download as the share menu and the "Cache & downloads" page show it. */
@@ -21,6 +23,7 @@ data class VideoDownloadTask(
     /** The saved file (content:// or file://); only for [VideoDownloadState.Done]. */
     val uri: String?,
     val createdMs: Long,
+    val kind: DownloadKind = DownloadKind.Video,
 )
 
 /** Platform video downloads (Android MediaStore / iOS Documents). */
@@ -30,6 +33,8 @@ interface VideoDownloads {
     fun taskFor(url: String): VideoDownloadTask?
     /** Starts saving [url]; [headers] are the Referer / User-Agent / auth lines the stream was played with. */
     fun start(url: String, title: String, headers: List<String> = emptyList())
+    /** Saves a non-media file under its full [name]; a platform without this ignores it. */
+    fun startFile(url: String, name: String) {}
     fun remove(id: String, deleteFile: Boolean = true)
 }
 

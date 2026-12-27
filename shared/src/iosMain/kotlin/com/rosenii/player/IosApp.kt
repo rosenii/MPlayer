@@ -936,7 +936,14 @@ fun IosApp() {
                         imageViewerRequest?.let { ImageViewerScreen(it, onBack = popRoute) }
                     }
                     entry<Route.CacheDownloads>(transition = NavTransitions.Expansion) { route ->
+                        // Retries of files need their source's login, also after a restart.
+                        IosVideoDownloads.sourceById = { id -> state.network.sources.firstOrNull { it.id == id } }
                         CacheDownloadsScreen(
+                            onPlayAudio = { uri, title ->
+                                state.playStream(uri, title, isVideo = false)
+                                openRoute(Route.Player)
+                            },
+                            onOpenFile = { uri, _ -> shareDownloadedFile(uri) },
                             initialTab = route.tab,
                             onBack = popRoute,
                             onPlayDownload = { uri, title ->

@@ -30,7 +30,8 @@ internal class IosSongDownloader(private val state: IosAppState) : SongSaver {
             extension = AudioDownload.extensionOf(url, response.contentType)
         }
         val fileName = AudioDownload.safeName(song.title.ifBlank { "song" }) + "." + extension
-        if (MediaStorage.saveDownloaded(fileName, data) == null) return false
+        val saved = MediaStorage.saveDownloaded(fileName, data) ?: return false
+        IosVideoDownloads.record(url, song.title, MediaStorage.directory + "/" + saved)
         state.reloadLibrary()
         return true
     }

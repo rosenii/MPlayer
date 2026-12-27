@@ -248,6 +248,7 @@ fun IosRemoteBrowserScreen(
             timeStyle = NSDateFormatterNoStyle
         }
     }
+    val downloadStarted = org.jetbrains.compose.resources.stringResource(com.rosenii.player.resources.Res.string.share_download_started)
     RemoteBrowserPage(
         title = source.name,
         sourceId = source.id,
@@ -278,5 +279,11 @@ fun IosRemoteBrowserScreen(
         uploads = { onUploaded -> rememberIosRemoteUploads(provider, path, onUploaded) },
         onViewImages = onViewImages,
         thumbnail = { source, modifier -> ImageThumb(source = source, modifier = modifier) },
+        onDownload = { file, url ->
+            IosVideoDownloads.sourceById = { id -> state.network.sources.firstOrNull { it.id == id } }
+            IosVideoDownloads.rememberSource(url, source.id)
+            IosVideoDownloads.startFile(url, file.name)
+            state.toast = IosToast(downloadStarted)
+        },
     )
 }

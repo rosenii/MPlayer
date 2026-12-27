@@ -1395,4 +1395,9 @@
     <string name="mpv_opt_embeddedfonts">Use embedded fonts</string>
     <string name="mpv_opt_blend_subtitles">Blend subtitles into video</string>
     <string name="mpv_opt_sub_fix_timing">Fix subtitle gaps</string>
+    <string name="cd_kind_music">Music</string>
+    <string name="cd_kind_video">Videos</string>
+    <string name="cd_kind_file">Files</string>
+    <string name="remote_download_title">Download file</string>
+    <string name="remote_download_action">Download</string>
 </resources>

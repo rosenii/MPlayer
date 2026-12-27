@@ -1214,4 +1214,9 @@
     <string name="mpv_opt_embeddedfonts">使用內嵌字型</string>
     <string name="mpv_opt_blend_subtitles">字幕混合進畫面</string>
     <string name="mpv_opt_sub_fix_timing">修正字幕時間間隙</string>
+    <string name="cd_kind_music">音樂</string>
+    <string name="cd_kind_video">影片</string>
+    <string name="cd_kind_file">檔案</string>
+    <string name="remote_download_title">下載檔案</string>
+    <string name="remote_download_action">下載</string>
 </resources>

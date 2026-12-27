@@ -4,6 +4,7 @@ package com.rosenii.player
 
 import androidx.compose.runtime.mutableStateListOf
 import com.rosenii.player.network.CachedMusicSong
+import com.rosenii.player.network.DownloadKind
 import com.rosenii.player.network.MUSIC_CACHE_OPTIONS_MB
 import com.rosenii.player.network.MusicCache
 import com.rosenii.player.network.HlsPlaylistParser
@@ -16,6 +17,9 @@ import com.rosenii.player.network.VideoDownloadTask
 import com.rosenii.player.network.VideoDownloads
 import com.rosenii.player.SettingsKeys
 import platform.Foundation.*
+import platform.UIKit.UIActivityViewController
+import platform.UIKit.UIApplication
+import platform.UIKit.popoverPresentationController
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CancellationException
@@ -135,6 +139,81 @@ object IosVideoDownloads : VideoDownloads {
         }
     }
 
+    /** Set by the app: finds a network source again, for its login (also when a download is retried). */
+    var sourceById: (Long) -> IosNetworkSource? = { null }
+
+    /** Called by the remote browser before [startFile]; only the source id is stored, never its password. */
+    fun rememberSource(url: String, sourceId: Long) {
+        store.edit().putString("ios_download_source_" + fileId(url), sourceId.toString()).apply()
+    }
+
+    private fun fileId(url: String) = "f" + url.hashCode().toUInt().toString(16)
+
+    fun record(url: String, title: String, path: String) {
+        ensureLoaded()
+        val id = "a" + url.hashCode().toUInt().toString(16)
+        val size = iosFileSize(path)
+        list.removeAll { it.id == id }
+        list.add(0, VideoDownloadTask(id, url, title, VideoDownloadState.Done, 1f, size, size, fileUrl(path), nowMs(), DownloadKind.Audio))
+        persist()
+    }
+
+    override fun startFile(url: String, name: String) {
+        ensureLoaded()
+        val id = fileId(url)
+        if (list.firstOrNull { it.id == id }?.state == VideoDownloadState.Downloading) return
+        list.removeAll { it.id == id }
+        list.add(0, VideoDownloadTask(id, url, name, VideoDownloadState.Downloading, -1f, 0L, 0L, null, nowMs(), DownloadKind.File))
+        persist()
+        jobs[id] = scope.launch {
+            try {
+                val source = store.getString("ios_download_source_$id", null)?.toLongOrNull()?.let(sourceById)
+                val saved = if (url.startsWith("mplayer-lan://")) {
+                    downloadLan(id, checkNotNull(source), url, name)
+                } else {
+                    val headers = if (source != null && source.type == IosNetworkType.WebDav && source.username.isNotEmpty()) {
+                        listOf("Authorization: " + basicAuth(source.username, source.password))
+                    } else emptyList()
+                    downloadDirect(id, url, name, headers, keepName = true).path ?: error("Download failed")
+                }
+                val size = iosFileSize(saved.let { NSURL.URLWithString(it)?.path ?: it })
+                update(id) { it.copy(state = VideoDownloadState.Done, progress = 1f, bytes = size, totalBytes = size, uri = saved) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                update(id) { it.copy(state = VideoDownloadState.Failed) }
+            } finally {
+                jobs.remove(id)
+                persist()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalStdlibApi::class)
+    private suspend fun downloadLan(id: String, source: IosNetworkSource, url: String, name: String): String {
+        val remote = url.substringAfterLast('/').hexToByteArray().decodeToString()
+        val parent = remote.substringBeforeLast('/', "")
+        // The size bounds the ranged reads, so it is looked up again from the listing.
+        val size = listLan(source, parent).firstOrNull { it.url == url }?.sizeBytes ?: error("File not found")
+        val path = uniquePath(downloadsDir(), name.replace('/', '_'))
+        val provider = checkNotNull(LanBridge.provider)
+        val ok = suspendCancellableCoroutine<Boolean> { continuation ->
+            provider.download(lanRequest(source, remote, size), path, object : LanDownloadResult {
+                override fun progress(bytes: Long): Boolean {
+                    if (!continuation.isActive) return false
+                    update(id) { it.copy(progress = if (size > 0L) bytes.toFloat() / size else -1f, bytes = bytes, totalBytes = size) }
+                    return true
+                }
+
+                override fun complete(ok: Boolean) {
+                    if (continuation.isActive) continuation.resume(ok)
+                }
+            })
+        }
+        if (!ok) error("Download failed")
+        return fileUrl(path)
+    }
+
     override fun remove(id: String, deleteFile: Boolean) {
         ensureLoaded()
         jobs.remove(id)?.cancel()
@@ -164,6 +243,7 @@ object IosVideoDownloads : VideoDownloads {
                     totalBytes = ((obj["total"] as? JsonPrimitive)?.contentOrNull ?: "0").toLongOrNull() ?: 0L,
                     uri = text("uri").takeIf { it.isNotBlank() },
                     createdMs = ((obj["created"] as? JsonPrimitive)?.contentOrNull ?: "0").toLongOrNull() ?: 0L,
+                    kind = runCatching { DownloadKind.valueOf(text("kind")) }.getOrDefault(DownloadKind.Video),
                 )
             }.filter { it.id.isNotBlank() && it.url.isNotBlank() }
         }.getOrDefault(emptyList())
@@ -185,6 +265,7 @@ object IosVideoDownloads : VideoDownloads {
                         put("total", task.totalBytes)
                         put("uri", task.uri.orEmpty())
                         put("created", task.createdMs)
+                        put("kind", task.kind.name)
                     },
                 )
             }
@@ -229,7 +310,7 @@ object IosVideoDownloads : VideoDownloads {
 
     private class DirectDownload(val path: String?, val isHls: Boolean = false)
 
-    private suspend fun downloadDirect(id: String, url: String, title: String, headers: List<String>): DirectDownload {
+    private suspend fun downloadDirect(id: String, url: String, title: String, headers: List<String>, keepName: Boolean = false): DirectDownload {
         val nsUrl = iosUrl(url) ?: error("Invalid URL")
         val request = platform.Foundation.NSMutableURLRequest.requestWithURL(nsUrl)
         request.setHTTPMethod("GET")
@@ -246,10 +327,10 @@ object IosVideoDownloads : VideoDownloads {
                         val mime = response?.MIMEType
                         // An extensionless HLS link is often served as mpegurl only in the response header.
                         val mimeText = mime.orEmpty().lowercase()
-                        if (mimeText.contains("mpegurl") || mimeText.contains("m3u8")) {
+                        if (!keepName && (mimeText.contains("mpegurl") || mimeText.contains("m3u8"))) {
                             isHls = true
                         } else {
-                            val name = VideoDownloadNaming.safeName(title) + "." + VideoDownloadNaming.extensionOf(
+                            val name = if (keepName) title.replace('/', '_') else VideoDownloadNaming.safeName(title) + "." + VideoDownloadNaming.extensionOf(
                                 response?.URL?.absoluteString ?: url,
                                 mime,
                             )
@@ -620,4 +701,14 @@ object IosMusicCache : MusicCache {
             }
         }
     }
+}
+
+/** The system share sheet for a downloaded file: preview, "Save to Files" or open in another app. */
+internal fun shareDownloadedFile(uri: String) {
+    val url = NSURL.URLWithString(uri) ?: return
+    var presenter = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return
+    while (true) presenter = presenter.presentedViewController ?: break
+    val sheet = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
+    sheet.popoverPresentationController?.sourceView = presenter.view
+    presenter.presentViewController(sheet, animated = true, completion = null)
 }

@@ -3255,6 +3255,14 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onBack = popRoute,
                         onPlayDownload = { uri, title -> playLocalVideo(uri, title) },
                         onPlayCached = { song -> playCachedSong(song) },
+                        onPlayAudio = { uri, title ->
+                            val entry = MediaEntry(
+                                id = uri.hashCode().toLong(), uri = uri, fileName = title, title = title,
+                                artist = null, album = null, durationMs = 0L, dateAddedMs = 0L, sizeBytes = 0L,
+                                mimeType = null, folderPath = "", folderName = "", isVideo = false,
+                            )
+                            playRemoteQueue(listOf(entry), entry)
+                        },
                     )
                 }
 

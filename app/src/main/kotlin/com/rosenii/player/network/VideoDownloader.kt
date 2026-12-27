@@ -1,5 +1,6 @@
 package com.rosenii.player.network
 
+import com.rosenii.player.network.DownloadKind
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
@@ -7,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import androidx.compose.runtime.mutableStateListOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +53,7 @@ object VideoDownloader {
         /** The saved file (content:// or file://); only for [State.Done]. */
         val uri: String?,
         val createdMs: Long,
+        val kind: DownloadKind = DownloadKind.Video,
     )
 
     private const val PREFS = "video_downloads"
@@ -99,6 +102,7 @@ object VideoDownloader {
                     totalBytes = o.optLong("total"),
                     uri = o.optString("uri").takeIf { it.isNotBlank() },
                     createdMs = o.optLong("created"),
+                    kind = runCatching { DownloadKind.valueOf(o.optString("kind")) }.getOrDefault(DownloadKind.Video),
                 ).takeIf { it.id.isNotBlank() && it.url.isNotBlank() }
             }
         }.getOrDefault(emptyList())
@@ -113,7 +117,7 @@ object VideoDownloader {
                 JSONObject()
                     .put("id", t.id).put("url", t.url).put("title", t.title).put("state", t.state.name)
                     .put("progress", t.progress.toDouble()).put("bytes", t.bytes).put("total", t.totalBytes)
-                    .put("uri", t.uri ?: "").put("created", t.createdMs),
+                    .put("uri", t.uri ?: "").put("created", t.createdMs).put("kind", t.kind.name),
             )
         }
         prefs(context).edit().putString(KEY, array.toString()).apply()
@@ -128,7 +132,7 @@ object VideoDownloader {
 
     /** Starts (or retries) the download of [url]. Does nothing while it is running or already saved. */
     @Synchronized
-    fun start(context: Context, url: String, title: String) {
+    fun start(context: Context, url: String, title: String, kind: DownloadKind = DownloadKind.Video) {
         val app = context.applicationContext
         load(app)
         val id = idOf(url)
@@ -136,13 +140,13 @@ object VideoDownloader {
         if (existing?.state == State.Downloading) return
         if (existing?.state == State.Done && existing.uri?.let { exists(app, it) } == true) return
         val name = title.ifBlank { Uri.parse(url).lastPathSegment.orEmpty().ifBlank { "video" } }
-        val task = Task(id, url, name, State.Downloading, -1f, 0L, 0L, null, System.currentTimeMillis())
+        val task = Task(id, url, name, State.Downloading, -1f, 0L, 0L, null, System.currentTimeMillis(), kind)
         list.removeAll { it.id == id }
         list.add(0, task)
         persist(app)
         jobs[id] = scope.launch {
             try {
-                val saved = run(app, id, url, name)
+                val saved = if (kind == DownloadKind.File) runFile(app, id, url, name) else run(app, id, url, name)
                 update(id) { it.copy(state = State.Done, progress = 1f, uri = saved.toString()) }
             } catch (e: CancellationException) {
                 throw e
@@ -153,6 +157,16 @@ object VideoDownloader {
                 persist(app)
             }
         }
+    }
+
+    /** Lists an already saved file (a downloaded song) on the Downloads tab. */
+    @Synchronized
+    fun record(context: Context, url: String, title: String, uri: String, bytes: Long, kind: DownloadKind) {
+        load(context)
+        val id = idOf(url)
+        list.removeAll { it.id == id }
+        list.add(0, Task(id, url, title, State.Done, 1f, bytes, bytes, uri, System.currentTimeMillis(), kind))
+        persist(context.applicationContext)
     }
 
     /** Cancels a running download and forgets the task; [deleteFile] also deletes the saved video. */
@@ -212,6 +226,46 @@ object VideoDownloader {
                 sink.out.flush()
                 sink.finish()
                 progress(id, done, total, 1f)
+                return sink.uri
+            } catch (e: Throwable) {
+                sink.abort()
+                throw e
+            }
+        }
+    }
+
+    /** A non-media file of a network source, saved byte for byte into Download/MPlayer. */
+    private suspend fun runFile(context: Context, id: String, url: String, fileName: String): Uri {
+        // smb://, ftp:// and sources with a login or pinned certificate are read through the loopback proxy.
+        val address = MpvStreamProxy.urlFor(url) ?: url
+        HttpClients.forPin("").newCall(Request.Builder().url(address).build()).execute().use { response ->
+            val body = response.body
+            if (!response.isSuccessful || body == null) throw IOException("HTTP ${response.code}")
+            val total = body.contentLength()
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase())
+                ?: "application/octet-stream"
+            val sink = open(context, fileName.replace(Regex("""[\\/:*?"<>|]"""), "_"), mime, asFile = true)
+            try {
+                var done = 0L
+                var last = 0L
+                val buffer = ByteArray(64 * 1024)
+                body.byteStream().use { input ->
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        sink.out.write(buffer, 0, n)
+                        done += n
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        val now = System.currentTimeMillis()
+                        if (now - last > 250L) {
+                            last = now
+                            progress(id, done, total)
+                        }
+                    }
+                }
+                if (total >= 0L && done < total) throw IOException("truncated")
+                sink.finish()
+                progress(id, done, if (total >= 0L) total else done, 1f)
                 return sink.uri
             } catch (e: Throwable) {
                 sink.abort()
@@ -293,16 +347,20 @@ object VideoDownloader {
 
     // ---- Storage ----------------------------------------------------------------------------------
 
-    private fun open(context: Context, fileName: String, mime: String): Sink {
+    private fun open(context: Context, fileName: String, mime: String, asFile: Boolean = false): Sink {
+        val root = if (asFile) Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_MOVIES
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
                 put(MediaStore.Video.Media.MIME_TYPE, mime)
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/$FOLDER")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "$root/$FOLDER")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
-            val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("insert failed")
+            val uri = resolver.insert(
+                if (asFile) MediaStore.Downloads.EXTERNAL_CONTENT_URI else MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                values,
+            ) ?: throw IOException("insert failed")
             val out = resolver.openOutputStream(uri) ?: run {
                 runCatching { resolver.delete(uri, null, null) }
                 throw IOException("no stream")
@@ -321,7 +379,7 @@ object VideoDownloader {
             )
         } else {
             @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), FOLDER)
+            val dir = File(Environment.getExternalStoragePublicDirectory(root), FOLDER)
             if (!dir.exists() && !dir.mkdirs()) throw IOException("no folder")
             val file = uniqueFile(dir, fileName)
             val out = file.outputStream()

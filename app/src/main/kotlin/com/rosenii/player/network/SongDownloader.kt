@@ -1,5 +1,6 @@
 package com.rosenii.player.network
 
+import com.rosenii.player.network.DownloadKind
 import com.rosenii.player.ui.SongSaver
 import com.rosenii.player.ui.SongDownload
 import android.content.ContentValues
@@ -19,7 +20,15 @@ class SongDownloader(context: Context) : SongSaver {
     private val app = context.applicationContext
 
     override suspend fun save(song: SongDownload): Boolean =
-        withContext(Dispatchers.IO) { save(app, song) != null }
+        withContext(Dispatchers.IO) {
+            val uri = save(app, song) ?: return@withContext false
+            val bytes = runCatching {
+                if (uri.scheme == "file") File(uri.path.orEmpty()).length()
+                else app.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
+            }.getOrDefault(0L)
+            VideoDownloader.record(app, song.url, song.title, uri.toString(), bytes.coerceAtLeast(0L), DownloadKind.Audio)
+            true
+        }
 
     private fun save(context: Context, song: SongDownload): Uri? {
         val url = song.url

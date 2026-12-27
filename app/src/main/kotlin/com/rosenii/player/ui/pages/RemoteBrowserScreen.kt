@@ -28,7 +28,9 @@ import com.rosenii.player.network.RemoteProvider
 import com.rosenii.player.network.mediaKind
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.FileLayout
+import com.rosenii.player.R
 import com.rosenii.player.ui.ImageThumb
+import com.rosenii.player.ui.LocalVideoDownloads
 import com.rosenii.player.ui.PageView
 import com.rosenii.player.ui.VideoPlaylist
 import com.rosenii.player.ui.ViewerImage
@@ -76,6 +78,8 @@ fun RemoteBrowserScreen(
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM, locale) }
+    val videoDownloads = LocalVideoDownloads.current
+    val downloadStarted = androidx.compose.ui.res.stringResource(R.string.share_download_started)
     val hideNonMedia = remember { NetworkBrowseSettings.hideNonMedia(context) }
 
     RemoteBrowserPage(
@@ -120,6 +124,12 @@ fun RemoteBrowserScreen(
         uploads = { onUploaded -> rememberUploads(provider, initialPath, onUploaded) },
         certificateTrusted = certificateTrusted,
         onTrustCertificate = onTrustCertificate,
+        onDownload = videoDownloads?.let { downloads ->
+            { file, url ->
+                downloads.startFile(url, file.name)
+                Toast.makeText(context, downloadStarted, Toast.LENGTH_SHORT).show()
+            }
+        },
         onPlaybackError = { name, error -> AppLog.playbackError("Could not play $name", error) },
     )
 }

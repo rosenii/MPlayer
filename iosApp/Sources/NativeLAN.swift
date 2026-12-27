@@ -67,6 +67,33 @@ final class NativeLAN: NSObject, LanProvider {
         default: throw URLError(.unsupportedURL)
         }
     }
+    func download(request: String, destination: String, result: LanDownloadResult) {
+        Task {
+            var ok = false
+            do {
+                let config = try JSONDecoder().decode(LANRequest.self, from: Data(request.utf8))
+                let source = try reader(config)
+                guard FileManager.default.createFile(atPath: destination, contents: nil),
+                      let handle = FileHandle(forWritingAtPath: destination) else { throw URLError(.cannotCreateFile) }
+                defer { try? handle.close() }
+                var offset: Int64 = 0
+                while offset < config.size {
+                    let data = try await source.read(offset..<min(offset + 4_194_304, config.size))
+                    if data.isEmpty { throw URLError(.networkConnectionLost) }
+                    try handle.write(contentsOf: data)
+                    offset += Int64(data.count)
+                    let written = offset
+                    let proceed = await MainActor.run { result.progress(bytes: written) }
+                    if !proceed { throw CancellationError() }
+                }
+                ok = true
+            } catch {
+                try? FileManager.default.removeItem(atPath: destination)
+            }
+            let done = ok
+            await MainActor.run { result.complete(ok: done) }
+        }
+    }
     func directory(request: String, result: LanListingResult) {
         Task {
             let response: String?

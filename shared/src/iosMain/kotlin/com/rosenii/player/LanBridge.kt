@@ -8,7 +8,13 @@ import kotlinx.serialization.json.*
 interface LanListingResult {
     fun complete(json: String?)
 }
+interface LanDownloadResult {
+    /** [bytes] written so far; false cancels the download. */
+    fun progress(bytes: Long): Boolean
+    fun complete(ok: Boolean)
+}
 interface LanProvider {
+    fun download(request: String, destination: String, result: LanDownloadResult)
     fun directory(request: String, result: LanListingResult)
 }
 object LanBridge {

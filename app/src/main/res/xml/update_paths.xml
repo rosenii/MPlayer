@@ -2,4 +2,5 @@
 <paths>
     <!-- Downloaded update APKs (AppUpdate.download) are handed to the system installer from here. -->
     <cache-path name="update" path="update/" />
+    <external-path name="downloads" path="Download/MPlayer/" />
 </paths>

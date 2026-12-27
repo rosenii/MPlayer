@@ -1,6 +1,12 @@
 package com.rosenii.player.ui.pages
 
+import com.rosenii.player.network.DownloadKind
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import java.io.File
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.runtime.Composable
@@ -35,6 +41,11 @@ class AndroidVideoDownloads(private val context: Context) : VideoDownloads {
         VideoDownloader.start(context, url, title)
     }
 
+    override fun startFile(url: String, name: String) {
+        ensureLoaded()
+        VideoDownloader.start(context, url, name, DownloadKind.File)
+    }
+
     override fun remove(id: String, deleteFile: Boolean) {
         ensureLoaded()
         VideoDownloader.remove(context, id, deleteFile)
@@ -54,6 +65,7 @@ class AndroidVideoDownloads(private val context: Context) : VideoDownloads {
         totalBytes = totalBytes,
         uri = uri,
         createdMs = createdMs,
+        kind = kind,
     )
 }
 
@@ -110,6 +122,7 @@ fun AndroidCacheDownloadsScreen(
     onBack: () -> Unit,
     onPlayDownload: (uri: String, title: String) -> Unit,
     onPlayCached: (CachedMusicSong) -> Unit,
+    onPlayAudio: (uri: String, title: String) -> Unit,
     initialTab: Int = 0,
 ) {
     val context = LocalContext.current
@@ -117,8 +130,26 @@ fun AndroidCacheDownloadsScreen(
         onBack = onBack,
         onPlayDownload = onPlayDownload,
         onPlayCached = onPlayCached,
+        onPlayAudio = onPlayAudio,
+        onOpenFile = { uri, title -> openDownloadedFile(context, uri, title) },
         initialTab = initialTab,
         formatSize = { Formatter.formatShortFileSize(context, it) },
         onMessage = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
     )
+}
+
+/** Hands a downloaded file to whichever app can open it. */
+private fun openDownloadedFile(context: Context, uri: String, name: String) {
+    runCatching {
+        var target = Uri.parse(uri)
+        if (target.scheme == "file") {
+            target = FileProvider.getUriForFile(context, context.packageName + ".update", File(target.path.orEmpty()))
+        }
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(target, mime ?: "*/*")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.onFailure { Toast.makeText(context, name, Toast.LENGTH_SHORT).show() }
 }
