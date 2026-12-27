@@ -105,6 +105,10 @@ sealed interface Route : NavKey {
     @Serializable
     data object Media3Config : Route
 
+    /** Advanced mpv options, opened from Settings → Advanced. */
+    @Serializable
+    data object MpvConfig : Route
+
     /** Audio output (focus, replay gain, equalizer …), opened from Settings → Advanced. */
     @Serializable
     data object AudioOutput : Route

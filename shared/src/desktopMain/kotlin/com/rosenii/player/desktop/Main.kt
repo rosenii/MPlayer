@@ -2,6 +2,7 @@ package com.rosenii.player.desktop
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,7 +30,13 @@ import com.rosenii.player.library.AppHistoryState
 import com.rosenii.player.library.FavoritesStore
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.PlaybackHistory
+import com.rosenii.player.player.MpvUserConfig
 import com.rosenii.player.player.PlayerItem
+import com.rosenii.player.ui.PageHorizontalPadding
+import com.rosenii.player.ui.pages.MpvConfigScreen
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.rosenii.player.player.PlayStatus
 import com.rosenii.player.ui.NowPlaying
 import com.rosenii.player.ui.LocalMediaArtworkLoader
@@ -99,7 +106,7 @@ private const val KEY_FOLDER = "library_folder"
 internal const val KEY_CHANNEL_MODE = "audio_channel_mode"
 internal const val KEY_SKIP = "skip_intro_outro"
 
-private enum class Page { Shell, Library, Glass, About, Licenses }
+private enum class Page { Shell, Library, Glass, Mpv, About, Licenses }
 
 private val systemLocale: Locale = Locale.getDefault()
 
@@ -108,6 +115,7 @@ private fun applyLocale(language: AppLanguage) =
 
 fun main() {
     AppGlass.load(DesktopStore)
+    MpvUserConfig.load(DesktopStore)
     applyLocale(AppLanguage.fromTag(DesktopStore.getString(KEY_LANGUAGE, null)))
     application {
         val windowState = rememberWindowState(size = DpSize(960.dp, 720.dp))
@@ -500,6 +508,20 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                         versionName = info.versionName,
                                         onOpenGlassAppearance = { page = Page.Glass },
                                         onOpenAbout = { page = Page.About },
+                                        middle = {
+                                            item(key = "advanced-title") {
+                                                SmallTitle(text = stringResource(Res.string.settings_advanced))
+                                            }
+                                            item(key = "advanced") {
+                                                Card(Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
+                                                    ArrowPreference(
+                                                        title = stringResource(Res.string.mpv_title),
+                                                        summary = stringResource(Res.string.mpv_entry_summary),
+                                                        onClick = { page = Page.Mpv },
+                                                    )
+                                                }
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -559,6 +581,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                 )
 
                 Page.Glass -> GlassAppearanceScreen(onBack = { page = Page.Shell })
+                Page.Mpv -> MpvConfigScreen(onBack = { page = Page.Shell })
                 Page.About -> AboutScreen(
                     info = info,
                     onBack = { page = Page.Shell },

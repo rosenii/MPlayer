@@ -74,6 +74,7 @@ fun SettingsPage(
     onOpenAudioOutput: () -> Unit,
     proUnlocked: Boolean,
     onOpenPro: () -> Unit,
+    onOpenMpvConfig: () -> Unit,
     onOpenDebug: () -> Unit,
     onOpenCacheDownloads: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -176,6 +177,7 @@ fun SettingsPage(
         override fun onOpenCacheDownloads() = onOpenCacheDownloads()
         override fun onOpenAudioOutput() = onOpenAudioOutput()
         override fun onOpenMedia3Settings() = onOpenMedia3Settings()
+        override fun onOpenMpvConfig() = onOpenMpvConfig()
         override fun onOpenDebug() = onOpenDebug()
     }
 
@@ -196,7 +198,7 @@ fun SettingsPage(
         onOpenGlassAppearance = onOpenGlassAppearance,
         onOpenAbout = onOpenAbout,
         // The mpv build has no Media3 player, so its configuration entry is left out.
-        capabilities = SettingsCapabilities(media3 = !VideoBackend.musicOnMpv),
+        capabilities = SettingsCapabilities(media3 = !VideoBackend.musicOnMpv, mpvConfig = VideoBackend.musicOnMpv),
         dialogs = {
             SubtitleStyleDialog(
                 show = showSubtitleStyle,

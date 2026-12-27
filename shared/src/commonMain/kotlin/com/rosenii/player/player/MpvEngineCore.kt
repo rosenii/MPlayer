@@ -51,6 +51,8 @@ class MpvEngineCore(
     private var replayGain = false
     private var sampleRate = 0
     private var shaderPath: String? = null
+    /** Options replaced by the user's advanced mpv settings, with the value each had before. */
+    private val overridden = LinkedHashMap<String, String?>()
 
     /** Index + 1 is the shared trackId; the pair is mpv's (type, id). */
     @Volatile
@@ -105,6 +107,7 @@ class MpvEngineCore(
             fail(ticket, source.error ?: PlayerError(PlayerErrorKind.Source, "无法打开文件"))
             return
         }
+        restoreUserOptions() // before the headers: a custom User-Agent must not bring back an older file's
         setHeaders(source.headers)
         set("start", if (media.startMs > 0) (media.startMs / 1000.0).toString() else "none")
         set("aid", "auto")
@@ -151,7 +154,7 @@ class MpvEngineCore(
 
     override fun seek(ms: Long) {
         if (isStarted) backend.command(
-            listOf("seek", (ms / 1000.0).toString(), if (platform.exactSeek) "absolute+exact" else "absolute+keyframes"),
+            listOf("seek", (ms / 1000.0).toString(), if (exactSeek()) "absolute+exact" else "absolute+keyframes"),
         )
     }
 
@@ -266,6 +269,26 @@ class MpvEngineCore(
         applyAspect()
         applyVideoColor()
         applySubtitleStyle()
+        applyUserOptions() // last, so that the user's advanced settings win
+    }
+
+    private fun applyUserOptions() {
+        if (!isStarted) return
+        MpvUserConfig.active.forEach { (name, value) ->
+            if (name !in overridden) overridden[name] = backend.getProperty("options/$name")
+            set(name, value)
+        }
+    }
+
+    private fun restoreUserOptions() {
+        overridden.forEach { (name, value) -> if (value != null) set(name, value) }
+        overridden.clear()
+    }
+
+    private fun exactSeek(): Boolean = when (MpvUserConfig.active["hr-seek"]) {
+        "yes" -> true
+        "no" -> false
+        else -> platform.exactSeek
     }
 
     private fun set(name: String, value: String) {

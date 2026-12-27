@@ -701,6 +701,7 @@ fun IosApp() {
                             onOpenGlassAppearance = { openRoute(Route.GlassAppearance) },
                             onOpenAbout = { openRoute(Route.About) },
                             onOpenDebug = { openRoute(Route.Debug) },
+                            onOpenMpvConfig = { openRoute(Route.MpvConfig) },
                             onOpenPlayer = { openRoute(Route.Player) },
                             onToggleHome = { toggleHome(it) },
                             aggregateHome = { bottomPadding -> IosAggregateHome(state, browseNavigation, bottomPadding) },
@@ -941,6 +942,9 @@ fun IosApp() {
                             },
                             onBack = popRoute,
                         )
+                    }
+                    entry<Route.MpvConfig> {
+                        com.rosenii.player.ui.pages.MpvConfigScreen(onBack = popRoute)
                     }
                     entry<Route.Debug> {
                         val copied = stringResource(Res.string.debug_copied)
@@ -1222,6 +1226,7 @@ private fun IosMainShell(
     onOpenGlassAppearance: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenDebug: () -> Unit,
+    onOpenMpvConfig: () -> Unit,
     onOpenPlayer: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -1562,6 +1567,7 @@ private fun IosMainShell(
                                 onOpenGlassAppearance = onOpenGlassAppearance,
                                 onOpenAbout = onOpenAbout,
                                 onOpenDebug = onOpenDebug,
+                                onOpenMpvConfig = onOpenMpvConfig,
                                 onOpenCacheDownloads = onOpenCacheDownloads,
                                 onClearLibrary = { state.deleteAllMedia() },
                             )

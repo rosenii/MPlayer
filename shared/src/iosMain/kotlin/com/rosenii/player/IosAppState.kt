@@ -117,6 +117,7 @@ class IosAppState(
 
     init {
         applyIosAudioEffects(store)
+        com.rosenii.player.player.MpvUserConfig.load(store)
     }
 
     /** Bumped whenever fetched lyrics / covers were stored, so the player reloads them. */

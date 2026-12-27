@@ -76,6 +76,7 @@ fun IosSettingsPage(
     onOpenGlassAppearance: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenDebug: () -> Unit,
+    onOpenMpvConfig: () -> Unit,
     onOpenCacheDownloads: () -> Unit,
     onClearLibrary: () -> Unit,
 ) {
@@ -198,6 +199,7 @@ fun IosSettingsPage(
         // Not rendered on iOS (see IosSettingsCapabilities).
         override fun onOpenMedia3Settings() = Unit
         override fun onOpenDebug() = onOpenDebug.invoke()
+        override fun onOpenMpvConfig() = onOpenMpvConfig.invoke()
     }
 
     SharedSettingsPage(
@@ -318,5 +320,6 @@ val IosSettingsCapabilities = SettingsCapabilities(
     privateHideMode = false,
     audioOutput = true,
     media3 = false,
+    mpvConfig = true,
     debug = true,
 )

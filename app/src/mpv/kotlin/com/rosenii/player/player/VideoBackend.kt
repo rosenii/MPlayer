@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.rosenii.player.SharedPreferencesStore
 import com.rosenii.player.network.LazySong
 import kotlin.concurrent.thread
 
@@ -58,6 +59,7 @@ object VideoBackend {
 
     fun createEngine(context: Context, isVideo: () -> Boolean): PlayerEngine {
         val app = context.applicationContext
+        MpvUserConfig.load(SharedPreferencesStore(app.getSharedPreferences("settings", Context.MODE_PRIVATE)))
         val backend = AndroidMpvBackend(app)
         val threaded = ThreadedMpvEngine(backend, isVideo)
         backend.expectsVideo = { threaded.video }

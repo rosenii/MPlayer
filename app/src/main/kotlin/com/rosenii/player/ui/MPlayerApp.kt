@@ -150,6 +150,7 @@ import com.rosenii.player.ui.pages.AndroidCacheDownloadsScreen
 import com.rosenii.player.network.CachedMusicSong
 import com.rosenii.player.ui.pages.AndroidImagesScreen
 import com.rosenii.player.ui.pages.DebugScreen
+import com.rosenii.player.ui.pages.MpvConfigScreen
 import com.rosenii.player.ui.pages.AndroidThirdPartyLicensesScreen
 import com.rosenii.player.ui.pages.FavoritesScreen
 import com.rosenii.player.ui.pages.ArtistDirectoryScreen
@@ -2713,6 +2714,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         proUnlocked = proSettings.unlocked,
                         onOpenPro = { openRoute(Route.ProConfig) },
                         onOpenDebug = { openRoute(Route.Debug) },
+                        onOpenMpvConfig = { openRoute(Route.MpvConfig) },
                         onOpenCacheDownloads = { openRoute(Route.CacheDownloads()) },
                         onOpenAbout = { openRoute(Route.About) },
                         homePages = homePages,
@@ -3221,6 +3223,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                         onPlayDownload = { uri, title -> playLocalVideo(uri, title) },
                         onPlayCached = { song -> playCachedSong(song) },
                     )
+                }
+
+                entry<Route.MpvConfig> {
+                    MpvConfigScreen(onBack = popRoute)
                 }
 
                 entry<Route.Debug> {

@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.rosenii.player.network.FetchedSongMeta
+import com.rosenii.player.network.NetSongMeta
+import com.rosenii.player.player.LocalSongTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -56,8 +58,9 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
     if (uri.scheme != ContentResolver.SCHEME_CONTENT && uri.scheme != ContentResolver.SCHEME_FILE) {
         return null
     }
-    // A streamed song's small cover file (see NetSongMeta.coverFile): a plain image, not an audio file.
-    if (!isVideo && uri.scheme == ContentResolver.SCHEME_FILE && uri.path?.contains("/net_cover/") == true) {
+    // Cover files written by the app (a streamed song's, see NetSongMeta.coverFile; in the mpv build also a local
+    // song's embedded one, see LocalSongTags) are plain images, not audio files.
+    if (!isVideo && uri.scheme == ContentResolver.SCHEME_FILE && isCoverFile(uri.path.orEmpty())) {
         return runCatching { decodeFileSampled(uri.path.orEmpty()) }.getOrNull()
     }
     // The system's audio thumbnail letterboxes non-square artwork inside the bitmap itself (white / grey bars),
@@ -94,6 +97,9 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
         runCatching { retriever.release() }
     }
 }
+
+private fun isCoverFile(path: String): Boolean =
+    path.contains("/${NetSongMeta.COVER_DIR}/") || path.contains("/${LocalSongTags.COVER_DIR}/")
 
 /** The picture embedded in an audio file, decoded down to roughly [THUMBNAIL_PX] on its short side. */
 private fun loadEmbeddedArtwork(context: Context, uri: Uri): Bitmap? {

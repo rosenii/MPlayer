@@ -107,6 +107,8 @@ data class SettingsCapabilities(
     val privateHideMode: Boolean = true,
     val audioOutput: Boolean = true,
     val media3: Boolean = true,
+    /** The advanced mpv page; only where playback goes through libmpv. */
+    val mpvConfig: Boolean = false,
     val debug: Boolean = true,
     /** The drag-preview control works with the platform thumbnail reader. */
     val dragPreview: Boolean = true,
@@ -142,6 +144,7 @@ interface SettingsUiActions {
     fun onPrivateHideModeChange(index: Int) {}
     fun onOpenAudioOutput() {}
     fun onOpenMedia3Settings() {}
+    fun onOpenMpvConfig() {}
     fun onOpenDebug() {}
 }
 
@@ -502,7 +505,7 @@ fun SharedSettingsPage(
                 }
             }
             val hasAdvanced = capabilities.cacheDownloads || capabilities.spiderPopup || capabilities.customDns ||
-                capabilities.privateHideMode || capabilities.audioOutput || capabilities.media3 || capabilities.debug
+                capabilities.privateHideMode || capabilities.audioOutput || capabilities.media3 || capabilities.mpvConfig || capabilities.debug
             if (hasAdvanced) {
                 item(key = "advanced-title") { SmallTitle(text = stringResource(Res.string.settings_advanced)) }
                 item(key = "advanced") {
@@ -563,6 +566,13 @@ fun SharedSettingsPage(
                             title = stringResource(Res.string.media3_title),
                             summary = stringResource(if (state.media3Enabled) Res.string.media3_entry_summary_on else Res.string.media3_entry_summary_off),
                             onClick = actions::onOpenMedia3Settings,
+                        )
+                    }
+                    if (capabilities.mpvConfig) {
+                        ArrowPreference(
+                            title = stringResource(Res.string.mpv_title),
+                            summary = stringResource(Res.string.mpv_entry_summary),
+                            onClick = actions::onOpenMpvConfig,
                         )
                     }
                     if (capabilities.debug) {

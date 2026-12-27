@@ -36,7 +36,7 @@ private fun rememberAndroidDiscoverBarTrack(controller: PlayerController?): Disc
     return DiscoverBarTrack(
         title = track.title,
         artist = track.artist,
-        coverUri = track.artworkUrl ?: track.localPath ?: track.url,
+        coverUri = track.artworkUrl ?: track.url,
         playing = status == PlayStatus.Playing,
         positionMs = c.positionMs,
         mediaUri = track.url,

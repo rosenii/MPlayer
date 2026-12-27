@@ -9,6 +9,9 @@ import java.io.File
 
 /** Tags of a local song, for the mpv build, where no ExoPlayer reads the file. */
 internal object LocalSongTags {
+    /** Cache folder of the extracted covers: plain pictures, which the thumbnail loader must decode as such. */
+    const val COVER_DIR = "local_covers"
+
     class Tags(val artist: String?, val album: String?, val cover: File?)
 
     /** Null if the file cannot be read. The cover is kept as a file, which the media notification can load. */
@@ -19,7 +22,7 @@ internal object LocalSongTags {
             fun tag(key: Int) = retriever.extractMetadata(key)?.trim()?.takeIf { it.isNotEmpty() }
             val cover = retriever.embeddedPicture?.let { bytes ->
                 runCatching {
-                    val dir = File(context.cacheDir, "local_covers").apply { mkdirs() }
+                    val dir = File(context.cacheDir, COVER_DIR).apply { mkdirs() }
                     // Named by content: songs of one album share a file, and an edited cover gets a new one.
                     val file = File(dir, "${bytes.contentHashCode()}-${bytes.size}")
                     if (file.length() != bytes.size.toLong()) file.writeBytes(bytes)
