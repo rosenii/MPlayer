@@ -55,30 +55,26 @@ import platform.Foundation.dateWithTimeIntervalSince1970
 
 /** Platform bindings for shared source and subscription sections. */
 @Composable
-fun BoxScope.IosNetworkPage(
+fun IosNetworkPage(
     state: IosAppState,
     network: NetworkPageState,
     listState: LazyListState,
     scrollBehavior: ScrollBehavior,
     contentPadding: PaddingValues,
-    backdrop: Backdrop,
+    onManage: (FavoriteItem) -> Unit,
     onOpenSource: (IosNetworkSource) -> Unit,
     onOpenVodSite: (com.rosenii.player.network.VodSite) -> Unit,
     onOpenLive: (com.rosenii.player.network.VodLive) -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
     val model = network.subscriptionController
-    val subscriptionScope = rememberCoroutineScope()
     LaunchedEffect(network.sources, network.refreshGeneration) { network.checkConnections() }
     LaunchedEffect(network.tab, network.subTab, network.subscriptions, network.refreshGeneration, network.hideInvalid) {
         network.ensureHealth()
     }
     LaunchedEffect(network.tab, network.subTab) { listState.scrollToItem(0) }
-    SubscriptionOverlays(model, backdrop, subscriptionScope, ::pickSubscriptionFile)
     val columns = com.rosenii.player.ui.windowGridColumns()
-    val store = rememberSettingsStore()
     val live = network.subTab == 1
-    var managing by remember { mutableStateOf<FavoriteItem?>(null) }
     val groupDrag = rememberSiteGroupDrag(network, listState)
     val view = state.layout.view(ViewPage.Network)
     val shownSites = network.shownSites(view, emptySet())
@@ -131,17 +127,36 @@ fun BoxScope.IosNetworkPage(
                 columns = columns,
                 onOpenSite = { onOpenVodSite(it.site) },
                 onOpenLive = { onOpenLive(it.live) },
-                onLongPressSite = { entry -> managing = siteFavorite(entry) },
+                onLongPressSite = { entry -> onManage(siteFavorite(entry)) },
                 onLongPressLive = { entry ->
-                    managing = FavoriteItem(kind = FavoriteKind.VodLive, name = entry.name, target = entry.live.url)
+                    onManage(FavoriteItem(kind = FavoriteKind.VodLive, name = entry.name, target = entry.live.url))
                 },
             )
         }
     }
+}
+
+/**
+ * The page's dialogs and menus. They are glass that samples the page, so (as Android's NetworkPageOverlays) they sit
+ * above the shell and never inside the layer they sample: there they are not drawn, and the capsule the menu unfolds
+ * from stays hidden.
+ */
+@Composable
+fun BoxScope.IosNetworkPageOverlays(
+    state: IosAppState,
+    network: NetworkPageState,
+    backdrop: Backdrop,
+    managing: FavoriteItem?,
+    onDismissManage: () -> Unit,
+) {
+    val model = network.subscriptionController
+    val subscriptionScope = rememberCoroutineScope()
+    val store = rememberSettingsStore()
+    SubscriptionOverlays(model, backdrop, subscriptionScope, ::pickSubscriptionFile)
     val managed = managing
     ManageDialog(
         show = managed != null,
-        onDismissRequest = { managing = null },
+        onDismissRequest = onDismissManage,
         backdrop = backdrop,
         name = managed?.name,
         favorite = managed != null && state.collections.isFavoriteKey(managed.key),
@@ -163,15 +178,17 @@ fun BoxScope.IosNetworkPage(
                                 ?.let { network.setLiveEnabled(it.subscriptionId, it.live, false) }
                         else -> Unit
                     }
-                    managing = null
+                    onDismissManage()
                 }
             }
         } else {
             null
         },
     )
-    val kind = if (live) AggregateKind.Iptv else AggregateKind.Site
-    val groups = iosAggregateGroups(model, live)
+    // The kind is kept while the menu folds away, so its rows do not change mid-animation.
+    var kind by remember { mutableStateOf(AggregateKind.Site) }
+    network.aggregateMenu?.let { kind = it }
+    val groups = iosAggregateGroups(model, kind == AggregateKind.Iptv)
     val chosen = groups.resolve(AggregateSelection.get(store, kind))
     AggregateMenu(
         show = network.aggregateMenu != null,

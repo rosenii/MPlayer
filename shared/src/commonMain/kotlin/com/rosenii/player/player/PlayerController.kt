@@ -120,7 +120,7 @@ class PlayerController(
     val currentTrack: PlayerItem? get() = queue.getOrNull(currentIndex)
 
     /** The address last handed to the engine: a lazy item's own [PlayerItem.url] is only a placeholder. */
-    var loadedAddress: String? = null
+    var loadedAddress by mutableStateOf<String?>(null)
         private set
 
     /** Audio and subtitle tracks of the open file. */
@@ -284,6 +284,28 @@ class PlayerController(
         currentIndex = target
         if (playMode == QueueMode.Shuffle) shuffleOrder.reset(queue.size, currentIndex)
         loadCurrent(autoplay = true)
+    }
+
+    /**
+     * A tap on the song that is already loaded (as on Android): it carries on where it is, resuming when paused, and
+     * true is returned. False when [track] is another song, a video, or nothing is loaded; the caller then opens it.
+     */
+    fun continueIfLoaded(track: PlayerItem): Boolean {
+        val current = currentTrack ?: return false
+        if (current.isVideo || track.isVideo || current.live != null || track.live != null) return false
+        if (status == PlayStatus.Idle || status == PlayStatus.Ended || status == PlayStatus.Failed) return false
+        if (!sameSong(current, track)) return false
+        if (!playWhenReady) play()
+        return true
+    }
+
+    private fun sameSong(a: PlayerItem, b: PlayerItem): Boolean {
+        // A file is told by its path: two folders may hold files of the same name.
+        if (a.localPath != null || b.localPath != null) return a.localPath == b.localPath
+        if (a.id == b.id) return true
+        // A network address may come back with a new signature or token in its query.
+        val web = a.url.startsWith("http://") || a.url.startsWith("https://")
+        return web && a.title == b.title && a.url.substringBefore('?') == b.url.substringBefore('?')
     }
 
     /** Keep the rest of the queue intact, including manually appended tracks. */

@@ -298,11 +298,11 @@ fun IosPlaylistDetailScreen(
         return item.key to track
     }
 
-    fun play(queue: List<FavoriteItem>, start: FavoriteItem) {
+    fun play(queue: List<FavoriteItem>, start: FavoriteItem, restart: Boolean = false) {
         val resolved = queue.mapNotNull { resolveTrack(it) }
         val index = resolved.indexOfFirst { it.first == start.key }
         if (index < 0) return
-        state.playQueue(resolved.map { it.second }, index)
+        state.playQueue(resolved.map { it.second }, index, restart = restart)
     }
 
     PlaylistDetailScreen(
@@ -313,7 +313,7 @@ fun IosPlaylistDetailScreen(
             play(queue, start)
             onOpenPlayer()
         },
-        onNewQueue = { queue -> queue.firstOrNull()?.let { play(queue, it) } },
+        onNewQueue = { queue -> queue.firstOrNull()?.let { play(queue, it, restart = true) } },
         onPlayNext = { item ->
             if (item.kind == FavoriteKind.NetworkSong) {
                 state.networkFavoriteTrack(item)?.let { track -> state.playback.playNext(listOf(track)) }

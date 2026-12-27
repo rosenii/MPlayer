@@ -75,6 +75,9 @@ final class MPVPlayerEngine: NSObject, MpvBackend, PlayerVideoOutput {
         var options = [
             "vo": "gpu-next", "gpu-api": "vulkan", "gpu-context": "moltenvk", "hwdec": "videotoolbox",
             "target-colorspace-hint": "yes",
+            // Without this mpv's audiounit output makes the session "mix with others", and iOS then shows no
+            // now-playing card on the lock screen / Control Center and sends no remote commands.
+            "audio-exclusive": "yes",
         ]
         // MPVKit turns certificate checks off by default; the core turns them on, with the bundled Mozilla roots.
         if let roots = Bundle.main.path(forResource: "cacert", ofType: "pem") { options["tls-ca-file"] = roots }

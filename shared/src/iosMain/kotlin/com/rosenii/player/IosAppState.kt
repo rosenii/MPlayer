@@ -417,7 +417,9 @@ class IosAppState(
             playbackSettings.resumePlayback -> saved
             else -> 0L
         }
-        val isVideo = queueClean.getOrNull(index)?.toIosTrack()?.isVideo == true
+        val tapped = queueClean.getOrNull(index)?.toIosTrack()
+        if (!fromStart && tapped != null && playback.continueIfLoaded(tapped)) return
+        val isVideo = tapped?.isVideo == true
         audioOnly = false
         playback.loadPlayMode(store, music = !isVideo)
         playback.setSpeed(startSpeed(isVideo))
@@ -460,6 +462,7 @@ class IosAppState(
 
     /** Plays a tapped search result as Settings → 搜索结果加入播放列表 says; [followers] are the other loaded results. */
     fun playSearchResult(track: PlayerItem, followers: List<PlayerItem>) {
+        if (misc.searchQueueMode == SEARCH_QUEUE_NEW_LIST && playback.continueIfLoaded(track)) return
         audioOnly = false
         playback.loadPlayMode(store, music = !track.isVideo)
         playback.setSpeed(playbackSettings.defaultSpeed)
@@ -806,8 +809,10 @@ class IosAppState(
         return pluginTrack(source, song, favorite, song.coverUrl)
     }
 
-    fun playQueue(tracks: List<PlayerItem>, index: Int, startMs: Long = 0L) {
+    /** A tapped row of a list; [restart] is for "play all", which starts over even on the song that is playing. */
+    fun playQueue(tracks: List<PlayerItem>, index: Int, startMs: Long = 0L, restart: Boolean = false) {
         if (tracks.isEmpty()) return
+        if (!restart && tracks.getOrNull(index)?.let(playback::continueIfLoaded) == true) return
         audioOnly = false
         val isVideo = tracks.getOrNull(index)?.isVideo == true
         playback.loadPlayMode(store, music = !isVideo)
@@ -816,6 +821,7 @@ class IosAppState(
     }
 
     fun playStream(url: String, title: String, isVideo: Boolean) {
+        if (playback.continueIfLoaded(remoteIosTrack(url, title, isVideo))) return
         audioOnly = false
         playback.loadPlayMode(store, music = !isVideo)
         playback.setSpeed(startSpeed(isVideo))

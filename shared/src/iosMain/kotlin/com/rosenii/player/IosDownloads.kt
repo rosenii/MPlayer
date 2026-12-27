@@ -543,6 +543,9 @@ object IosMusicCache : MusicCache {
         }
     }
 
+    /** Whether [url] is a song of this cache, so it was streamed from a music source and can still be downloaded. */
+    fun isCachedSong(url: String?): Boolean = url != null && url.startsWith("file:") && "/net_music_cache/" in url
+
     /** The cached file of [key] as a file URL, or null when it is not (completely) cached. */
     fun cachedUrl(key: String): String? {
         ensureLoaded()

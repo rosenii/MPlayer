@@ -256,7 +256,6 @@ fun IosPlayerScreen(
     val sleep = rememberSleepTimer(playback, onCustom = { showMore = false })
     var showLyricsOffset by remember { mutableStateOf(false) }
     var showAudioTrack by remember(track?.id) { mutableStateOf(false) }
-    var showMusicCast by remember { mutableStateOf(false) }
     var showSubtitleTrack by remember(track?.id) { mutableStateOf(false) }
     var showSecondaryTrack by remember(track?.id) { mutableStateOf(false) }
     var showSubtitleDelay by remember(track?.id) { mutableStateOf(false) }
@@ -321,7 +320,6 @@ fun IosPlayerScreen(
     val art = rememberIosTrackArt(state, track, metaKey.takeIf { musicLayout }, artwork.takeIf { musicLayout })
     val lyrics = rememberIosLyrics(state, track, enabled = musicLayout)
 
-    val castScope = rememberCoroutineScope()
     val fetchMeta = rememberSongMetaFetch(
         key = metaKey.takeIf { musicLayout },
         title = local?.title ?: track.title,
@@ -490,21 +488,7 @@ fun IosPlayerScreen(
                     info = MenuLink { showMore = false; showInfo = true },
                     fetchMeta = if (metaKey != null) MenuLink { showMore = false; fetchMeta() } else null,
                     addToPlaylist = addToPlaylist,
-                    cast = DropdownItem(
-                        text = stringResource(Res.string.music_cast),
-                        summary = IosMusicCast.device?.name,
-                        icon = playerMenuIcon(MiuixIcons.Symbol.ScreenCasting),
-                        onClick = {
-                            showMore = false
-                            if (!state.proUnlocked) {
-                                state.toast = IosToast(proLocked)
-                            } else if (IosMusicCast.device != null) {
-                                castScope.launch { IosMusicCast.handBack(playback) }
-                            } else {
-                                showMusicCast = true
-                            }
-                        },
-                    ),
+                    cast = iosMusicCastItem(state, track, menuOpen = showMore) { showMore = false },
                     sleep = sleepTimerItem(labels, sleep.menu, sleep.summary),
                     lyricsOffset = MenuLink { showMore = false; showLyricsOffset = true },
                     listenOnly = if (track.isVideo) listenOnly else null,
@@ -906,9 +890,6 @@ fun IosPlayerScreen(
         backdrop = backdrop,
         onDismiss = { showPlaylistPicker = false },
     )
-    if (musicLayout) {
-        IosMusicCastSheet(state, track, showMusicCast) { showMusicCast = false }
-    }
 }
 
 
@@ -1637,8 +1618,10 @@ private fun IosMusicPlayerContent(
     }
     val qualityFailed = stringResource(Res.string.music_quality_failed)
     val downloadScope = rememberCoroutineScope()
-    val downloadUrl = downloadableAddress(
-        playback.loadedAddress.takeIf { playback.currentTrack?.id == track.id },
+    // A song replayed from the network music cache plays from a file, and is still one that can be downloaded.
+    val loaded = playback.loadedAddress.takeIf { playback.currentTrack?.id == track.id }
+    val downloadUrl = loaded?.takeIf(IosMusicCache::isCachedSong) ?: downloadableAddress(
+        loaded,
         localFile = track.localPath != null,
         viaLan = track.lanRequest != null,
     )
@@ -1833,7 +1816,7 @@ private fun IosQueueSheet(
                     onClick = { selecting = !selecting; selected = emptySet() })
                 com.rosenii.player.ui.MusicQueueList(
                     entries = rows, currentIndex = playback.currentIndex, selecting = selecting, selected = selected,
-                    onItemClick = { index -> playback.playQueue(queue, index); onDismiss() },
+                    onItemClick = { index -> playback.playFromQueue(index); onDismiss() },
                     onToggleSelect = { key -> selected = if (key in selected) selected - key else selected + key },
                     onMove = playback::moveTrack,
                     titleColor = MiuixTheme.colorScheme.onSurface,

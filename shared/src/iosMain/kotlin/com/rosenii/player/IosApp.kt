@@ -374,12 +374,12 @@ fun IosApp() {
             playNextAudio = { song -> state.playback.playNext(listOf(state.audioSongTrack(song.source, song))) },
             playAllAudio = { songs, _ ->
                 val tracks = songs.map { state.audioSongTrack(it.source, it) }
-                state.playQueue(tracks, 0)
+                state.playQueue(tracks, 0, restart = true)
                 openRoute(Route.Player)
             },
             queueAllAudio = { songs ->
                 val tracks = songs.map { state.audioSongTrack(it.source, it) }
-                state.playQueue(tracks, 0)
+                state.playQueue(tracks, 0, restart = true)
             },
         )
     }
@@ -1254,6 +1254,8 @@ private fun IosMainShell(
     var showHomeSwitcher by remember { mutableStateOf(false) }
     var showAiSearchHelp by remember { mutableStateOf(false) }
     var managingFavorite by remember { mutableStateOf<FavoriteItem?>(null) }
+    // A site / IPTV card long-pressed on the Network page.
+    var managingSource by remember { mutableStateOf<FavoriteItem?>(null) }
     val aiSearchCopied = stringResource(Res.string.ai_search_copied)
     val proLocked = stringResource(Res.string.pro_locked_toast)
     val search = rememberShellSearchState()
@@ -1549,7 +1551,7 @@ private fun IosMainShell(
                                 listState = listStates[page.ordinal],
                                 scrollBehavior = scrolls[page.ordinal],
                                 contentPadding = innerPadding,
-                                backdrop = backdrop,
+                                onManage = { managingSource = it },
                                 onOpenSource = onOpenRemote,
                                 onOpenVodSite = onOpenVodSite,
                                 onOpenLive = onOpenLive,
@@ -1578,6 +1580,13 @@ private fun IosMainShell(
         }
 
         if (destination == Destination.Network) {
+            IosNetworkPageOverlays(
+                state = state,
+                network = networkState,
+                backdrop = backdrop,
+                managing = managingSource,
+                onDismissManage = { managingSource = null },
+            )
             NetworkMoreMenu(
                 networkState.moreAnchor, backdrop, networkState.showMoreMenu, networkState.tab,
                 networkState.selectionMode, networkState.hideInvalid, networkState.groupSites,

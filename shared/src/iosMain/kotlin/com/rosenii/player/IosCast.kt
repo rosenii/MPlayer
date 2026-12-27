@@ -3,6 +3,9 @@ package com.rosenii.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.network.CastDevice
@@ -17,9 +20,15 @@ import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.PlayerItem
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.SharedCastSheet
+import com.rosenii.player.ui.playerMenuIcon
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import platform.AVFAudio.*
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ScreenCasting
 
 private val dlna = DlnaClient(
     object : DlnaHttp {
@@ -135,36 +144,113 @@ internal val IosMusicCast = MusicCastSession(
     },
 )
 
+/** The name of the Bluetooth output the sound goes to right now; null on the speaker or a wired output. */
+private fun bluetoothOutputName(): String? = AVAudioSession.sharedInstance().currentRoute.outputs
+    .filterIsInstance<AVAudioSessionPortDescription>()
+    .firstOrNull {
+        it.portType == AVAudioSessionPortBluetoothA2DP ||
+            it.portType == AVAudioSessionPortBluetoothLE ||
+            it.portType == AVAudioSessionPortBluetoothHFP
+    }
+    ?.portName
+
+/**
+ * 音乐流转 in the music player's "more" menu, laid out as on Android: a second-level list with this phone, the
+ * connected Bluetooth output and the DLNA devices, searched for while the menu is open. iOS does not let an app pick
+ * among Bluetooth outputs, so only the one in use is listed.
+ */
 @Composable
-internal fun IosMusicCastSheet(
+internal fun iosMusicCastItem(
     state: IosAppState,
-    track: PlayerItem,
-    show: Boolean,
-    onDismiss: () -> Unit,
-) {
-    val unsupported = stringResource(Res.string.cast_local_unsupported)
+    track: PlayerItem?,
+    menuOpen: Boolean,
+    onPicked: () -> Unit,
+): DropdownItem {
+    val scope = rememberCoroutineScope()
+    var devices by remember { mutableStateOf(emptyList<CastDevice>()) }
+    var searching by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val proUnlocked = state.proUnlocked
+    LaunchedEffect(menuOpen, refresh, proUnlocked) {
+        if (!menuOpen || !proUnlocked) return@LaunchedEffect
+        searching = true
+        try {
+            discoverDevices { found -> if (devices.none { it.id == found.id }) devices = devices + found }
+        } finally {
+            searching = false
+        }
+    }
+
+    val title = stringResource(Res.string.music_cast)
+    val icon = playerMenuIcon(MiuixIcons.Symbol.ScreenCasting)
+    val proLocked = stringResource(Res.string.pro_locked_toast)
+    if (!proUnlocked) {
+        return DropdownItem(
+            text = title,
+            icon = icon,
+            onClick = {
+                onPicked()
+                state.toast = IosToast(proLocked)
+            },
+        )
+    }
+
+    val thisDevice = stringResource(Res.string.music_cast_this_device)
+    val bluetooth = stringResource(Res.string.music_cast_bluetooth)
+    val searchingLabel = stringResource(Res.string.cast_searching_lan)
+    val noneLabel = stringResource(Res.string.music_cast_none)
+    val refreshLabel = stringResource(Res.string.cast_refresh)
+    val unsupported = stringResource(Res.string.music_cast_unsupported)
     val failed = stringResource(Res.string.cast_failed)
     val started = stringResource(Res.string.cast_started, "\u0001")
-    val mirrorHint = stringResource(Res.string.cast_mirror_hint)
-    SharedCastSheet(
-        show = show,
-        onDismiss = onDismiss,
-        backdrop = null,
-        onAirPlay = null,
-        discover = ::discoverDevices,
-        onPick = { device ->
-            val address = state.playback.loadedAddress ?: track.url
-            if (IosMusicCast.push(device, CastSong(address, track.title, track))) {
+    val device = IosMusicCast.device
+    val headset = remember(menuOpen) { bluetoothOutputName() }.takeIf { device == null }
+
+    fun handBack() {
+        onPicked()
+        if (device != null) scope.launch { IosMusicCast.handBack(state.playback) }
+    }
+
+    fun start(target: CastDevice) {
+        onPicked()
+        val song = track ?: return
+        // Songs on SMB / FTP are read by the app itself, a renderer has no address for them.
+        if (song.lanRequest != null) {
+            state.toast = IosToast(unsupported)
+            return
+        }
+        val address = state.playback.loadedAddress ?: song.url
+        scope.launch {
+            if (IosMusicCast.push(target, CastSong(address, song.title, song))) {
                 state.playback.pause()
-                state.toast = IosToast(started.replace("\u0001", device.name))
-                onDismiss()
+                state.toast = IosToast(started.replace("\u0001", target.name))
             } else {
                 state.toast = IosToast(failed)
             }
-        },
-        onMirror = { state.toast = IosToast(mirrorHint) },
-        onExternal = { PlayerEngineBridge.cast?.share(track.localPath ?: state.playback.loadedAddress ?: track.url) },
-    )
+        }
+    }
+
+    val children = buildList {
+        add(DropdownItem(text = thisDevice, selected = device == null && headset == null, onClick = { handBack() }))
+        if (headset != null) {
+            add(DropdownItem(text = headset, summary = bluetooth, selected = true, onClick = { handBack() }))
+        }
+        // The device that is playing stays listed even when the latest search has not found it (yet).
+        val shown = if (device != null && devices.none { it.id == device.id }) listOf(device) + devices else devices
+        shown.forEach { found ->
+            add(
+                DropdownItem(
+                    text = found.name,
+                    summary = found.model.takeIf { it.isNotBlank() },
+                    selected = device?.id == found.id,
+                    onClick = { if (device?.id != found.id) start(found) },
+                ),
+            )
+        }
+        if (shown.isEmpty()) add(DropdownItem(text = if (searching) searchingLabel else noneLabel, onClick = {}))
+        if (!searching) add(DropdownItem(text = refreshLabel, onClick = { refresh++ }))
+    }
+    return DropdownItem(text = title, summary = device?.name ?: headset, icon = icon, children = children)
 }
 
 /**
