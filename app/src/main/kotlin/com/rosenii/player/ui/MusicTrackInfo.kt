@@ -94,6 +94,7 @@ import com.rosenii.player.network.NetSongMeta
 import com.rosenii.player.network.SearchSongInfo
 import com.rosenii.player.network.FetchedSongMeta
 import com.rosenii.player.network.SearchSongs
+import com.rosenii.player.network.networkArtworkFile
 import com.rosenii.player.network.SongDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -145,7 +146,14 @@ internal fun rememberTrackInfo(uri: Uri?, remote: SearchSongInfo? = null): Track
     var info by remember(key) { mutableStateOf(key?.let { TrackInfoCache.get(it) }) }
     LaunchedEffect(key) {
         if (uri != null && key != null && info == null) {
-            val cover = if (remote != null) NetSongMeta.coverBytes(context, remote) else null
+            val cover = if (remote != null) {
+                NetSongMeta.coverBytes(context, remote)
+            } else {
+                // A file of a network source: its embedded cover (mpv build; null for anything else).
+                withContext(Dispatchers.IO) {
+                    runCatching { networkArtworkFile(context, uri.toString(), isVideo = false)?.readBytes() }.getOrNull()
+                }
+            }
             val loaded = withContext(Dispatchers.IO) { loadTrackInfo(context, uri, remote, cover) }
             // A song whose cover could not be fetched (offline, a slow host) is not remembered: opening it again retries.
             if (remote == null || loaded.artwork != null) TrackInfoCache.put(key, loaded)
@@ -169,6 +177,10 @@ private fun loadTrackInfo(context: Context, uri: Uri, remote: SearchSongInfo? = 
     if (remote != null) {
         artist = remote.artist?.takeIf { it.isNotBlank() }
         bitmap = remoteCover?.let { runCatching { decodeSampled(it) }.getOrNull() }
+    } else if (uri.scheme != ContentResolver.SCHEME_CONTENT && uri.scheme != ContentResolver.SCHEME_FILE) {
+        // A network file: its own cover, else the one "Get cover & lyrics" found.
+        val bytes = remoteCover ?: FetchedSongMeta.readCover(context, FetchedSongMeta.keyOfLocal(uri))
+        bitmap = bytes?.let { runCatching { decodeSampled(it) }.getOrNull() }
     }
     if (uri.scheme == ContentResolver.SCHEME_CONTENT || uri.scheme == ContentResolver.SCHEME_FILE) {
         val retriever = MediaMetadataRetriever()
@@ -198,6 +210,12 @@ private fun loadTrackInfo(context: Context, uri: Uri, remote: SearchSongInfo? = 
                 context.contentResolver.loadThumbnail(uri, Size(ARTWORK_PX, ARTWORK_PX), null)
             }.getOrNull()
         }
+    }
+    // Fetched again by hand: it replaces the file's own cover.
+    if (remote == null) {
+        FetchedSongMeta.readPickedCover(context, FetchedSongMeta.keyOfLocal(uri))
+            ?.let { runCatching { decodeSampled(it) }.getOrNull() }
+            ?.let { bitmap = it }
     }
     val image = bitmap
     return trackInfoOf(

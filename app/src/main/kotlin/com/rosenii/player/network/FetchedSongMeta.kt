@@ -59,7 +59,7 @@ object FetchedSongMeta {
                 cache = SongMetaCache(DirectoryMetaFiles(File(app.filesDir, DIR))),
                 tried = SongMetaTried(SharedPreferencesStore(app.getSharedPreferences(TRIED_PREFS, Context.MODE_PRIVATE))),
                 nowMs = { System.currentTimeMillis() },
-                sources = { AudioSources.list(SubscriptionStore(app).load()).take(SONG_MATCH_MAX_SOURCES) },
+                sources = { AudioSources.list(SubscriptionStore(app).load()) },
                 search = { source, query -> MusicPluginEngine.search(source, query).songs },
                 lyric = { source, raw -> MusicPluginEngine.lyric(source, raw) },
                 artwork = { source, raw -> MusicPluginEngine.artwork(source, raw) },
@@ -73,6 +73,10 @@ object FetchedSongMeta {
     fun readLyrics(context: Context, key: String): String? = fetcher(context).readLyrics(key)
 
     fun readCover(context: Context, key: String): ByteArray? = fetcher(context).readCover(key)
+
+    fun readPickedLyrics(context: Context, key: String): String? = fetcher(context).readPickedLyrics(key)
+
+    fun readPickedCover(context: Context, key: String): ByteArray? = fetcher(context).readPickedCover(key)
 
     /** False while an earlier search for this song is recent: an automatic search runs once per song, not on every play. */
     fun shouldAutoTry(context: Context, key: String): Boolean = fetcher(context).shouldAutoTry(key)
@@ -93,8 +97,9 @@ object FetchedSongMeta {
         durationMs: Long,
         needLyrics: Boolean,
         needCover: Boolean,
+        replace: Boolean = false,
     ): SongMetaOutcome = withContext(Dispatchers.IO) {
-        fetcher(context).fetch(key, title, artist, durationMs, needLyrics, needCover)
+        fetcher(context).fetch(key, title, artist, durationMs, needLyrics, needCover, replace)
     }
 
     private class DirectoryMetaFiles(private val dir: File) : MetaFiles {

@@ -18,7 +18,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.rosenii.player.network.FetchedSongMeta
+import com.rosenii.player.network.NETWORK_ART_DIR
 import com.rosenii.player.network.NetSongMeta
+import com.rosenii.player.network.networkArtworkFile
 import com.rosenii.player.player.LocalSongTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,7 +37,9 @@ class AndroidMediaArtworkLoader(private val context: Context) : MediaArtworkLoad
     override suspend fun load(uri: String, isVideo: Boolean): Any? {
         val key = cacheKey(uri, isVideo).toString()
         ThumbnailCache.get(key)?.let { return it }
-        val bitmap = withContext(Dispatchers.IO) { loadThumbnail(context, uri, isVideo)?.fitThumbnail() } ?: return null
+        val bitmap = withContext(Dispatchers.IO) {
+            (loadThumbnail(context, uri, isVideo) ?: loadNetworkArtwork(context, uri, isVideo))?.fitThumbnail()
+        } ?: return null
         val loaded = bitmap.asImageBitmap()
         ThumbnailCache.put(key, loaded)
         return loaded
@@ -54,7 +58,7 @@ class AndroidMediaArtworkLoader(private val context: Context) : MediaArtworkLoad
 
 private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean): Bitmap? {
     val uri = Uri.parse(uriString)
-    // Network streams have no local thumbnail; do not hit the network from the list.
+    // Network files are handled by the caller (see networkArtworkFile).
     if (uri.scheme != ContentResolver.SCHEME_CONTENT && uri.scheme != ContentResolver.SCHEME_FILE) {
         return null
     }
@@ -66,7 +70,13 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
     // The system's audio thumbnail letterboxes non-square artwork inside the bitmap itself (white / grey bars),
     // which no ContentScale can crop away. The embedded picture is the real artwork, so read that first and
     // let the row's centre-crop fill the square.
-    if (!isVideo) loadEmbeddedArtwork(context, uri)?.let { return it }
+    if (!isVideo) {
+        // Fetched again by hand: it replaces the file's own.
+        FetchedSongMeta.readPickedCover(context, FetchedSongMeta.keyOfLocal(uri))?.let { bytes ->
+            runCatching { decodeBytesSampled(bytes) }.getOrNull()?.let { return it }
+        }
+        loadEmbeddedArtwork(context, uri)?.let { return it }
+    }
     // A cover found on the network ("Get cover & lyrics") stands in for a missing embedded one.
     if (!isVideo) {
         FetchedSongMeta.readCover(context, FetchedSongMeta.keyOfLocal(uri))?.let { bytes ->
@@ -98,8 +108,24 @@ private fun loadThumbnail(context: Context, uriString: String, isVideo: Boolean)
     }
 }
 
+/** A network file's cover or video frame (mpv build), else the cover fetched for the song. */
+private suspend fun loadNetworkArtwork(context: Context, uri: String, isVideo: Boolean): Bitmap? {
+    val parsed = Uri.parse(uri)
+    if (parsed.scheme == ContentResolver.SCHEME_CONTENT || parsed.scheme == ContentResolver.SCHEME_FILE) return null
+    val fetched = if (isVideo) null else FetchedSongMeta.keyOfLocal(parsed)
+    fetched?.let { FetchedSongMeta.readPickedCover(context, it) }
+        ?.let { bytes -> runCatching { decodeBytesSampled(bytes) }.getOrNull() }
+        ?.let { return it }
+    networkArtworkFile(context, uri, isVideo)
+        ?.let { file -> runCatching { decodeFileSampled(file.path) }.getOrNull() }
+        ?.let { return it }
+    return fetched?.let { FetchedSongMeta.readCover(context, it) }
+        ?.let { bytes -> runCatching { decodeBytesSampled(bytes) }.getOrNull() }
+}
+
 private fun isCoverFile(path: String): Boolean =
-    path.contains("/${NetSongMeta.COVER_DIR}/") || path.contains("/${LocalSongTags.COVER_DIR}/")
+    path.contains("/${NetSongMeta.COVER_DIR}/") || path.contains("/${LocalSongTags.COVER_DIR}/") ||
+        path.contains("/$NETWORK_ART_DIR/")
 
 /** The picture embedded in an audio file, decoded down to roughly [THUMBNAIL_PX] on its short side. */
 private fun loadEmbeddedArtwork(context: Context, uri: Uri): Bitmap? {

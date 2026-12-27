@@ -43,6 +43,8 @@ internal fun rememberLyrics(uri: Uri?, remote: SearchSongInfo? = null): LyricsSt
 }
 
 private suspend fun loadLyrics(context: Context, uri: Uri): LyricsState.Ready? = firstLyrics(
+    // Fetched again by hand: it replaces the file's own.
+    { FetchedSongMeta.readPickedLyrics(context, FetchedSongMeta.keyOfLocal(uri)) },
     { sidecarLyrics(context, uri) },
     { embeddedLyrics(context, uri) },
     // Last: lyrics that "Get cover & lyrics" found on the network for this file.

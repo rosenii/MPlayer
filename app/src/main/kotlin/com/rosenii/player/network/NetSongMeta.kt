@@ -100,6 +100,7 @@ object NetSongMeta {
 
     /** LRC (or plain) lyrics text of [info]'s song; null when its source has none. Only songs of music sources have any. */
     suspend fun lyricsText(context: Context, info: SearchSongInfo): String? = withContext(Dispatchers.IO) {
+        FetchedSongMeta.readPickedLyrics(context, FetchedSongMeta.keyOf(info))?.let { return@withContext it }
         val key = cacheKeyOf(info)
         if (key != null) NetworkMusicCache.readLyrics(context, key)?.let { return@withContext it }
         val source = sourceOf(context, info)
@@ -133,7 +134,9 @@ object NetSongMeta {
         val dir = File(context.cacheDir, COVER_DIR).apply { mkdirs() }
         val id = MessageDigest.getInstance("SHA-1").digest("${info.siteKey}\u0000${info.itemId}".toByteArray())
             .joinToString("") { "%02x".format(it) }
-        val file = File(dir, "$id.jpg")
+        // A cover fetched again by hand gets a file of its own, so the earlier one is not reused.
+        val picked = FetchedSongMeta.readPickedCover(context, FetchedSongMeta.keyOf(info))
+        val file = File(dir, if (picked == null) "$id.jpg" else "$id-${picked.contentHashCode()}.jpg")
         if (file.isFile && file.length() > 0L) {
             file.setLastModified(System.currentTimeMillis())
             return@withContext file

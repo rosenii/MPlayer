@@ -235,8 +235,10 @@ object IosMediaArtworkLoader : MediaArtworkLoader {
         if (uri.startsWith(SONG_META_COVER)) return iosSongMeta.readCover(uri.removePrefix(SONG_META_COVER))
         val path = (if (uri.startsWith("/")) uri else NSURL.URLWithString(uri)?.path) ?: return null
         if (!path.startsWith("/")) return null
-        return MediaStorage.artwork(path)?.toByteArray()
-            ?: iosSongMeta.readCover(SongMetaKeys.local(NSURL.fileURLWithPath(path).absoluteString ?: path))
+        val key = SongMetaKeys.local(NSURL.fileURLWithPath(path).absoluteString ?: path)
+        return iosSongMeta.readPickedCover(key)
+            ?: MediaStorage.artwork(path)?.toByteArray()
+            ?: iosSongMeta.readCover(key)
     }
 
     @Composable

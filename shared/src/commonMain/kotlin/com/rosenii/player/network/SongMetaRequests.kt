@@ -12,6 +12,8 @@ data class SongMetaRequest(
     val durationMs: Long,
     val needLyrics: Boolean,
     val needCover: Boolean,
+    /** Fetch again although the song has both, from the next music source. */
+    val replace: Boolean = false,
 )
 
 /** What the user who asked from the menu is told. */

@@ -576,13 +576,14 @@ private fun PlayerContent(
         autoEnabled = { settingsPrefs.getBoolean(FetchedSongMeta.PREF_AUTO, true) },
         shouldAutoTry = { FetchedSongMeta.shouldAutoTry(context, it) },
         markTried = { FetchedSongMeta.markTried(context, it) },
-        fetch = { FetchedSongMeta.fetch(context, it.key, it.title, it.artist, it.durationMs, it.needLyrics, it.needCover) },
+        fetch = { FetchedSongMeta.fetch(context, it.key, it.title, it.artist, it.durationMs, it.needLyrics, it.needCover, it.replace) },
         toast = { message, long -> Toast.makeText(context, message, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show() },
     )
     val musicMoreEntries = remember(
         menuLabels, keepScreenOn, sleep.menu.selectedMinutes, sleep.summary, canAddToPlaylist,
         castDevice, castDevices, castSearching, castLocalNet, castTitleLabel, castThisDeviceLabel, castSearchingLabel,
         castNoneLabel, castRefreshLabel, castPermissionLabel, proUnlocked, bluetoothOutputs, bluetoothActiveId, bluetoothLabel,
+        fetchMeta.refetch,
     ) {
         val castChildren = buildList {
             add(
@@ -649,7 +650,8 @@ private fun PlayerContent(
             menuLabels,
             MusicMoreMenu(
                 info = MenuLink { showInfoDialog = true },
-                fetchMeta = MenuLink { fetchMeta() },
+                fetchMeta = MenuLink { fetchMeta.run() },
+                refetchMeta = fetchMeta.refetch,
                 addToPlaylist = if (canAddToPlaylist) MenuLink { showPlaylistPick = true } else null,
                 cast = castItem,
                 sleep = sleepTimerItem(menuLabels, sleep.menu, sleep.summary),

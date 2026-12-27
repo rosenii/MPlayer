@@ -17,7 +17,7 @@ import org.jetbrains.compose.resources.getString
 
 /**
  * "Get cover & lyrics" on the music player: searches by itself for what the song lacks (when [autoEnabled]) and
- * returns the action of the menu item. [key] null = nothing to search for. While [lyrics] or the cover are still
+ * returns the state of the menu item. [key] null = nothing to search for. While [lyrics] or the cover are still
  * loading nothing is searched automatically.
  */
 @Composable
@@ -34,7 +34,7 @@ fun rememberSongMetaFetch(
     markTried: (String) -> Unit,
     fetch: suspend (SongMetaRequest) -> SongMetaOutcome,
     toast: (message: String, long: Boolean) -> Unit,
-): () -> Unit {
+): SongMetaAction {
     val scope = rememberCoroutineScope()
     val latestFetch by rememberUpdatedState(fetch)
     val latestMarkTried by rememberUpdatedState(markTried)
@@ -52,8 +52,10 @@ fun rememberSongMetaFetch(
             requests.start(
                 SongMetaRequest(
                     key, title, artist, durationMs,
-                    needLyrics = lyrics !is LyricsState.Ready,
-                    needCover = !hasCover,
+                    // Asked from the menu while it has both: replace them.
+                    needLyrics = lyrics !is LyricsState.Ready || (!auto && hasCover),
+                    needCover = !hasCover || (!auto && lyrics is LyricsState.Ready),
+                    replace = !auto && lyrics is LyricsState.Ready && hasCover,
                 ),
                 auto,
             )
@@ -67,8 +69,11 @@ fun rememberSongMetaFetch(
         delay(1500)
         start(true)
     }
-    return { start(false) }
+    return SongMetaAction(refetch = lyrics is LyricsState.Ready && hasCover) { start(false) }
 }
+
+/** The menu item: [refetch] when the song already has cover and lyrics, which changes its label. */
+class SongMetaAction(val refetch: Boolean, val run: () -> Unit)
 
 private suspend fun SongMetaNotice.message(): String = when (this) {
     SongMetaNotice.Running -> getString(Res.string.music_fetch_meta_running)

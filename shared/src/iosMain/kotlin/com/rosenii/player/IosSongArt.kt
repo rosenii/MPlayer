@@ -40,9 +40,15 @@ internal fun rememberIosTrackArt(state: IosAppState, track: PlayerItem, metaKey:
         artwork?.let { runCatching { decodeArtwork(it.toByteArray()) }.getOrNull() }
     }
     var remoteCover by remember(track.id) { mutableStateOf<ImageBitmap?>(null) }
+    var pickedCover by remember(track.id) { mutableStateOf<ImageBitmap?>(null) }
     var settled by remember(track.id) { mutableStateOf(false) }
     val metaVersion = state.songMetaVersion
     LaunchedEffect(track.id, metaKey, metaVersion) {
+        pickedCover = metaKey?.let {
+            withContext(Dispatchers.Default) {
+                iosSongMeta.readPickedCover(it)?.let { bytes -> runCatching { decodeArtwork(bytes) }.getOrNull() }
+            }
+        }
         val cached = metaKey?.let {
             withContext(Dispatchers.Default) {
                 iosSongMeta.readCover(it)?.let { bytes -> runCatching { decodeArtwork(bytes) }.getOrNull() }
@@ -66,7 +72,7 @@ internal fun rememberIosTrackArt(state: IosAppState, track: PlayerItem, metaKey:
         }
         settled = true
     }
-    val cover = localCover ?: remoteCover
+    val cover = pickedCover ?: localCover ?: remoteCover
     val info = remember(track.id, cover, track.artist, track.album) {
         val pixels = cover?.let { runCatching { it.toPixelMap() }.getOrNull() }
         trackInfoOf(track.artist, track.album, cover, pixels?.let { map -> { n: Int -> map.grid(n) } })
@@ -106,6 +112,7 @@ internal fun rememberIosLyrics(state: IosAppState, track: PlayerItem, enabled: B
     }
     val loaded = rememberSongLyrics(key) {
         firstLyrics(
+            { metaKey?.let { withContext(Dispatchers.Default) { iosSongMeta.readPickedLyrics(it) } } },
             {
                 local?.lyricsPath?.takeIf { it.endsWith(".lrc", ignoreCase = true) }?.let {
                     withContext(Dispatchers.Default) { MediaStorage.readText(it, MAX_LYRICS_FILE_BYTES) }

@@ -475,6 +475,7 @@
     <string name="music_automix">Automix overview</string>
     <string name="music_lyrics_offset">Lyrics calibration</string>
     <string name="music_fetch_meta">Get cover &amp; lyrics</string>
+    <string name="music_refetch_meta">Re-fetch cover &amp; lyrics</string>
     <string name="music_fetch_meta_running">Searching the music sources…</string>
     <string name="music_fetch_meta_have">This song already has a cover and lyrics</string>
     <string name="music_fetch_meta_none">No matching song found in the music sources</string>

@@ -338,7 +338,7 @@ fun IosPlayerScreen(
         autoEnabled = { state.misc.autoFetchSongMeta },
         shouldAutoTry = state.songMetaFetcher::shouldAutoTry,
         markTried = state.songMetaFetcher::markTried,
-        fetch = { state.songMetaFetcher.fetch(it.key, it.title, it.artist, it.durationMs, it.needLyrics, it.needCover) },
+        fetch = { state.songMetaFetcher.fetch(it.key, it.title, it.artist, it.durationMs, it.needLyrics, it.needCover, it.replace) },
         toast = { message, _ -> state.toast = IosToast(message) },
     )
 
@@ -496,7 +496,8 @@ fun IosPlayerScreen(
                 labels,
                 MusicMoreMenu(
                     info = MenuLink { showMore = false; showInfo = true },
-                    fetchMeta = if (metaKey != null) MenuLink { showMore = false; fetchMeta() } else null,
+                    fetchMeta = if (metaKey != null) MenuLink { showMore = false; fetchMeta.run() } else null,
+                    refetchMeta = fetchMeta.refetch,
                     addToPlaylist = addToPlaylist,
                     cast = iosMusicCastItem(state, track, menuOpen = showMore) { showMore = false },
                     sleep = sleepTimerItem(labels, sleep.menu, sleep.summary),

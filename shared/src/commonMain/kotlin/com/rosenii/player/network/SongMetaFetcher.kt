@@ -90,10 +90,15 @@ class SongMetaFetcher(
     /** Remembers that this song was searched (found or not). */
     fun markTried(key: String) = tried.mark(key, nowMs())
 
+    fun readPickedLyrics(key: String): String? = cache.readPickedLyrics(key)
+
+    fun readPickedCover(key: String): ByteArray? = cache.readPickedCover(key)
+
     /**
      * Looks for the lyrics ([needLyrics]) and / or the cover ([needCover]) of the song called [title] by [artist]
      * ([durationMs] 0 = unknown) in the music sources and stores what was found under [key]. Best effort: a source
-     * that fails or answers slowly is skipped.
+     * that fails or answers slowly is skipped. With [replace] the user wants something else than what is shown:
+     * the sources are asked one at a time, starting after the one used last.
      */
     suspend fun fetch(
         key: String,
@@ -102,11 +107,54 @@ class SongMetaFetcher(
         durationMs: Long,
         needLyrics: Boolean,
         needCover: Boolean,
+        replace: Boolean = false,
     ): SongMetaOutcome {
-        val sourceList = sources().take(SONG_MATCH_MAX_SOURCES)
-        if (sourceList.isEmpty()) return SongMetaOutcome(SongMetaReason.NoSource)
+        val all = sources()
+        if (all.isEmpty()) return SongMetaOutcome(SongMetaReason.NoSource)
         if (SongNameMatch.parse(title, artist).isEmpty()) return SongMetaOutcome(SongMetaReason.NotFound)
 
+        if (!replace) {
+            val found = find(all.take(SONG_MATCH_MAX_SOURCES), title, artist, durationMs, needLyrics, needCover)
+                ?: return SongMetaOutcome(SongMetaReason.NotFound)
+            found.lyrics?.let { cache.writeLyrics(key, it) }
+            found.cover?.let { cache.writeCover(key, it) }
+            cache.writeSource(key, found.song.source.key)
+            onStored()
+            return found.outcome(label(found.song))
+        }
+
+        // A music source's own song starts after that source.
+        val last = cache.readSource(key)
+            ?: all.firstOrNull { key.startsWith("net:${audioSiteKeyOf(it)}:") }?.key
+        val from = all.indexOfFirst { it.key == last } + 1
+        for (step in all.indices) {
+            val source = all[(from + step) % all.size]
+            val found = find(listOf(source), title, artist, durationMs, needLyrics = true, needCover = true) ?: continue
+            found.lyrics?.let { cache.writePickedLyrics(key, it) }
+            found.cover?.let { cache.writePickedCover(key, it) }
+            cache.writeSource(key, source.key)
+            onStored()
+            return found.outcome("${label(found.song)} (${source.name})")
+        }
+        return SongMetaOutcome(SongMetaReason.NotFound)
+    }
+
+    private class Found(val song: AudioSong, val lyrics: String?, val cover: ByteArray?) {
+        fun outcome(matched: String) =
+            SongMetaOutcome(SongMetaReason.Ok, lyrics = lyrics != null, cover = cover != null, matched = matched)
+    }
+
+    private fun label(song: AudioSong): String =
+        listOfNotNull(song.title.takeIf { it.isNotBlank() }, song.artist?.takeIf { it.isNotBlank() }).joinToString(" - ")
+
+    private suspend fun find(
+        sourceList: List<AudioSource>,
+        title: String,
+        artist: String?,
+        durationMs: Long,
+        needLyrics: Boolean,
+        needCover: Boolean,
+    ): Found? {
         val candidates = searchMatchingSongs(
             sourceList,
             title,
@@ -114,7 +162,6 @@ class SongMetaFetcher(
             search = { source, query -> search(source, query) },
             score = { guesses, song -> SongNameMatch.score(guesses, song.title, song.artist, song.durationMs, durationMs) },
         )
-        if (candidates.isEmpty()) return SongMetaOutcome(SongMetaReason.NotFound)
 
         var lyrics: String? = null
         var cover: ByteArray? = null
@@ -138,14 +185,7 @@ class SongMetaFetcher(
             if (gained && matched == null) matched = song
             if ((!needLyrics || lyrics != null) && (!needCover || cover != null)) break
         }
-        if (lyrics == null && cover == null) return SongMetaOutcome(SongMetaReason.NotFound)
-        if (lyrics != null) cache.writeLyrics(key, lyrics)
-        if (cover != null) cache.writeCover(key, cover)
-        onStored()
-        val label = matched?.let {
-            listOfNotNull(it.title.takeIf { t -> t.isNotBlank() }, it.artist?.takeIf { a -> a.isNotBlank() }).joinToString(" - ")
-        }
-        return SongMetaOutcome(SongMetaReason.Ok, lyrics = lyrics != null, cover = cover != null, matched = label)
+        return matched?.let { Found(it, lyrics, cover) }
     }
 
     private suspend fun coverOf(song: AudioSong): ByteArray? {

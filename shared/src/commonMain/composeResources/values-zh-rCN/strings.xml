@@ -470,6 +470,7 @@
     <string name="music_automix">Automix 概览</string>
     <string name="music_lyrics_offset">歌词校准</string>
     <string name="music_fetch_meta">获取封面和歌词</string>
+    <string name="music_refetch_meta">重新获取封面和歌词</string>
     <string name="music_fetch_meta_running">正在从音源搜索…</string>
     <string name="music_fetch_meta_have">这首歌已有封面和歌词</string>
     <string name="music_fetch_meta_none">音源里没有找到匹配的歌曲</string>

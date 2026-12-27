@@ -130,7 +130,7 @@ class IosAppState(
             cache = iosSongMeta,
             tried = SongMetaTried(store),
             nowMs = ::nowMs,
-            sources = { AudioSources.list(network.subscriptions.entries).take(SONG_MATCH_MAX_SOURCES) },
+            sources = { AudioSources.list(network.subscriptions.entries) },
             search = { source, query ->
                 safePluginCall {
                     val client = network.musicClient

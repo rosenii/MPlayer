@@ -70,6 +70,7 @@ data class PlayerMenuLabels(
     val sleepOff: String,
     val info: String,
     val fetchMeta: String,
+    val refetchMeta: String,
     val addToPlaylist: String,
     val lyricsOffset: String,
 )
@@ -107,6 +108,7 @@ fun playerMenuLabels(): PlayerMenuLabels = PlayerMenuLabels(
     sleepOff = stringResource(Res.string.music_sleep_off),
     info = stringResource(Res.string.music_info),
     fetchMeta = stringResource(Res.string.music_fetch_meta),
+    refetchMeta = stringResource(Res.string.music_refetch_meta),
     addToPlaylist = stringResource(Res.string.playlists_pick_title),
     lyricsOffset = stringResource(Res.string.music_lyrics_offset),
 )
@@ -258,6 +260,8 @@ fun sleepTimerItem(
 class MusicMoreMenu(
     val info: MenuLink,
     val fetchMeta: MenuLink? = null,
+    /** The song has cover and lyrics already: the item fetches them again. */
+    val refetchMeta: Boolean = false,
     val addToPlaylist: MenuLink? = null,
     val cast: DropdownItem? = null,
     val sleep: DropdownItem? = null,
@@ -274,7 +278,7 @@ fun musicMoreEntries(labels: PlayerMenuLabels, menu: MusicMoreMenu): List<Dropdo
     listOf(
         listOfNotNull(
             info.row(labels.info, MiuixIcons.Symbol.Info),
-            fetchMeta?.row(labels.fetchMeta, MiuixIcons.Symbol.Search),
+            fetchMeta?.row(if (refetchMeta) labels.refetchMeta else labels.fetchMeta, MiuixIcons.Symbol.Search),
             addToPlaylist?.row(labels.addToPlaylist, MiuixIcons.Symbol.Add),
         ),
         listOfNotNull(

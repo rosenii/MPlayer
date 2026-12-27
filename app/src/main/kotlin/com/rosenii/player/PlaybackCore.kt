@@ -6,6 +6,7 @@ import com.rosenii.player.network.AudioFeed
 import com.rosenii.player.network.LazySong
 import com.rosenii.player.network.NetSongMeta
 import com.rosenii.player.network.SearchSongs
+import com.rosenii.player.network.networkArtworkFile
 import com.rosenii.player.player.DecoderChoice
 import com.rosenii.player.player.LocalSongTags
 import com.rosenii.player.player.PREF_CHANNEL_MODE
@@ -127,7 +128,19 @@ internal class PlaybackCore(
             return
         }
         if (track.artworkUrl != null) return
-        val info = SearchSongs.find(track.url) ?: return
+        val info = SearchSongs.find(track.url)
+        if (info == null) {
+            // A song of a network source: its embedded cover, for the notification and the queue.
+            coverScope.launch {
+                val file = coverLimit.withPermit {
+                    networkArtworkFile(context.applicationContext, track.url, isVideo = false)
+                } ?: return@launch
+                serviceScope.launch {
+                    if (controller.currentTrack?.id == track.id) controller.updateCurrentArtwork(Uri.fromFile(file).toString())
+                }
+            }
+            return
+        }
         coverScope.launch {
             val file = coverLimit.withPermit { NetSongMeta.coverFile(context.applicationContext, info) } ?: return@launch
             serviceScope.launch {

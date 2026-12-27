@@ -17,9 +17,25 @@ interface MetaFiles {
 
 /** Lyrics and covers fetched from the network, kept under a hash of the song's key. */
 class SongMetaCache(private val files: MetaFiles) {
-    fun readLyrics(key: String): String? = read(sha1Hex(key) + ".lrc", MAX_LYRICS_BYTES)?.decodeToString()
+    fun readLyrics(key: String): String? =
+        readPickedLyrics(key) ?: read(sha1Hex(key) + ".lrc", MAX_LYRICS_BYTES)?.decodeToString()
 
-    fun readCover(key: String): ByteArray? = read(sha1Hex(key) + ".jpg", MAX_COVER_BYTES)
+    fun readCover(key: String): ByteArray? = readPickedCover(key) ?: read(sha1Hex(key) + ".jpg", MAX_COVER_BYTES)
+
+    /** What the user fetched again by hand: it also replaces the song's own lyrics / cover. */
+    fun readPickedLyrics(key: String): String? = read(sha1Hex(key) + ".pick.lrc", MAX_LYRICS_BYTES)?.decodeToString()
+
+    fun readPickedCover(key: String): ByteArray? = read(sha1Hex(key) + ".pick.jpg", MAX_COVER_BYTES)
+
+    fun writePickedLyrics(key: String, text: String) =
+        write(sha1Hex(key) + ".pick.lrc", text.encodeToByteArray(), MAX_LYRICS_BYTES)
+
+    fun writePickedCover(key: String, bytes: ByteArray) = write(sha1Hex(key) + ".pick.jpg", bytes, MAX_COVER_BYTES)
+
+    /** The music source the song's stored data came from; fetching again goes on with the next one. */
+    fun readSource(key: String): String? = read(sha1Hex(key) + ".src", 4096)?.decodeToString()
+
+    fun writeSource(key: String, source: String) = write(sha1Hex(key) + ".src", source.encodeToByteArray(), 4096)
 
     fun writeLyrics(key: String, text: String) = write(sha1Hex(key) + ".lrc", text.encodeToByteArray(), MAX_LYRICS_BYTES)
 
