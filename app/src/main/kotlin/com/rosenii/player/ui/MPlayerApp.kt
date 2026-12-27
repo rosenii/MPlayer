@@ -6,12 +6,16 @@ import com.rosenii.player.ui.LocalDiscoverBarHost
 import com.rosenii.player.ui.DiscoverBarHost
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.IBinder
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -63,6 +67,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import com.rosenii.player.AppLocale
 import com.rosenii.player.AppLog
 import com.rosenii.player.R
@@ -369,11 +374,29 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
     }
     // The service's controller owns the play queue; attach it so the shared history hooks are installed.
     val servicePlayback = AndroidPlayback.controller
+    // The service's onCreate builds the controller and session player; the UI reaches them through AndroidPlayback.
+    // A service that is only started does not last: once the app has been in the background for about a minute with
+    // nothing in the foreground, the system stops it, the controller goes away and the player page stays black.
+    // So the activity also binds it for as long as it exists, and starts it again each time it comes back, which
+    // lets playback outlive the activity as before.
     LaunchedEffect(Unit) {
-        // Start the service the way a MediaController connection used to: onCreate builds its controller and
-        // session player; the UI no longer needs a binder round trip to reach them.
         withFrameNanos { }
-        runCatching { context.startService(Intent(context, com.rosenii.player.PlaybackService::class.java)) }
+        val intent = Intent(context, com.rosenii.player.PlaybackService::class.java)
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) = Unit
+            override fun onServiceDisconnected(name: ComponentName?) = Unit
+        }
+        try {
+            runCatching { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) }
+                .onFailure { AppLog.playback("播放服务绑定失败", it.message.orEmpty()) }
+            (context as? ComponentActivity)?.lifecycle?.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                runCatching { context.startService(intent) }
+                    .onFailure { AppLog.playback("播放服务启动失败", it.message.orEmpty()) }
+            }
+            awaitCancellation()
+        } finally {
+            runCatching { context.unbindService(connection) }
+        }
     }
     DisposableEffect(servicePlayback, appRoot) {
         appRoot.playback.attach(servicePlayback)
@@ -2795,8 +2818,18 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                 }
 
                 entry<Route.Player>(transition = PlayerRouteTransition) {
+                    // The video page's full-screen button locks the orientation. Unlock it as soon as the player is
+                    // left by any way (its back button, system back), or the whole app stays in landscape. Not done
+                    // by the video page itself: that is also replaced while the next video is being looked up.
+                    val leavingPlayer = Route.Player !in backStack
+                    LaunchedEffect(leavingPlayer) {
+                        if (leavingPlayer) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
                     DisposableEffect(Unit) {
                         onDispose {
+                            if (Route.Player !in backStack) {
+                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }
                             // Leaving while the black loading page is up cancels the queued playback instead
                             // of letting it start invisibly and reopen the player later.
                             pendingPlay = null
