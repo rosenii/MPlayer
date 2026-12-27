@@ -8,8 +8,9 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    # Same as versionName / versionCode in app/build.gradle.kts (scripts/check-shared.py enforces it).
+    MARKETING_VERSION: "1.4.2"
+    CURRENT_PROJECT_VERSION: "1422"
     # The Gradle script phase below writes into the source tree.
     ENABLE_USER_SCRIPT_SANDBOXING: NO
 packages:
@@ -41,6 +42,9 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: MPlayer
+        # Without these XcodeGen writes a fixed 1.0 (1), whatever the build settings say.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         # Files app: shows the app's Documents folder ("On My iPhone > MPlayer"), so media can also be dropped into Media/ by hand.
         UIRequiresFullScreen: false

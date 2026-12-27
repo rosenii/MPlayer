@@ -19,7 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.interop.UIKitView
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.viewinterop.UIKitInteropProperties
+import androidx.compose.ui.viewinterop.UIKitView
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.MediaStorage
 import kotlinx.cinterop.BetaInteropApi
@@ -76,6 +78,8 @@ fun rememberIosPlaybackManager(): PlayerController {
 private class IosVideoContainer(private val video: UIView) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
     init {
         backgroundColor = UIColor.blackColor
+        // The picture only shows: every touch on it belongs to the player's Compose gestures.
+        userInteractionEnabled = false
         addSubview(video)
     }
 
@@ -87,6 +91,7 @@ private class IosVideoContainer(private val video: UIView) : UIView(frame = CGRe
 }
 
 /** The video surface: 0 original aspect, 1 stretched fill, 2 cropped fill. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun IosVideoSurface(aspect: Int, modifier: Modifier) {
     val video = PlayerEngineBridge.video ?: return
@@ -94,6 +99,9 @@ fun IosVideoSurface(aspect: Int, modifier: Modifier) {
     UIKitView(
         factory = { IosVideoContainer(video.videoView()) },
         modifier = modifier,
+        // By default an interop view takes the touches on it, so once the controls hid, taps and swipes on the
+        // picture never reached Compose and nothing could bring them back.
+        properties = UIKitInteropProperties(interactionMode = null),
     )
 }
 

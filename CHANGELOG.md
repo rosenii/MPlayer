@@ -2,7 +2,8 @@
 
 <!--
 发布流程（每次 release 都要做）：
-1. 在 app/build.gradle.kts 里把 versionName / versionCode 升到新版本。
+1. 在 app/build.gradle.kts 里把 versionName / versionCode 升到新版本，
+   并把 iosApp/project.yml 的 MARKETING_VERSION / CURRENT_PROJECT_VERSION 改成一致（Windows 版自动跟随安卓）。
 2. 在本文件最上方（本注释下面）新增一节，标题格式固定为：
        ## [版本号] - YYYY-MM-DD
    版本号必须和 versionName、git tag（去掉前缀 v）一致，例如 tag v1.3.3 对应 `## [1.3.3] - 2026-12-31`。
@@ -21,8 +22,7 @@
 - 修复：ios版： 一镜到底的收起动画卡顿收起缓慢
 - 修复：所有版本的从播放器收起返回到原位置出现错误的问题
 - 修复：ios版：聚合卡片右下角的站点菜单点击消失的问题
-- 修复：ios版：无法显示媒体卡片的问题 
-5.能为ios版本适配 可调节混响吗
+- 修复：ios版：播放控件无法呼出的问题
 ## [1.4.2] - 2026-12-27
 - 新增：安卓端新增mpv版，采用mpv播放内核
 - 新增：实验性支持Windows客户端

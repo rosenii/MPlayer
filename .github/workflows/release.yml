@@ -397,11 +397,13 @@ jobs:
           chmod +x ../gradlew
           VERSION=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' ../app/build.gradle.kts)
           test -n "$VERSION"
+          BUILD=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' ../app/build.gradle.kts)
+          test -n "$BUILD"
           xcodebuild \
             -project MPlayer.xcodeproj -scheme MPlayer \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 

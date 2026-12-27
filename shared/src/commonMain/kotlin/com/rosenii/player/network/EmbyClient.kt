@@ -2,6 +2,7 @@
 
 package com.rosenii.player.network
 
+import com.rosenii.player.SharedBuildInfo
 import com.rosenii.player.library.epochMillis
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -358,7 +359,7 @@ abstract class EmbyClient(
     private fun headers(token: String?): Map<String, String> = buildMap {
         put(
             "X-Emby-Authorization",
-            "MediaBrowser Client=\"MPlayer\", Device=\"$device\", DeviceId=\"$deviceId\", Version=\"0.1.0\"",
+            "MediaBrowser Client=\"MPlayer\", Device=\"$device\", DeviceId=\"$deviceId\", Version=\"${SharedBuildInfo.APP_VERSION}\"",
         )
         if (token != null) put("X-Emby-Token", token)
     }

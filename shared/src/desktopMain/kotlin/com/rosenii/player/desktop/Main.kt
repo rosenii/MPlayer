@@ -139,7 +139,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
     val info = remember {
         AppInfo(
             versionName = System.getProperty("mplayer.version") ?: "dev",
-            buildNumber = "windows",
+            buildNumber = System.getProperty("mplayer.versionCode") ?: "dev",
             dependencyVersions = parseDependencyVersions(SharedBuildInfo.DEPENDENCY_VERSIONS),
         )
     }
