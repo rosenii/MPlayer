@@ -62,14 +62,13 @@ else:
         module = root / 'app/src/main/resources/musicfree' / (name + '.js')
         if not module.is_file() or not module.stat().st_size:
             errors.append(f'Missing or empty MusicFree module: {name}')
-# iOS keeps its own copy of the version (XcodeGen cannot read Gradle files); it must match Android's.
-gradle = (root / 'app/build.gradle.kts').read_text(encoding='utf-8')
-xcodegen = (root / 'iosApp/project.yml').read_text(encoding='utf-8')
-for android_key, ios_key in (('versionName', 'MARKETING_VERSION'), ('versionCode', 'CURRENT_PROJECT_VERSION')):
-    android = re.search(rf'^\s*{android_key} = "?([^"\s]+)', gradle, re.M)
-    ios = re.search(rf'^\s*{ios_key}: "([^"]+)"', xcodegen, re.M)
-    if not android or not ios or android[1] != ios[1]:
-        errors.append(f'iosApp/project.yml {ios_key} must equal {android_key} in app/build.gradle.kts')
+# One version for every platform, kept in the `version` file; nothing else may carry its own copy.
+if not re.fullmatch(r'versionName=\d+(\.\d+){2}\r?\nversionCode=[1-9]\d*\r?\n?', (root / 'version').read_bytes().decode('utf-8')):
+    errors.append('version: expected the lines versionName=X.Y.Z and versionCode=N')
+for name, pattern in (('app/build.gradle.kts', r'^\s*version(Name|Code) = "?\d'),
+                      ('iosApp/project.yml', r'^\s*(MARKETING_VERSION|CURRENT_PROJECT_VERSION):')):
+    if re.search(pattern, (root / name).read_text(encoding='utf-8'), re.M):
+        errors.append(f'{name}: the app version belongs in the version file only')
 if errors:
     raise SystemExit('\n'.join(errors))
 print(f'Shared source checks passed ({len(shared)} JVM facade candidates).')

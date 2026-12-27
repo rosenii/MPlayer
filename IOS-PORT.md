@@ -86,7 +86,7 @@
 
 1. 将压缩包解压到仓库根目录，保留 `.github`、`gradle/wrapper`、`app`、`shared`、`iosApp`、`scripts`。先不要打发布标签。
 2. 只保留 `.github/workflows/release.yml`，从旧版覆盖更新时请删除旧的 `.github/workflows/ios.yml`。运行 **Release**（tag 留空）验证并行的 Android 和 iOS 构建。普通分支构建只上传产物，不创建 Release。缺少签名文件时非发布构建使用 Debug APK。
-3. 发布时推送与 Android versionName 匹配的 v 标签，或手动填写对应标签（如 v1.3.3）。配置 KEYSTORE_BASE64、KEYSTORE_PASSWORD、KEY_ALIAS、KEY_PASSWORD。两端都成功后才统一发布四种 APK、未签名 IPA 和可用的 R8 映射文件。已有标签必须指向所构建的提交。若失败，请提供同一次运行中对应任务的日志，勿上传签名材料。
+3. 发布时推送与根目录 version 文件中 versionName 匹配的 v 标签，或手动填写对应标签（如 v1.3.3）。配置 KEYSTORE_BASE64、KEYSTORE_PASSWORD、KEY_ALIAS、KEY_PASSWORD。两端都成功后才统一发布四种 APK、未签名 IPA 和可用的 R8 映射文件。已有标签必须指向所构建的提交。若失败，请提供同一次运行中对应任务的日志，勿上传签名材料。
 4. 真机验收：五种来源分别测试根目录、子目录、带认证播放、拖动及切换；测试无效源过滤、批量停用、刷新后保留开关、切换 IPTV 线路、MusicFree 搜索和播放。仅加载可信来源的脚本。
 
 ## 尚未对齐

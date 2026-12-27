@@ -1,0 +1,4 @@
+// iOS reads the app version from the file in the repository root, like Android and Windows.
+#include "../version"
+MARKETING_VERSION = $(versionName)
+CURRENT_PROJECT_VERSION = $(versionCode)

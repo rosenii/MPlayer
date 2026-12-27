@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeCompiler)
@@ -7,6 +9,9 @@ plugins {
 val mpv = providers.gradleProperty("mpv").isPresent
 // Built with audio filters by scripts/publish-libmpv.sh and taken from mavenLocal (see settings.gradle.kts).
 val libmpvVersion = "latest.release"
+
+// The app version of every platform: the `version` file in the repository root.
+val appVersionFile = Properties().apply { rootProject.file("version").reader().use(::load) }
 
 android {
     namespace = "com.rosenii.player"
@@ -25,8 +30,8 @@ android {
         manifestPlaceholders["playbackExported"] = (!mpv).toString()
         manifestPlaceholders["playbackAction"] =
             if (mpv) "com.rosenii.player.mpv.PLAYBACK" else "androidx.media3.session.MediaSessionService"
-        versionCode = 1433
-        versionName = "1.4.3"
+        versionCode = appVersionFile.getProperty("versionCode").toInt()
+        versionName = appVersionFile.getProperty("versionName")
         // The versions of the components, for About → Third-party licenses: read from the version catalog so the page
         // can never disagree with what was built (key=version pairs, parsed in AboutScreen.kt).
         val componentVersions = listOf(

@@ -137,7 +137,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          VER=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          VER=$(sed -nE 's/^versionName=(.+)$/\1/p' version | tr -d '\r')
           test -n "$VER"
           variant=release
           prefix="MPlayer-v${VER}"
@@ -289,7 +289,7 @@ jobs:
           SIGNED: ${{ steps.signing.outputs.ready }}
         run: |
           set -euo pipefail
-          VER=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          VER=$(sed -nE 's/^versionName=(.+)$/\1/p' version | tr -d '\r')
           test -n "$VER"
           variant=release
           name="MPlayer-v${VER}-arm64-v8a-mpv"
@@ -395,9 +395,9 @@ jobs:
         working-directory: iosApp
         run: |
           chmod +x ../gradlew
-          VERSION=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' ../app/build.gradle.kts)
+          VERSION=$(sed -nE 's/^versionName=(.+)$/\1/p' ../version | tr -d '\r')
           test -n "$VERSION"
-          BUILD=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' ../app/build.gradle.kts)
+          BUILD=$(sed -nE 's/^versionCode=([0-9]+).*/\1/p' ../version)
           test -n "$BUILD"
           xcodebuild \
             -project MPlayer.xcodeproj -scheme MPlayer \
@@ -527,7 +527,7 @@ jobs:
         id: package
         run: |
           set -euo pipefail
-          VER=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          VER=$(sed -nE 's/^versionName=(.+)$/\1/p' version | tr -d '\r')
           test -n "$VER"
           name="MPlayer-v${VER}-windows-x64"
           test -s shared/build/compose/binaries/main/app/MPlayer/MPlayer.exe
@@ -569,8 +569,8 @@ jobs:
       - name: Check version, tag and release notes
         run: |
           set -euo pipefail
-          VER=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
-          [[ -n "$VER" && "$TAG" == "v$VER" ]] || { echo '::error::Tag must match v + Android versionName'; exit 1; }
+          VER=$(sed -nE 's/^versionName=(.+)$/\1/p' version | tr -d '\r')
+          [[ -n "$VER" && "$TAG" == "v$VER" ]] || { echo '::error::Tag must match v + versionName in the version file'; exit 1; }
           if git show-ref --verify --quiet "refs/tags/$TAG"; then
             test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)" || { echo '::error::Tag already points to a different commit'; exit 1; }
           fi

@@ -5,12 +5,13 @@ options:
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
+# MARKETING_VERSION / CURRENT_PROJECT_VERSION come from ../version; setting them below would override it.
+configFiles:
+  Debug: Version.xcconfig
+  Release: Version.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    # Same as versionName / versionCode in app/build.gradle.kts (scripts/check-shared.py enforces it).
-    MARKETING_VERSION: "1.4.2"
-    CURRENT_PROJECT_VERSION: "1422"
     # The Gradle script phase below writes into the source tree.
     ENABLE_USER_SCRIPT_SANDBOXING: NO
 packages:
