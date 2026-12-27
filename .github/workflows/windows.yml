@@ -35,7 +35,7 @@ jobs:
 
   windows:
     needs: miuix
-    name: Windows portable build
+    name: Windows zip and MSI
     runs-on: windows-latest
     timeout-minutes: 90
     env:
@@ -69,9 +69,6 @@ jobs:
         if: steps.miuix-cache.outputs.cache-hit != 'true'
         run: bash scripts/publish-miuix-main.sh miuix-src
 
-      - name: Build the app folder
-        run: ./gradlew :shared:createDistributable --no-daemon
-
       - name: Add libmpv
         env:
           GH_TOKEN: ${{ github.token }}
@@ -79,11 +76,22 @@ jobs:
           set -euo pipefail
           gh release download --repo shinchiro/mpv-winbuild-cmake --pattern 'mpv-dev-x86_64-2*.7z' --dir libmpv
           7z e libmpv/*.7z libmpv-2.dll -olibmpv
-          cp libmpv/libmpv-2.dll shared/build/compose/binaries/main/app/MPlayer/app/
+          mkdir -p desktop-resources/windows-x64
+          cp libmpv/libmpv-2.dll desktop-resources/windows-x64/
+
+      - name: Build the app folder and the MSI installer
+        run: ./gradlew :shared:createDistributable :shared:packageMsi --no-daemon
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v7
         with:
           name: MPlayer-windows-x64
           path: shared/build/compose/binaries/main/app/
+          if-no-files-found: error
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: MPlayer-windows-x64-msi
+          path: shared/build/compose/binaries/main/msi/*.msi
           if-no-files-found: error

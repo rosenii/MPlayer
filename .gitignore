@@ -14,3 +14,5 @@ iosApp/*.ipa
 iosApp/build/
 # Source tree of scripts/publish-libmpv.sh
 libmpv-android-src/
+# libmpv-2.dll fetched by the Windows job
+desktop-resources/

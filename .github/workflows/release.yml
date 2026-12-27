@@ -508,9 +508,6 @@ jobs:
         if: steps.miuix-cache.outputs.cache-hit != 'true'
         run: bash scripts/publish-miuix-main.sh miuix-src
 
-      - name: Build the app folder
-        run: ./gradlew :shared:createDistributable --no-daemon
-
       - name: Add libmpv
         env:
           GH_TOKEN: ${{ github.token }}
@@ -518,7 +515,11 @@ jobs:
           set -euo pipefail
           gh release download --repo shinchiro/mpv-winbuild-cmake --pattern 'mpv-dev-x86_64-2*.7z' --dir libmpv
           7z e libmpv/*.7z libmpv-2.dll -olibmpv
-          cp libmpv/libmpv-2.dll shared/build/compose/binaries/main/app/MPlayer/app/
+          mkdir -p desktop-resources/windows-x64
+          cp libmpv/libmpv-2.dll desktop-resources/windows-x64/
+
+      - name: Build the app folder and the MSI installer
+        run: ./gradlew :shared:createDistributable :shared:packageMsi --no-daemon
 
       - name: Package the portable zip
         id: package
@@ -528,16 +529,26 @@ jobs:
           test -n "$VER"
           name="MPlayer-v${VER}-windows-x64"
           test -s shared/build/compose/binaries/main/app/MPlayer/MPlayer.exe
-          test -s shared/build/compose/binaries/main/app/MPlayer/app/libmpv-2.dll
+          test -s shared/build/compose/binaries/main/app/MPlayer/app/resources/libmpv-2.dll
           mkdir -p dist
           out="$PWD/dist/${name}.zip"
           (cd shared/build/compose/binaries/main/app && 7z a -tzip "$out" MPlayer)
+          msi=(shared/build/compose/binaries/main/msi/*.msi)
+          test -s "${msi[0]}"
+          cp "${msi[0]}" "dist/${name}.msi"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - name: Upload Windows zip
         uses: actions/upload-artifact@v7
         with:
           path: dist/${{ steps.package.outputs.name }}.zip
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/${{ steps.package.outputs.name }}.msi
           archive: false
           if-no-files-found: error
 
@@ -566,7 +577,7 @@ jobs:
       - name: Download original files without unpacking APKs or IPA
         uses: actions/download-artifact@v8
         with:
-          pattern: '{MPlayer-*.apk,MPlayer-unsigned.ipa,MPlayer-*-windows-x64.zip,mapping-v*.txt}'
+          pattern: '{MPlayer-*.apk,MPlayer-unsigned.ipa,MPlayer-*-windows-x64.zip,MPlayer-*-windows-x64.msi,mapping-v*.txt}'
           path: dist
           merge-multiple: true
           skip-decompress: true
@@ -580,6 +591,7 @@ jobs:
           unzip -tq dist/MPlayer-unsigned.ipa
           test -s "dist/MPlayer-${TAG}-windows-x64.zip"
           unzip -tq "dist/MPlayer-${TAG}-windows-x64.zip"
+          test -s "dist/MPlayer-${TAG}-windows-x64.msi"
       - name: Publish one GitHub Release
         uses: softprops/action-gh-release@v2
         with:

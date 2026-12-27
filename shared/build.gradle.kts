@@ -132,11 +132,35 @@ compose.desktop {
     application {
         mainClass = "com.rosenii.player.desktop.MainKt"
         jvmArgs += "-Dmplayer.version=$appVersion"
-        jvmArgs += "-Djna.library.path=\$APPDIR" // libmpv-2.dll, copied in by the Windows job
+        // libmpv-2.dll: the Windows job puts it in desktop-resources/windows-x64/, which is packaged as app/resources.
+        jvmArgs += "-Djna.library.path=\$APPDIR/resources"
         nativeDistributions {
             packageName = "MPlayer"
             packageVersion = appVersion
-            includeAllModules = true
+            // Only the JDK modules the app needs, to keep the bundled runtime small. A missing one shows up at run
+            // time (ClassNotFoundException), not at build time; `./gradlew :shared:suggestModules` helps to check.
+            modules(
+                "java.desktop", "java.logging",
+                "java.naming", "java.security.jgss", // SMB
+                "jdk.unsupported", // sun.misc.Unsafe
+                "jdk.crypto.ec", // HTTPS with elliptic-curve ciphers
+                "jdk.localedata", // sorting names in the user's language
+                "jdk.charsets", // GB18030, Big5 and other legacy encodings
+                "jdk.accessibility", // screen readers on Windows
+            )
+            targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi)
+            appResourcesRootDir.set(rootProject.layout.projectDirectory.dir("desktop-resources"))
+            vendor = "MPlayer"
+            windows {
+                // Never change it: Windows Installer uses it to replace the installed version on upgrade.
+                upgradeUuid = "8918c27e-a059-4c42-b16e-9ca8ee3a6fab"
+                iconFile.set(rootProject.file("assets/launcher-icon.ico"))
+                perUserInstall = true // no administrator prompt
+                dirChooser = true
+                menu = true
+                menuGroup = "MPlayer"
+                shortcut = true
+            }
         }
     }
 }
