@@ -846,6 +846,9 @@
     <string name="backup_content_hint">네트워크 소스, 구독, 재생목록, 재생 기록, 즐겨찾기, 설정이 포함됩니다. 개인 공간과 미디어 파일은 제외됩니다.</string>
     <string name="backup_server">WebDAV 서버</string>
     <string name="backup_server_unset">설정 안 됨</string>
+    <string name="backup_test_save">테스트 후 저장</string>
+    <string name="backup_testing">테스트 중…</string>
+    <string name="backup_test_failed">테스트 실패: %1$s</string>
     <string name="backup_sync">지금 동기화</string>
     <string name="backup_sync_summary">서버의 최신 백업과 목록을 병합합니다. 설정은 이 기기를 우선하며 삭제는 동기화되지 않습니다.</string>
     <string name="backup_upload">WebDAV에 백업</string>

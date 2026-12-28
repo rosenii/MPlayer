@@ -1422,6 +1422,9 @@
     <string name="backup_content_hint">Network sources, subscriptions, playlists, play history, favorites and settings. The private space and media files are not included.</string>
     <string name="backup_server">WebDAV server</string>
     <string name="backup_server_unset">Not set</string>
+    <string name="backup_test_save">Test and save</string>
+    <string name="backup_testing">Testing…</string>
+    <string name="backup_test_failed">Test failed: %1$s</string>
     <string name="backup_sync">Sync now</string>
     <string name="backup_sync_summary">Join lists with the newest server backup; settings of this device are kept. Deletions are not synced.</string>
     <string name="backup_upload">Back up to WebDAV</string>

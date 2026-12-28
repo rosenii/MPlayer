@@ -857,6 +857,9 @@
     <string name="backup_content_hint">Sources réseau, abonnements, listes, historique, favoris et réglages. L’espace privé et les fichiers multimédias ne sont pas inclus.</string>
     <string name="backup_server">Serveur WebDAV</string>
     <string name="backup_server_unset">Non défini</string>
+    <string name="backup_test_save">Tester et enregistrer</string>
+    <string name="backup_testing">Test en cours…</string>
+    <string name="backup_test_failed">Échec du test : %1$s</string>
     <string name="backup_sync">Synchroniser</string>
     <string name="backup_sync_summary">Fusionne les listes avec la dernière sauvegarde du serveur ; les réglages de cet appareil sont conservés. Les suppressions ne sont pas synchronisées.</string>
     <string name="backup_upload">Sauvegarder sur WebDAV</string>

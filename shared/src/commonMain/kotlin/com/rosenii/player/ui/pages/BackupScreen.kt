@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -15,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
@@ -22,11 +24,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
 import com.rosenii.player.backup.BackupCrypto
 import com.rosenii.player.backup.BackupManager
 import com.rosenii.player.backup.BackupPlatform
@@ -40,6 +44,8 @@ import com.rosenii.player.ui.PageList
 import com.rosenii.player.ui.ShellHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
@@ -75,6 +81,12 @@ private const val KEY_PASSWORD = "backup_webdav_password"
 private const val KEY_SECRETS = "backup_include_passwords"
 
 private const val KEY_PASSPHRASE = "backup_passphrase"
+/** The saved server passed its last test. */
+private const val KEY_VERIFIED = "backup_webdav_verified"
+private const val TOAST_MILLIS = 2_500L
+
+/** A class of its own, so the same message twice restarts the timer. */
+private class Toast(val text: String)
 
 /** Any ids no network source can have: these two passwords use the same cipher as theirs. */
 private const val CIPHER_ID = -77L
@@ -114,11 +126,73 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
     var showPassphrase by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf<Locked?>(null) }
     var showServer by remember { mutableStateOf(false) }
+    var verified by remember { mutableStateOf(store.getBoolean(KEY_VERIFIED, false)) }
+    var testing by remember { mutableStateOf<Job?>(null) }
+    var toast by remember { mutableStateOf<Toast?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var remoteFiles by remember { mutableStateOf<List<String>?>(null) }
     var toRestore by remember { mutableStateOf<String?>(null) }
     var restartNeeded by remember { mutableStateOf(false) }
+
+    fun setVerified(value: Boolean) {
+        verified = value
+        store.edit().putBoolean(KEY_VERIFIED, value).apply()
+    }
+
+    fun closeServer() {
+        testing?.cancel()
+        testing = null
+        showServer = false
+    }
+
+    /** Saves the server only if it passes the test; otherwise says why and leaves the dialog open. */
+    fun testAndSave(newUrl: String, newUser: String, newPassword: String) {
+        fun save() {
+            url = newUrl
+            user = newUser
+            password = newPassword
+            store.edit()
+                .putString(KEY_URL, url)
+                .putString(KEY_USER, user)
+                .putString(KEY_PASSWORD, storage.cipher.encrypt(CIPHER_ID, password))
+                .apply()
+        }
+        // An empty address removes the server: there is nothing to test.
+        if (newUrl.isEmpty()) {
+            save()
+            setVerified(false)
+            closeServer()
+            return
+        }
+        testing = scope.launch {
+            try {
+                WebDavBackup(platform, newUrl, newUser, newPassword).test()
+                save()
+                setVerified(true)
+                showServer = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: WebDavBackupException) {
+                toast = Toast(
+                    when (e.status) {
+                        401, 403 -> getString(Res.string.backup_auth_failed)
+                        else -> getString(Res.string.backup_test_failed, "HTTP ${e.status}")
+                    },
+                )
+            } catch (e: Exception) {
+                toast = Toast(getString(Res.string.backup_test_failed, e.message.orEmpty()))
+            }
+            testing = null
+        }
+    }
+
+    LaunchedEffect(toast) {
+        if (toast != null) {
+            delay(TOAST_MILLIS)
+            toast = null
+        }
+    }
 
     /** Runs one operation at a time and turns its failure into the status line. */
     fun perform(block: suspend () -> String) {
@@ -132,6 +206,7 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                 throw e
             } catch (e: WebDavBackupException) {
                 if (e.status == 401 || e.status == 403) {
+                    setVerified(false)
                     getString(Res.string.backup_auth_failed)
                 } else {
                     getString(Res.string.backup_failed, "HTTP ${e.status}")
@@ -281,6 +356,7 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                                 ArrowPreference(
                                     title = stringResource(Res.string.backup_server),
                                     summary = url.ifBlank { stringResource(Res.string.backup_server_unset) },
+                                    endActions = { if (verified) StatusDot(SourceStatus.Connected) },
                                     onClick = { showServer = true },
                                 )
                                 ArrowPreference(
@@ -372,7 +448,7 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                 material = AppGlass.dialogMaterial(),
                 stroke = AppGlass.dialogStroke(),
                 show = showServer,
-                onDismissRequest = { showServer = false },
+                onDismissRequest = ::closeServer,
                 backdrop = backdrop,
                 title = stringResource(Res.string.backup_server),
             ) {
@@ -406,19 +482,12 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                         modifier = field,
                     )
                     Buttons(
-                        cancel = { showServer = false },
-                        confirm = stringResource(Res.string.network_save),
-                        onConfirm = {
-                            url = newUrl.trim()
-                            user = newUser.trim()
-                            password = newPassword
-                            store.edit()
-                                .putString(KEY_URL, url)
-                                .putString(KEY_USER, user)
-                                .putString(KEY_PASSWORD, storage.cipher.encrypt(CIPHER_ID, password))
-                                .apply()
-                            showServer = false
-                        },
+                        cancel = ::closeServer,
+                        confirm = stringResource(
+                            if (testing != null) Res.string.backup_testing else Res.string.backup_test_save,
+                        ),
+                        confirmEnabled = testing == null,
+                        onConfirm = { testAndSave(newUrl.trim(), newUser.trim(), newPassword) },
                     )
                 }
             }
@@ -556,6 +625,15 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                 }
             }
 
+            // A window of its own, so it shows above the dialog and its dimming.
+            toast?.let {
+                Popup(alignment = Alignment.BottomCenter) {
+                    Card(modifier = Modifier.navigationBarsPadding().padding(horizontal = 32.dp).padding(bottom = 96.dp)) {
+                        Text(text = it.text, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                    }
+                }
+            }
+
             val restart = platform.restart
             GlassDialog(
                 material = AppGlass.dialogMaterial(),
@@ -580,12 +658,17 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Buttons(cancel: () -> Unit, confirm: String, onConfirm: () -> Unit) {
+private fun Buttons(cancel: () -> Unit, confirm: String, confirmEnabled: Boolean = true, onConfirm: () -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         GlassDialogButton(onClick = cancel, modifier = Modifier.weight(1f)) {
             Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
         }
-        GlassDialogButton(onClick = onConfirm, modifier = Modifier.weight(1f), role = GlassDialogButtonRole.Primary) {
+        GlassDialogButton(
+            onClick = onConfirm,
+            modifier = Modifier.weight(1f),
+            enabled = confirmEnabled,
+            role = GlassDialogButtonRole.Primary,
+        ) {
             Text(text = confirm, style = MiuixTheme.textStyles.button)
         }
     }

@@ -1241,6 +1241,9 @@
     <string name="backup_content_hint">涵蓋網路來源、訂閱源、歌單、播放記錄、收藏和設定。不含隱私空間和媒體檔案。</string>
     <string name="backup_server">WebDAV 伺服器</string>
     <string name="backup_server_unset">未設定</string>
+    <string name="backup_test_save">測試並儲存</string>
+    <string name="backup_testing">測試中…</string>
+    <string name="backup_test_failed">測試失敗：%1$s</string>
     <string name="backup_sync">立即同步</string>
     <string name="backup_sync_summary">與伺服器上最新的備份合併清單，設定以本機為準；刪除操作不會同步</string>
     <string name="backup_upload">備份到 WebDAV</string>

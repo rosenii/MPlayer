@@ -17,8 +17,9 @@ class WebDavBackup(
     private val username: String,
     private val password: String,
 ) {
-    private val folder = address.trim().trimEnd('/')
-        .let { if ("://" in it) it else "https://$it" } + "/$FOLDER/"
+    private val base = address.trim().trimEnd('/')
+        .let { if ("://" in it) it else "https://$it" } + "/"
+    private val folder = "$base$FOLDER/"
 
     @OptIn(ExperimentalEncodingApi::class)
     private fun headers(extra: Map<String, String> = emptyMap()): Map<String, String> =
@@ -27,6 +28,15 @@ class WebDavBackup(
         } else {
             extra + ("Authorization" to "Basic " + Base64.encode("$username:$password".encodeToByteArray()))
         }
+
+    /**
+     * Throws unless the address itself answers as WebDAV with these credentials. [list] cannot tell: it takes a 404
+     * for "nothing uploaded yet". Nothing is written on the server.
+     */
+    suspend fun test() {
+        val response = platform.http("PROPFIND", base, headers(mapOf("Depth" to "0")), null)
+        if (response.status != 207) throw WebDavBackupException(response.status)
+    }
 
     /** File names, newest first (they start with their UTC time). Empty when nothing was uploaded yet. */
     suspend fun list(): List<String> {

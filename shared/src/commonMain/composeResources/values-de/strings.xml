@@ -852,6 +852,9 @@
     <string name="backup_content_hint">Netzwerkquellen, Abos, Wiedergabelisten, Verlauf, Favoriten und Einstellungen. Privater Bereich und Mediendateien sind nicht enthalten.</string>
     <string name="backup_server">WebDAV-Server</string>
     <string name="backup_server_unset">Nicht festgelegt</string>
+    <string name="backup_test_save">Testen und speichern</string>
+    <string name="backup_testing">Wird getestet…</string>
+    <string name="backup_test_failed">Test fehlgeschlagen: %1$s</string>
     <string name="backup_sync">Jetzt synchronisieren</string>
     <string name="backup_sync_summary">Listen mit der neuesten Serversicherung zusammenführen; Einstellungen dieses Geräts bleiben. Löschungen werden nicht synchronisiert.</string>
     <string name="backup_upload">Auf WebDAV sichern</string>
