@@ -27,6 +27,8 @@ class PlayerApplication : SpiderAwareApplication() {
 
     override fun onCreate() {
         super.onCreate()
+        // A staged restore is written before anything reads (and could write back) the old data.
+        com.rosenii.player.backup.BackupManager.applyPending(com.rosenii.player.backup.AndroidBackupStorage(this))
         // Start loading all preference files first; the other startup work below only creates threads/objects and
         // must not read settings synchronously (AppGlass and the log switch are loaded after the first frame).
         preloadPreferences()

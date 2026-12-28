@@ -50,16 +50,18 @@ fun pickMediaFiles(onImported: () -> Unit) {
 }
 
 /** Read a single copied subscription without importing it into the media library. */
-fun pickSubscriptionFile(onResult: (String?) -> Unit) {
+fun pickSubscriptionFile(onResult: (String?) -> Unit) = pickTextFile(4UL * 1024UL * 1024UL, onResult)
+
+/** A copy of one UTF-8 file of at most [maxBytes]; [onResult] is not called on cancel. */
+fun pickTextFile(maxBytes: ULong, onResult: (String?) -> Unit) {
     val presenter = topViewController() ?: return onResult(null)
     val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOfNotNull(UTTypeData), asCopy = true)
     picker.allowsMultipleSelection = false
     val delegate = FilePickerDelegate { urls ->
         val path = urls.singleOrNull()?.path
         val file = path?.let { NSFileHandle.fileHandleForReadingAtPath(it) }
-        val limit = 4UL * 1024UL * 1024UL
         val text = try {
-            file?.readDataOfLength(limit + 1UL)?.takeIf { it.length <= limit }?.let {
+            file?.readDataOfLength(maxBytes + 1UL)?.takeIf { it.length <= maxBytes }?.let {
                 NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString()
                     ?.removePrefix("\uFEFF")?.trim()?.takeIf(String::isNotEmpty)
             }
@@ -68,6 +70,16 @@ fun pickSubscriptionFile(onResult: (String?) -> Unit) {
         }
         onResult(text)
     }
+    activeDelegate = delegate
+    picker.delegate = delegate
+    presenter.presentViewController(picker, animated = true, completion = null)
+}
+
+/** Saves a copy of the file at [path] wherever the user chooses; [onSaved] is not called when they cancel. */
+fun exportDocument(path: String, onSaved: (Boolean) -> Unit) {
+    val presenter = topViewController() ?: return onSaved(false)
+    val picker = UIDocumentPickerViewController(forExportingURLs = listOf(NSURL.fileURLWithPath(path)), asCopy = true)
+    val delegate = FilePickerDelegate { urls -> onSaved(urls.isNotEmpty()) }
     activeDelegate = delegate
     picker.delegate = delegate
     presenter.presentViewController(picker, animated = true, completion = null)

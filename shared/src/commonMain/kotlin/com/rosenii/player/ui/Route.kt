@@ -133,6 +133,10 @@ sealed interface Route : NavKey {
     @Serializable
     data object Debug : Route
 
+    /** Backup and restore (WebDAV sync, backup files), opened from Settings → Advanced. */
+    @Serializable
+    data object Backup : Route
+
     /** M Pro (donation unlock), opened from Settings → Advanced. */
     @Serializable
     data object ProConfig : Route

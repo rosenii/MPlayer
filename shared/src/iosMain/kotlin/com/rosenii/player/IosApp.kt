@@ -436,6 +436,7 @@ fun IosApp() {
     SideEffect { IosMediaArtworkLoader.version = state.songMetaVersion }
 
     CompositionLocalProvider(
+        com.rosenii.player.ui.pages.LocalOpenBackup provides { openRoute(Route.Backup) },
         LocalMediaArtworkLoader provides IosMediaArtworkLoader,
         LocalMediaImageLoader provides IosMediaImageLoader,
         LocalVideoDownloads provides IosVideoDownloads,
@@ -1012,6 +1013,10 @@ fun IosApp() {
                             },
                             onBack = popRoute,
                         )
+                    }
+                    entry<Route.Backup> {
+                        val platform = remember { IosBackupPlatform() }
+                        com.rosenii.player.ui.pages.BackupScreen(platform, onBack = popRoute)
                     }
                     entry<Route.MpvConfig> {
                         com.rosenii.player.ui.pages.MpvConfigScreen(onBack = popRoute)

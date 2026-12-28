@@ -27,7 +27,9 @@ import com.rosenii.player.DesktopStore
 import com.rosenii.player.SharedBuildInfo
 import com.rosenii.player.library.LibraryKind
 import com.rosenii.player.library.AppHistoryState
+import com.rosenii.player.backup.BackupManager
 import com.rosenii.player.library.FavoritesStore
+import com.rosenii.player.ui.pages.BackupScreen
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.PlaybackHistory
 import com.rosenii.player.player.MpvUserConfig
@@ -106,7 +108,7 @@ private const val KEY_FOLDER = "library_folder"
 internal const val KEY_CHANNEL_MODE = "audio_channel_mode"
 internal const val KEY_SKIP = "skip_intro_outro"
 
-private enum class Page { Shell, Library, Glass, Mpv, About, Licenses }
+private enum class Page { Shell, Library, Glass, Mpv, Backup, About, Licenses }
 
 private val systemLocale: Locale = Locale.getDefault()
 
@@ -114,6 +116,8 @@ private fun applyLocale(language: AppLanguage) =
     Locale.setDefault(if (language == AppLanguage.System) systemLocale else Locale.forLanguageTag(language.tag))
 
 fun main() {
+    // A staged restore is written before anything reads (and could write back) the old data.
+    BackupManager.applyPending(DesktopBackupStorage())
     AppGlass.load(DesktopStore)
     MpvUserConfig.load(DesktopStore)
     applyLocale(AppLanguage.fromTag(DesktopStore.getString(KEY_LANGUAGE, null)))
@@ -515,6 +519,11 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                             item(key = "advanced") {
                                                 Card(Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)) {
                                                     ArrowPreference(
+                                                        title = stringResource(Res.string.backup_title),
+                                                        summary = stringResource(Res.string.backup_summary),
+                                                        onClick = { page = Page.Backup },
+                                                    )
+                                                    ArrowPreference(
                                                         title = stringResource(Res.string.mpv_title),
                                                         summary = stringResource(Res.string.mpv_entry_summary),
                                                         onClick = { page = Page.Mpv },
@@ -582,6 +591,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
 
                 Page.Glass -> GlassAppearanceScreen(onBack = { page = Page.Shell })
                 Page.Mpv -> MpvConfigScreen(onBack = { page = Page.Shell })
+                Page.Backup -> BackupScreen(remember { DesktopBackupPlatform() }, onBack = { page = Page.Shell })
                 Page.About -> AboutScreen(
                     info = info,
                     onBack = { page = Page.Shell },

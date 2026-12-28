@@ -47,7 +47,7 @@ class NetworkSourceStore(context: Context) {
     }
 }
 
-private object SecretBox : CredentialCipher {
+internal object SecretBox : CredentialCipher {
     private const val ALIAS = "mplayer_network_sources"
     private const val IV_BYTES = 12
 

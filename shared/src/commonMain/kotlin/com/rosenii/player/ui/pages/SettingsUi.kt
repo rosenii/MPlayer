@@ -272,6 +272,7 @@ fun SharedSettingsPage(
     var customDnsInput by remember { mutableStateOf("") }
     var showClearNetMusicCache by remember { mutableStateOf(false) }
 
+    val openBackup = LocalOpenBackup.current
     CommonSettingsPage(
         state = stateHolder,
         scrollBehavior = scrollBehavior,
@@ -504,12 +505,19 @@ fun SharedSettingsPage(
                     }
                 }
             }
-            val hasAdvanced = capabilities.cacheDownloads || capabilities.spiderPopup || capabilities.customDns ||
+            val hasAdvanced = openBackup != null || capabilities.cacheDownloads || capabilities.spiderPopup || capabilities.customDns ||
                 capabilities.privateHideMode || capabilities.audioOutput || capabilities.media3 || capabilities.mpvConfig || capabilities.debug
             if (hasAdvanced) {
                 item(key = "advanced-title") { SmallTitle(text = stringResource(Res.string.settings_advanced)) }
                 item(key = "advanced") {
                     Card(modifier = cardModifier) {
+                    if (openBackup != null) {
+                        ArrowPreference(
+                            title = stringResource(Res.string.backup_title),
+                            summary = stringResource(Res.string.backup_summary),
+                            onClick = openBackup,
+                        )
+                    }
                     if (capabilities.cacheDownloads) {
                         ArrowPreference(
                             title = stringResource(Res.string.cache_downloads_title),

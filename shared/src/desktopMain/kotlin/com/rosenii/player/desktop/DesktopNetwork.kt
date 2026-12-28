@@ -29,7 +29,7 @@ internal val desktopCacheDir: File
     get() = File(System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home"), "MPlayer/cache")
 
 /** Source passwords are protected with DPAPI, so only this Windows account can read them. */
-private object DpapiCipher : CredentialCipher {
+internal object DpapiCipher : CredentialCipher {
     override fun encrypt(sourceId: Long, plain: String): String {
         if (plain.isEmpty()) return ""
         return runCatching {

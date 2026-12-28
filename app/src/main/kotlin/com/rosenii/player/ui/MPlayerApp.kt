@@ -2717,6 +2717,7 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
         )
         CompositionLocalProvider(
             LocalPlayNext provides playNext,
+            com.rosenii.player.ui.pages.LocalOpenBackup provides { openRoute(Route.Backup) },
             LocalDiscoverBarHost provides discoverBarHost,
             LocalMusicNetworkSearch provides musicNetworkSearch,
             LocalProUnlocked provides proSettings.unlocked,
@@ -3303,6 +3304,10 @@ fun MPlayerApp(openPlayerRequest: Int = 0, externalOpen: com.rosenii.player.Exte
                             playRemoteQueue(listOf(entry), entry)
                         },
                     )
+                }
+
+                entry<Route.Backup> {
+                    com.rosenii.player.ui.pages.AndroidBackupScreen(onBack = popRoute)
                 }
 
                 entry<Route.MpvConfig> {

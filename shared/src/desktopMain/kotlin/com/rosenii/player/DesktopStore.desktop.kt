@@ -20,13 +20,22 @@ internal object DesktopStore : KeyValueStore {
     override fun getString(key: String, default: String?) = get(key) ?: default
     override fun contains(key: String) = get(key) != null
 
+    /** A copy of everything stored. */
+    fun snapshot(): Map<String, String> = synchronized(values) {
+        values.stringPropertyNames().associateWith { values.getProperty(it) }
+    }
+
     override fun edit(): KeyValueStore.Editor = object : KeyValueStore.Editor {
         private val changes = LinkedHashMap<String, String?>()
-        private fun set(key: String, value: String?) = apply { changes[key] = value }
-        override fun putInt(key: String, value: Int) = set(key, value.toString())
-        override fun putLong(key: String, value: Long) = set(key, value.toString())
-        override fun putFloat(key: String, value: Float) = set(key, value.toString())
-        override fun putBoolean(key: String, value: Boolean) = set(key, value.toString())
+        /** The type is kept beside the value: a backup restored on a phone must write the same type. */
+        private fun set(key: String, value: String?, type: Char = 's') = apply {
+            changes[key] = value
+            changes["type.$key"] = value?.let { type.toString() }
+        }
+        override fun putInt(key: String, value: Int) = set(key, value.toString(), 'i')
+        override fun putLong(key: String, value: Long) = set(key, value.toString(), 'l')
+        override fun putFloat(key: String, value: Float) = set(key, value.toString(), 'f')
+        override fun putBoolean(key: String, value: Boolean) = set(key, value.toString(), 'b')
         override fun putString(key: String, value: String?) = set(key, value)
         override fun remove(key: String) = set(key, null)
 

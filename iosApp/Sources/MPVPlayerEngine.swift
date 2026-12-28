@@ -93,6 +93,7 @@ final class MPVPlayerEngine: NSObject, MpvBackend, PlayerVideoOutput {
                 subtitleStyle: true,
                 subtitleDelay: true,
                 secondarySubtitles: true,
+                secondaryStylable: false,
                 externalSubtitles: true,
                 decoderChoice: false
             ),
