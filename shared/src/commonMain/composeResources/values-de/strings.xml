@@ -836,7 +836,16 @@
     <string name="backup_title">Sichern und Wiederherstellen</string>
     <string name="backup_summary">WebDAV-Synchronisierung und Sicherungsdateien</string>
     <string name="backup_passwords">Passwörter einschließen</string>
-    <string name="backup_passwords_summary">Werden im Klartext gespeichert</string>
+    <string name="backup_passwords_summary">Mit einem Backup-Passwort verschlüsselt</string>
+    <string name="backup_passphrase">Backup-Passwort</string>
+    <string name="backup_passphrase_set">Festgelegt</string>
+    <string name="backup_passphrase_summary">Mindestens %1$d Zeichen. Zur Wiederherstellung auf jedem Gerät nötig; ein vergessenes Passwort lässt sich nicht zurückholen.</string>
+    <string name="backup_passphrase_again">Erneut eingeben</string>
+    <string name="backup_passphrase_short">Mindestens %1$d Zeichen verwenden</string>
+    <string name="backup_passphrase_mismatch">Die Passwörter stimmen nicht überein</string>
+    <string name="backup_unlock">Verschlüsseltes Backup</string>
+    <string name="backup_unlock_summary">Gib das Backup-Passwort ein, mit dem diese Datei erstellt wurde.</string>
+    <string name="backup_unlock_wrong">Falsches Passwort oder beschädigte Datei</string>
     <string name="backup_content_hint">Netzwerkquellen, Abos, Wiedergabelisten, Verlauf, Favoriten und Einstellungen. Privater Bereich und Mediendateien sind nicht enthalten.</string>
     <string name="backup_server">WebDAV-Server</string>
     <string name="backup_server_unset">Nicht festgelegt</string>

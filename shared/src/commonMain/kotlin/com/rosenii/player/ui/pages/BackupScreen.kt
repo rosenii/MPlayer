@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.rosenii.player.backup.BackupCrypto
 import com.rosenii.player.backup.BackupManager
 import com.rosenii.player.backup.BackupPlatform
 import com.rosenii.player.backup.RestoreMode
@@ -73,8 +74,14 @@ private const val KEY_USER = "backup_webdav_user"
 private const val KEY_PASSWORD = "backup_webdav_password"
 private const val KEY_SECRETS = "backup_include_passwords"
 
-/** Any id no network source can have: the WebDAV password uses the same cipher as theirs. */
+private const val KEY_PASSPHRASE = "backup_passphrase"
+
+/** Any ids no network source can have: these two passwords use the same cipher as theirs. */
 private const val CIPHER_ID = -77L
+private const val PASSPHRASE_CIPHER_ID = -78L
+
+/** An encrypted backup waiting for its password; [then] gets the decrypted text. */
+private class Locked(val text: String, val then: (String) -> Unit)
 
 /** Settings → Advanced → Backup and restore: WebDAV sync, and backup files on this device. */
 @Composable
@@ -98,6 +105,14 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
         mutableStateOf(store.getString(KEY_PASSWORD, null)?.let { storage.cipher.decrypt(CIPHER_ID, it) }.orEmpty())
     }
     var includePasswords by remember { mutableStateOf(store.getBoolean(KEY_SECRETS, false)) }
+    /** The password backups with account passwords are encrypted with; kept on this device only. */
+    var passphrase by remember {
+        mutableStateOf(
+            store.getString(KEY_PASSPHRASE, null)?.let { storage.cipher.decrypt(PASSPHRASE_CIPHER_ID, it) }.orEmpty(),
+        )
+    }
+    var showPassphrase by remember { mutableStateOf(false) }
+    var locked by remember { mutableStateOf<Locked?>(null) }
     var showServer by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -136,20 +151,73 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
         perform { block(WebDavBackup(platform, url, user, password)) }
     }
 
-    suspend fun create(): String = withContext(Dispatchers.Default) { BackupManager.create(storage, includePasswords) }
+    fun setIncludePasswords(value: Boolean) {
+        includePasswords = value
+        store.edit().putBoolean(KEY_SECRETS, value).apply()
+    }
+
+    /** False after asking for the backup password, when one is needed and not set yet. */
+    fun readyToWrite(): Boolean {
+        if (!includePasswords || passphrase.isNotEmpty()) return true
+        showPassphrase = true
+        return false
+    }
+
+    /** What leaves the app: encrypted when it holds account passwords. */
+    suspend fun protect(plain: String): String {
+        val encrypt = includePasswords
+        val password = passphrase
+        return withContext(Dispatchers.Default) { BackupManager.protect(storage, plain, encrypt, password) }
+    }
+
+    suspend fun create(): String {
+        val include = includePasswords
+        return protect(withContext(Dispatchers.Default) { BackupManager.create(storage, include) })
+    }
+
+    /**
+     * Gives [then] the plain text of [text], asking for its password when the saved one does not open it.
+     * Returns the status line: empty, or why the file cannot be used.
+     */
+    suspend fun unlock(text: String?, then: (String) -> Unit): String {
+        if (text != null && BackupCrypto.isEncrypted(text)) {
+            val saved = passphrase
+            val plain = withContext(Dispatchers.Default) { BackupCrypto.decrypt(text, saved) }
+            if (plain == null) {
+                locked = Locked(text, then)
+            } else {
+                then(plain)
+            }
+        } else if (text != null && BackupManager.isValid(text)) {
+            then(text)
+        } else {
+            return getString(Res.string.backup_invalid)
+        }
+        return ""
+    }
 
     fun offerRestore(text: String?) {
-        if (text != null && BackupManager.isValid(text)) {
-            toRestore = text
-        } else {
-            scope.launch { status = getString(Res.string.backup_invalid) }
-        }
+        scope.launch { status = unlock(text) { toRestore = it } }
+    }
+
+    /** Joins the newest server backup with this device's data, uploads the result and stages it here. */
+    suspend fun syncWith(dav: WebDavBackup, latest: String): String {
+        check(BackupManager.isValid(latest)) { getString(Res.string.backup_invalid) }
+        val include = includePasswords
+        val merged = withContext(Dispatchers.Default) { BackupManager.mergeForSync(storage, latest, include) }
+        dav.upload(protect(merged))
+        if (BackupManager.stage(storage, merged, RestoreMode.Sync)) restartNeeded = true
+        return getString(Res.string.backup_synced)
     }
 
     fun stage(mode: RestoreMode) {
         val text = toRestore ?: return
         toRestore = null
-        if (BackupManager.stage(storage, text, mode)) restartNeeded = true
+        if (BackupManager.stage(storage, text, mode)) {
+            restartNeeded = true
+        } else {
+            scope.launch { status = getString(Res.string.backup_failed, "") }
+        }
     }
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
@@ -190,10 +258,19 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                                     summary = stringResource(Res.string.backup_passwords_summary),
                                     checked = includePasswords,
                                     onCheckedChange = {
-                                        includePasswords = it
-                                        store.edit().putBoolean(KEY_SECRETS, it).apply()
+                                        // Turned on only once there is a password to encrypt with.
+                                        if (it && passphrase.isEmpty()) showPassphrase = true else setIncludePasswords(it)
                                     },
                                 )
+                                if (includePasswords) {
+                                    ArrowPreference(
+                                        title = stringResource(Res.string.backup_passphrase),
+                                        summary = stringResource(
+                                            if (passphrase.isEmpty()) Res.string.backup_server_unset else Res.string.backup_passphrase_set,
+                                        ),
+                                        onClick = { showPassphrase = true },
+                                    )
+                                }
                             }
                         }
                         item(key = "content-hint") { Hint(stringResource(Res.string.backup_content_hint)) }
@@ -210,20 +287,23 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                                     title = stringResource(Res.string.backup_sync),
                                     summary = stringResource(Res.string.backup_sync_summary),
                                     onClick = {
+                                        if (!readyToWrite()) return@ArrowPreference
                                         withServer { dav ->
                                             val latest = dav.list().firstOrNull()?.let { dav.download(it) }
                                             if (latest == null) {
                                                 dav.upload(create())
                                                 getString(Res.string.backup_uploaded)
                                             } else {
-                                                check(BackupManager.isValid(latest)) { getString(Res.string.backup_invalid) }
-                                                val merged = withContext(Dispatchers.Default) {
-                                                    BackupManager.mergeForSync(storage, latest, includePasswords)
+                                                var plain: String? = null
+                                                val problem = unlock(latest) { plain = it }
+                                                val ready = plain
+                                                if (ready != null) {
+                                                    syncWith(dav, ready)
+                                                } else {
+                                                    // Locked with another password: go on once it was typed.
+                                                    locked = locked?.let { Locked(it.text) { text -> perform { syncWith(dav, text) } } }
+                                                    problem
                                                 }
-                                                dav.upload(merged)
-                                                BackupManager.stage(storage, merged, RestoreMode.Sync)
-                                                restartNeeded = true
-                                                getString(Res.string.backup_synced)
                                             }
                                         }
                                     },
@@ -231,6 +311,7 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                                 ArrowPreference(
                                     title = stringResource(Res.string.backup_upload),
                                     onClick = {
+                                        if (!readyToWrite()) return@ArrowPreference
                                         withServer { dav ->
                                             dav.upload(create())
                                             getString(Res.string.backup_uploaded)
@@ -260,6 +341,7 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                                 ArrowPreference(
                                     title = stringResource(Res.string.backup_export),
                                     onClick = {
+                                        if (!readyToWrite()) return@ArrowPreference
                                         perform {
                                             val text = create()
                                             platform.exportFile(WebDavBackup.fileName(storage.platform), text) { ok ->
@@ -356,8 +438,7 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                             onClick = {
                                 remoteFiles = null
                                 withServer { dav ->
-                                    offerRestore(dav.download(name))
-                                    ""
+                                    unlock(dav.download(name)) { toRestore = it }
                                 }
                             },
                         )
@@ -386,6 +467,92 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                     GlassDialogButton(onClick = { toRestore = null }, modifier = Modifier.fillMaxWidth()) {
                         Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
                     }
+                }
+            }
+
+            GlassDialog(
+                material = AppGlass.dialogMaterial(),
+                stroke = AppGlass.dialogStroke(),
+                show = showPassphrase,
+                onDismissRequest = { showPassphrase = false },
+                backdrop = backdrop,
+                title = stringResource(Res.string.backup_passphrase),
+                summary = stringResource(Res.string.backup_passphrase_summary, BackupCrypto.MIN_PASSWORD_LENGTH),
+            ) {
+                var first by remember(showPassphrase) { mutableStateOf("") }
+                var second by remember(showPassphrase) { mutableStateOf("") }
+                var error by remember(showPassphrase) { mutableStateOf<String?>(null) }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    PasswordField(first, stringResource(Res.string.backup_passphrase)) { first = it }
+                    PasswordField(second, stringResource(Res.string.backup_passphrase_again)) { second = it }
+                    error?.let { Hint(it) }
+                    Buttons(
+                        cancel = { showPassphrase = false },
+                        confirm = stringResource(Res.string.network_save),
+                        onConfirm = {
+                            scope.launch {
+                                if (first.length < BackupCrypto.MIN_PASSWORD_LENGTH) {
+                                    error = getString(Res.string.backup_passphrase_short, BackupCrypto.MIN_PASSWORD_LENGTH)
+                                } else if (first != second) {
+                                    error = getString(Res.string.backup_passphrase_mismatch)
+                                } else {
+                                    val sealed = storage.cipher.encrypt(PASSPHRASE_CIPHER_ID, first)
+                                    if (sealed.isEmpty()) {
+                                        error = getString(Res.string.backup_failed, "")
+                                    } else {
+                                        store.edit().putString(KEY_PASSPHRASE, sealed).apply()
+                                        passphrase = first
+                                        setIncludePasswords(true)
+                                        showPassphrase = false
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+
+            GlassDialog(
+                material = AppGlass.dialogMaterial(),
+                stroke = AppGlass.dialogStroke(),
+                show = locked != null,
+                onDismissRequest = { locked = null },
+                backdrop = backdrop,
+                title = stringResource(Res.string.backup_unlock),
+                summary = stringResource(Res.string.backup_unlock_summary),
+            ) {
+                var typed by remember(locked) { mutableStateOf("") }
+                var wrong by remember(locked) { mutableStateOf(false) }
+                var checking by remember(locked) { mutableStateOf(false) }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    PasswordField(typed, stringResource(Res.string.backup_passphrase)) {
+                        typed = it
+                        wrong = false
+                    }
+                    if (wrong) Hint(stringResource(Res.string.backup_unlock_wrong))
+                    if (checking) Hint(stringResource(Res.string.backup_working))
+                    Buttons(
+                        cancel = { locked = null },
+                        confirm = stringResource(Res.string.backup_ok),
+                        onConfirm = {
+                            val target = locked
+                            if (target != null && !checking && typed.isNotEmpty()) {
+                                checking = true
+                                scope.launch {
+                                    val plain = withContext(Dispatchers.Default) { BackupCrypto.decrypt(target.text, typed) }
+                                    checking = false
+                                    // Cancelled while it was being checked.
+                                    if (locked !== target) return@launch
+                                    if (plain == null) {
+                                        wrong = true
+                                    } else {
+                                        locked = null
+                                        target.then(plain)
+                                    }
+                                }
+                            }
+                        },
+                    )
                 }
             }
 
@@ -422,6 +589,19 @@ private fun Buttons(cancel: () -> Unit, confirm: String, onConfirm: () -> Unit) 
             Text(text = confirm, style = MiuixTheme.textStyles.button)
         }
     }
+}
+
+@Composable
+private fun PasswordField(value: String, label: String, onChange: (String) -> Unit) {
+    TextField(
+        value = value,
+        onValueChange = onChange,
+        label = label,
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+    )
 }
 
 @Composable

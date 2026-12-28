@@ -848,7 +848,16 @@
     <string name="backup_title">Резервное копирование</string>
     <string name="backup_summary">Синхронизация WebDAV и файлы копий</string>
     <string name="backup_passwords">Включить пароли</string>
-    <string name="backup_passwords_summary">Сохраняются открытым текстом</string>
+    <string name="backup_passwords_summary">Шифруются паролем резервной копии</string>
+    <string name="backup_passphrase">Пароль резервной копии</string>
+    <string name="backup_passphrase_set">Задан</string>
+    <string name="backup_passphrase_summary">Не менее %1$d символов. Нужен для восстановления на любом устройстве; забытый пароль восстановить нельзя.</string>
+    <string name="backup_passphrase_again">Введите ещё раз</string>
+    <string name="backup_passphrase_short">Не менее %1$d символов</string>
+    <string name="backup_passphrase_mismatch">Пароли не совпадают</string>
+    <string name="backup_unlock">Зашифрованная копия</string>
+    <string name="backup_unlock_summary">Введите пароль, с которым была создана эта копия.</string>
+    <string name="backup_unlock_wrong">Неверный пароль или файл повреждён</string>
     <string name="backup_content_hint">Сетевые источники, подписки, плейлисты, история, избранное и настройки. Личное пространство и медиафайлы не включаются.</string>
     <string name="backup_server">Сервер WebDAV</string>
     <string name="backup_server_unset">Не задан</string>

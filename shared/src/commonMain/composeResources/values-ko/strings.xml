@@ -830,7 +830,16 @@
     <string name="backup_title">백업 및 복원</string>
     <string name="backup_summary">WebDAV 동기화와 백업 파일</string>
     <string name="backup_passwords">계정 비밀번호 포함</string>
-    <string name="backup_passwords_summary">백업에 평문으로 저장됩니다</string>
+    <string name="backup_passwords_summary">백업 비밀번호로 암호화하여 저장</string>
+    <string name="backup_passphrase">백업 비밀번호</string>
+    <string name="backup_passphrase_set">설정됨</string>
+    <string name="backup_passphrase_summary">%1$d자 이상. 어느 기기에서 복원하든 필요하며, 잊으면 찾을 수 없습니다.</string>
+    <string name="backup_passphrase_again">다시 입력</string>
+    <string name="backup_passphrase_short">%1$d자 이상 입력하세요</string>
+    <string name="backup_passphrase_mismatch">두 비밀번호가 일치하지 않습니다</string>
+    <string name="backup_unlock">암호화된 백업</string>
+    <string name="backup_unlock_summary">이 백업을 만들 때 사용한 백업 비밀번호를 입력하세요</string>
+    <string name="backup_unlock_wrong">비밀번호가 틀렸거나 파일이 손상되었습니다</string>
     <string name="backup_content_hint">네트워크 소스, 구독, 재생목록, 재생 기록, 즐겨찾기, 설정이 포함됩니다. 개인 공간과 미디어 파일은 제외됩니다.</string>
     <string name="backup_server">WebDAV 서버</string>
     <string name="backup_server_unset">설정 안 됨</string>

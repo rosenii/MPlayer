@@ -164,5 +164,5 @@ internal class IosBackupPlatform : BackupPlatform {
         if (writeFile(path, text)) exportDocument(path, done) else done(false)
     }
 
-    override fun pickFile(done: (String?) -> Unit) = pickTextFile(32UL * 1024UL * 1024UL, done)
+    override fun pickFile(done: (String?) -> Unit) = pickTextFile(48UL * 1024UL * 1024UL, done)
 }

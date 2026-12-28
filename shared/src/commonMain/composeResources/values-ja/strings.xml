@@ -830,7 +830,16 @@
     <string name="backup_title">バックアップと復元</string>
     <string name="backup_summary">WebDAV 同期とバックアップファイル</string>
     <string name="backup_passwords">アカウントのパスワードを含める</string>
-    <string name="backup_passwords_summary">バックアップに平文で書き込まれます</string>
+    <string name="backup_passwords_summary">バックアップ用パスワードで暗号化して保存</string>
+    <string name="backup_passphrase">バックアップ用パスワード</string>
+    <string name="backup_passphrase_set">設定済み</string>
+    <string name="backup_passphrase_summary">%1$d 文字以上。どの端末で復元する場合も必要です。忘れると復旧できません。</string>
+    <string name="backup_passphrase_again">もう一度入力</string>
+    <string name="backup_passphrase_short">%1$d 文字以上で入力してください</string>
+    <string name="backup_passphrase_mismatch">パスワードが一致しません</string>
+    <string name="backup_unlock">暗号化されたバックアップ</string>
+    <string name="backup_unlock_summary">このバックアップを作成したときのパスワードを入力してください</string>
+    <string name="backup_unlock_wrong">パスワードが違うか、ファイルが破損しています</string>
     <string name="backup_content_hint">ネットワークソース、購読、プレイリスト、再生履歴、お気に入り、設定が対象です。プライベートスペースとメディアファイルは含まれません。</string>
     <string name="backup_server">WebDAV サーバー</string>
     <string name="backup_server_unset">未設定</string>

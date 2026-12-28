@@ -1406,7 +1406,16 @@
     <string name="backup_title">Backup and restore</string>
     <string name="backup_summary">WebDAV sync and backup files</string>
     <string name="backup_passwords">Include account passwords</string>
-    <string name="backup_passwords_summary">Written to the backup in plain text</string>
+    <string name="backup_passwords_summary">Encrypted with a backup password</string>
+    <string name="backup_passphrase">Backup password</string>
+    <string name="backup_passphrase_set">Set</string>
+    <string name="backup_passphrase_summary">At least %1$d characters. Needed to restore on any device; it cannot be recovered if you forget it.</string>
+    <string name="backup_passphrase_again">Enter it again</string>
+    <string name="backup_passphrase_short">Use at least %1$d characters</string>
+    <string name="backup_passphrase_mismatch">The two passwords differ</string>
+    <string name="backup_unlock">Encrypted backup</string>
+    <string name="backup_unlock_summary">Enter the backup password this file was made with.</string>
+    <string name="backup_unlock_wrong">Wrong password, or the file is damaged</string>
     <string name="backup_content_hint">Network sources, subscriptions, playlists, play history, favorites and settings. The private space and media files are not included.</string>
     <string name="backup_server">WebDAV server</string>
     <string name="backup_server_unset">Not set</string>

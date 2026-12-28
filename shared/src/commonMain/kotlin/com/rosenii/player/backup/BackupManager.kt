@@ -29,6 +29,8 @@ object BackupManager {
     private const val APP = "mplayer"
     private const val VERSION = 1
     private const val MAX_HISTORY = 500
+    /** Cipher id of the passwords of a staged restore; no network source can have it. */
+    private const val PENDING_CIPHER_ID = -79L
 
     /** The text of a backup of everything on this device. */
     fun create(storage: BackupStorage, includePasswords: Boolean): String {
@@ -38,14 +40,30 @@ object BackupManager {
         return encode(storage.platform, sources, slots, settings)
     }
 
+    /**
+     * [plain] in the form that may leave the app. A backup with passwords is only ever written encrypted, so this
+     * throws without a [password] rather than writing it in the clear. Slow when it encrypts.
+     */
+    fun protect(storage: BackupStorage, plain: String, includePasswords: Boolean, password: String): String =
+        if (includePasswords) BackupCrypto.encrypt(plain, password, storage.platform) else plain
+
+    /** True for a plain (not encrypted) backup this version can read. */
     fun isValid(text: String): Boolean = parse(text) != null
 
     fun stage(storage: BackupStorage, text: String, mode: RestoreMode): Boolean {
-        if (parse(text) == null) return false
+        val backup = parse(text) ?: return false
+        // The staged file waits on disk: its passwords are sealed with this device's cipher.
+        val secrets = buildJsonObject {
+            backup.sources.filter { it.password.isNotEmpty() }.forEach { put(it.id.toString(), it.password) }
+        }
+        val sealed = if (secrets.isEmpty()) "" else storage.cipher.encrypt(PENDING_CIPHER_ID, secrets.toString())
+        if (secrets.isNotEmpty() && sealed.isEmpty()) return false
+        val stripped = encode(storage.platform, backup.sources.map { it.copy(password = "") }, backup.slots, backup.settings)
         storage.writePending(
             buildJsonObject {
                 put("mode", mode.name)
-                put("backup", text)
+                put("backup", stripped)
+                put("secrets", sealed)
             }.toString(),
         )
         return true
@@ -58,7 +76,19 @@ object BackupManager {
             storage.deletePending()
             val pending = Json.parseToJsonElement(raw) as JsonObject
             val mode = RestoreMode.valueOf(pending.text("mode"))
-            apply(storage, parse(pending.text("backup")) ?: return, mode)
+            var backup = parse(pending.text("backup")) ?: return
+            val sealed = pending.text("secrets")
+            if (sealed.isNotEmpty()) {
+                val plain = storage.cipher.decrypt(PENDING_CIPHER_ID, sealed)
+                storage.cipher.forget(PENDING_CIPHER_ID)
+                val secrets = Json.parseToJsonElement(plain) as JsonObject
+                backup = Backup(
+                    backup.sources.map { it.copy(password = secrets.text(it.id.toString())) },
+                    backup.slots,
+                    backup.settings,
+                )
+            }
+            apply(storage, backup, mode)
         }
     }
 

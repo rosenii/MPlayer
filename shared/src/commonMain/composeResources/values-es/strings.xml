@@ -841,7 +841,16 @@
     <string name="backup_title">Copia de seguridad</string>
     <string name="backup_summary">Sincronización WebDAV y archivos de copia</string>
     <string name="backup_passwords">Incluir contraseñas</string>
-    <string name="backup_passwords_summary">Se guardan en texto plano</string>
+    <string name="backup_passwords_summary">Cifradas con una contraseña de copia</string>
+    <string name="backup_passphrase">Contraseña de copia</string>
+    <string name="backup_passphrase_set">Definida</string>
+    <string name="backup_passphrase_summary">Al menos %1$d caracteres. Se necesita para restaurar en cualquier dispositivo; si la olvidas no se puede recuperar.</string>
+    <string name="backup_passphrase_again">Vuelve a escribirla</string>
+    <string name="backup_passphrase_short">Usa al menos %1$d caracteres</string>
+    <string name="backup_passphrase_mismatch">Las contraseñas no coinciden</string>
+    <string name="backup_unlock">Copia cifrada</string>
+    <string name="backup_unlock_summary">Introduce la contraseña de copia con la que se creó este archivo.</string>
+    <string name="backup_unlock_wrong">Contraseña incorrecta o archivo dañado</string>
     <string name="backup_content_hint">Fuentes de red, suscripciones, listas, historial, favoritos y ajustes. No incluye el espacio privado ni los archivos multimedia.</string>
     <string name="backup_server">Servidor WebDAV</string>
     <string name="backup_server_unset">Sin configurar</string>

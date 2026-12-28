@@ -97,6 +97,6 @@ internal class DesktopBackupPlatform : BackupPlatform {
 
     override fun pickFile(done: (String?) -> Unit) {
         val source = choose(FileDialog.LOAD, null) ?: return
-        done(runCatching { source.takeIf { it.length() <= 32L * 1024 * 1024 }?.readText() }.getOrNull())
+        done(runCatching { source.takeIf { it.length() <= 48L * 1024 * 1024 }?.readText() }.getOrNull())
     }
 }

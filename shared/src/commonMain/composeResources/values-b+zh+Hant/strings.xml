@@ -1225,7 +1225,16 @@
     <string name="backup_title">備份與還原</string>
     <string name="backup_summary">WebDAV 同步與本機備份</string>
     <string name="backup_passwords">包含帳號密碼</string>
-    <string name="backup_passwords_summary">以明文寫入備份檔</string>
+    <string name="backup_passwords_summary">使用備份密碼加密寫入</string>
+    <string name="backup_passphrase">備份密碼</string>
+    <string name="backup_passphrase_set">已設定</string>
+    <string name="backup_passphrase_summary">至少 %1$d 位。在任何裝置上還原都需要它，忘記後無法找回。</string>
+    <string name="backup_passphrase_again">再次輸入</string>
+    <string name="backup_passphrase_short">備份密碼至少 %1$d 位</string>
+    <string name="backup_passphrase_mismatch">兩次輸入的密碼不一致</string>
+    <string name="backup_unlock">加密備份</string>
+    <string name="backup_unlock_summary">請輸入建立此備份時使用的備份密碼</string>
+    <string name="backup_unlock_wrong">密碼錯誤，或檔案已損壞</string>
     <string name="backup_content_hint">涵蓋網路來源、訂閱源、歌單、播放記錄、收藏和設定。不含隱私空間和媒體檔案。</string>
     <string name="backup_server">WebDAV 伺服器</string>
     <string name="backup_server_unset">未設定</string>

@@ -841,7 +841,16 @@
     <string name="backup_title">Sauvegarde et restauration</string>
     <string name="backup_summary">Synchronisation WebDAV et fichiers de sauvegarde</string>
     <string name="backup_passwords">Inclure les mots de passe</string>
-    <string name="backup_passwords_summary">Enregistrés en clair</string>
+    <string name="backup_passwords_summary">Chiffrés avec un mot de passe de sauvegarde</string>
+    <string name="backup_passphrase">Mot de passe de sauvegarde</string>
+    <string name="backup_passphrase_set">Défini</string>
+    <string name="backup_passphrase_summary">Au moins %1$d caractères. Nécessaire pour restaurer sur tout appareil ; impossible à récupérer en cas d’oubli.</string>
+    <string name="backup_passphrase_again">Saisir à nouveau</string>
+    <string name="backup_passphrase_short">Utilisez au moins %1$d caractères</string>
+    <string name="backup_passphrase_mismatch">Les deux mots de passe diffèrent</string>
+    <string name="backup_unlock">Sauvegarde chiffrée</string>
+    <string name="backup_unlock_summary">Saisissez le mot de passe de sauvegarde utilisé pour créer ce fichier.</string>
+    <string name="backup_unlock_wrong">Mot de passe erroné ou fichier endommagé</string>
     <string name="backup_content_hint">Sources réseau, abonnements, listes, historique, favoris et réglages. L’espace privé et les fichiers multimédias ne sont pas inclus.</string>
     <string name="backup_server">Serveur WebDAV</string>
     <string name="backup_server_unset">Non défini</string>

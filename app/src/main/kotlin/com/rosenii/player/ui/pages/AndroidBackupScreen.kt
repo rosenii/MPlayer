@@ -15,7 +15,7 @@ import com.rosenii.player.backup.BackupStorage
 import com.rosenii.player.backup.okHttpBackupRequest
 import java.io.File
 
-private const val MAX_BACKUP_BYTES = 32 * 1024 * 1024
+private const val MAX_BACKUP_BYTES = 48 * 1024 * 1024
 
 /** The shared backup page with Android's document pickers. */
 @Composable
