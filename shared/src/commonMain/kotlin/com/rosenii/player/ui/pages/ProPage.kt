@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,11 +29,15 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.action_cancel
 import com.rosenii.player.resources.player_back
 import com.rosenii.player.resources.pro_banner_locked
 import com.rosenii.player.resources.pro_banner_locked_summary
 import com.rosenii.player.resources.pro_banner_unlocked
 import com.rosenii.player.resources.pro_banner_unlocked_summary
+import com.rosenii.player.resources.pro_donate_already
+import com.rosenii.player.resources.pro_donate_already_confirm
+import com.rosenii.player.resources.pro_donate_already_summary
 import com.rosenii.player.resources.pro_donate_confirm
 import com.rosenii.player.resources.pro_donate_confirm_countdown
 import com.rosenii.player.resources.pro_donate_hint
@@ -56,10 +61,14 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -70,6 +79,7 @@ private const val DONATE_COUNTDOWN_SECONDS = 15
 /**
  * Settings → Advanced → M Pro. While not unlocked every feature is greyed out and the gold banner opens a
  * bottom sheet with the WeChat reward code; "I donated in good faith" in that sheet unlocks the features.
+ * Someone who donated before can unlock at once from the sheet's Info button.
  */
 @Composable
 fun ProPage(
@@ -89,6 +99,7 @@ fun ProPage(
         computedStateOf { listState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
     }
     var showDonate by remember { mutableStateOf(false) }
+    var showDonatedBefore by remember { mutableStateOf(false) }
     val cardModifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 12.dp)
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
@@ -158,11 +169,40 @@ fun ProPage(
             backdrop = backdrop,
             qrCode = qrCode,
             onDismiss = { showDonate = false },
+            onDonatedBefore = { showDonatedBefore = true },
             onConfirm = {
                 onUnlockedChange(true)
                 showDonate = false
             },
         )
+
+        // After the sheet, so it opens on top of it. No countdown: this is for an earlier donation.
+        GlassDialog(
+            material = AppGlass.dialogMaterial(),
+            stroke = AppGlass.dialogStroke(),
+            show = showDonatedBefore,
+            onDismissRequest = { showDonatedBefore = false },
+            backdrop = backdrop,
+            title = stringResource(Res.string.pro_donate_already),
+            summary = stringResource(Res.string.pro_donate_already_summary),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassDialogButton(onClick = { showDonatedBefore = false }, modifier = Modifier.weight(1f)) {
+                    Text(text = stringResource(Res.string.action_cancel), style = MiuixTheme.textStyles.button)
+                }
+                GlassDialogButton(
+                    onClick = {
+                        showDonatedBefore = false
+                        showDonate = false
+                        onUnlockedChange(true)
+                    },
+                    modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
+                ) {
+                    Text(text = stringResource(Res.string.pro_donate_already_confirm), style = MiuixTheme.textStyles.button)
+                }
+            }
+        }
     }
 }
 
@@ -198,6 +238,7 @@ private fun DonateSheet(
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop,
     qrCode: @Composable () -> Unit,
     onDismiss: () -> Unit,
+    onDonatedBefore: () -> Unit,
     onConfirm: () -> Unit,
 ) {
     // The confirm button stays disabled for 15 seconds each time the sheet opens.
@@ -217,6 +258,16 @@ private fun DonateSheet(
         onDismissRequest = onDismiss,
         backdrop = backdrop,
         title = stringResource(Res.string.pro_donate_title),
+        endAction = {
+            GlassIconButton(onClick = onDonatedBefore) {
+                Icon(
+                    imageVector = MiuixIcons.Symbol.Info.toImageVector(),
+                    contentDescription = stringResource(Res.string.pro_donate_already),
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
