@@ -857,6 +857,12 @@
     <string name="backup_content_hint">Sources réseau, abonnements, listes, historique, favoris et réglages. L’espace privé et les fichiers multimédias ne sont pas inclus.</string>
     <string name="backup_server">Serveur WebDAV</string>
     <string name="backup_server_unset">Non défini</string>
+    <string name="backup_config">Réglages de sauvegarde</string>
+    <string name="backup_sync_mode">Mode de synchronisation</string>
+    <string name="backup_sync_overwrite_summary">Remplacer les données de cet appareil par la dernière sauvegarde du serveur</string>
+    <string name="backup_sync_confirm_title">Écraser cet appareil ?</string>
+    <string name="backup_sync_confirm_summary">Les listes et réglages de cet appareil sont remplacés par la dernière sauvegarde du serveur ; ce qui n’existe qu’ici est perdu. Sans sauvegarde sur le serveur, une sauvegarde est envoyée.</string>
+    <string name="backup_sync_overwritten">Sauvegarde téléchargée ; elle remplacera les données après redémarrage</string>
     <string name="backup_test_save">Tester et enregistrer</string>
     <string name="backup_testing">Test en cours…</string>
     <string name="backup_test_failed">Échec du test : %1$s</string>

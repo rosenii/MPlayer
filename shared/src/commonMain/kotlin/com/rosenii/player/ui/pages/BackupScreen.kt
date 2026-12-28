@@ -62,6 +62,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -81,6 +82,8 @@ private const val KEY_PASSWORD = "backup_webdav_password"
 private const val KEY_SECRETS = "backup_include_passwords"
 
 private const val KEY_PASSPHRASE = "backup_passphrase"
+/** 同步方式: true = the server backup replaces this device's data, false = both are joined. */
+private const val KEY_SYNC_OVERWRITE = "backup_sync_overwrite"
 /** The saved server passed its last test. */
 private const val KEY_VERIFIED = "backup_webdav_verified"
 private const val TOAST_MILLIS = 2_500L
@@ -123,6 +126,8 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
             store.getString(KEY_PASSPHRASE, null)?.let { storage.cipher.decrypt(PASSPHRASE_CIPHER_ID, it) }.orEmpty(),
         )
     }
+    var syncOverwrite by remember { mutableStateOf(store.getBoolean(KEY_SYNC_OVERWRITE, false)) }
+    var confirmOverwrite by remember { mutableStateOf(false) }
     var showPassphrase by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf<Locked?>(null) }
     var showServer by remember { mutableStateOf(false) }
@@ -275,14 +280,43 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
         scope.launch { status = unlock(text) { toRestore = it } }
     }
 
-    /** Joins the newest server backup with this device's data, uploads the result and stages it here. */
+    /**
+     * Syncs with the newest server backup. Merge: joins it with this device's data, uploads the result and stages it
+     * here. Overwrite: stages the server backup as it is, and uploads nothing.
+     */
     suspend fun syncWith(dav: WebDavBackup, latest: String): String {
         check(BackupManager.isValid(latest)) { getString(Res.string.backup_invalid) }
+        if (syncOverwrite) {
+            if (!BackupManager.stage(storage, latest, RestoreMode.Overwrite)) return getString(Res.string.backup_failed, "")
+            restartNeeded = true
+            return getString(Res.string.backup_sync_overwritten)
+        }
         val include = includePasswords
         val merged = withContext(Dispatchers.Default) { BackupManager.mergeForSync(storage, latest, include) }
         dav.upload(protect(merged))
         if (BackupManager.stage(storage, merged, RestoreMode.Sync)) restartNeeded = true
         return getString(Res.string.backup_synced)
+    }
+
+    fun sync() {
+        withServer { dav ->
+            val latest = dav.list().firstOrNull()?.let { dav.download(it) }
+            if (latest == null) {
+                dav.upload(create())
+                getString(Res.string.backup_uploaded)
+            } else {
+                var plain: String? = null
+                val problem = unlock(latest) { plain = it }
+                val ready = plain
+                if (ready != null) {
+                    syncWith(dav, ready)
+                } else {
+                    // Locked with another password: go on once it was typed.
+                    locked = locked?.let { Locked(it.text) { text -> perform { syncWith(dav, text) } } }
+                    problem
+                }
+            }
+        }
     }
 
     fun stage(mode: RestoreMode) {
@@ -326,6 +360,7 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
             Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                 Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                     PageList(listState, scrollBehavior, innerPadding) {
+                        item(key = "content-title") { SmallTitle(text = stringResource(Res.string.backup_config)) }
                         item(key = "content") {
                             Card(modifier = cardModifier) {
                                 SwitchPreference(
@@ -346,6 +381,19 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                                         onClick = { showPassphrase = true },
                                     )
                                 }
+                                GlassDropdownPreference(
+                                    title = stringResource(Res.string.backup_sync_mode),
+                                    items = listOf(
+                                        stringResource(Res.string.backup_merge),
+                                        stringResource(Res.string.backup_overwrite),
+                                    ),
+                                    selectedIndex = if (syncOverwrite) 1 else 0,
+                                    onSelectedIndexChange = {
+                                        syncOverwrite = it == 1
+                                        store.edit().putBoolean(KEY_SYNC_OVERWRITE, syncOverwrite).apply()
+                                    },
+                                    backdrop = backdrop,
+                                )
                             }
                         }
                         item(key = "content-hint") { Hint(stringResource(Res.string.backup_content_hint)) }
@@ -361,27 +409,13 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                                 )
                                 ArrowPreference(
                                     title = stringResource(Res.string.backup_sync),
-                                    summary = stringResource(Res.string.backup_sync_summary),
+                                    summary = stringResource(
+                                        if (syncOverwrite) Res.string.backup_sync_overwrite_summary else Res.string.backup_sync_summary,
+                                    ),
                                     onClick = {
                                         if (!readyToWrite()) return@ArrowPreference
-                                        withServer { dav ->
-                                            val latest = dav.list().firstOrNull()?.let { dav.download(it) }
-                                            if (latest == null) {
-                                                dav.upload(create())
-                                                getString(Res.string.backup_uploaded)
-                                            } else {
-                                                var plain: String? = null
-                                                val problem = unlock(latest) { plain = it }
-                                                val ready = plain
-                                                if (ready != null) {
-                                                    syncWith(dav, ready)
-                                                } else {
-                                                    // Locked with another password: go on once it was typed.
-                                                    locked = locked?.let { Locked(it.text) { text -> perform { syncWith(dav, text) } } }
-                                                    problem
-                                                }
-                                            }
-                                        }
+                                        // Overwriting loses what is only on this device: ask first.
+                                        if (syncOverwrite && url.isNotBlank()) confirmOverwrite = true else sync()
                                     },
                                 )
                                 ArrowPreference(
@@ -632,6 +666,25 @@ fun BackupScreen(platform: BackupPlatform, onBack: () -> Unit) {
                         Text(text = it.text, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                     }
                 }
+            }
+
+            GlassDialog(
+                material = AppGlass.dialogMaterial(),
+                stroke = AppGlass.dialogStroke(),
+                show = confirmOverwrite,
+                onDismissRequest = { confirmOverwrite = false },
+                backdrop = backdrop,
+                title = stringResource(Res.string.backup_sync_confirm_title),
+                summary = stringResource(Res.string.backup_sync_confirm_summary),
+            ) {
+                Buttons(
+                    cancel = { confirmOverwrite = false },
+                    confirm = stringResource(Res.string.backup_overwrite),
+                    onConfirm = {
+                        confirmOverwrite = false
+                        sync()
+                    },
+                )
             }
 
             val restart = platform.restart

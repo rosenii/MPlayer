@@ -857,6 +857,12 @@
     <string name="backup_content_hint">Fuentes de red, suscripciones, listas, historial, favoritos y ajustes. No incluye el espacio privado ni los archivos multimedia.</string>
     <string name="backup_server">Servidor WebDAV</string>
     <string name="backup_server_unset">Sin configurar</string>
+    <string name="backup_config">Ajustes de copia</string>
+    <string name="backup_sync_mode">Modo de sincronización</string>
+    <string name="backup_sync_overwrite_summary">Sustituir los datos de este dispositivo por la última copia del servidor</string>
+    <string name="backup_sync_confirm_title">¿Sobrescribir este dispositivo?</string>
+    <string name="backup_sync_confirm_summary">Las listas y ajustes de este dispositivo se sustituyen por la última copia del servidor; lo que solo está aquí se pierde. Si no hay copia en el servidor, se sube una.</string>
+    <string name="backup_sync_overwritten">Copia descargada; sustituirá los datos tras reiniciar</string>
     <string name="backup_test_save">Probar y guardar</string>
     <string name="backup_testing">Probando…</string>
     <string name="backup_test_failed">La prueba falló: %1$s</string>

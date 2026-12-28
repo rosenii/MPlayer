@@ -864,6 +864,12 @@
     <string name="backup_content_hint">Сетевые источники, подписки, плейлисты, история, избранное и настройки. Личное пространство и медиафайлы не включаются.</string>
     <string name="backup_server">Сервер WebDAV</string>
     <string name="backup_server_unset">Не задан</string>
+    <string name="backup_config">Настройки копирования</string>
+    <string name="backup_sync_mode">Способ синхронизации</string>
+    <string name="backup_sync_overwrite_summary">Заменить данные этого устройства последней копией с сервера</string>
+    <string name="backup_sync_confirm_title">Перезаписать это устройство?</string>
+    <string name="backup_sync_confirm_summary">Списки и настройки устройства будут заменены последней копией с сервера; то, что есть только здесь, будет потеряно. Если копии на сервере нет, она будет загружена.</string>
+    <string name="backup_sync_overwritten">Копия загружена; данные заменятся после перезапуска</string>
     <string name="backup_test_save">Проверить и сохранить</string>
     <string name="backup_testing">Проверка…</string>
     <string name="backup_test_failed">Проверка не пройдена: %1$s</string>

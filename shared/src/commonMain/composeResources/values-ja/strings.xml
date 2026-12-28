@@ -846,6 +846,12 @@
     <string name="backup_content_hint">ネットワークソース、購読、プレイリスト、再生履歴、お気に入り、設定が対象です。プライベートスペースとメディアファイルは含まれません。</string>
     <string name="backup_server">WebDAV サーバー</string>
     <string name="backup_server_unset">未設定</string>
+    <string name="backup_config">バックアップ設定</string>
+    <string name="backup_sync_mode">同期方法</string>
+    <string name="backup_sync_overwrite_summary">サーバーの最新バックアップでこの端末のデータを上書きします</string>
+    <string name="backup_sync_confirm_title">この端末を上書きしますか？</string>
+    <string name="backup_sync_confirm_summary">この端末のリストと設定はサーバーの最新バックアップに置き換わり、この端末にしかない内容は失われます。サーバーにバックアップがない場合はアップロードします。</string>
+    <string name="backup_sync_overwritten">バックアップを取得しました。再起動後に上書きされます</string>
     <string name="backup_test_save">テストして保存</string>
     <string name="backup_testing">テスト中…</string>
     <string name="backup_test_failed">テストに失敗しました：%1$s</string>

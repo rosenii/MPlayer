@@ -852,6 +852,12 @@
     <string name="backup_content_hint">Netzwerkquellen, Abos, Wiedergabelisten, Verlauf, Favoriten und Einstellungen. Privater Bereich und Mediendateien sind nicht enthalten.</string>
     <string name="backup_server">WebDAV-Server</string>
     <string name="backup_server_unset">Nicht festgelegt</string>
+    <string name="backup_config">Backup-Einstellungen</string>
+    <string name="backup_sync_mode">Synchronisierungsart</string>
+    <string name="backup_sync_overwrite_summary">Daten dieses Geräts durch das neueste Server-Backup ersetzen</string>
+    <string name="backup_sync_confirm_title">Dieses Gerät überschreiben?</string>
+    <string name="backup_sync_confirm_summary">Listen und Einstellungen dieses Geräts werden durch das neueste Server-Backup ersetzt; nur hier Vorhandenes geht verloren. Ohne Backup auf dem Server wird eines hochgeladen.</string>
+    <string name="backup_sync_overwritten">Server-Backup geladen; es ersetzt die Daten nach einem Neustart</string>
     <string name="backup_test_save">Testen und speichern</string>
     <string name="backup_testing">Wird getestet…</string>
     <string name="backup_test_failed">Test fehlgeschlagen: %1$s</string>

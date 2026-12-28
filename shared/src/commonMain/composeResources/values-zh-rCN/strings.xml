@@ -1413,6 +1413,12 @@
     <string name="backup_content_hint">涵盖网络源、订阅源、歌单、播放历史、收藏和设置。不含隐私空间和媒体文件。</string>
     <string name="backup_server">WebDAV 服务器</string>
     <string name="backup_server_unset">未设置</string>
+    <string name="backup_config">备份配置</string>
+    <string name="backup_sync_mode">同步方式</string>
+    <string name="backup_sync_overwrite_summary">用服务器上最新的备份覆盖本机数据</string>
+    <string name="backup_sync_confirm_title">覆盖本机数据？</string>
+    <string name="backup_sync_confirm_summary">本机的列表和设置将被服务器上最新的备份替换，只存在于本机的内容会丢失。如果服务器上没有备份，则会上传本机数据。</string>
+    <string name="backup_sync_overwritten">已下载服务器备份，重启后覆盖本机数据</string>
     <string name="backup_test_save">测试并保存</string>
     <string name="backup_testing">测试中…</string>
     <string name="backup_test_failed">测试失败：%1$s</string>

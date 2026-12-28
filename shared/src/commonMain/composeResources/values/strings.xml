@@ -1422,6 +1422,12 @@
     <string name="backup_content_hint">Network sources, subscriptions, playlists, play history, favorites and settings. The private space and media files are not included.</string>
     <string name="backup_server">WebDAV server</string>
     <string name="backup_server_unset">Not set</string>
+    <string name="backup_config">Backup settings</string>
+    <string name="backup_sync_mode">Sync mode</string>
+    <string name="backup_sync_overwrite_summary">Replace this device’s data with the newest server backup</string>
+    <string name="backup_sync_confirm_title">Overwrite this device?</string>
+    <string name="backup_sync_confirm_summary">Lists and settings on this device are replaced by the newest server backup; what is only here is lost. If the server has no backup, one is uploaded.</string>
+    <string name="backup_sync_overwritten">Server backup downloaded; it replaces this device’s data after a restart</string>
     <string name="backup_test_save">Test and save</string>
     <string name="backup_testing">Testing…</string>
     <string name="backup_test_failed">Test failed: %1$s</string>

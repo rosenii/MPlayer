@@ -846,6 +846,12 @@
     <string name="backup_content_hint">네트워크 소스, 구독, 재생목록, 재생 기록, 즐겨찾기, 설정이 포함됩니다. 개인 공간과 미디어 파일은 제외됩니다.</string>
     <string name="backup_server">WebDAV 서버</string>
     <string name="backup_server_unset">설정 안 됨</string>
+    <string name="backup_config">백업 설정</string>
+    <string name="backup_sync_mode">동기화 방식</string>
+    <string name="backup_sync_overwrite_summary">서버의 최신 백업으로 이 기기의 데이터를 덮어씁니다</string>
+    <string name="backup_sync_confirm_title">이 기기를 덮어쓸까요?</string>
+    <string name="backup_sync_confirm_summary">이 기기의 목록과 설정이 서버의 최신 백업으로 바뀌며, 이 기기에만 있는 내용은 사라집니다. 서버에 백업이 없으면 업로드합니다.</string>
+    <string name="backup_sync_overwritten">백업을 내려받았습니다. 다시 시작하면 덮어씁니다</string>
     <string name="backup_test_save">테스트 후 저장</string>
     <string name="backup_testing">테스트 중…</string>
     <string name="backup_test_failed">테스트 실패: %1$s</string>
