@@ -23,6 +23,7 @@ MPlayer 自身以 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布。下�
 | crypto-js / qs / dayjs / he / cheerio / core-js-pure | 4.2.0 / 6.13.0 / 1.11.13 / 1.2.0 / 1.0.0 / 3.39.0 | MIT（qs 为 BSD-3-Clause） | 打包在 `app/src/main/resources/musicfree/`，供 MusicFree 插件 `require` |
 | Vulkan Loader（`vulkan-1.dll`，仅 Windows 包） | 1.4.357 | Apache-2.0 | libmpv 的加载依赖。<https://github.com/KhronosGroup/Vulkan-Loader> |
 | big-integer | 1.6.52 | Unlicense | 同上 |
+| quickjs-kt（仅 Windows / iOS 版） | 1.1.4 | Apache-2.0；其中 QuickJS、c-vector 为 MIT，winpthreads 为 MIT / BSD 类 | 运行 MusicFree 插件。Windows ARM64 的 `quickjs.dll` 由 `scripts/build-quickjs-windows-arm64.sh` 从同一版本源码编译，许可证全文随包附在 `quickjs-LICENSE.txt`。<https://github.com/dokar3/quickjs-kt> |
 
 ## iOS 播放内核（MPVKit 1.1.1，LGPL 构建）
 

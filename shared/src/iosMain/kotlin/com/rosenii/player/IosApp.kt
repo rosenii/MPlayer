@@ -276,7 +276,7 @@ fun IosApp() {
     val collections = remember(store) { createIosCollections(store) }
     val routes = rememberAppRouteStack()
     val state = remember(store, playback, collections, routes) { IosAppState(store, playback, collections, routes) }
-    val musicCatalog = remember(state) { IosMusicCatalogApi(state) }
+    val musicCatalog = remember(state) { com.rosenii.player.network.PluginMusicCatalogApi(state.network.musicClient) }
     androidx.compose.runtime.SideEffect { MusicCatalog.api = musicCatalog }
     val info = remember { bundleAppInfo() }
     val controller = com.rosenii.player.ui.rememberThemeController(state.themeMode)

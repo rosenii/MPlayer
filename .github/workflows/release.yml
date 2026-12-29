@@ -547,6 +547,11 @@ jobs:
       - name: Build the Vulkan loader
         run: bash scripts/build-vulkan-loader.sh ${{ matrix.cmake }} desktop-resources/windows-${{ matrix.arch }}
 
+      # quickjs-kt's jar has no Windows ARM64 library (MusicFree plugins).
+      - name: Build QuickJS
+        if: matrix.arch == 'arm64'
+        run: bash scripts/build-quickjs-windows-arm64.sh desktop-resources/windows-arm64
+
       - name: Check the native libraries' architecture
         run: python scripts/check-pe-arch.py ${{ matrix.arch }} desktop-resources/windows-${{ matrix.arch }}/*.dll
 
@@ -564,6 +569,7 @@ jobs:
           test -s shared/build/compose/binaries/main/app/MPlayer/app/resources/libmpv-2.dll
           test -s shared/build/compose/binaries/main/app/MPlayer/app/resources/vulkan-1.dll
           app=shared/build/compose/binaries/main/app/MPlayer
+          if [[ '${{ matrix.arch }}' == arm64 ]]; then test -s "$app/app/resources/quickjs.dll"; fi
           python scripts/check-pe-arch.py ${{ matrix.arch }} "$app/MPlayer.exe" "$app/runtime/bin/server/jvm.dll"
           mkdir -p dist
           out="$PWD/dist/${name}.zip"

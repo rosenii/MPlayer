@@ -7,6 +7,7 @@ import com.rosenii.player.network.HttpClients
 import com.rosenii.player.network.MusicFreeBridge
 import com.rosenii.player.network.MusicFreeInvocation
 import com.rosenii.player.network.MusicFreeRuntime
+import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
 import java.util.Base64
@@ -40,8 +41,21 @@ internal object DesktopMusicFree : MusicFreeRuntime {
     private val slots = Semaphore(2)
     private val random = SecureRandom()
 
-    /** quickjs-kt ships no Windows ARM64 library. */
-    private val supported = System.getProperty("os.arch") != "aarch64"
+    /**
+     * quickjs-kt ships no Windows ARM64 library: the package brings its own quickjs.dll in the app resources
+     * (scripts/build-quickjs-windows-arm64.sh). Null elsewhere, where the one inside the library's jar is used.
+     */
+    private val bundledLibraryDir: String? =
+        if (System.getProperty("os.name").startsWith("Windows") && System.getProperty("os.arch") == "aarch64") {
+            System.getProperty("compose.application.resources.dir").orEmpty()
+        } else {
+            null
+        }
+
+    init {
+        // Read by quickjs-kt when the first engine loads the library.
+        bundledLibraryDir?.let { System.setProperty("com.dokar.quickjs.library.path", it) }
+    }
 
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
 
@@ -65,7 +79,7 @@ internal object DesktopMusicFree : MusicFreeRuntime {
     }
 
     override suspend fun invoke(script: String, method: String, args: JsonArray): JsonElement {
-        check(supported) { "Windows ARM64 版暂不支持音源插件" }
+        check(bundledLibraryDir == null || File(bundledLibraryDir, "quickjs.dll").isFile) { "缺少 quickjs.dll，请重新安装" }
         require(script.length in 1..4_194_304)
         val call = MusicFreeInvocation.call(method, args)
         val budget = if (method == "importMusicSheet") 60_000L else 30_000L

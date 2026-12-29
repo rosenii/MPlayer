@@ -10,6 +10,7 @@ import com.rosenii.player.network.MusicFreeClient
 import com.rosenii.player.network.PlayHeaders
 import com.rosenii.player.network.PlaylistHttp
 import com.rosenii.player.network.PlaylistImporter
+import com.rosenii.player.network.PluginMusicCatalogApi
 import com.rosenii.player.network.PlaylistPage
 import com.rosenii.player.network.PluginMedia
 import com.rosenii.player.network.Subscription
@@ -41,6 +42,9 @@ private suspend fun fetch(url: String, headers: Map<String, String>, maxBytes: L
 private val musicClient = MusicFreeClient(DesktopMusicFree) { url ->
     fetch(url, emptyMap(), 4_194_304)?.body ?: error("下载插件失败")
 }
+
+/** Charts, playlists and artists of the music sources, for the Discover pages. */
+internal val desktopMusicCatalog = PluginMusicCatalogApi(musicClient)
 
 /** Playlist links, read by the enabled music sources through the shared [PlaylistImporter]. */
 internal class DesktopPlaylistImport(

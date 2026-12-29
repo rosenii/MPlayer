@@ -111,6 +111,11 @@ kotlin {
                 implementation(libs.commons.net)
             }
         }
+        named("desktopTest") {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
         iosMain.dependencies {
             implementation("io.github.dokar3:quickjs-kt:1.1.4")
         }
@@ -131,6 +136,11 @@ kotlin {
             api(libs.miuix.common.glass)
         }
     }
+}
+
+// Tests see the same native libraries as the packaged app (the Windows ARM64 quickjs.dll).
+tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
+    systemProperty("compose.application.resources.dir", rootProject.file("desktop-resources/windows-$windowsArch").absolutePath)
 }
 
 compose.resources {

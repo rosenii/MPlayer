@@ -112,6 +112,11 @@ import com.rosenii.player.network.NetworkSourceType
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.Route
+import com.rosenii.player.ui.pages.toPluginSheet
+import com.rosenii.player.network.audioSiteKeyOf
+import com.rosenii.player.network.MusicCatalog
+import com.rosenii.player.network.AudioSources
+import androidx.compose.runtime.SideEffect
 import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.ShellNetworkActions
 import com.rosenii.player.ui.ShellTopBar
@@ -154,7 +159,7 @@ internal const val KEY_SKIP = "skip_intro_outro"
 internal const val KEY_RESUME = "resume_playback"
 internal const val KEY_FILTER_SHORT = "filter_short_audio"
 
-private enum class Page { Shell, Library, Favorites, History, Playlists, PlaylistDetail, Folders, Images, Pro, Glass, Mpv, Backup, Debug, About, Licenses }
+internal enum class Page { Shell, Library, Favorites, History, Playlists, PlaylistDetail, Folders, Images, Pro, Glass, Mpv, Backup, Debug, About, Licenses, Discover }
 
 private val systemLocale: Locale = Locale.getDefault()
 
@@ -383,6 +388,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
             player.playQueue(tracks, startIndex = start, startMs = resumeAt(from))
         }
     }
+    val discover = remember { DesktopDiscoverNav() }
     val openFavorite: (FavoriteItem) -> Boolean = { item ->
         val source = networkState.sources.firstOrNull { it.id == item.sourceId }
         when (item.kind) {
@@ -428,9 +434,19 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
     }
     val showFavorite: (FavoriteItem) -> Unit = { item ->
         val needsPro = item.kind == FavoriteKind.VodSite || item.kind == FavoriteKind.VodTitle ||
-            item.kind == FavoriteKind.VodLive || item.kind == FavoriteKind.NetworkSong
+            item.kind == FavoriteKind.VodLive || item.kind == FavoriteKind.NetworkSong ||
+            item.kind == FavoriteKind.DiscoverSheet || item.kind == FavoriteKind.DiscoverArtist
         if (needsPro && !pro.unlocked) {
             proLocked()
+        } else if (item.kind == FavoriteKind.DiscoverSheet || item.kind == FavoriteKind.DiscoverArtist) {
+            val source = AudioSources.list(networkState.subscriptions)
+                .firstOrNull { audioSiteKeyOf(it) == item.siteKey }
+            if (source == null) {
+                scope.launch { network.message = getString(Res.string.favorite_source_missing) }
+            } else {
+                discover.open(item.toPluginSheet(source), exitTo = page)
+                page = Page.Discover
+            }
         } else if (item.kind == FavoriteKind.NetworkSong) {
             playTracks(listOf(onlineTrack(item) { networkState.subscriptions }), 0, 0L)
         } else if (openFavorite(item)) {
@@ -448,6 +464,28 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
         }
     }
     val playlists = remember { PlaylistStore(DesktopPlaylistStorage) }
+    // Where the playlists page goes back to: the music library, or Discover.
+    var playlistsReturn by remember { mutableStateOf(Page.Library) }
+    SideEffect { MusicCatalog.api = desktopMusicCatalog }
+    val barHost = remember(player) {
+        DiscoverBarHost(
+            track = {
+                player.currentTrack?.takeIf { player.status != PlayStatus.Idle }?.let {
+                    DiscoverBarTrack(
+                        title = it.title,
+                        artist = it.artist,
+                        coverUri = it.artworkUrl,
+                        playing = player.status == PlayStatus.Playing,
+                        positionMs = player.positionMs,
+                        mediaUri = it.url,
+                    )
+                }
+            },
+            onHome = { page = Page.Shell },
+            onOpenPlayer = { if (player.currentTrack != null) showMusic = true },
+            onPlayPause = { player.toggle() },
+        )
+    }
     var playlistId by remember { mutableStateOf(0L) }
     var viewer by remember { mutableStateOf<ImageViewerRequest?>(null) }
     val search = rememberShellSearchState()
@@ -802,7 +840,18 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                     onOpenFavoriteMusic = { openPage(Page.Favorites, 0) },
                     listenHistoryCount = history.entries.count { !it.isVideo },
                     onOpenListenHistory = { openPage(Page.History, 0) },
-                    onOpenPlaylists = { openPage(Page.Playlists, 0) },
+                    onOpenPlaylists = {
+                        playlistsReturn = Page.Library
+                        openPage(Page.Playlists, 0)
+                    },
+                    onOpenDiscover = if (libraryKind == LibraryKind.Music) {
+                        {
+                            discover.reset()
+                            page = Page.Discover
+                        }
+                    } else {
+                        null
+                    },
                 )
 
                 Page.Playlists -> {
@@ -818,8 +867,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                         layout = layout.withView(ViewPage.Playlists, it)
                         LayoutSettings.write(DesktopStore, layout)
                     },
-                    // Only the music library opens this page.
-                    onBack = { page = Page.Library },
+                    onBack = { page = playlistsReturn },
                     onOpen = {
                         playlistId = it.id
                         page = Page.PlaylistDetail
@@ -858,6 +906,24 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                     )
                 }
 
+                Page.Discover -> DesktopDiscover(
+                    nav = discover,
+                    barHost = barHost,
+                    player = player,
+                    favorites = favorites,
+                    scope = scope,
+                    subscriptions = { networkState.subscriptions },
+                    play = { tracks, start -> playTracks(tracks, start, 0L) },
+                    openRoute = { routes.add(it) },
+                    openPlaylists = {
+                        playlistsReturn = Page.Discover
+                        openPage(Page.Playlists, 0)
+                    },
+                    onMessage = { network.message = it },
+                    // A favorite opened from another page goes back there.
+                    onExit = { page = discover.exitTo },
+                )
+
                 Page.PlaylistDetail -> {
                     val playlist = playlists.get(playlistId)
                     val local = library.items.associateBy { it.uri }
@@ -873,25 +939,6 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                         val tracks = queue.mapNotNull { item -> track(item)?.let { item.key to it } }
                         val index = tracks.indexOfFirst { it.first == start.key }
                         if (index >= 0) playTracks(tracks.map { it.second }, index, 0L)
-                    }
-                    val barHost = remember(player) {
-                        DiscoverBarHost(
-                            track = {
-                                player.currentTrack?.takeIf { player.status != PlayStatus.Idle }?.let {
-                                    DiscoverBarTrack(
-                                        title = it.title,
-                                        artist = null,
-                                        coverUri = null,
-                                        playing = player.status == PlayStatus.Playing,
-                                        positionMs = player.positionMs,
-                                        mediaUri = it.url,
-                                    )
-                                }
-                            },
-                            onHome = { page = Page.Shell },
-                            onOpenPlayer = { if (player.currentTrack != null) showMusic = true },
-                            onPlayPause = { player.toggle() },
-                        )
                     }
                     CompositionLocalProvider(
                         LocalDiscoverBarHost provides barHost,
@@ -1066,7 +1113,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                 )
             }
         }
-        if (page == Page.Debug || page == Page.PlaylistDetail || page == Page.Favorites || page == Page.Playlists) Box(Modifier.fillMaxSize()) { DesktopMessage(network) }
+        if (page == Page.Discover || page == Page.Debug || page == Page.PlaylistDetail || page == Page.Favorites || page == Page.Playlists) Box(Modifier.fillMaxSize()) { DesktopMessage(network) }
         if (showMusic && player.status != PlayStatus.Idle && player.currentTrack?.isVideo == false) {
             DesktopMusicScreen(player, favorites, layout.musicEffects, onMessage = { network.message = it }) {
                 showMusic = false
