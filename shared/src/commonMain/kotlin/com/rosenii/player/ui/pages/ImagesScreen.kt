@@ -46,6 +46,8 @@ import com.rosenii.player.resources.*
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.MediaEntry
 import com.rosenii.player.library.toFavorite
+import com.rosenii.player.ui.LocalWideNav
+import com.rosenii.player.ui.WideNav
 import com.rosenii.player.ui.AppGlass
 import com.rosenii.player.ui.ManageDialog
 import com.rosenii.player.ui.SelectionActionBar
@@ -229,7 +231,8 @@ fun ImagesScreen(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 GlassTopAppBar(
-                    title = stringResource(Res.string.browse_images),
+                    // As the Home tab of a wide window, the navigation capsule takes the title's place.
+                    title = if (LocalWideNav.current == WideNav.Capsule) "" else stringResource(Res.string.browse_images),
                     isContentScrolled = contentUnderTopBar.value,
                     backdrop = backdrop,
                     scrollBehavior = scrollBehavior,

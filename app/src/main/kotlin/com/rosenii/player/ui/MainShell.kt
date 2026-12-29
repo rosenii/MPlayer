@@ -279,194 +279,196 @@ fun MainShell(
     val homeLayout = remember(layout) { layout.copy(fileLayout = layout.layoutFor(ViewPage.Home)) }
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = searchBarAlpha.value }
-                .then(if (search.expanded) Modifier.clearAndSetSemantics { } else Modifier),
-            topBar = {
-                if (!homeTabIsPage) ShellTopBar(
-                    destination = destination,
-                    isContentScrolled = contentUnderTopBar.value,
-                    contentModifier = Modifier.glassSearchBarTransition(search.expanded, blurEnabled) { 1f },
-                    backdrop = backdrop,
-                    scrollBehavior = scrollBehavior,
-                    progressiveBlur = true,
-                    sortAnchor = sortAnchor,
-                    onSort = if (viewPage != null) ({ showSortMenu = true }) else null,
-                    onOpenSearch = if (coverMode) openSearch else null,
-                    network = ShellNetworkActions(
-                        addAnchor = networkState.addAnchor,
-                        onAdd = {
-                            if (networkState.tab == 1) networkState.openSubscriptionAdd() else networkState.showAddMenu = true
+        AdaptiveNavigation(visibleDestinations, destination, tabs::select, backdrop) {
+            Scaffold(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = searchBarAlpha.value }
+                    .then(if (search.expanded) Modifier.clearAndSetSemantics { } else Modifier),
+                topBar = {
+                    if (!homeTabIsPage) ShellTopBar(
+                        destination = destination,
+                        isContentScrolled = contentUnderTopBar.value,
+                        contentModifier = Modifier.glassSearchBarTransition(search.expanded, blurEnabled) { 1f },
+                        backdrop = backdrop,
+                        scrollBehavior = scrollBehavior,
+                        progressiveBlur = true,
+                        sortAnchor = sortAnchor,
+                        onSort = if (viewPage != null) ({ showSortMenu = true }) else null,
+                        onOpenSearch = if (coverMode) openSearch else null,
+                        network = ShellNetworkActions(
+                            addAnchor = networkState.addAnchor,
+                            onAdd = {
+                                if (networkState.tab == 1) networkState.openSubscriptionAdd() else networkState.showAddMenu = true
+                            },
+                            moreAnchor = networkState.moreAnchor,
+                            onMore = { networkState.showMoreMenu = true },
+                        ),
+                        // The Help button (AI search prompts for 订阅源) is always there on the Network page.
+                        onNetworkHelp = { showAiSearchHelp = true },
+                        bottomContent = {
+                            if (destination == Destination.Network) {
+                                val tabSurface = if (contentUnderTopBar.value) 1f else 0f
+                                com.rosenii.player.ui.pages.NetworkTabs(networkState.tab, networkState.subTab, backdrop, tabSurface,
+                                    selectTab = {
+                                        if (it == 1 && !proUnlocked) shellContext.toastProLocked() else networkState.selectTab(it)
+                                    }, selectSubTab = { networkState.subTab = it })
+                            }
                         },
-                        moreAnchor = networkState.moreAnchor,
-                        onMore = { networkState.showMoreMenu = true },
-                    ),
-                    // The Help button (AI search prompts for 订阅源) is always there on the Network page.
-                    onNetworkHelp = { showAiSearchHelp = true },
-                    bottomContent = {
-                        if (destination == Destination.Network) {
-                            val tabSurface = if (contentUnderTopBar.value) 1f else 0f
-                            com.rosenii.player.ui.pages.NetworkTabs(networkState.tab, networkState.subTab, backdrop, tabSurface,
-                                selectTab = {
-                                    if (it == 1 && !proUnlocked) shellContext.toastProLocked() else networkState.selectTab(it)
-                                }, selectSubTab = { networkState.subTab = it })
-                        }
-                    },
-                )
-            },
-            bottomBar = {
-                ShellBottomBar(
-                    backdrop = backdrop,
-                    destinations = visibleDestinations,
-                    selected = destination,
-                    onSelect = tabs::select,
-                    // The spinning cover is always available while audio plays, including Network / Settings.
-                    nowPlaying = nowPlaying,
-                    searchAvailable = searchAvailable,
-                    showTrailing = musicBar.coverInNavBar,
-                    onOpenPlayer = onOpenPlayer,
-                    onOpenSearch = openSearch,
-                    // Only once a page was set as Home: without one there is nothing to switch between.
-                    homeSwitchEnabled = proUnlocked && homePages.pages.isNotEmpty(),
-                    onSwitchHome = { showHomeSwitcher = true },
-                    coverModifier = {
-                        Modifier.navTransitionSource(
-                            route = Route.Player,
-                            cornerRadius = GlassNavigationBarDefaults.Height * 0.5f,
-                            containerColor = MiuixTheme.colorScheme.surfaceContainer,
-                            shape = CircleShape,
-                            sourceKey = "now-playing-cover",
-                        )
-                    },
-                ) {
-                    // Select mode of the Network page: the action capsules float right above the navigation bar. The
-                    // list's bottom padding follows this bar's height, so its last rows stay reachable.
-                    if (destination == Destination.Network && networkState.selectionMode) {
-                        SelectionActionBar(
-                            visible = true,
-                            backdrop = backdrop,
-                            selectedCount = networkState.selectedCount,
-                            deleteText = stringResource(
-                                if (networkState.selectionDisables) R.string.selection_disable_all else R.string.selection_delete_all,
-                            ),
-                            onSelectAll = networkState::selectAll,
-                            onInvert = networkState::invertSelection,
-                            onDelete = networkState::requestDeleteSelected,
-                            onCancel = networkState::toggleSelectionMode,
-                            // On the 订阅 list the last capsule switches the selected subscriptions off instead of cancelling.
-                            endText = if (networkState.selectionOnSubscriptions) stringResource(R.string.selection_disable_all) else null,
-                            onEnd = if (networkState.selectionOnSubscriptions) networkState::disableSelectedSubscriptions else null,
-                            horizontalPadding = 0.dp,
-                        )
-                    }
-                    if (musicHomeBar) {
-                        DiscoverFloatingBar(
-                            backdrop = backdrop,
-                            onSearch = openSearch,
-                            onPlaylists = onOpenPlaylists,
-                            stacked = true,
-                            modifier = musicBar.barModifier,
-                        )
-                    }
-                }
-            },
-        ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize().then(musicBar.contentModifier).layerBackdrop(backdrop)) {
-                Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
-                    ShellPager(tabs) { page ->
-                        when (page) {
-                            Destination.Home -> if (homeKind != null) {
-                                // The page's own top bar carries the search button only while the bottom one is the cover button.
-                                androidx.compose.runtime.CompositionLocalProvider(LocalMusicHomeBar provides musicHomeBar) {
-                                    homePageContent(homeKind, innerPadding.calculateBottomPadding(), coverMode, openSearch)
-                                }
-                            } else HomePage(
-                                state = homeList,
-                                scrollBehavior = homeScroll,
-                                contentPadding = innerPadding,
-                                layout = homeLayout,
-                                recent = homeRecent,
-                                library = homeLibrary,
-                                libraryLoading = libraryLoading,
-                                hasMediaPermission = hasMediaPermission,
-                                onRequestPermission = onRequestMediaPermission,
-                                onOpenLibrary = onOpenLibrary,
-                                onPlayRecent = onPlayRecent,
-                                onRemoveRecent = onRemoveRecent,
-                                onPlayMedia = onPlayMedia,
-                                favorites = homeFavorites,
-                                onOpenFavorite = onOpenFavorite,
-                                onManageFavorite = { managingFavorite = it },
-                                onOpenAllFavorites = onOpenAllFavorites,
-                                onOpenPlayHistory = onOpenPlayHistory,
-                                onPullDown = onPullDownHome,
+                    )
+                },
+                bottomBar = {
+                    ShellBottomBar(
+                        backdrop = backdrop,
+                        destinations = visibleDestinations,
+                        selected = destination,
+                        onSelect = tabs::select,
+                        // The spinning cover is always available while audio plays, including Network / Settings.
+                        nowPlaying = nowPlaying,
+                        searchAvailable = searchAvailable,
+                        showTrailing = musicBar.coverInNavBar,
+                        onOpenPlayer = onOpenPlayer,
+                        onOpenSearch = openSearch,
+                        // Only once a page was set as Home: without one there is nothing to switch between.
+                        homeSwitchEnabled = proUnlocked && homePages.pages.isNotEmpty(),
+                        onSwitchHome = { showHomeSwitcher = true },
+                        coverModifier = {
+                            Modifier.navTransitionSource(
+                                route = Route.Player,
+                                cornerRadius = GlassNavigationBarDefaults.Height * 0.5f,
+                                containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                shape = CircleShape,
+                                sourceKey = "now-playing-cover",
                             )
-
-                            Destination.Browse -> BrowsePage(
-                                state = browseList,
-                                scrollBehavior = browseScroll,
-                                contentPadding = innerPadding,
-                                library = library,
-                                libraryLoading = libraryLoading,
-                                hasMediaPermission = hasMediaPermission,
-                                onRequestPermission = onRequestMediaPermission,
-                                onRefreshLibrary = onRefreshLibrary,
-                                onOpenLibrary = onOpenLibrary,
-                                onOpenImages = onOpenImages,
-                                onOpenFile = onOpenFile,
-                                onPlayStream = onPlayStream,
-                                onPullDown = onPullDownHome,
-                            )
-
-                            Destination.Network -> NetworkPage(
-                                state = networkState,
-                                layout = layout.layoutFor(ViewPage.Network),
-                                view = layout.networkView,
-                                listState = networkList,
-                                scrollBehavior = networkScroll,
-                                contentPadding = innerPadding,
-                                onOpenSource = onOpenNetworkSource,
-                                onOpenSite = onOpenVodSite,
-                                onOpenLive = onOpenLive,
-                                privateKeys = privateKeys,
-                                onManage = { managingFavorite = it },
-                            )
-
-                            Destination.Settings -> SettingsPage(
-                                state = settingsList,
-                                scrollBehavior = settingsScroll,
-                                contentPadding = innerPadding,
+                        },
+                    ) {
+                        // Select mode of the Network page: the action capsules float right above the navigation bar. The
+                        // list's bottom padding follows this bar's height, so its last rows stay reachable.
+                        if (destination == Destination.Network && networkState.selectionMode) {
+                            SelectionActionBar(
+                                visible = true,
                                 backdrop = backdrop,
-                                layout = layout,
-                                onLayoutChange = onLayoutChange,
-                                themeMode = themeMode,
-                                onThemeModeChange = onThemeModeChange,
-                                language = language,
-                                onLanguageChange = onLanguageChange,
-                                renderMode = renderMode,
-                                onRenderModeChange = onRenderModeChange,
-                                resumePlayback = resumePlayback,
-                                onResumePlaybackChange = onResumePlaybackChange,
-                                backgroundPlayback = backgroundPlayback,
-                                onBackgroundPlaybackChange = onBackgroundPlaybackChange,
-                                filterShortAudio = filterShortAudio,
-                                onFilterShortAudioChange = onFilterShortAudioChange,
-                                onOpenGestureSettings = onOpenGestureSettings,
-                                onOpenGlassAppearance = onOpenGlassAppearance,
-                                media3Enabled = media3Enabled,
-                                onOpenMedia3Settings = onOpenMedia3Settings,
-                                onOpenAudioOutput = onOpenAudioOutput,
-                                proUnlocked = proUnlocked,
-                                onOpenPro = onOpenPro,
-                                onOpenDebug = onOpenDebug,
-                                onOpenMpvConfig = onOpenMpvConfig,
-                                onOpenCacheDownloads = onOpenCacheDownloads,
-                                onOpenAbout = onOpenAbout,
-                                homePages = homePages,
-                                onPickAppHome = onPickAppHome,
+                                selectedCount = networkState.selectedCount,
+                                deleteText = stringResource(
+                                    if (networkState.selectionDisables) R.string.selection_disable_all else R.string.selection_delete_all,
+                                ),
+                                onSelectAll = networkState::selectAll,
+                                onInvert = networkState::invertSelection,
+                                onDelete = networkState::requestDeleteSelected,
+                                onCancel = networkState::toggleSelectionMode,
+                                // On the 订阅 list the last capsule switches the selected subscriptions off instead of cancelling.
+                                endText = if (networkState.selectionOnSubscriptions) stringResource(R.string.selection_disable_all) else null,
+                                onEnd = if (networkState.selectionOnSubscriptions) networkState::disableSelectedSubscriptions else null,
+                                horizontalPadding = 0.dp,
                             )
+                        }
+                        if (musicHomeBar) {
+                            DiscoverFloatingBar(
+                                backdrop = backdrop,
+                                onSearch = openSearch,
+                                onPlaylists = onOpenPlaylists,
+                                stacked = true,
+                                modifier = musicBar.barModifier,
+                            )
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                Box(modifier = Modifier.fillMaxSize().then(musicBar.contentModifier).layerBackdrop(backdrop)) {
+                    Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+                        ShellPager(tabs) { page ->
+                            when (page) {
+                                Destination.Home -> if (homeKind != null) {
+                                    // The page's own top bar carries the search button only while the bottom one is the cover button.
+                                    androidx.compose.runtime.CompositionLocalProvider(LocalMusicHomeBar provides musicHomeBar) {
+                                        homePageContent(homeKind, innerPadding.calculateBottomPadding(), coverMode, openSearch)
+                                    }
+                                } else HomePage(
+                                    state = homeList,
+                                    scrollBehavior = homeScroll,
+                                    contentPadding = innerPadding,
+                                    layout = homeLayout,
+                                    recent = homeRecent,
+                                    library = homeLibrary,
+                                    libraryLoading = libraryLoading,
+                                    hasMediaPermission = hasMediaPermission,
+                                    onRequestPermission = onRequestMediaPermission,
+                                    onOpenLibrary = onOpenLibrary,
+                                    onPlayRecent = onPlayRecent,
+                                    onRemoveRecent = onRemoveRecent,
+                                    onPlayMedia = onPlayMedia,
+                                    favorites = homeFavorites,
+                                    onOpenFavorite = onOpenFavorite,
+                                    onManageFavorite = { managingFavorite = it },
+                                    onOpenAllFavorites = onOpenAllFavorites,
+                                    onOpenPlayHistory = onOpenPlayHistory,
+                                    onPullDown = onPullDownHome,
+                                )
+
+                                Destination.Browse -> BrowsePage(
+                                    state = browseList,
+                                    scrollBehavior = browseScroll,
+                                    contentPadding = innerPadding,
+                                    library = library,
+                                    libraryLoading = libraryLoading,
+                                    hasMediaPermission = hasMediaPermission,
+                                    onRequestPermission = onRequestMediaPermission,
+                                    onRefreshLibrary = onRefreshLibrary,
+                                    onOpenLibrary = onOpenLibrary,
+                                    onOpenImages = onOpenImages,
+                                    onOpenFile = onOpenFile,
+                                    onPlayStream = onPlayStream,
+                                    onPullDown = onPullDownHome,
+                                )
+
+                                Destination.Network -> NetworkPage(
+                                    state = networkState,
+                                    layout = layout.layoutFor(ViewPage.Network),
+                                    view = layout.networkView,
+                                    listState = networkList,
+                                    scrollBehavior = networkScroll,
+                                    contentPadding = innerPadding,
+                                    onOpenSource = onOpenNetworkSource,
+                                    onOpenSite = onOpenVodSite,
+                                    onOpenLive = onOpenLive,
+                                    privateKeys = privateKeys,
+                                    onManage = { managingFavorite = it },
+                                )
+
+                                Destination.Settings -> SettingsPage(
+                                    state = settingsList,
+                                    scrollBehavior = settingsScroll,
+                                    contentPadding = innerPadding,
+                                    backdrop = backdrop,
+                                    layout = layout,
+                                    onLayoutChange = onLayoutChange,
+                                    themeMode = themeMode,
+                                    onThemeModeChange = onThemeModeChange,
+                                    language = language,
+                                    onLanguageChange = onLanguageChange,
+                                    renderMode = renderMode,
+                                    onRenderModeChange = onRenderModeChange,
+                                    resumePlayback = resumePlayback,
+                                    onResumePlaybackChange = onResumePlaybackChange,
+                                    backgroundPlayback = backgroundPlayback,
+                                    onBackgroundPlaybackChange = onBackgroundPlaybackChange,
+                                    filterShortAudio = filterShortAudio,
+                                    onFilterShortAudioChange = onFilterShortAudioChange,
+                                    onOpenGestureSettings = onOpenGestureSettings,
+                                    onOpenGlassAppearance = onOpenGlassAppearance,
+                                    media3Enabled = media3Enabled,
+                                    onOpenMedia3Settings = onOpenMedia3Settings,
+                                    onOpenAudioOutput = onOpenAudioOutput,
+                                    proUnlocked = proUnlocked,
+                                    onOpenPro = onOpenPro,
+                                    onOpenDebug = onOpenDebug,
+                                    onOpenMpvConfig = onOpenMpvConfig,
+                                    onOpenCacheDownloads = onOpenCacheDownloads,
+                                    onOpenAbout = onOpenAbout,
+                                    homePages = homePages,
+                                    onPickAppHome = onPickAppHome,
+                                )
+                            }
                         }
                     }
                 }

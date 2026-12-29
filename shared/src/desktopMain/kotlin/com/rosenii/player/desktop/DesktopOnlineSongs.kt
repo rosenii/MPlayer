@@ -1,10 +1,13 @@
 package com.rosenii.player.desktop
 
+import com.rosenii.player.DesktopStore
 import com.rosenii.player.SettingsKeys
 import com.rosenii.player.library.FavoriteItem
+import com.rosenii.player.library.SongMetaCache
 import com.rosenii.player.network.AUDIO_SITE_PREFIX
 import com.rosenii.player.network.AudioSource
 import com.rosenii.player.network.AudioSources
+import com.rosenii.player.network.CommentPage
 import com.rosenii.player.network.HttpClients
 import com.rosenii.player.network.MusicFreeClient
 import com.rosenii.player.network.PlayHeaders
@@ -13,6 +16,8 @@ import com.rosenii.player.network.PlaylistImporter
 import com.rosenii.player.network.PluginMusicCatalogApi
 import com.rosenii.player.network.PlaylistPage
 import com.rosenii.player.network.PluginMedia
+import com.rosenii.player.network.SongMetaFetcher
+import com.rosenii.player.network.SongMetaTried
 import com.rosenii.player.network.Subscription
 import com.rosenii.player.network.audioSongFromFavorite
 import com.rosenii.player.network.audioSongOf
@@ -45,6 +50,23 @@ private val musicClient = MusicFreeClient(DesktopMusicFree) { url ->
 
 /** Charts, playlists and artists of the music sources, for the Discover pages. */
 internal val desktopMusicCatalog = PluginMusicCatalogApi(musicClient)
+
+/**
+ * Lyrics and covers for songs that have none, found by name in the music sources (the shared [SongMetaFetcher]).
+ */
+internal fun desktopSongMetaFetcher(subscriptions: () -> List<Subscription>) = SongMetaFetcher(
+    cache = SongMetaCache(DirectoryMetaFiles()),
+    tried = SongMetaTried(DesktopStore),
+    nowMs = { System.currentTimeMillis() },
+    sources = { AudioSources.list(subscriptions()) },
+    search = { source, query ->
+        musicClient.search(musicClient.load(source), query, 1).songs.mapNotNull { audioSongOf(source, it.raw) }
+    },
+    lyric = { source, raw -> musicClient.lyric(musicClient.load(source), Json.parseToJsonElement(raw).jsonObject) },
+    artwork = { source, raw -> musicClient.artwork(musicClient.load(source), Json.parseToJsonElement(raw).jsonObject) },
+    download = ::coverBytes,
+    onStored = { desktopSongMetaVersion++ },
+)
 
 /** Playlist links, read by the enabled music sources through the shared [PlaylistImporter]. */
 internal class DesktopPlaylistImport(
@@ -117,6 +139,16 @@ private suspend fun lyricOf(item: FavoriteItem, sources: List<AudioSource>): Str
     }
 }
 
+/**
+ * One page of the comments on a song, from the source it came from; null when that source is gone or has none.
+ * A failing plugin throws, so the sheet says loading failed.
+ */
+private suspend fun commentsOf(item: FavoriteItem, sources: List<AudioSource>, page: Int): CommentPage? {
+    val source = sources.firstOrNull { it.key == item.siteKey.removePrefix(AUDIO_SITE_PREFIX) } ?: return null
+    val song = audioSongFromFavorite(source, item.target, item.name, item.artist, item.thumbnailUri, item.extra)
+    return musicClient.comments(musicClient.load(source), Json.parseToJsonElement(song.raw).jsonObject, page)
+}
+
 /** The quality level a queued online song was asked for. */
 internal fun PlayerItem.onlineLevel(): String = cacheKey?.substringAfterLast('|', "standard") ?: "standard"
 
@@ -133,6 +165,7 @@ internal fun onlineTrack(item: FavoriteItem, subscriptions: () -> List<Subscript
         // Each level is its own file in the music cache.
         cacheKey = "${item.key}|$level",
         pluginLyric = { lyricOf(item, AudioSources.list(subscriptions())) },
+        pluginComments = { page -> commentsOf(item, AudioSources.list(subscriptions()), page) },
         resolve = stream,
     )
     suspend fun stream(qualities: List<String>): String {

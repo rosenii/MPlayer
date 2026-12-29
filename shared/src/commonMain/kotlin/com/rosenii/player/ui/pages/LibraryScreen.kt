@@ -1,6 +1,8 @@
 package com.rosenii.player.ui.pages
 
 import androidx.compose.foundation.shape.CircleShape
+import com.rosenii.player.ui.LocalWideNav
+import com.rosenii.player.ui.WideNav
 import com.rosenii.player.ui.AppGlass
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -286,7 +288,8 @@ fun LibraryScreenCore(
             },
             topBar = {
                 GlassTopAppBar(
-                    title = title,
+                    // As the Home tab of a wide window, the navigation capsule takes the title's place.
+                    title = if (LocalWideNav.current == WideNav.Capsule) "" else title,
                     isContentScrolled = contentUnderTopBar.value,
                     contentModifier = Modifier.glassSearchBarTransition(searchExpanded, blurEnabled) { 1f },
                     backdrop = backdrop,

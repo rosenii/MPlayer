@@ -18,7 +18,7 @@ fun usableWindowWidth(): Dp {
     val direction = LocalLayoutDirection.current
     val safe = WindowInsets.safeDrawing
     val px = LocalWindowInfo.current.containerSize.width - safe.getLeft(density, direction) - safe.getRight(density, direction)
-    return with(density) { px.coerceAtLeast(0).toDp() }
+    return (with(density) { px.coerceAtLeast(0).toDp() } - LocalSidebarWidth.current).coerceAtLeast(0.dp)
 }
 
 fun gridColumnsFor(widthDp: Float, fontScale: Float = 1f): Int {

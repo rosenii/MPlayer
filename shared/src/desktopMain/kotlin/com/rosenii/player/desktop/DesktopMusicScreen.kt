@@ -2,9 +2,9 @@ package com.rosenii.player.desktop
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.rosenii.player.ui.decodeArtwork
@@ -18,18 +18,22 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.rosenii.player.DesktopStore
+import com.rosenii.player.SettingsKeys
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.FavoritesStore
 import com.rosenii.player.network.CastDevice
 import com.rosenii.player.player.CastSong
 import com.rosenii.player.network.CastStatus
+import com.rosenii.player.network.SongMetaFetcher
+import com.rosenii.player.network.SongMetaKeys
 import com.rosenii.player.player.MusicCastSession
 import com.rosenii.player.player.MusicRenderer
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.AppGlass
 import com.rosenii.player.ui.LyricsState
+import com.rosenii.player.ui.MusicCommentsSheet
 import com.rosenii.player.ui.MusicEffects
 import com.rosenii.player.ui.MusicPlayerScreen
 import com.rosenii.player.ui.PlayMode
@@ -43,11 +47,16 @@ import com.rosenii.player.ui.parseLyrics
 import com.rosenii.player.ui.playerSpeedLabel
 import com.rosenii.player.ui.queueEntries
 import com.rosenii.player.ui.readEmbeddedLyrics
+import com.rosenii.player.ui.rememberSongMetaFetch
 import com.rosenii.player.ui.rememberMusicPageState
 import com.rosenii.player.ui.songButtons
 import com.rosenii.player.ui.trackInfoOf
 import java.io.File
 import java.nio.charset.Charset
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
@@ -73,12 +82,16 @@ private object NoRenderer : MusicRenderer {
     override suspend fun status(target: CastDevice): CastStatus? = null
 }
 
+/** A finished cover lookup; [image] is null when the song has none. */
+private class LoadedCover(val image: ImageBitmap?)
+
 /** The shared music page on the desktop player. Playback continues after it is closed. */
 @Composable
 internal fun DesktopMusicScreen(
     playback: PlayerController,
     favorites: FavoritesStore,
     effects: MusicEffects,
+    songMeta: SongMetaFetcher,
     onMessage: (String) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -86,20 +99,33 @@ internal fun DesktopMusicScreen(
     val cast = remember { MusicCastSession(NoRenderer) }
     val page = rememberMusicPageState(playback, cast, { DesktopStore }, { null })
     val file = remember(track.url) { localFile(track.url) }
-    val cover by produceState<ImageBitmap?>(null, track.url) {
-        value = null
-        value = withContext(Dispatchers.IO) {
-            file?.let(::songCover)
-                ?: track.artworkUrl?.let { address -> coverBytes(address)?.let { runCatching { decodeArtwork(it) }.getOrNull() } }
+    // Fetched lyrics and covers are kept for files (and songs that carry a key of their own).
+    val metaKey = track.metaKey ?: file?.let { SongMetaKeys.local(track.url) }
+    val metaVersion = desktopSongMetaVersion
+    // Order: what was fetched again by hand, the song's own, what was fetched for it, its address.
+    var loadedCover by remember(track.url) { mutableStateOf<LoadedCover?>(null) }
+    LaunchedEffect(track.url, metaVersion) {
+        loadedCover = withContext(Dispatchers.IO) {
+            fun decode(bytes: ByteArray?) = bytes?.let { runCatching { decodeArtwork(it) }.getOrNull() }
+            LoadedCover(
+                decode(metaKey?.let(songMeta::readPickedCover))
+                    ?: file?.let(::songCover)
+                    ?: decode(metaKey?.let(songMeta::readCover))
+                    ?: decode(track.artworkUrl?.let { coverBytes(it) }),
+            )
         }
     }
+    val cover = loadedCover?.image
     val info: TrackInfo = remember(track.artist, track.album, cover) {
         trackInfoOf(track.artist, track.album, cover, cover?.let { image -> { size -> pixelGrid(image, size) } })
     }
-    val lyrics by produceState<LyricsState>(LyricsState.Loading, track.url) {
-        value = LyricsState.Loading
-        value = withContext(Dispatchers.IO) {
-            file?.let(::loadLyrics) ?: track.pluginLyric?.invoke()?.let(::parseLyrics)
+    var lyrics by remember(track.url) { mutableStateOf<LyricsState>(LyricsState.Loading) }
+    LaunchedEffect(track.url, metaVersion) {
+        lyrics = withContext(Dispatchers.IO) {
+            metaKey?.let(songMeta::readPickedLyrics)?.let(::parseLyrics)
+                ?: file?.let(::loadLyrics)
+                ?: metaKey?.let(songMeta::readLyrics)?.let(::parseLyrics)
+                ?: track.pluginLyric?.invoke()?.let(::parseLyrics)
         } ?: LyricsState.None
     }
     val queue = remember(playback.queue) { queueEntries(playback.queue, { it.url }, { null }) }
@@ -109,6 +135,9 @@ internal fun DesktopMusicScreen(
     var showMore by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var switching by remember { mutableStateOf(false) }
+    var showComments by remember(track.id) { mutableStateOf(false) }
+    val commentLoader = track.pluginComments
+    val commentDate = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault()) }
     val scope = rememberCoroutineScope()
     val qualityAnchor = rememberGlassPopupAnchor()
     val levels = listOf("low", "standard", "high", "super", "lossless")
@@ -130,6 +159,28 @@ internal fun DesktopMusicScreen(
     val visuals = GlassPopupDefaults.visuals(style = AppGlass.style(isDark))
     val timerLabels = SleepTimerMinutes.map { stringResource(Res.string.music_sleep_minutes, it) }
     val timerOff = stringResource(Res.string.subtitle_none)
+
+    val fetchMeta = rememberSongMetaFetch(
+        key = metaKey,
+        title = track.title,
+        artist = track.artist,
+        durationMs = page.durationMs,
+        lyrics = lyrics,
+        coverLoading = loadedCover == null,
+        hasCover = cover != null,
+        autoEnabled = { DesktopStore.getBoolean(SettingsKeys.AUTO_FETCH_SONG_META, true) },
+        shouldAutoTry = songMeta::shouldAutoTry,
+        markTried = songMeta::markTried,
+        fetch = {
+            withContext(Dispatchers.Default) {
+                songMeta.fetch(it.key, it.title, it.artist, it.durationMs, it.needLyrics, it.needCover, it.replace)
+            }
+        },
+        toast = { message, _ -> onMessage(message) },
+    )
+    val fetchLabel = stringResource(
+        if (fetchMeta.refetch) Res.string.music_refetch_meta else Res.string.music_fetch_meta,
+    )
 
     // The same record Home's favorites use, so a starred song shows up there.
     val buttons = songButtons(
@@ -183,6 +234,8 @@ internal fun DesktopMusicScreen(
             onSpeedClick = { showSpeed = true },
             speedButtonModifier = Modifier.glassPopupAnchor(speedAnchor, cornerRadius = 24.dp, floating = true),
             speedContentModifier = Modifier.glassPopupAnchorContent(speedAnchor),
+            commentVisible = commentLoader != null,
+            onCommentClick = { showComments = true },
             onModeClick = {
                 page.selectPlayMode(PlayMode.entries[(page.playMode.ordinal + 1) % PlayMode.entries.size])
             },
@@ -246,13 +299,36 @@ internal fun DesktopMusicScreen(
             visuals = visuals,
             collapseOnSelection = true,
         )
-        // The "more" menu holds the sleep timer for now.
+        if (commentLoader != null) {
+            MusicCommentsSheet(
+                show = showComments,
+                onDismiss = { showComments = false },
+                backdrop = backdrop,
+                sourceKey = track.id,
+                loadComments = commentLoader,
+                formatDate = { commentDate.format(Instant.ofEpochMilli(it)) },
+            )
+        }
+        // The "more" menu: cover & lyrics for songs that can keep them, and the sleep timer.
         GlassIconDropdownMenu(
             show = showMore,
             onDismissRequest = { showMore = false },
             anchor = moreAnchor,
             anchorContent = { Text("⋯", color = MiuixTheme.colorScheme.onSurface) },
-            entries = listOf(
+            entries = listOfNotNull(
+                metaKey?.let {
+                    DropdownEntry(
+                        listOf(
+                            DropdownItem(
+                                text = fetchLabel,
+                                onClick = {
+                                    showMore = false
+                                    fetchMeta.run()
+                                },
+                            ),
+                        ),
+                    )
+                },
                 DropdownEntry(
                     timerLabels.mapIndexed { index, label ->
                         DropdownItem(

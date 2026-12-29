@@ -117,7 +117,10 @@ import com.rosenii.player.network.audioSiteKeyOf
 import com.rosenii.player.network.MusicCatalog
 import com.rosenii.player.network.AudioSources
 import androidx.compose.runtime.SideEffect
+import com.rosenii.player.ui.AdaptiveNavigation
 import com.rosenii.player.ui.ShellHost
+import com.rosenii.player.ui.LocalWideNav
+import com.rosenii.player.ui.WideNav
 import com.rosenii.player.ui.ShellNetworkActions
 import com.rosenii.player.ui.ShellTopBar
 import androidx.compose.runtime.mutableStateListOf
@@ -147,6 +150,7 @@ import java.time.ZoneId
 import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 private const val KEY_LANGUAGE = "language"
@@ -270,7 +274,16 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
     var filterShortAudio by remember { mutableStateOf(DesktopStore.getBoolean(KEY_FILTER_SHORT, false)) }
     LaunchedEffect(roots, revision, filterShortAudio) {
         loading = true
-        library = withContext(Dispatchers.IO) { scanLibrary(roots.filter { it.isDirectory }, filterShortAudio) }
+        try {
+            library = withContext(Dispatchers.IO) {
+                scanLibrary(roots.filter { it.isDirectory }, filterShortAudio) { ensureActive() }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // An error that leaves this effect stops the whole window from reacting.
+            AppLog.other("media scan", e)
+        }
         loading = false
     }
     val saveFolders: (List<File>) -> Unit = {
@@ -389,6 +402,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
         }
     }
     val discover = remember { DesktopDiscoverNav() }
+    val songMeta = remember { desktopSongMetaFetcher { networkState.subscriptions } }
     val openFavorite: (FavoriteItem) -> Boolean = { item ->
         val source = networkState.sources.firstOrNull { it.id == item.sourceId }
         when (item.kind) {
@@ -567,189 +581,191 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                     val searchable = current == Destination.Home || current == Destination.Browse
                     val sortAnchor = rememberGlassPopupAnchor()
                     ShellHost(modifier = Modifier.fillMaxSize()) {
-                    Scaffold(
-                        topBar = {
-                            if (current == Destination.Network) {
-                                val scrolled = listStates[current.ordinal].canScrollBackward
-                                ShellTopBar(
-                                    destination = current,
-                                    isContentScrolled = scrolled,
-                                    backdrop = backdrop,
-                                    scrollBehavior = scrollBehaviors[current.ordinal],
-                                    progressiveBlur = false,
-                                    sortAnchor = sortAnchor,
-                                    onSort = null,
-                                    onOpenSearch = null,
-                                    network = ShellNetworkActions(
-                                        addAnchor = networkState.addAnchor,
-                                        onAdd = {
-                                            networkState.selection.cancel()
-                                            if (networkState.tab == 1) networkState.openSubscriptionAdd()
-                                            else networkState.showAddMenu = true
-                                        },
-                                        moreAnchor = networkState.moreAnchor,
-                                        onMore = { networkState.showMoreMenu = true },
-                                    ),
-                                    bottomContent = {
-                                        NetworkTabs(
-                                            networkState.tab, networkState.subTab, backdrop,
-                                            if (scrolled) 1f else 0f,
-                                            selectTab = {
-                                                if (it == 1 && !pro.unlocked) {
-                                                    proLocked()
-                                                } else {
-                                                    networkState.selection.cancel()
-                                                    networkState.tab = it
-                                                    if (it == 1) networkState.subTab = 0
-                                                }
-                                            },
-                                            selectSubTab = {
-                                                networkState.selection.cancel()
-                                                networkState.subTab = it
-                                            },
-                                        )
-                                    },
-                                )
-                            } else {
-                                TopAppBar(
-                                    title = stringResource(current.label),
-                                    scrollBehavior = scrollBehaviors[current.ordinal],
-                                    // While audio plays the bottom button is the cover, so search moves up here.
-                                    actions = {
-                                        if (searchable && nowPlaying != null) {
-                                            IconButton(onClick = { search.open(current, null) }) {
-                                                Icon(
-                                                    imageVector = MiuixIcons.Symbol.Search.toImageVector(),
-                                                    contentDescription = stringResource(Res.string.search_label),
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                        },
-                        bottomBar = {
-                            ShellBottomBar(
-                                backdrop = backdrop,
-                                destinations = Destination.entries,
-                                selected = current,
-                                onSelect = tabs::select,
-                                nowPlaying = nowPlaying,
-                                searchAvailable = searchable,
-                                showTrailing = searchable || nowPlaying != null,
-                                onOpenPlayer = { showMusic = true },
-                                onOpenSearch = { search.open(current, null) },
-                                homeSwitchEnabled = false,
-                                onSwitchHome = {},
-                            ) {
+                    AdaptiveNavigation(Destination.entries, current, tabs::select, backdrop) {
+                        Scaffold(
+                            topBar = {
                                 if (current == Destination.Network) {
-                                    NetworkSelectionActions(
-                                        networkState.subscriptionController,
-                                        networkState.sources.map { it.id },
-                                        backdrop,
-                                        { ids ->
-                                            network.removeSources(ids)
-                                            ids.forEach(favorites::removeSource)
+                                    val scrolled = listStates[current.ordinal].canScrollBackward
+                                    ShellTopBar(
+                                        destination = current,
+                                        isContentScrolled = scrolled,
+                                        backdrop = backdrop,
+                                        scrollBehavior = scrollBehaviors[current.ordinal],
+                                        progressiveBlur = false,
+                                        sortAnchor = sortAnchor,
+                                        onSort = null,
+                                        onOpenSearch = null,
+                                        network = ShellNetworkActions(
+                                            addAnchor = networkState.addAnchor,
+                                            onAdd = {
+                                                networkState.selection.cancel()
+                                                if (networkState.tab == 1) networkState.openSubscriptionAdd()
+                                                else networkState.showAddMenu = true
+                                            },
+                                            moreAnchor = networkState.moreAnchor,
+                                            onMore = { networkState.showMoreMenu = true },
+                                        ),
+                                        bottomContent = {
+                                            NetworkTabs(
+                                                networkState.tab, networkState.subTab, backdrop,
+                                                if (scrolled) 1f else 0f,
+                                                selectTab = {
+                                                    if (it == 1 && !pro.unlocked) {
+                                                        proLocked()
+                                                    } else {
+                                                        networkState.selection.cancel()
+                                                        networkState.tab = it
+                                                        if (it == 1) networkState.subTab = 0
+                                                    }
+                                                },
+                                                selectSubTab = {
+                                                    networkState.selection.cancel()
+                                                    networkState.subTab = it
+                                                },
+                                            )
+                                        },
+                                    )
+                                } else {
+                                    TopAppBar(
+                                        title = if (LocalWideNav.current == WideNav.Capsule) "" else stringResource(current.label),
+                                        scrollBehavior = scrollBehaviors[current.ordinal],
+                                        // While audio plays the bottom button is the cover, so search moves up here.
+                                        actions = {
+                                            if (searchable && nowPlaying != null) {
+                                                IconButton(onClick = { search.open(current, null) }) {
+                                                    Icon(
+                                                        imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                                                        contentDescription = stringResource(Res.string.search_label),
+                                                    )
+                                                }
+                                            }
                                         },
                                     )
                                 }
-                            }
-                        },
-                    ) { padding ->
-                        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                            ShellPager(tabs) { destination ->
-                                val state = listStates[destination.ordinal]
-                                val scrollBehavior = scrollBehaviors[destination.ordinal]
-                                when (destination) {
-                                    Destination.Home -> HomePage(
-                                        state = state,
-                                        scrollBehavior = scrollBehavior,
-                                        contentPadding = padding,
-                                        layout = layout,
-                                        recent = history.entries,
-                                        library = library,
-                                        libraryLoading = loading,
-                                        hasMediaPermission = roots.isNotEmpty(),
-                                        onRequestPermission = pickFolder,
-                                        onOpenLibrary = openLibrary,
-                                        onPlayRecent = playRecent,
-                                        onRemoveRecent = { history.remove(it.uri) },
-                                        onPlayMedia = play,
-                                        favorites = favorites.items,
-                                        onOpenFavorite = showFavorite,
-                                        onOpenAllFavorites = { openPage(Page.Favorites, 0) },
-                                        onOpenPlayHistory = { openPage(Page.History, 0) },
-                                        // Long press removes the favorite.
-                                        onManageFavorite = { favorites.remove(it.key) },
-                                    )
+                            },
+                            bottomBar = {
+                                ShellBottomBar(
+                                    backdrop = backdrop,
+                                    destinations = Destination.entries,
+                                    selected = current,
+                                    onSelect = tabs::select,
+                                    nowPlaying = nowPlaying,
+                                    searchAvailable = searchable,
+                                    showTrailing = searchable || nowPlaying != null,
+                                    onOpenPlayer = { showMusic = true },
+                                    onOpenSearch = { search.open(current, null) },
+                                    homeSwitchEnabled = false,
+                                    onSwitchHome = {},
+                                ) {
+                                    if (current == Destination.Network) {
+                                        NetworkSelectionActions(
+                                            networkState.subscriptionController,
+                                            networkState.sources.map { it.id },
+                                            backdrop,
+                                            { ids ->
+                                                network.removeSources(ids)
+                                                ids.forEach(favorites::removeSource)
+                                            },
+                                        )
+                                    }
+                                }
+                            },
+                        ) { padding ->
+                            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                                ShellPager(tabs) { destination ->
+                                    val state = listStates[destination.ordinal]
+                                    val scrollBehavior = scrollBehaviors[destination.ordinal]
+                                    when (destination) {
+                                        Destination.Home -> HomePage(
+                                            state = state,
+                                            scrollBehavior = scrollBehavior,
+                                            contentPadding = padding,
+                                            layout = layout,
+                                            recent = history.entries,
+                                            library = library,
+                                            libraryLoading = loading,
+                                            hasMediaPermission = roots.isNotEmpty(),
+                                            onRequestPermission = pickFolder,
+                                            onOpenLibrary = openLibrary,
+                                            onPlayRecent = playRecent,
+                                            onRemoveRecent = { history.remove(it.uri) },
+                                            onPlayMedia = play,
+                                            favorites = favorites.items,
+                                            onOpenFavorite = showFavorite,
+                                            onOpenAllFavorites = { openPage(Page.Favorites, 0) },
+                                            onOpenPlayHistory = { openPage(Page.History, 0) },
+                                            // Long press removes the favorite.
+                                            onManageFavorite = { favorites.remove(it.key) },
+                                        )
 
-                                    Destination.Browse -> BrowsePage(
-                                        state = state,
-                                        scrollBehavior = scrollBehavior,
-                                        contentPadding = padding,
-                                        library = library,
-                                        libraryLoading = loading,
-                                        hasMediaPermission = roots.isNotEmpty(),
-                                        onRequestPermission = pickFolder,
-                                        // The page's refresh is also the way to manage the folders.
-                                        onRefreshLibrary = { openPage(Page.Folders, 0) },
-                                        onOpenLibrary = openLibrary,
-                                        onOpenImages = { openPage(Page.Images, 0) },
-                                        onOpenFile = { chooseFile()?.let { playAddress(it.toURI().toString()) } },
-                                        onPlayStream = playAddress,
-                                    )
+                                        Destination.Browse -> BrowsePage(
+                                            state = state,
+                                            scrollBehavior = scrollBehavior,
+                                            contentPadding = padding,
+                                            library = library,
+                                            libraryLoading = loading,
+                                            hasMediaPermission = roots.isNotEmpty(),
+                                            onRequestPermission = pickFolder,
+                                            // The page's refresh is also the way to manage the folders.
+                                            onRefreshLibrary = { openPage(Page.Folders, 0) },
+                                            onOpenLibrary = openLibrary,
+                                            onOpenImages = { openPage(Page.Images, 0) },
+                                            onOpenFile = { chooseFile()?.let { playAddress(it.toURI().toString()) } },
+                                            onPlayStream = playAddress,
+                                        )
 
-                                    Destination.Network -> Box(Modifier.fillMaxSize()) {
-                                        DesktopNetworkPage(
-                                            network = networkState,
-                                            listState = state,
+                                        Destination.Network -> Box(Modifier.fillMaxSize()) {
+                                            DesktopNetworkPage(
+                                                network = networkState,
+                                                listState = state,
+                                                scrollBehavior = scrollBehavior,
+                                                contentPadding = padding,
+                                                backdrop = backdrop,
+                                                layout = layout,
+                                                favorites = favorites,
+                                                open = { routes.add(it) },
+                                            )
+                                        }
+
+                                        Destination.Settings -> DesktopSettingsPage(
+                                            state = state,
                                             scrollBehavior = scrollBehavior,
                                             contentPadding = padding,
                                             backdrop = backdrop,
                                             layout = layout,
-                                            favorites = favorites,
-                                            open = { routes.add(it) },
+                                            onLayoutChange = {
+                                                layout = it
+                                                LayoutSettings.write(DesktopStore, it)
+                                            },
+                                            themeMode = themeMode,
+                                            onThemeModeChange = {
+                                                themeMode = it
+                                                DesktopStore.edit().putInt(KEY_THEME, it).apply()
+                                            },
+                                            language = language,
+                                            onLanguageChange = {
+                                                applyLocale(it)
+                                                language = it
+                                                DesktopStore.edit().putString(KEY_LANGUAGE, it.tag).apply()
+                                            },
+                                            versionName = info.versionName,
+                                            player = player,
+                                            proUnlocked = pro.unlocked,
+                                            onOpenPro = { page = Page.Pro },
+                                            onProLocked = proLocked,
+                                            filterShortAudio = filterShortAudio,
+                                            onFilterShortAudioChange = {
+                                                filterShortAudio = it
+                                                DesktopStore.edit().putBoolean(KEY_FILTER_SHORT, it).apply()
+                                            },
+                                            onOpenGlassAppearance = { page = Page.Glass },
+                                            onOpenAbout = { page = Page.About },
+                                            onOpenBackup = { page = Page.Backup },
+                                            onOpenFolders = { openPage(Page.Folders, 0) },
+                                            onOpenMpvConfig = { page = Page.Mpv },
+                                            onOpenDebug = { page = Page.Debug },
                                         )
                                     }
-
-                                    Destination.Settings -> DesktopSettingsPage(
-                                        state = state,
-                                        scrollBehavior = scrollBehavior,
-                                        contentPadding = padding,
-                                        backdrop = backdrop,
-                                        layout = layout,
-                                        onLayoutChange = {
-                                            layout = it
-                                            LayoutSettings.write(DesktopStore, it)
-                                        },
-                                        themeMode = themeMode,
-                                        onThemeModeChange = {
-                                            themeMode = it
-                                            DesktopStore.edit().putInt(KEY_THEME, it).apply()
-                                        },
-                                        language = language,
-                                        onLanguageChange = {
-                                            applyLocale(it)
-                                            language = it
-                                            DesktopStore.edit().putString(KEY_LANGUAGE, it.tag).apply()
-                                        },
-                                        versionName = info.versionName,
-                                        player = player,
-                                        proUnlocked = pro.unlocked,
-                                        onOpenPro = { page = Page.Pro },
-                                        onProLocked = proLocked,
-                                        filterShortAudio = filterShortAudio,
-                                        onFilterShortAudioChange = {
-                                            filterShortAudio = it
-                                            DesktopStore.edit().putBoolean(KEY_FILTER_SHORT, it).apply()
-                                        },
-                                        onOpenGlassAppearance = { page = Page.Glass },
-                                        onOpenAbout = { page = Page.About },
-                                        onOpenBackup = { page = Page.Backup },
-                                        onOpenFolders = { openPage(Page.Folders, 0) },
-                                        onOpenMpvConfig = { page = Page.Mpv },
-                                        onOpenDebug = { page = Page.Debug },
-                                    )
                                 }
                             }
                         }
@@ -1115,7 +1131,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
         }
         if (page == Page.Discover || page == Page.Debug || page == Page.PlaylistDetail || page == Page.Favorites || page == Page.Playlists) Box(Modifier.fillMaxSize()) { DesktopMessage(network) }
         if (showMusic && player.status != PlayStatus.Idle && player.currentTrack?.isVideo == false) {
-            DesktopMusicScreen(player, favorites, layout.musicEffects, onMessage = { network.message = it }) {
+            DesktopMusicScreen(player, favorites, layout.musicEffects, songMeta, onMessage = { network.message = it }) {
                 showMusic = false
             }
             Box(Modifier.fillMaxSize()) { DesktopMessage(network) }

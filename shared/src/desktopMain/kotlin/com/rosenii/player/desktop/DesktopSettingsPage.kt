@@ -53,7 +53,7 @@ private val DesktopSettingsCapabilities = SettingsCapabilities(
     defaultChannel = true,
     filterShortAudio = true,
     musicEffects = true,
-    autoFetchSongMeta = false,
+    autoFetchSongMeta = true,
     musicSearchQueueMode = false,
     netMusicQuality = false,
     netMusicCache = true,
@@ -73,6 +73,7 @@ private fun readChoices() = SettingsChoices(
     defaultAspect = DesktopStore.getInt(PREF_ASPECT_MODE, 0).coerceIn(0, 2),
     defaultChannel = DesktopStore.getInt(KEY_CHANNEL_MODE, 0).coerceIn(0, 2),
     netMusicCacheMb = netMusicCacheMb(),
+    autoFetchSongMeta = DesktopStore.getBoolean(SettingsKeys.AUTO_FETCH_SONG_META, true),
 )
 
 /** The shared settings page, wired to the Windows store, player and cache. */
@@ -126,6 +127,9 @@ internal fun DesktopSettingsPage(
             player.setChannelMode(next.defaultChannel)
         }
         if (next.netMusicCacheMb != old.netMusicCacheMb) editor.putInt(SettingsKeys.NET_MUSIC_CACHE_MB, next.netMusicCacheMb)
+        if (next.autoFetchSongMeta != old.autoFetchSongMeta) {
+            editor.putBoolean(SettingsKeys.AUTO_FETCH_SONG_META, next.autoFetchSongMeta)
+        }
         editor.apply()
         // A smaller limit (or "off") frees the space at once.
         if (next.netMusicCacheMb < old.netMusicCacheMb) {

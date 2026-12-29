@@ -1,6 +1,8 @@
 package com.rosenii.player.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -98,29 +100,38 @@ fun ShellBottomBar(
         })
         else -> null
     }
+    val wide = LocalWideNav.current != null
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = navigationGutter()),
+        // The navigation bar brings its own system-bar inset; without it this column has to.
+        modifier = Modifier.fillMaxWidth()
+            .then(if (wide) Modifier.navigationBarsPadding().padding(bottom = 12.dp) else Modifier)
+            .padding(horizontal = if (wide) 24.dp else navigationGutter()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         above()
-        GlassNavigationBar(
-            items = items,
-            selectedIndex = destinations.indexOf(selected).coerceAtLeast(0),
-            onSelect = { onSelect(destinations[it]) },
-            backdrop = backdrop,
-            modifier = Modifier.fillMaxWidth().navFirstItemLongPress(
-                enabled = homeSwitchEnabled && destinations.firstOrNull() == Destination.Home,
-                itemCount = items.size,
-                hasTrailingAction = trailing != null,
-                onLongPress = onSwitchHome,
-            ),
-            style = style,
-            trailingAction = trailing,
-            stroke = AppGlass.navStroke(),
-            shadow = AppGlass.shadow(GlassShadows.Float),
-            material = AppGlass.navMaterial(),
-            shape = AppGlass.shapePercent(50),
-        )
+        if (LocalWideNav.current == null) {
+            GlassNavigationBar(
+                items = items,
+                selectedIndex = destinations.indexOf(selected).coerceAtLeast(0),
+                onSelect = { onSelect(destinations[it]) },
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth().navFirstItemLongPress(
+                    enabled = homeSwitchEnabled && destinations.firstOrNull() == Destination.Home,
+                    itemCount = items.size,
+                    hasTrailingAction = trailing != null,
+                    onLongPress = onSwitchHome,
+                ),
+                style = style,
+                trailingAction = trailing,
+                stroke = AppGlass.navStroke(),
+                shadow = AppGlass.shadow(GlassShadows.Float),
+                material = AppGlass.navMaterial(),
+                shape = AppGlass.shapePercent(50),
+            )
+        } else if (trailing != null) {
+            // Navigation is at the top or the side; only the round button stays down here.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { trailing() }
+        }
     }
 }

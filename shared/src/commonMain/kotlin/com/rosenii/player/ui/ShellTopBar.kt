@@ -56,7 +56,8 @@ fun ShellTopBar(
 ) {
     val onNetwork = destination == Destination.Network
     GlassTopAppBar(
-        title = stringResource(destination.label),
+        // The capsule of a wide window sits where the title would be.
+        title = if (LocalWideNav.current == WideNav.Capsule) "" else stringResource(destination.label),
         isContentScrolled = isContentScrolled,
         contentModifier = contentModifier,
         backdrop = backdrop,

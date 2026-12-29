@@ -131,6 +131,7 @@ import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.KeepPagesBelowTransition
 import com.rosenii.player.ui.rememberAppRouteStack
 import com.rosenii.player.ui.rememberShellSearchState
+import com.rosenii.player.ui.AdaptiveNavigation
 import com.rosenii.player.ui.ShellHost
 import com.rosenii.player.ui.SharedAppRouteHost
 import com.rosenii.player.ui.ThemeMode
@@ -1449,223 +1450,225 @@ private fun IosMainShell(
     val homeLayout = state.layout.copy(fileLayout = state.layout.layoutFor(ViewPage.Home))
 
     ShellHost(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = searchBarAlpha.value }
-                .then(if (search.expanded) Modifier.clearAndSetSemantics { } else Modifier),
-            topBar = {
-                if (!homeTabIsPage) ShellTopBar(
-                    destination = destination,
-                    isContentScrolled = contentUnderTopBar.value,
-                    contentModifier = Modifier.glassSearchBarTransition(search.expanded, blurEnabled) { 1f },
-                    backdrop = backdrop,
-                    scrollBehavior = scrollBehavior,
-                    progressiveBlur = blurEnabled,
-                    sortAnchor = sortAnchor,
-                    onSort = if (sortPage != null) ({ showSort = true }) else null,
-                    onOpenSearch = if (coverMode) openSearch else null,
-                    network = ShellNetworkActions(
-                        addAnchor = networkState.addAnchor,
-                        onAdd = {
-                            networkState.selection.cancel()
-                            if (networkState.tab == 1) networkState.openSubscriptionAdd() else networkState.showAddMenu = true
-                        },
-                        moreAnchor = networkState.moreAnchor,
-                        onMore = { networkState.showMoreMenu = true },
-                    ),
-                    onNetworkHelp = { showAiSearchHelp = true },
-                    bottomContent = {
-                        if (destination == Destination.Network) {
-                            com.rosenii.player.ui.pages.NetworkTabs(
-                                networkState.tab, networkState.subTab, backdrop,
-                                if (contentUnderTopBar.value) 1f else 0f,
-                                selectTab = {
-                                    networkState.selection.cancel()
-                                    networkState.tab = it
-                                    if (it == 1) networkState.subTab = 0
-                                },
-                                selectSubTab = {
-                                    networkState.selection.cancel()
-                                    networkState.subTab = it
-                                },
-                            )
-                        }
-                    },
-                )
-            },
-            bottomBar = {
-                ShellBottomBar(
-                    backdrop = backdrop,
-                    destinations = visible,
-                    selected = destination,
-                    onSelect = tabs::select,
-                    nowPlaying = nowPlaying,
-                    searchAvailable = searchAvailable,
-                    showTrailing = musicBar.coverInNavBar,
-                    onOpenPlayer = onOpenPlayer,
-                    onOpenSearch = openSearch,
-                    homeSwitchEnabled = proUnlocked && homePages.pages.isNotEmpty(),
-                    onSwitchHome = { showHomeSwitcher = true },
-                    // The player expands out of the round cover and shrinks back into it, as on Android.
-                    coverModifier = {
-                        Modifier.navTransitionSource(
-                            route = Route.Player,
-                            cornerRadius = GlassNavigationBarDefaults.Height * 0.5f,
-                            containerColor = MiuixTheme.colorScheme.surfaceContainer,
-                            shape = CircleShape,
-                            sourceKey = "now-playing-cover",
-                        )
-                    },
-                ) {
-                    if (destination == Destination.Network) {
-                        com.rosenii.player.ui.pages.NetworkSelectionActions(
-                            networkState.subscriptionController,
-                            networkState.sources.map { it.id },
-                            backdrop,
-                            { ids ->
-                                state.network.removeAll(ids)
-                                state.collections.removeSources(ids)
+        AdaptiveNavigation(visible, destination, tabs::select, backdrop) {
+            Scaffold(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = searchBarAlpha.value }
+                    .then(if (search.expanded) Modifier.clearAndSetSemantics { } else Modifier),
+                topBar = {
+                    if (!homeTabIsPage) ShellTopBar(
+                        destination = destination,
+                        isContentScrolled = contentUnderTopBar.value,
+                        contentModifier = Modifier.glassSearchBarTransition(search.expanded, blurEnabled) { 1f },
+                        backdrop = backdrop,
+                        scrollBehavior = scrollBehavior,
+                        progressiveBlur = blurEnabled,
+                        sortAnchor = sortAnchor,
+                        onSort = if (sortPage != null) ({ showSort = true }) else null,
+                        onOpenSearch = if (coverMode) openSearch else null,
+                        network = ShellNetworkActions(
+                            addAnchor = networkState.addAnchor,
+                            onAdd = {
+                                networkState.selection.cancel()
+                                if (networkState.tab == 1) networkState.openSubscriptionAdd() else networkState.showAddMenu = true
                             },
-                        )
-                    }
-                    if (musicHomeBar && homeKind != null) {
-                        Box(modifier = musicBar.barModifier) {
-                            IosPlayerFloatingBar(
-                                state = state,
-                                backdrop = backdrop,
-                                onSearch = openSearch,
-                                onPlaylists = onOpenPlaylists,
-                                onOpenPlayer = onOpenPlayer,
-                                stacked = true,
+                            moreAnchor = networkState.moreAnchor,
+                            onMore = { networkState.showMoreMenu = true },
+                        ),
+                        onNetworkHelp = { showAiSearchHelp = true },
+                        bottomContent = {
+                            if (destination == Destination.Network) {
+                                com.rosenii.player.ui.pages.NetworkTabs(
+                                    networkState.tab, networkState.subTab, backdrop,
+                                    if (contentUnderTopBar.value) 1f else 0f,
+                                    selectTab = {
+                                        networkState.selection.cancel()
+                                        networkState.tab = it
+                                        if (it == 1) networkState.subTab = 0
+                                    },
+                                    selectSubTab = {
+                                        networkState.selection.cancel()
+                                        networkState.subTab = it
+                                    },
+                                )
+                            }
+                        },
+                    )
+                },
+                bottomBar = {
+                    ShellBottomBar(
+                        backdrop = backdrop,
+                        destinations = visible,
+                        selected = destination,
+                        onSelect = tabs::select,
+                        nowPlaying = nowPlaying,
+                        searchAvailable = searchAvailable,
+                        showTrailing = musicBar.coverInNavBar,
+                        onOpenPlayer = onOpenPlayer,
+                        onOpenSearch = openSearch,
+                        homeSwitchEnabled = proUnlocked && homePages.pages.isNotEmpty(),
+                        onSwitchHome = { showHomeSwitcher = true },
+                        // The player expands out of the round cover and shrinks back into it, as on Android.
+                        coverModifier = {
+                            Modifier.navTransitionSource(
+                                route = Route.Player,
+                                cornerRadius = GlassNavigationBarDefaults.Height * 0.5f,
+                                containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                shape = CircleShape,
+                                sourceKey = "now-playing-cover",
+                            )
+                        },
+                    ) {
+                        if (destination == Destination.Network) {
+                            com.rosenii.player.ui.pages.NetworkSelectionActions(
+                                networkState.subscriptionController,
+                                networkState.sources.map { it.id },
+                                backdrop,
+                                { ids ->
+                                    state.network.removeAll(ids)
+                                    state.collections.removeSources(ids)
+                                },
                             )
                         }
+                        if (musicHomeBar && homeKind != null) {
+                            Box(modifier = musicBar.barModifier) {
+                                IosPlayerFloatingBar(
+                                    state = state,
+                                    backdrop = backdrop,
+                                    onSearch = openSearch,
+                                    onPlaylists = onOpenPlaylists,
+                                    onOpenPlayer = onOpenPlayer,
+                                    stacked = true,
+                                )
+                            }
+                        }
                     }
-                }
-            },
-        ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize().then(musicBar.contentModifier).layerBackdrop(backdrop)) {
-                Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
-                    ShellPager(tabs) { page ->
-                        when (page) {
-                            Destination.Home -> if (homeKind != null) {
-                                if (homeKind == LibraryKind.Aggregate) {
-                                    aggregateHome(innerPadding.calculateBottomPadding())
-                                } else if (homeKind == LibraryKind.Emby) {
-                                    embyHome(innerPadding.calculateBottomPadding())
-                                } else if (homeKind == LibraryKind.Images) {
-                                    IosImagesScreen(
-                                        state = state,
-                                        embedded = true,
-                                        bottomPadding = innerPadding.calculateBottomPadding(),
-                                        onBack = {},
-                                        onOpenImage = onOpenImage,
-                                    )
-                                } else {
-                                    CompositionLocalProvider(LocalMusicHomeBar provides musicHomeBar) {
-                                        IosLibraryContent(
+                },
+            ) { innerPadding ->
+                Box(modifier = Modifier.fillMaxSize().then(musicBar.contentModifier).layerBackdrop(backdrop)) {
+                    Box(modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+                        ShellPager(tabs) { page ->
+                            when (page) {
+                                Destination.Home -> if (homeKind != null) {
+                                    if (homeKind == LibraryKind.Aggregate) {
+                                        aggregateHome(innerPadding.calculateBottomPadding())
+                                    } else if (homeKind == LibraryKind.Emby) {
+                                        embyHome(innerPadding.calculateBottomPadding())
+                                    } else if (homeKind == LibraryKind.Images) {
+                                        IosImagesScreen(
                                             state = state,
-                                            kind = homeKind,
-                                            folderPath = null,
                                             embedded = true,
                                             bottomPadding = innerPadding.calculateBottomPadding(),
-                                            showSearchButton = coverMode,
-                                            onOpenSearch = openSearch,
                                             onBack = {},
-                                            onOpenFolder = { folder -> onOpenLibraryFolder(homeKind, folder) },
-                                            onOpenPlayer = onOpenPlayer,
-                                            onOpenFavorites = onOpenFavorites,
-                                            onOpenHistory = onOpenHistory,
-                                            onOpenPlaylists = onOpenPlaylists,
-                                            onOpenDiscover = onOpenDiscover,
-                                            onToggleHome = {
-                                                onToggleHome(homeKind)
-                                            },
+                                            onOpenImage = onOpenImage,
                                         )
+                                    } else {
+                                        CompositionLocalProvider(LocalMusicHomeBar provides musicHomeBar) {
+                                            IosLibraryContent(
+                                                state = state,
+                                                kind = homeKind,
+                                                folderPath = null,
+                                                embedded = true,
+                                                bottomPadding = innerPadding.calculateBottomPadding(),
+                                                showSearchButton = coverMode,
+                                                onOpenSearch = openSearch,
+                                                onBack = {},
+                                                onOpenFolder = { folder -> onOpenLibraryFolder(homeKind, folder) },
+                                                onOpenPlayer = onOpenPlayer,
+                                                onOpenFavorites = onOpenFavorites,
+                                                onOpenHistory = onOpenHistory,
+                                                onOpenPlaylists = onOpenPlaylists,
+                                                onOpenDiscover = onOpenDiscover,
+                                                onToggleHome = {
+                                                    onToggleHome(homeKind)
+                                                },
+                                            )
+                                        }
                                     }
-                                }
-                            } else HomePage(
-                                state = listStates[page.ordinal],
-                                scrollBehavior = scrolls[page.ordinal],
-                                contentPadding = innerPadding,
-                                layout = homeLayout,
-                                recent = homeRecent,
-                                library = homeLibrary,
-                                libraryLoading = state.libraryLoading,
-                                hasMediaPermission = true,
-                                onRequestPermission = {},
-                                onOpenLibrary = onOpenLibrary,
-                                onPlayRecent = { recent ->
-                                    state.library.firstOrNull { it.uri == recent.uri }?.let { media ->
-                                        state.open(media, explicitStartMs = recent.positionMs)
+                                } else HomePage(
+                                    state = listStates[page.ordinal],
+                                    scrollBehavior = scrolls[page.ordinal],
+                                    contentPadding = innerPadding,
+                                    layout = homeLayout,
+                                    recent = homeRecent,
+                                    library = homeLibrary,
+                                    libraryLoading = state.libraryLoading,
+                                    hasMediaPermission = true,
+                                    onRequestPermission = {},
+                                    onOpenLibrary = onOpenLibrary,
+                                    onPlayRecent = { recent ->
+                                        state.library.firstOrNull { it.uri == recent.uri }?.let { media ->
+                                            state.open(media, explicitStartMs = recent.positionMs)
+                                            onOpenPlayer()
+                                        }
+                                    },
+                                    onRemoveRecent = { recent ->
+                                        state.library.firstOrNull { it.uri == recent.uri }?.let { media ->
+                                            state.history.removeLocal(media.fileName)
+                                        }
+                                    },
+                                    onPlayMedia = { entry ->
+                                        state.library.firstOrNull { it.uri == entry.uri }?.let { media ->
+                                            state.open(media)
+                                            onOpenPlayer()
+                                        }
+                                    },
+                                    favorites = homeFavorites,
+                                    onOpenFavorite = onOpenFavorite,
+                                    onManageFavorite = { managingFavorite = it },
+                                    onOpenAllFavorites = onOpenFavorites,
+                                    onOpenPlayHistory = onOpenHistory,
+                                    onPullDown = if (state.layout.homePullPrivate && proUnlocked) onOpenPrivate else null,
+                                )
+                                Destination.Browse -> BrowsePage(
+                                    state = listStates[page.ordinal],
+                                    scrollBehavior = scrolls[page.ordinal],
+                                    contentPadding = innerPadding,
+                                    library = state.toSharedLibrary(),
+                                    libraryLoading = state.libraryLoading,
+                                    hasMediaPermission = true,
+                                    onRequestPermission = {},
+                                    onRefreshLibrary = { state.reloadLibrary() },
+                                    onOpenLibrary = onOpenLibrary,
+                                    onOpenImages = onOpenImages,
+                                    onPullDown = if (state.layout.homePullPrivate && proUnlocked) onOpenPrivate else null,
+                                    onOpenFile = { showImport = true },
+                                    onPlayStream = { url ->
+                                        val name = url.substringBefore('?').substringAfterLast('/').ifBlank { "Stream" }
+                                        state.playStream(url, name, isVideo = LocalMediaTypes.isVideo(name) != false)
                                         onOpenPlayer()
-                                    }
-                                },
-                                onRemoveRecent = { recent ->
-                                    state.library.firstOrNull { it.uri == recent.uri }?.let { media ->
-                                        state.history.removeLocal(media.fileName)
-                                    }
-                                },
-                                onPlayMedia = { entry ->
-                                    state.library.firstOrNull { it.uri == entry.uri }?.let { media ->
-                                        state.open(media)
-                                        onOpenPlayer()
-                                    }
-                                },
-                                favorites = homeFavorites,
-                                onOpenFavorite = onOpenFavorite,
-                                onManageFavorite = { managingFavorite = it },
-                                onOpenAllFavorites = onOpenFavorites,
-                                onOpenPlayHistory = onOpenHistory,
-                                onPullDown = if (state.layout.homePullPrivate && proUnlocked) onOpenPrivate else null,
-                            )
-                            Destination.Browse -> BrowsePage(
-                                state = listStates[page.ordinal],
-                                scrollBehavior = scrolls[page.ordinal],
-                                contentPadding = innerPadding,
-                                library = state.toSharedLibrary(),
-                                libraryLoading = state.libraryLoading,
-                                hasMediaPermission = true,
-                                onRequestPermission = {},
-                                onRefreshLibrary = { state.reloadLibrary() },
-                                onOpenLibrary = onOpenLibrary,
-                                onOpenImages = onOpenImages,
-                                onPullDown = if (state.layout.homePullPrivate && proUnlocked) onOpenPrivate else null,
-                                onOpenFile = { showImport = true },
-                                onPlayStream = { url ->
-                                    val name = url.substringBefore('?').substringAfterLast('/').ifBlank { "Stream" }
-                                    state.playStream(url, name, isVideo = LocalMediaTypes.isVideo(name) != false)
-                                    onOpenPlayer()
-                                },
-                            )
-                            Destination.Network -> IosNetworkPage(
-                                state = state,
-                                network = networkState,
-                                listState = listStates[page.ordinal],
-                                scrollBehavior = scrolls[page.ordinal],
-                                contentPadding = innerPadding,
-                                onManage = { managingSource = it },
-                                onOpenSource = onOpenRemote,
-                                onOpenVodSite = onOpenVodSite,
-                                onOpenLive = onOpenLive,
-                                onOpenPlayer = onOpenPlayer,
-                            )
-                            Destination.Settings -> IosSettingsPage(
-                                state = state,
-                                listState = listStates[page.ordinal],
-                                scrollBehavior = scrolls[page.ordinal],
-                                contentPadding = innerPadding,
-                                backdrop = backdrop,
-                                versionName = versionName,
-                                onOpenPro = onOpenPro,
-                                onOpenGestureSettings = onOpenGestureSettings,
-                                onOpenGlassAppearance = onOpenGlassAppearance,
-                                onOpenAbout = onOpenAbout,
-                                onOpenDebug = onOpenDebug,
-                                onOpenMpvConfig = onOpenMpvConfig,
-                                onOpenCacheDownloads = onOpenCacheDownloads,
-                                onClearLibrary = { state.deleteAllMedia() },
-                            )
+                                    },
+                                )
+                                Destination.Network -> IosNetworkPage(
+                                    state = state,
+                                    network = networkState,
+                                    listState = listStates[page.ordinal],
+                                    scrollBehavior = scrolls[page.ordinal],
+                                    contentPadding = innerPadding,
+                                    onManage = { managingSource = it },
+                                    onOpenSource = onOpenRemote,
+                                    onOpenVodSite = onOpenVodSite,
+                                    onOpenLive = onOpenLive,
+                                    onOpenPlayer = onOpenPlayer,
+                                )
+                                Destination.Settings -> IosSettingsPage(
+                                    state = state,
+                                    listState = listStates[page.ordinal],
+                                    scrollBehavior = scrolls[page.ordinal],
+                                    contentPadding = innerPadding,
+                                    backdrop = backdrop,
+                                    versionName = versionName,
+                                    onOpenPro = onOpenPro,
+                                    onOpenGestureSettings = onOpenGestureSettings,
+                                    onOpenGlassAppearance = onOpenGlassAppearance,
+                                    onOpenAbout = onOpenAbout,
+                                    onOpenDebug = onOpenDebug,
+                                    onOpenMpvConfig = onOpenMpvConfig,
+                                    onOpenCacheDownloads = onOpenCacheDownloads,
+                                    onClearLibrary = { state.deleteAllMedia() },
+                                )
+                            }
                         }
                     }
                 }

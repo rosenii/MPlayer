@@ -17,47 +17,69 @@ private val imageTypes = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp")
 
 private const val SHORT_AUDIO_LIMIT_MS = 60_000L
 
+/** Stops a directory junction that points back to a parent from being followed for ever. */
+private const val MAX_SCAN_DEPTH = 32
+
+/** Never holds the user's media; only skipped below a chosen folder. */
+private val systemFolders = setOf("\$recycle.bin", "system volume information")
+
 /** Every video, song and picture below [roots]. Folders that cannot be read are skipped. Call off the UI thread. */
-internal fun scanLibrary(roots: List<File>, filterShortAudio: Boolean = false): MediaLibrary {
+internal fun scanLibrary(
+    roots: List<File>,
+    filterShortAudio: Boolean = false,
+    checkCancelled: () -> Unit = {},
+): MediaLibrary {
     var id = 0L
     val local = System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home")
     val cache = TagCache(File(local, "MPlayer/tags.cache"))
+    val windows = System.getenv("SystemRoot")?.let(::File)
     val all = roots.asSequence()
         // A drive root counts as hidden on Windows, so a chosen folder is always entered.
-        .flatMap { root -> root.walkTopDown().onEnter { !it.isHidden || it == root } }
+        .flatMap { root ->
+            root.walkTopDown()
+                .maxDepth(MAX_SCAN_DEPTH)
+                .onEnter {
+                    checkCancelled()
+                    it == root || (!it.isHidden && it.name.lowercase() !in systemFolders && it != windows)
+                }
+        }
         .filter { it.isFile }
         // Chosen folders may lie inside one another.
         .distinctBy { it.absolutePath }
         .mapNotNull { file ->
-            val type = file.extension.lowercase()
-            val isVideo = type in videoTypes
-            val isImage = type in imageTypes
-            if (!isVideo && !isImage && type !in musicTypes) return@mapNotNull null
-            val folder = file.parentFile
-            val tags = if (isVideo || isImage) AudioTags() else cache.get(file)
-            // Unknown lengths are kept.
-            if (!isVideo && !isImage && filterShortAudio && tags.durationMs in 1..SHORT_AUDIO_LIMIT_MS) return@mapNotNull null
-            MediaEntry(
-                id = ++id,
-                uri = file.toURI().toString(),
-                fileName = file.name,
-                title = tags.title ?: file.nameWithoutExtension,
-                artist = tags.artist,
-                album = tags.album,
-                durationMs = tags.durationMs,
-                dateAddedMs = file.lastModified(),
-                sizeBytes = file.length(),
-                mimeType = null,
-                folderPath = folder.absolutePath,
-                folderName = folder.name.ifEmpty { folder.absolutePath },
-                isVideo = isVideo,
-            )
+            checkCancelled()
+            // One bad file must not lose the whole library.
+            runCatching {
+                val type = file.extension.lowercase()
+                val isVideo = type in videoTypes
+                val isImage = type in imageTypes
+                if (!isVideo && !isImage && type !in musicTypes) return@runCatching null
+                val folder = file.parentFile
+                val tags = if (isVideo || isImage) AudioTags() else cache.get(file)
+                // Unknown lengths are kept.
+                if (!isVideo && !isImage && filterShortAudio && tags.durationMs in 1..SHORT_AUDIO_LIMIT_MS) return@runCatching null
+                MediaEntry(
+                    id = ++id,
+                    uri = file.toURI().toString(),
+                    fileName = file.name,
+                    title = tags.title ?: file.nameWithoutExtension,
+                    artist = tags.artist,
+                    album = tags.album,
+                    durationMs = tags.durationMs,
+                    dateAddedMs = file.lastModified(),
+                    sizeBytes = file.length(),
+                    mimeType = null,
+                    folderPath = folder.absolutePath,
+                    folderName = folder.name.ifEmpty { folder.absolutePath },
+                    isVideo = isVideo,
+                )
+            }.getOrNull()
         }
         .toList()
         .sortedByDescending { it.dateAddedMs }
     cache.save()
     // Pictures are kept apart: [MediaLibrary.items] are the playable files.
-    val (images, items) = all.partition { File(URI(it.uri)).extension.lowercase() in imageTypes }
+    val (images, items) = all.partition { it.fileName.substringAfterLast('.').lowercase() in imageTypes }
     return MediaLibrary(
         items = items,
         videos = items.filter { it.isVideo },
