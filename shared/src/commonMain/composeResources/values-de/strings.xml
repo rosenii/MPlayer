@@ -892,4 +892,5 @@
     <string name="media_folders_add">Ordner hinzufügen</string>
     <string name="media_folders_hint">Das Entfernen nimmt den Ordner nur aus der Mediathek. Die Dateien bleiben erhalten.</string>
     <string name="media_folders_missing">Nicht verfügbar</string>
+    <string name="music_cast_this_pc">Dieser PC</string>
 </resources>

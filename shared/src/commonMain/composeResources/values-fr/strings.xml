@@ -897,4 +897,5 @@
     <string name="media_folders_add">Ajouter un dossier</string>
     <string name="media_folders_hint">Retirer un dossier l’enlève seulement de la médiathèque. Les fichiers sont conservés.</string>
     <string name="media_folders_missing">Indisponible</string>
+    <string name="music_cast_this_pc">Ce PC</string>
 </resources>

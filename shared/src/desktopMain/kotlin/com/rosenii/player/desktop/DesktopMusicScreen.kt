@@ -22,13 +22,14 @@ import com.rosenii.player.SettingsKeys
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.FavoritesStore
-import com.rosenii.player.network.CastDevice
-import com.rosenii.player.player.CastSong
-import com.rosenii.player.network.CastStatus
 import com.rosenii.player.network.SongMetaFetcher
 import com.rosenii.player.network.SongMetaKeys
-import com.rosenii.player.player.MusicCastSession
-import com.rosenii.player.player.MusicRenderer
+import com.rosenii.player.network.PlayHeaders
+import com.rosenii.player.network.downloadableAddress
+import com.rosenii.player.ui.SongDownload
+import com.rosenii.player.ui.SongDownloads
+import com.rosenii.player.ui.SongSaver
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.resources.*
 import com.rosenii.player.ui.AppGlass
@@ -72,16 +73,6 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 音乐流转 is not on Windows yet, so no device is ever picked. */
-private object NoRenderer : MusicRenderer {
-    override suspend fun send(target: CastDevice, song: CastSong) = false
-    override suspend fun pause(target: CastDevice) = false
-    override suspend fun resume(target: CastDevice) = false
-    override suspend fun seek(target: CastDevice, positionMs: Long) = false
-    override suspend fun stop(target: CastDevice) = Unit
-    override suspend fun status(target: CastDevice): CastStatus? = null
-}
-
 /** A finished cover lookup; [image] is null when the song has none. */
 private class LoadedCover(val image: ImageBitmap?)
 
@@ -92,12 +83,13 @@ internal fun DesktopMusicScreen(
     favorites: FavoritesStore,
     effects: MusicEffects,
     songMeta: SongMetaFetcher,
+    proUnlocked: Boolean,
+    saver: SongSaver,
     onMessage: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val track = playback.currentTrack ?: return
-    val cast = remember { MusicCastSession(NoRenderer) }
-    val page = rememberMusicPageState(playback, cast, { DesktopStore }, { null })
+    val page = rememberMusicPageState(playback, desktopMusicCast, { DesktopStore }, { desktopCastSong(playback) })
     val file = remember(track.url) { localFile(track.url) }
     // Fetched lyrics and covers are kept for files (and songs that carry a key of their own).
     val metaKey = track.metaKey ?: file?.let { SongMetaKeys.local(track.url) }
@@ -182,21 +174,46 @@ internal fun DesktopMusicScreen(
         if (fetchMeta.refetch) Res.string.music_refetch_meta else Res.string.music_fetch_meta,
     )
 
+    // A stream can be kept; a file is here already and a playlist (HLS) is not one file.
+    val downloadUrl = downloadableAddress(desktopCastSong(playback)?.address, localFile = file != null, viaLan = false)
+        ?.takeUnless { it.substringBefore('?').endsWith(".m3u8", ignoreCase = true) || track.live != null }
+    val downloadStarted = stringResource(Res.string.music_download_started)
+    val downloadDone = stringResource(Res.string.music_download_done)
+    val downloadFailed = stringResource(Res.string.music_download_failed)
+
     // The same record Home's favorites use, so a starred song shows up there.
     val buttons = songButtons(
         favorite = track.favoriteItem
             ?: file?.let { FavoriteItem(kind = FavoriteKind.LocalMedia, name = track.title, target = track.url) },
         isFavorite = { favorites.isFavorite(it.key) },
         setFavorite = favorites::setFavorite,
-        downloadKey = null,
-        onDownload = {},
+        downloadKey = downloadUrl?.let { track.id },
+        onDownload = {
+            if (downloadUrl != null) {
+                val headers = downloadUrl.toHttpUrlOrNull()
+                    ?.let { PlayHeaders.headersFor(it.host) }
+                    .orEmpty()
+                    .map { (name, value) -> "$name: $value" }
+                SongDownloads.start(
+                    scope = desktopDownloadScope,
+                    key = track.id,
+                    song = SongDownload(downloadUrl, track.title, track.artist, headers + track.headers),
+                    saver = saver,
+                    onStarted = { onMessage(downloadStarted) },
+                    onFinished = { saved -> onMessage(if (saved) downloadDone else downloadFailed) },
+                )
+            }
+        },
     )
+
+    val castItem = desktopMusicCastItem(playback, showMore, proUnlocked, { showMore = false }, onMessage)
 
     // Swallows clicks that would otherwise reach the page underneath.
     ShellHost(modifier = Modifier.fillMaxSize().pointerInput(Unit) {}) {
         MusicPlayerScreen(
             title = track.title,
             info = info,
+            castDeviceName = desktopMusicCast.device?.name,
             lyrics = lyrics,
             effects = effects,
             isPlaying = page.isPlaying,
@@ -226,6 +243,8 @@ internal fun DesktopMusicScreen(
             onQueueItemClick = { page.playAt(it) },
             onQueueMove = { from, to -> page.move(from, to) },
             onQueueRemove = { page.remove(it) },
+            downloadStatus = buttons.downloadStatus,
+            onDownload = buttons.onDownload,
             isFavorite = buttons.isFavorite,
             onToggleFavorite = buttons.onToggleFavorite,
             playMode = page.playMode,
@@ -309,13 +328,14 @@ internal fun DesktopMusicScreen(
                 formatDate = { commentDate.format(Instant.ofEpochMilli(it)) },
             )
         }
-        // The "more" menu: cover & lyrics for songs that can keep them, and the sleep timer.
+        // The "more" menu: casting, cover & lyrics for songs that can keep them, and the sleep timer.
         GlassIconDropdownMenu(
             show = showMore,
             onDismissRequest = { showMore = false },
             anchor = moreAnchor,
             anchorContent = { Text("⋯", color = MiuixTheme.colorScheme.onSurface) },
             entries = listOfNotNull(
+                DropdownEntry(listOf(castItem)),
                 metaKey?.let {
                     DropdownEntry(
                         listOf(

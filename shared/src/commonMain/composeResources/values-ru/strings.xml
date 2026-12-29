@@ -904,4 +904,5 @@
     <string name="media_folders_add">Добавить папку</string>
     <string name="media_folders_hint">Папка удаляется только из медиатеки. Файлы остаются на диске.</string>
     <string name="media_folders_missing">Недоступно</string>
+    <string name="music_cast_this_pc">Этот компьютер</string>
 </resources>

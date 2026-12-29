@@ -218,6 +218,12 @@ internal class DesktopPlayer(
 ) {
     /** A fixed display ratio such as 16:9; null goes back to the video's own. */
     fun setAspectRatio(ratio: Float?) = backend.setProperty("video-aspect-override", ratio?.toString() ?: "no")
+
+    /** "Listen only": mpv stops decoding the picture, including that of the files that follow. */
+    fun setListenOnly(on: Boolean) {
+        backend.setProperty("vid", if (on) "no" else "auto")
+        controller.updateVideoTrackDisabled(on)
+    }
 }
 
 /** The shared player controller on the shared mpv core. Create on the UI thread. */

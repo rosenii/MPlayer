@@ -216,9 +216,10 @@ fun main(args: Array<String>) {
                         EventQueue.invokeLater {
                             windowState.isMinimized = false
                             // Windows only lets a background app flash; this gets the window on top.
+                            val onTop = window.isAlwaysOnTop
                             window.isAlwaysOnTop = true
                             window.toFront()
-                            window.isAlwaysOnTop = false
+                            window.isAlwaysOnTop = onTop
                             window.requestFocus()
                         }
                     }
@@ -292,6 +293,19 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
     }
     val pickFolder: () -> Unit = {
         chooseFolder()?.let { saveFolders((roots + it).distinct()) }
+    }
+    // Downloaded songs go to Music\MPlayer, which joins the library folders the first time.
+    val latestRoots by rememberUpdatedState(roots)
+    val songSaver = remember {
+        DesktopSongSaver(
+            folder = {
+                File(System.getProperty("user.home"), "Music/MPlayer").also { target ->
+                    target.mkdirs()
+                    if (latestRoots.none { target.startsWith(it) }) saveFolders(latestRoots + target)
+                }
+            },
+            onSaved = { revision++ },
+        )
     }
     val favorites = remember { FavoritesStore(DesktopStore) }
     val history = remember { AppHistoryState(main = PlaybackHistory(DesktopStore)) }
@@ -504,6 +518,48 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
     var viewer by remember { mutableStateOf<ImageViewerRequest?>(null) }
     val search = rememberShellSearchState()
     val searchList = rememberLazyListState()
+
+    // No sleep while something plays here or is served to a cast device; the screen stays on for video.
+    var serving by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            serving = castServing()
+            delay(30_000)
+        }
+    }
+    val playingHere = player.status == PlayStatus.Playing || player.status == PlayStatus.Loading
+    val awake = when {
+        desktopMusicCast.playing -> Awake.System
+        !playingHere -> if (serving) Awake.System else Awake.No
+        player.currentTrack?.isVideo == true && !player.videoTrackDisabled -> Awake.Display
+        else -> Awake.System
+    }
+    LaunchedEffect(awake) { keepAwake(awake) }
+
+    // Media keys are only taken while there is something for them to control.
+    val active = player.status != PlayStatus.Idle
+    DisposableEffect(active) {
+        val release = if (active) {
+            listenMediaKeys { key ->
+                EventQueue.invokeLater {
+                    val casting = desktopMusicCast.device != null
+                    when (key) {
+                        MediaKey.PlayPause -> if (casting) {
+                            scope.launch { desktopMusicCast.toggle(desktopCastSong(player)) }
+                        } else {
+                            player.toggle()
+                        }
+                        MediaKey.Next -> player.next()
+                        MediaKey.Previous -> player.previous()
+                        MediaKey.Stop -> player.stop()
+                    }
+                }
+            }
+        } else {
+            null
+        }
+        onDispose { release?.invoke() }
+    }
 
     // Emby sources are told what is playing and how far it got.
     val playing = player.currentTrack
@@ -1120,6 +1176,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                     info = info,
                     onBack = { page = Page.Shell },
                     onOpenThirdParty = { page = Page.Licenses },
+                    belowVersion = { DesktopUpdateCheck(info.versionName) },
                 )
 
                 Page.Licenses -> ThirdPartyLicensesScreen(
@@ -1131,11 +1188,12 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
         }
         if (page == Page.Discover || page == Page.Debug || page == Page.PlaylistDetail || page == Page.Favorites || page == Page.Playlists) Box(Modifier.fillMaxSize()) { DesktopMessage(network) }
         if (showMusic && player.status != PlayStatus.Idle && player.currentTrack?.isVideo == false) {
-            DesktopMusicScreen(player, favorites, layout.musicEffects, songMeta, onMessage = { network.message = it }) {
+            DesktopMusicScreen(player, favorites, layout.musicEffects, songMeta, pro.unlocked, songSaver, onMessage = { network.message = it }) {
                 showMusic = false
             }
             Box(Modifier.fillMaxSize()) { DesktopMessage(network) }
         }
+        DesktopCastEffects(player) { network.message = it }
         PlayerOverlay(window, windowState, desktop, themeMode, pro.unlocked, openFiles)
         }
         }

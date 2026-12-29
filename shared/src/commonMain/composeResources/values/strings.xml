@@ -1462,4 +1462,5 @@
     <string name="media_folders_add">Add folder</string>
     <string name="media_folders_hint">Removing a folder only takes it out of the library. Its files stay on disk.</string>
     <string name="media_folders_missing">Unavailable</string>
+    <string name="music_cast_this_pc">This PC</string>
 </resources>

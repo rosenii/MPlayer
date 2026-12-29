@@ -1453,4 +1453,5 @@
     <string name="media_folders_add">添加文件夹</string>
     <string name="media_folders_hint">移除只会从媒体库中去掉，磁盘上的文件不会删除。</string>
     <string name="media_folders_missing">当前不可用</string>
+    <string name="music_cast_this_pc">此电脑</string>
 </resources>

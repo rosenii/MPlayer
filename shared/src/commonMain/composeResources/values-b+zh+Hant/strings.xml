@@ -1281,4 +1281,5 @@
     <string name="media_folders_add">新增資料夾</string>
     <string name="media_folders_hint">移除只會從媒體庫中去掉，磁碟上的檔案不會刪除。</string>
     <string name="media_folders_missing">目前無法使用</string>
+    <string name="music_cast_this_pc">此電腦</string>
 </resources>

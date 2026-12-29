@@ -29,6 +29,15 @@ import androidx.compose.ui.window.WindowState
 import com.rosenii.player.DesktopStore
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.pro_locked_toast
+import com.rosenii.player.resources.cast_title
+import com.rosenii.player.resources.player_listening
+import com.rosenii.player.resources.player_pip
+import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import com.rosenii.player.ui.ControlButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ScreenCasting
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
@@ -80,6 +89,7 @@ internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desk
         val page = PlayerPageController()
         var restore = WindowPlacement.Floating
         fun toggleFullscreen() {
+            MiniWindow.exit()
             if (windowState.placement == WindowPlacement.Fullscreen) {
                 windowState.placement = restore
             } else {
@@ -87,7 +97,16 @@ internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desk
                 windowState.placement = WindowPlacement.Fullscreen
             }
         }
+        fun toggleMini() {
+            if (MiniWindow.active) {
+                MiniWindow.exit()
+            } else {
+                val fullscreen = windowState.placement == WindowPlacement.Fullscreen
+                MiniWindow.enter(window, windowState, if (fullscreen) restore else windowState.placement)
+            }
+        }
         fun close() {
+            MiniWindow.exit()
             if (windowState.placement == WindowPlacement.Fullscreen) windowState.placement = restore
             playback.stop()
         }
@@ -102,7 +121,11 @@ internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desk
                 Key.PageUp -> playback.playIndex(playback.currentIndex - 1)
                 Key.PageDown -> playback.playIndex(playback.currentIndex + 1)
                 Key.F -> toggleFullscreen()
-                Key.Escape -> if (windowState.placement == WindowPlacement.Fullscreen) toggleFullscreen() else close()
+                Key.Escape -> when {
+                    MiniWindow.active -> toggleMini()
+                    windowState.placement == WindowPlacement.Fullscreen -> toggleFullscreen()
+                    else -> close()
+                }
                 else -> return false
             }
             page.touch()
@@ -120,7 +143,9 @@ internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desk
         dialog.setContent(onKeyEvent = ::onKey) {
             MiuixTheme(controller = rememberThemeController(theme)) {
                 Box(Modifier.fillMaxSize().fileDrop { drop(it) }) {
-                    DesktopVideoPage(desktop, page, windowState, unlocked, ::toggleFullscreen, ::close)
+                    // The player's window has to stay above a main window that is itself on top.
+                    LaunchedEffect(MiniWindow.active) { dialog.isAlwaysOnTop = MiniWindow.active }
+                    DesktopVideoPage(desktop, page, unlocked, ::toggleFullscreen, ::toggleMini, ::close)
                 }
             }
         }
@@ -142,6 +167,9 @@ internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desk
         dialog.isVisible = true
         dialog.requestFocus()
         onDispose {
+            // Playback ended or moved on to a song.
+            MiniWindow.exit()
+            desktop.setListenOnly(false)
             window.removeComponentListener(listener)
             window.layeredPane.removeComponentListener(listener)
             desktop.canvas.isVisible = false
@@ -154,22 +182,28 @@ internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desk
 private fun DesktopVideoPage(
     desktop: DesktopPlayer,
     page: PlayerPageController,
-    windowState: WindowState,
     proUnlocked: Boolean,
     onFullscreen: () -> Unit,
+    onMini: () -> Unit,
     onBack: () -> Unit,
 ) {
     val playback = desktop.controller
     val track: PlayerItem = playback.currentTrack ?: return
     val gestureState = rememberVideoGestureState()
     // The main window's messages are hidden behind this dialog and the video.
-    var proNotice by remember { mutableStateOf(false) }
-    LaunchedEffect(proNotice) {
-        if (proNotice) {
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) {
+        if (notice != null) {
             delay(3_000)
-            proNotice = false
+            notice = null
         }
     }
+    val proLockedText = stringResource(Res.string.pro_locked_toast)
+    val castLabel = stringResource(Res.string.cast_title)
+    val miniLabel = stringResource(Res.string.player_pip)
+    val listeningText = stringResource(Res.string.player_listening)
+    val listenOnly = playback.videoTrackDisabled
+    var showCast by remember { mutableStateOf(false) }
     // A mouse has no screen brightness side, pinch or centre swipe.
     val gestureSettings = remember {
         GestureSettings.read(DesktopStore)
@@ -204,13 +238,23 @@ private fun DesktopVideoPage(
                 playlist = playlist,
                 onPlaylistSelect = { entry -> entry.key.toIntOrNull()?.let(playback::playIndex) },
                 videoSurface = { aspect ->
+                    if (listenOnly) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(listeningText, color = Color.White)
+                        }
+                    }
                     LaunchedEffect(aspect, track.id) {
                         desktop.core.setAspect(aspect.gravity)
                         desktop.setAspectRatio(aspect.ratio)
                     }
                 },
                 // Fully transparent pixels of a see-through window let clicks fall through on Windows.
-                background = Color.Black.copy(alpha = 0.01f),
+                // Listening only, the page covers the picture the video window last drew.
+                background = if (listenOnly) Color.Black else Color.Black.copy(alpha = 0.01f),
+                audioOnly = listenOnly,
+                onListenOnly = { want ->
+                    if (want && !proUnlocked) notice = proLockedText else desktop.setListenOnly(want)
+                },
                 solidButtons = true,
                 layerModifier = Modifier.pointerInput(Unit) {
                     awaitPointerEventScope {
@@ -221,7 +265,31 @@ private fun DesktopVideoPage(
                 },
                 defaultAspect = DesktopStore.getInt(PREF_ASPECT_MODE, 0),
                 proUnlocked = proUnlocked,
-                onProLocked = { proNotice = true },
+                onProLocked = { notice = proLockedText },
+                extraTopActions = {
+                    ControlButton(
+                        solid = true,
+                        icon = MiuixIcons.Symbol.SmallWindow,
+                        description = miniLabel,
+                        backdrop = null,
+                        tint = if (MiniWindow.active) MiuixTheme.colorScheme.primary else Color.White,
+                        onClick = {
+                            page.touch()
+                            onMini()
+                        },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    ControlButton(
+                        solid = true,
+                        icon = MiuixIcons.Symbol.ScreenCasting,
+                        description = castLabel,
+                        backdrop = null,
+                        onClick = {
+                            page.touch()
+                            showCast = true
+                        },
+                    )
+                },
                 info = PlayerInfo(title = track.title),
                 onSaveChannelMode = { DesktopStore.edit().putInt(KEY_CHANNEL_MODE, it).apply() },
                 onSaveSkipSwitch = { DesktopStore.edit().putBoolean(KEY_SKIP, it).apply() },
@@ -237,9 +305,10 @@ private fun DesktopVideoPage(
                     if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else null
                 } ?: (16f / 9f),
             )
-            if (proNotice) {
+            DesktopCastSheet(playback, track, showCast, { showCast = false }, { notice = it })
+            notice?.let { text ->
                 Card(Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp)) {
-                    Text(stringResource(Res.string.pro_locked_toast), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                    Text(text, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                 }
             }
         }

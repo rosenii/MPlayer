@@ -29,7 +29,7 @@ internal fun loadWindowState(store: KeyValueStore): WindowState {
 
 internal fun saveWindowState(store: KeyValueStore, state: WindowState) {
     // Fullscreen belongs to the video page, and a minimised window reports an off-screen position.
-    if (state.isMinimized || state.placement == WindowPlacement.Fullscreen) return
+    if (MiniWindow.active || state.isMinimized || state.placement == WindowPlacement.Fullscreen) return
     val editor = store.edit()
     editor.putBoolean("window_maximized", state.placement == WindowPlacement.Maximized)
     // The size and place kept are those of the normal window, so un-maximising goes back to them.

@@ -897,4 +897,5 @@
     <string name="media_folders_add">Añadir carpeta</string>
     <string name="media_folders_hint">Quitar una carpeta solo la saca de la biblioteca. Los archivos no se borran.</string>
     <string name="media_folders_missing">No disponible</string>
+    <string name="music_cast_this_pc">Este PC</string>
 </resources>
