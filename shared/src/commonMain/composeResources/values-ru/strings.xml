@@ -900,4 +900,8 @@
     <string name="backup_address">Адрес</string>
     <string name="backup_username">Имя пользователя</string>
     <string name="backup_password">Пароль</string>
+    <string name="media_folders_title">Папки с медиа</string>
+    <string name="media_folders_add">Добавить папку</string>
+    <string name="media_folders_hint">Папка удаляется только из медиатеки. Файлы остаются на диске.</string>
+    <string name="media_folders_missing">Недоступно</string>
 </resources>

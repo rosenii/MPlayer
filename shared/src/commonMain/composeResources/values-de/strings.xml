@@ -888,4 +888,8 @@
     <string name="backup_address">Adresse</string>
     <string name="backup_username">Benutzername</string>
     <string name="backup_password">Passwort</string>
+    <string name="media_folders_title">Medienordner</string>
+    <string name="media_folders_add">Ordner hinzufügen</string>
+    <string name="media_folders_hint">Das Entfernen nimmt den Ordner nur aus der Mediathek. Die Dateien bleiben erhalten.</string>
+    <string name="media_folders_missing">Nicht verfügbar</string>
 </resources>

@@ -882,4 +882,8 @@
     <string name="backup_address">アドレス</string>
     <string name="backup_username">ユーザー名</string>
     <string name="backup_password">パスワード</string>
+    <string name="media_folders_title">メディアフォルダー</string>
+    <string name="media_folders_add">フォルダーを追加</string>
+    <string name="media_folders_hint">削除してもライブラリから外れるだけで、ファイルは残ります。</string>
+    <string name="media_folders_missing">利用できません</string>
 </resources>

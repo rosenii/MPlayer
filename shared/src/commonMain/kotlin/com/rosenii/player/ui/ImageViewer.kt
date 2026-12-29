@@ -1,5 +1,15 @@
 package com.rosenii.player.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,11 +82,35 @@ fun ImageViewerScreen(request: ImageViewerRequest, onBack: () -> Unit) {
         pageCount = { images.size },
     )
     var barVisible by remember { mutableStateOf(true) }
+    // A mouse cannot swipe the pager, so keyboards get the arrow keys.
+    val keyFocus = remember { FocusRequester() }
+    val keyScope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
     // The glass controls blur the picture behind them, so the pager is what the backdrop records.
     val backdrop = rememberLayerBackdrop()
     val style = AppGlass.style(true)
     val capsule = AppGlass.shape(ViewerBarHeight / 2)
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .onPreviewKeyEvent {
+                val step = when (it.key) {
+                    Key.DirectionLeft -> -1
+                    Key.DirectionRight -> 1
+                    else -> 0
+                }
+                val target = pagerState.currentPage + step
+                if (it.type != KeyEventType.KeyDown || step == 0 || target !in images.indices) {
+                    false
+                } else {
+                    keyScope.launch { pagerState.animateScrollToPage(target) }
+                    true
+                }
+            }
+            .focusRequester(keyFocus)
+            .focusable(),
+    ) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize().layerBackdrop(backdrop),

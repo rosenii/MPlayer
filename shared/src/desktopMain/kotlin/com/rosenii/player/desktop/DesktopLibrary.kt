@@ -13,25 +13,34 @@ import javax.swing.JFileChooser
 private val videoTypes = setOf("mp4", "mkv", "avi", "mov", "webm", "flv", "ts", "m2ts", "wmv", "m4v", "mpg", "mpeg", "rmvb", "3gp")
 private val musicTypes = setOf("mp3", "flac", "m4a", "aac", "wav", "ogg", "opus", "wma", "ape", "alac", "aiff", "dsf", "dff")
 
-/** Every video and song below [root]. Folders that cannot be read are skipped. Call off the UI thread. */
-internal fun scanLibrary(root: File): MediaLibrary {
+private val imageTypes = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp")
+
+/** Every video, song and picture below [roots]. Folders that cannot be read are skipped. Call off the UI thread. */
+internal fun scanLibrary(roots: List<File>): MediaLibrary {
     var id = 0L
-    val items = root.walkTopDown()
-        .onEnter { !it.isHidden || it == root }
+    val local = System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home")
+    val cache = TagCache(File(local, "MPlayer/tags.cache"))
+    val all = roots.asSequence()
+        // A drive root counts as hidden on Windows, so a chosen folder is always entered.
+        .flatMap { root -> root.walkTopDown().onEnter { !it.isHidden || it == root } }
         .filter { it.isFile }
+        // Chosen folders may lie inside one another.
+        .distinctBy { it.absolutePath }
         .mapNotNull { file ->
             val type = file.extension.lowercase()
             val isVideo = type in videoTypes
-            if (!isVideo && type !in musicTypes) return@mapNotNull null
+            val isImage = type in imageTypes
+            if (!isVideo && !isImage && type !in musicTypes) return@mapNotNull null
             val folder = file.parentFile
+            val tags = if (isVideo || isImage) AudioTags() else cache.get(file)
             MediaEntry(
                 id = ++id,
                 uri = file.toURI().toString(),
                 fileName = file.name,
-                title = file.nameWithoutExtension,
-                artist = null,
-                album = null,
-                durationMs = 0L,
+                title = tags.title ?: file.nameWithoutExtension,
+                artist = tags.artist,
+                album = tags.album,
+                durationMs = tags.durationMs,
                 dateAddedMs = file.lastModified(),
                 sizeBytes = file.length(),
                 mimeType = null,
@@ -42,10 +51,14 @@ internal fun scanLibrary(root: File): MediaLibrary {
         }
         .toList()
         .sortedByDescending { it.dateAddedMs }
+    cache.save()
+    // Pictures are kept apart: [MediaLibrary.items] are the playable files.
+    val (images, items) = all.partition { File(URI(it.uri)).extension.lowercase() in imageTypes }
     return MediaLibrary(
         items = items,
         videos = items.filter { it.isVideo },
         music = items.filterNot { it.isVideo },
+        images = images,
         folders = items.groupBy { it.folderPath }.map { (path, files) -> MediaFolder(path, files.first().folderName, files) },
     )
 }

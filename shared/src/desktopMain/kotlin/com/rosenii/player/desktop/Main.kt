@@ -25,6 +25,20 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
 import com.rosenii.player.AppLog
 import com.rosenii.player.ui.pages.DebugScreen
+import com.rosenii.player.ui.pages.ImagesScreen
+import com.rosenii.player.ui.LocalMediaImageLoader
+import com.rosenii.player.ui.ImageViewerScreen
+import com.rosenii.player.ui.ImageViewerRequest
+import com.rosenii.player.ui.LocalPlayNext
+import com.rosenii.player.ui.LocalDiscoverBarHost
+import com.rosenii.player.ui.DiscoverBarTrack
+import com.rosenii.player.ui.DiscoverBarSearch
+import com.rosenii.player.ui.DiscoverBarHost
+import com.rosenii.player.ui.DiscoverFloatingBar
+import com.rosenii.player.ui.PlaylistAddSheet
+import com.rosenii.player.ui.pages.PlaylistDetailScreen
+import com.rosenii.player.ui.pages.PlaylistsScreen
+import com.rosenii.player.library.PlaylistStore
 import com.rosenii.player.ui.pages.FavoritesScreen
 import com.rosenii.player.ui.pages.HomeSearchResults
 import com.rosenii.player.ui.pages.ListenHistoryScreen
@@ -120,6 +134,10 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
+import java.time.format.FormatStyle
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -128,10 +146,11 @@ private const val KEY_LANGUAGE = "language"
 private const val KEY_THEME = "theme_mode"
 
 private const val KEY_FOLDER = "library_folder"
+private const val KEY_FOLDERS = "library_folders"
 internal const val KEY_CHANNEL_MODE = "audio_channel_mode"
 internal const val KEY_SKIP = "skip_intro_outro"
 
-private enum class Page { Shell, Library, Favorites, History, Glass, Mpv, Backup, Debug, About, Licenses }
+private enum class Page { Shell, Library, Favorites, History, Playlists, PlaylistDetail, Folders, Images, Glass, Mpv, Backup, Debug, About, Licenses }
 
 private val systemLocale: Locale = Locale.getDefault()
 
@@ -145,7 +164,10 @@ fun main() {
     // Before anything reads or writes the data the other instance owns.
     if (!instance.acquire()) return
     installLog()
-    Runtime.getRuntime().addShutdownHook(Thread { DesktopStore.flush() })
+    Runtime.getRuntime().addShutdownHook(Thread {
+        DesktopStore.flush()
+        DesktopPlaylistStorage.flush()
+    })
     // A staged restore is written before anything reads (and could write back) the old data.
     BackupManager.applyPending(DesktopBackupStorage())
     AppGlass.load(DesktopStore)
@@ -222,21 +244,25 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
         )
     }
 
-    var root by remember { mutableStateOf(DesktopStore.getString(KEY_FOLDER, null)?.let(::File)?.takeIf { it.isDirectory }) }
+    var roots by remember {
+        mutableStateOf(
+            decodeFolders(DesktopStore.getString(KEY_FOLDERS, null), DesktopStore.getString(KEY_FOLDER, null)),
+        )
+    }
     var revision by remember { mutableStateOf(0) }
     var library by remember { mutableStateOf(MediaLibrary()) }
     var loading by remember { mutableStateOf(false) }
-    LaunchedEffect(root, revision) {
-        val folder = root ?: return@LaunchedEffect
+    LaunchedEffect(roots, revision) {
         loading = true
-        library = withContext(Dispatchers.IO) { scanLibrary(folder) }
+        library = withContext(Dispatchers.IO) { scanLibrary(roots.filter { it.isDirectory }) }
         loading = false
     }
+    val saveFolders: (List<File>) -> Unit = {
+        roots = it
+        DesktopStore.edit().putString(KEY_FOLDERS, encodeFolders(it)).apply()
+    }
     val pickFolder: () -> Unit = {
-        chooseFolder()?.let {
-            root = it
-            DesktopStore.edit().putString(KEY_FOLDER, it.absolutePath).apply()
-        }
+        chooseFolder()?.let { saveFolders((roots + it).distinct()) }
     }
     val favorites = remember { FavoritesStore(DesktopStore) }
     val history = remember { AppHistoryState(main = PlaybackHistory(DesktopStore)) }
@@ -376,6 +402,9 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
             player.playQueue(listOf(PlayerItem(item.target, item.target, item.name, isVideo = false)))
         }
     }
+    val playlists = remember { PlaylistStore(DesktopPlaylistStorage) }
+    var playlistId by remember { mutableStateOf(0L) }
+    var viewer by remember { mutableStateOf<ImageViewerRequest?>(null) }
     val search = rememberShellSearchState()
     val searchList = rememberLazyListState()
 
@@ -409,7 +438,10 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
     }
 
     MiuixTheme(controller = rememberThemeController(themeMode)) {
-        CompositionLocalProvider(LocalMediaArtworkLoader provides DesktopArtworkLoader) {
+        CompositionLocalProvider(
+            LocalMediaArtworkLoader provides DesktopArtworkLoader,
+            LocalMediaImageLoader provides DesktopImageLoader,
+        ) {
         // Strings are resolved from the default locale, so a language change rebuilds the page.
         key(language) {
             val route = routes.lastOrNull()
@@ -545,7 +577,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                         recent = history.entries,
                                         library = library,
                                         libraryLoading = loading,
-                                        hasMediaPermission = root != null,
+                                        hasMediaPermission = roots.isNotEmpty(),
                                         onRequestPermission = pickFolder,
                                         onOpenLibrary = openLibrary,
                                         onPlayRecent = playRecent,
@@ -565,11 +597,12 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                         contentPadding = padding,
                                         library = library,
                                         libraryLoading = loading,
-                                        hasMediaPermission = root != null,
+                                        hasMediaPermission = roots.isNotEmpty(),
                                         onRequestPermission = pickFolder,
-                                        // The page's refresh is also the way to move to another folder.
-                                        onRefreshLibrary = pickFolder,
+                                        // The page's refresh is also the way to manage the folders.
+                                        onRefreshLibrary = { openPage(Page.Folders, 0) },
                                         onOpenLibrary = openLibrary,
+                                        onOpenImages = { openPage(Page.Images, 0) },
                                         onOpenFile = { chooseFile()?.let { playAddress(it.toURI().toString()) } },
                                         onPlayStream = playAddress,
                                     )
@@ -623,6 +656,10 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                                         onClick = { page = Page.Backup },
                                                     )
                                                     ArrowPreference(
+                                                        title = stringResource(Res.string.media_folders_title),
+                                                        onClick = { openPage(Page.Folders, 0) },
+                                                    )
+                                                    ArrowPreference(
                                                         title = stringResource(Res.string.mpv_title),
                                                         summary = stringResource(Res.string.mpv_entry_summary),
                                                         onClick = { page = Page.Mpv },
@@ -655,7 +692,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                             library = library,
                             recent = history.entries,
                             favorites = favorites.items,
-                            hasMediaPermission = root != null,
+                            hasMediaPermission = roots.isNotEmpty(),
                             onPlayRecent = {
                                 search.close()
                                 playRecent(it)
@@ -704,7 +741,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                     onPlayAll = playAll,
                     onPlayAllNext = { list -> player.playNext(list.map { it.toPlayerItem() }) },
                     loading = loading,
-                    hasMediaPermission = root != null,
+                    hasMediaPermission = roots.isNotEmpty(),
                     onRequestPermission = pickFolder,
                     onRefreshLibrary = { revision++ },
                     onBack = { if (folders.isEmpty()) page = Page.Shell else folders = folders.dropLast(1) },
@@ -726,7 +763,125 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                     onOpenFavoriteMusic = { openPage(Page.Favorites, 0) },
                     listenHistoryCount = history.entries.count { !it.isVideo },
                     onOpenListenHistory = { openPage(Page.History, 0) },
+                    onOpenPlaylists = { openPage(Page.Playlists, 0) },
                 )
+
+                Page.Playlists -> PlaylistsScreen(
+                    playlists = playlists.playlists,
+                    fileLayout = layout.layoutFor(ViewPage.Playlists),
+                    view = layout.view(ViewPage.Playlists),
+                    onViewChange = {
+                        layout = layout.withView(ViewPage.Playlists, it)
+                        LayoutSettings.write(DesktopStore, layout)
+                    },
+                    // Only the music library opens this page.
+                    onBack = { page = Page.Library },
+                    onOpen = {
+                        playlistId = it.id
+                        page = Page.PlaylistDetail
+                    },
+                    onCreate = {
+                        playlistId = playlists.create(it).id
+                        page = Page.PlaylistDetail
+                    },
+                    // Importing a share link needs the music plugin runtime, which Windows has not got yet.
+                    importer = null,
+                    onImported = {},
+                    onRename = playlists::rename,
+                    onDelete = playlists::delete,
+                )
+
+                Page.PlaylistDetail -> {
+                    val playlist = playlists.get(playlistId)
+                    val local = library.items.associateBy { it.uri }
+                    fun track(item: FavoriteItem): PlayerItem? =
+                        if (item.kind == FavoriteKind.LocalMedia && (item.target in local || File(item.target).isFile)) {
+                            PlayerItem(item.target, item.target, item.name, isVideo = false)
+                        } else {
+                            null
+                        }
+                    fun playSongs(queue: List<FavoriteItem>, start: FavoriteItem) {
+                        val tracks = queue.mapNotNull { item -> track(item)?.let { item.key to it } }
+                        val index = tracks.indexOfFirst { it.first == start.key }
+                        if (index >= 0) playTracks(tracks.map { it.second }, index, 0L)
+                    }
+                    val barHost = remember(player) {
+                        DiscoverBarHost(
+                            track = {
+                                player.currentTrack?.takeIf { player.status != PlayStatus.Idle }?.let {
+                                    DiscoverBarTrack(
+                                        title = it.title,
+                                        artist = null,
+                                        coverUri = null,
+                                        playing = player.status == PlayStatus.Playing,
+                                        positionMs = player.positionMs,
+                                        mediaUri = it.url,
+                                    )
+                                }
+                            },
+                            onHome = { page = Page.Shell },
+                            onOpenPlayer = { if (player.currentTrack != null) showMusic = true },
+                            onPlayPause = { player.toggle() },
+                        )
+                    }
+                    CompositionLocalProvider(
+                        LocalDiscoverBarHost provides barHost,
+                        LocalPlayNext provides { entry ->
+                            player.playNext(listOf(PlayerItem(entry.uri, entry.uri, entry.title, isVideo = entry.isVideo)))
+                        },
+                    ) {
+                        PlaylistDetailScreen(
+                            playlist = playlist,
+                            library = library,
+                            onBack = { page = Page.Playlists },
+                            onPlay = ::playSongs,
+                            onNewQueue = { queue ->
+                                queue.firstOrNull { track(it) != null }?.let { playSongs(queue, it) }
+                            },
+                            onPlayNext = {},
+                            canPlayNext = { false },
+                            onRemoveSong = { playlists.removeSong(playlistId, it) },
+                            importSheet = { show, backdrop, dismiss ->
+                                val songs = playlist?.songs.orEmpty()
+                                PlaylistAddSheet(
+                                    show = show,
+                                    onDismiss = dismiss,
+                                    backdrop = backdrop,
+                                    library = library,
+                                    favorites = favorites.items,
+                                    sources = emptyList(),
+                                    existingKeys = songs.mapTo(HashSet()) { it.key },
+                                    onAdd = { picked ->
+                                        dismiss()
+                                        val fresh = picked.count { pick -> songs.none { it.key == pick.key } }
+                                        playlists.addSongs(playlistId, picked)
+                                        scope.launch {
+                                            network.message = getString(Res.string.playlists_add_done, fresh)
+                                        }
+                                    },
+                                )
+                            },
+                            bottomBar = { backdrop, listSearch ->
+                                DiscoverFloatingBar(
+                                    backdrop = backdrop,
+                                    onSearch = listSearch.onOpen,
+                                    inlineSearch = DiscoverBarSearch(
+                                        active = listSearch.active,
+                                        query = listSearch.query,
+                                        hint = listSearch.hint,
+                                        onQueryChange = listSearch.onQueryChange,
+                                        onClose = listSearch.onClose,
+                                    ),
+                                )
+                            },
+                            onRename = { playlists.rename(playlistId, it) },
+                            onDelete = {
+                                page = Page.Playlists
+                                playlists.delete(playlistId)
+                            },
+                        )
+                    }
+                }
 
                 Page.Favorites -> FavoritesScreen(
                     favorites = favorites.items,
@@ -775,6 +930,40 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                 )
 
                 Page.Glass -> GlassAppearanceScreen(onBack = { page = Page.Shell })
+                Page.Images -> Box(Modifier.fillMaxSize()) {
+                    val dates = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withZone(ZoneId.systemDefault())
+                    ImagesScreen(
+                        library = library,
+                        loading = loading,
+                        hasPermission = roots.isNotEmpty(),
+                        onRequestPermission = pickFolder,
+                        onRefreshLibrary = { revision++ },
+                        onBack = { page = returnPage },
+                        onOpenImage = { images, index -> viewer = ImageViewerRequest(images, index) },
+                        formatDate = { dates.format(Instant.ofEpochMilli(it)) },
+                        privateEnabled = false,
+                        onRenameMedia = { entry, name ->
+                            rename(entry, name)
+                            revision++
+                        },
+                        onDeleteMedia = {
+                            trash(it)
+                            revision++
+                        },
+                        onDeleteMediaMany = { list ->
+                            list.forEach(::trash)
+                            revision++
+                        },
+                    )
+                    // Drawn over the grid, which keeps its scroll position underneath.
+                    viewer?.let { ImageViewerScreen(it, onBack = { viewer = null }) }
+                }
+                Page.Folders -> DesktopFoldersPage(
+                    folders = roots,
+                    onAdd = pickFolder,
+                    onRemove = { saveFolders(roots - it) },
+                    onBack = { page = Page.Shell },
+                )
                 Page.Mpv -> MpvConfigScreen(onBack = { page = Page.Shell })
                 Page.Backup -> BackupScreen(remember { DesktopBackupPlatform() }, onBack = { page = Page.Shell })
                 Page.Debug -> DebugScreen(
@@ -800,7 +989,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                 )
             }
         }
-        if (page == Page.Debug) Box(Modifier.fillMaxSize()) { DesktopMessage(network) }
+        if (page == Page.Debug || page == Page.PlaylistDetail) Box(Modifier.fillMaxSize()) { DesktopMessage(network) }
         if (showMusic && player.status != PlayStatus.Idle && player.currentTrack?.isVideo == false) {
             DesktopMusicScreen(player, favorites, layout.musicEffects) { showMusic = false }
         }

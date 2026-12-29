@@ -893,4 +893,8 @@
     <string name="backup_address">Adresse</string>
     <string name="backup_username">Identifiant</string>
     <string name="backup_password">Mot de passe</string>
+    <string name="media_folders_title">Dossiers multimédias</string>
+    <string name="media_folders_add">Ajouter un dossier</string>
+    <string name="media_folders_hint">Retirer un dossier l’enlève seulement de la médiathèque. Les fichiers sont conservés.</string>
+    <string name="media_folders_missing">Indisponible</string>
 </resources>

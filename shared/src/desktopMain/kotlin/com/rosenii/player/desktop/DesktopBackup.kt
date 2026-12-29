@@ -39,7 +39,7 @@ internal class DesktopBackupStorage : BackupStorage {
         else -> 's'
     }
 
-    /** Windows has no playlists or bindings of its own yet; they are kept so the next backup still has them. */
+    /** Windows has no bindings of its own yet; they are kept so the next backup still has them. */
     private fun file(slot: BackupSlot) = File(dir, if (slot == BackupSlot.Subscriptions) "subscriptions.json" else "${slot.key}.json")
 
     private fun keyOf(slot: BackupSlot): String? = when (slot) {

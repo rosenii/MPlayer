@@ -1458,4 +1458,8 @@
     <string name="backup_address">Address</string>
     <string name="backup_username">Username</string>
     <string name="backup_password">Password</string>
+    <string name="media_folders_title">Media folders</string>
+    <string name="media_folders_add">Add folder</string>
+    <string name="media_folders_hint">Removing a folder only takes it out of the library. Its files stay on disk.</string>
+    <string name="media_folders_missing">Unavailable</string>
 </resources>
