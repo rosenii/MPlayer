@@ -17,11 +17,12 @@ internal class SingleInstance(private val dir: File) {
     // Both live as long as the process; closing either would give the lock up.
     private var lockFile: RandomAccessFile? = null
     private var server: ServerSocket? = null
-    private var listener: (() -> Unit)? = null
-    private var missed = false
+    private var listener: ((List<String>) -> Unit)? = null
+    /** Requests that arrived before anyone listened. */
+    private val missed = ArrayList<List<String>>()
 
-    /** False when another instance runs (it has been told to show itself). */
-    fun acquire(): Boolean {
+    /** False when another instance runs (it has been told to show itself and to open [paths]). */
+    fun acquire(paths: List<String> = emptyList()): Boolean {
         val portFile = File(dir, "instance.port")
         val file = runCatching {
             dir.mkdirs()
@@ -29,7 +30,7 @@ internal class SingleInstance(private val dir: File) {
         }.getOrNull() ?: return true // Better two windows than none.
         if (runCatching { file.channel.tryLock() }.getOrNull() == null) {
             file.close()
-            signal(portFile)
+            signal(portFile, paths)
             return false
         }
         lockFile = file
@@ -43,7 +44,8 @@ internal class SingleInstance(private val dir: File) {
                     runCatching {
                         socket.accept().use { client ->
                             client.soTimeout = 2_000
-                            if (client.getInputStream().bufferedReader().readLine() == token) activate()
+                            val reader = client.getInputStream().bufferedReader()
+                            if (reader.readLine() == token) activate(reader.readLines().filter { it.isNotEmpty() })
                         }
                     }
                 }
@@ -52,14 +54,14 @@ internal class SingleInstance(private val dir: File) {
         return true
     }
 
-    private fun signal(portFile: File) {
+    private fun signal(portFile: File, paths: List<String>) {
         // The first instance may still be starting up.
         repeat(10) {
             val sent = runCatching {
                 val (port, token) = portFile.readLines()
                 Socket().use {
                     it.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port.toInt()), 500)
-                    it.getOutputStream().write("$token\n".toByteArray())
+                    it.getOutputStream().write((listOf(token) + paths).joinToString("") { line -> "$line\n" }.toByteArray())
                 }
             }.isSuccess
             if (sent) return
@@ -68,14 +70,14 @@ internal class SingleInstance(private val dir: File) {
     }
 
     @Synchronized
-    private fun activate() {
-        listener?.invoke() ?: run { missed = true }
+    private fun activate(paths: List<String>) {
+        listener?.invoke(paths) ?: run { missed.add(paths) }
     }
 
     @Synchronized
-    fun onActivate(action: () -> Unit) {
+    fun onActivate(action: (List<String>) -> Unit) {
         listener = action
-        if (missed) action()
-        missed = false
+        missed.forEach(action)
+        missed.clear()
     }
 }

@@ -1,6 +1,8 @@
 package com.rosenii.player.desktop
 
 import com.rosenii.player.AppLog
+import com.rosenii.player.DesktopStore
+import com.rosenii.player.SettingsKeys
 import com.rosenii.player.network.MpvFileCache
 import com.rosenii.player.network.MpvStreamProxy
 import com.rosenii.player.network.NetworkAuthRegistry
@@ -158,14 +160,13 @@ private class DesktopMpvBackend(private val canvas: Canvas) : MpvBackend {
             PlayHeaders.headersFor(http.host).forEach { (name, value) -> headers.add("$name: $value") }
         }
         // SMB, FTP, sources needing the app's login or pinned certificate, and cached songs are served locally.
-        val cache = media.cacheKey?.takeIf { it.isNotEmpty() }?.let { musicCache }
+        val cache = media.cacheKey?.takeIf { it.isNotEmpty() }?.let { desktopMusicCache }
         MpvStreamProxy.urlFor(address, media.cacheKey, cache)?.let { address = it }
         return MpvSource(address, headers + media.headers, null)
     }
 
     override fun resolveSubtitle(url: String): String = MpvStreamProxy.urlFor(url) ?: url
 
-    private val musicCache by lazy { MpvFileCache(File(desktopCacheDir, "net_music"), { 1L shl 30 }, {}) }
     override fun runWhenVideoReady(block: () -> Unit) = block()
     override fun cancelVideoReady() = Unit
 
@@ -181,6 +182,14 @@ private class DesktopMpvBackend(private val canvas: Canvas) : MpvBackend {
 
     override fun onPlayRequested() = Unit
     override fun onStop() = Unit
+}
+
+/** Windows cached 1 GB before the setting existed, so that stays the default. */
+internal fun netMusicCacheMb(): Int = DesktopStore.getInt(SettingsKeys.NET_MUSIC_CACHE_MB, 1000).coerceIn(0, 1000)
+
+/** One instance for the player and the settings page: creating it removes unfinished downloads. */
+internal val desktopMusicCache by lazy {
+    MpvFileCache(File(desktopCacheDir, "net_music"), { netMusicCacheMb() * (1L shl 20) }, {})
 }
 
 /** Windows has no audio session to take; system media controls come later. */

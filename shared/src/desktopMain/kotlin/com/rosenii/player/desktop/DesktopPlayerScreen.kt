@@ -1,5 +1,6 @@
 package com.rosenii.player.desktop
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -26,7 +27,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import com.rosenii.player.DesktopStore
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.pro_locked_toast
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import com.rosenii.player.player.DanmakuSettings
+import com.rosenii.player.player.PREF_ASPECT_MODE
 import com.rosenii.player.player.PlaybackModes
 import com.rosenii.player.player.PlayStatus
 import com.rosenii.player.player.PlayerController
@@ -60,10 +70,12 @@ private const val SEEK_STEP_MS = 10_000L
 // ComposeDialog.setContent with key handlers is experimental.
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desktop: DesktopPlayer, themeMode: Int) {
+internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desktop: DesktopPlayer, themeMode: Int, proUnlocked: Boolean, onDrop: (List<String>) -> Unit) {
     val playback = desktop.controller
     if (playback.status == PlayStatus.Idle || playback.currentTrack?.isVideo != true) return
     val theme by rememberUpdatedState(themeMode)
+    val unlocked by rememberUpdatedState(proUnlocked)
+    val drop by rememberUpdatedState(onDrop)
     DisposableEffect(window, desktop) {
         val page = PlayerPageController()
         var restore = WindowPlacement.Floating
@@ -107,7 +119,9 @@ internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desk
         })
         dialog.setContent(onKeyEvent = ::onKey) {
             MiuixTheme(controller = rememberThemeController(theme)) {
-                DesktopVideoPage(desktop, page, windowState, ::toggleFullscreen, ::close)
+                Box(Modifier.fillMaxSize().fileDrop { drop(it) }) {
+                    DesktopVideoPage(desktop, page, windowState, unlocked, ::toggleFullscreen, ::close)
+                }
             }
         }
         fun follow() {
@@ -141,12 +155,21 @@ private fun DesktopVideoPage(
     desktop: DesktopPlayer,
     page: PlayerPageController,
     windowState: WindowState,
+    proUnlocked: Boolean,
     onFullscreen: () -> Unit,
     onBack: () -> Unit,
 ) {
     val playback = desktop.controller
     val track: PlayerItem = playback.currentTrack ?: return
     val gestureState = rememberVideoGestureState()
+    // The main window's messages are hidden behind this dialog and the video.
+    var proNotice by remember { mutableStateOf(false) }
+    LaunchedEffect(proNotice) {
+        if (proNotice) {
+            delay(3_000)
+            proNotice = false
+        }
+    }
     // A mouse has no screen brightness side, pinch or centre swipe.
     val gestureSettings = remember {
         GestureSettings.read(DesktopStore)
@@ -196,6 +219,9 @@ private fun DesktopVideoPage(
                         }
                     }
                 },
+                defaultAspect = DesktopStore.getInt(PREF_ASPECT_MODE, 0),
+                proUnlocked = proUnlocked,
+                onProLocked = { proNotice = true },
                 info = PlayerInfo(title = track.title),
                 onSaveChannelMode = { DesktopStore.edit().putInt(KEY_CHANNEL_MODE, it).apply() },
                 onSaveSkipSwitch = { DesktopStore.edit().putBoolean(KEY_SKIP, it).apply() },
@@ -211,6 +237,11 @@ private fun DesktopVideoPage(
                     if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else null
                 } ?: (16f / 9f),
             )
+            if (proNotice) {
+                Card(Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp)) {
+                    Text(stringResource(Res.string.pro_locked_toast), Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                }
+            }
         }
     }
 }

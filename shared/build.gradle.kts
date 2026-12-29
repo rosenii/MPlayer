@@ -95,11 +95,14 @@ kotlin {
         }
         named("desktopMain") {
             kotlin.srcDir("src/jvmCommon/kotlin")
+            // The libraries MusicFree plugins may require, shared with Android and iOS.
+            resources.srcDir(rootProject.file("app/src/main/resources"))
             dependencies {
                 implementation("org.jetbrains.compose.desktop:desktop-jvm-windows-$windowsArch:${libs.versions.compose.multiplatform.get()}")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
                 // Part of the platform on Android, a library on the desktop JVM.
                 implementation("org.json:json:20250517")
+                implementation("io.github.dokar3:quickjs-kt:1.1.4") // MusicFree plugins
                 implementation("net.java.dev.jna:jna:5.17.0") // libmpv
                 implementation("net.java.dev.jna:jna-platform:5.17.0") // DPAPI for source passwords
                 implementation(libs.okhttp)
@@ -167,6 +170,13 @@ compose.desktop {
                 upgradeUuid = "8918c27e-a059-4c42-b16e-9ca8ee3a6fab"
                 iconFile.set(rootProject.file("assets/launcher-icon.ico"))
                 perUserInstall = true // no administrator prompt
+                // Offered under "Open with"; the list matches the types the library scans.
+                listOf("mp4", "mkv", "avi", "mov", "webm", "flv", "ts", "m2ts", "wmv", "m4v", "mpg", "mpeg", "rmvb", "3gp").forEach {
+                    fileAssociation("video/$it", it, "MPlayer video", rootProject.file("assets/launcher-icon.ico"))
+                }
+                listOf("mp3", "flac", "m4a", "aac", "wav", "ogg", "opus", "wma", "ape", "aiff", "dsf", "dff").forEach {
+                    fileAssociation("audio/$it", it, "MPlayer audio", rootProject.file("assets/launcher-icon.ico"))
+                }
                 dirChooser = true
                 menu = true
                 menuGroup = "MPlayer"

@@ -10,13 +10,15 @@ import java.io.File
 import java.net.URI
 import javax.swing.JFileChooser
 
-private val videoTypes = setOf("mp4", "mkv", "avi", "mov", "webm", "flv", "ts", "m2ts", "wmv", "m4v", "mpg", "mpeg", "rmvb", "3gp")
-private val musicTypes = setOf("mp3", "flac", "m4a", "aac", "wav", "ogg", "opus", "wma", "ape", "alac", "aiff", "dsf", "dff")
+internal val videoTypes = setOf("mp4", "mkv", "avi", "mov", "webm", "flv", "ts", "m2ts", "wmv", "m4v", "mpg", "mpeg", "rmvb", "3gp")
+internal val musicTypes = setOf("mp3", "flac", "m4a", "aac", "wav", "ogg", "opus", "wma", "ape", "alac", "aiff", "dsf", "dff")
 
 private val imageTypes = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp")
 
+private const val SHORT_AUDIO_LIMIT_MS = 60_000L
+
 /** Every video, song and picture below [roots]. Folders that cannot be read are skipped. Call off the UI thread. */
-internal fun scanLibrary(roots: List<File>): MediaLibrary {
+internal fun scanLibrary(roots: List<File>, filterShortAudio: Boolean = false): MediaLibrary {
     var id = 0L
     val local = System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home")
     val cache = TagCache(File(local, "MPlayer/tags.cache"))
@@ -33,6 +35,8 @@ internal fun scanLibrary(roots: List<File>): MediaLibrary {
             if (!isVideo && !isImage && type !in musicTypes) return@mapNotNull null
             val folder = file.parentFile
             val tags = if (isVideo || isImage) AudioTags() else cache.get(file)
+            // Unknown lengths are kept.
+            if (!isVideo && !isImage && filterShortAudio && tags.durationMs in 1..SHORT_AUDIO_LIMIT_MS) return@mapNotNull null
             MediaEntry(
                 id = ++id,
                 uri = file.toURI().toString(),

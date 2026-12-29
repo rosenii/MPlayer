@@ -112,6 +112,10 @@ data class SettingsCapabilities(
     val debug: Boolean = true,
     /** The drag-preview control works with the platform thumbnail reader. */
     val dragPreview: Boolean = true,
+    /** The M Pro card; off where the platform has no purchase. */
+    val pro: Boolean = true,
+    val customHome: Boolean = true,
+    val backgroundPlayback: Boolean = true,
 )
 
 /** Callbacks from the shared settings UI; platforms apply them to their own state and engine. */
@@ -287,7 +291,8 @@ fun SharedSettingsPage(
         versionName = versionName,
         onOpenGlassAppearance = onOpenGlassAppearance,
         onOpenAbout = onOpenAbout,
-        header = {
+        header = header@{
+            if (!capabilities.pro) return@header
             item(key = "pro-title") { SmallTitle(text = stringResource(Res.string.pro_title)) }
             item(key = "pro") {
                 if (state.proUnlocked) {
@@ -322,7 +327,7 @@ fun SharedSettingsPage(
             }
         },
         layoutExtras = {
-            if (supportedHomeKinds.isNotEmpty()) {
+            if (capabilities.customHome && supportedHomeKinds.isNotEmpty()) {
                 GlassDropdownPreference(
                     title = stringResource(Res.string.settings_custom_home),
                     summary = stringResource(Res.string.settings_custom_home_summary),
@@ -364,12 +369,14 @@ fun SharedSettingsPage(
                         checked = state.resumePlayback,
                         onCheckedChange = actions::onResumePlaybackChange,
                     )
-                    SwitchPreference(
-                        title = stringResource(Res.string.settings_background_play),
-                        summary = stringResource(Res.string.settings_background_play_summary),
-                        checked = state.backgroundPlayback,
-                        onCheckedChange = actions::onBackgroundPlaybackChange,
-                    )
+                    if (capabilities.backgroundPlayback) {
+                        SwitchPreference(
+                            title = stringResource(Res.string.settings_background_play),
+                            summary = stringResource(Res.string.settings_background_play_summary),
+                            checked = state.backgroundPlayback,
+                            onCheckedChange = actions::onBackgroundPlaybackChange,
+                        )
+                    }
                     if (capabilities.autoPip) {
                         SwitchPreference(
                             title = stringResource(Res.string.settings_auto_pip),

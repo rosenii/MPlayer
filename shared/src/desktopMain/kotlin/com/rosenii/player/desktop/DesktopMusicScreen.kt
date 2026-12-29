@@ -6,6 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import com.rosenii.player.ui.decodeArtwork
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -75,6 +79,7 @@ internal fun DesktopMusicScreen(
     playback: PlayerController,
     favorites: FavoritesStore,
     effects: MusicEffects,
+    onMessage: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val track = playback.currentTrack ?: return
@@ -83,20 +88,40 @@ internal fun DesktopMusicScreen(
     val file = remember(track.url) { localFile(track.url) }
     val cover by produceState<ImageBitmap?>(null, track.url) {
         value = null
-        value = withContext(Dispatchers.IO) { file?.let(::songCover) }
+        value = withContext(Dispatchers.IO) {
+            file?.let(::songCover)
+                ?: track.artworkUrl?.let { address -> coverBytes(address)?.let { runCatching { decodeArtwork(it) }.getOrNull() } }
+        }
     }
     val info: TrackInfo = remember(track.artist, track.album, cover) {
         trackInfoOf(track.artist, track.album, cover, cover?.let { image -> { size -> pixelGrid(image, size) } })
     }
     val lyrics by produceState<LyricsState>(LyricsState.Loading, track.url) {
         value = LyricsState.Loading
-        value = withContext(Dispatchers.IO) { file?.let(::loadLyrics) } ?: LyricsState.None
+        value = withContext(Dispatchers.IO) {
+            file?.let(::loadLyrics) ?: track.pluginLyric?.invoke()?.let(::parseLyrics)
+        } ?: LyricsState.None
     }
     val queue = remember(playback.queue) { queueEntries(playback.queue, { it.url }, { null }) }
     var queueMode by remember { mutableStateOf(false) }
     var scrubbing by remember(track.id) { mutableStateOf<Float?>(null) }
     var showSpeed by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    var showQuality by remember { mutableStateOf(false) }
+    var switching by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val qualityAnchor = rememberGlassPopupAnchor()
+    val levels = listOf("low", "standard", "high", "super", "lossless")
+    val levelLabels = listOf(
+        stringResource(Res.string.music_quality_low),
+        stringResource(Res.string.music_quality_standard),
+        stringResource(Res.string.music_quality_high),
+        stringResource(Res.string.music_quality_super),
+        stringResource(Res.string.music_quality_lossless),
+    )
+    val level = levels.indexOf(track.onlineLevel()).coerceAtLeast(0)
+    val switchable = track.resolveQuality != null
+    val switchFailed = stringResource(Res.string.remote_play_failed)
     val speedAnchor = rememberGlassPopupAnchor()
     val moreAnchor = rememberGlassPopupAnchor()
     val backdrop = rememberLayerBackdrop()
@@ -108,7 +133,8 @@ internal fun DesktopMusicScreen(
 
     // The same record Home's favorites use, so a starred song shows up there.
     val buttons = songButtons(
-        favorite = file?.let { FavoriteItem(kind = FavoriteKind.LocalMedia, name = track.title, target = track.url) },
+        favorite = track.favoriteItem
+            ?: file?.let { FavoriteItem(kind = FavoriteKind.LocalMedia, name = track.title, target = track.url) },
         isFavorite = { favorites.isFavorite(it.key) },
         setFavorite = favorites::setFavorite,
         downloadKey = null,
@@ -160,6 +186,11 @@ internal fun DesktopMusicScreen(
             onModeClick = {
                 page.selectPlayMode(PlayMode.entries[(page.playMode.ordinal + 1) % PlayMode.entries.size])
             },
+            qualityLabel = if (switchable) levelLabels[level] else null,
+            qualityAlways = switchable,
+            onQualityClick = { if (switchable && !switching) showQuality = true },
+            qualityButtonModifier = Modifier.glassPopupAnchor(qualityAnchor, cornerRadius = 24.dp, floating = true),
+            qualityContentModifier = Modifier.glassPopupAnchorContent(qualityAnchor),
             onMoreClick = { showMore = true },
             moreButtonModifier = Modifier.glassPopupAnchor(moreAnchor, cornerRadius = 24.dp, floating = true),
             moreContentModifier = Modifier.glassPopupAnchorContent(moreAnchor),
@@ -179,6 +210,37 @@ internal fun DesktopMusicScreen(
             ) {
                 playback.setSpeed(PlayerSpeedChoices[it])
                 showSpeed = false
+            },
+            backdrop = backdrop,
+            visuals = visuals,
+            collapseOnSelection = true,
+        )
+        GlassIconDropdownMenu(
+            show = showQuality,
+            onDismissRequest = { showQuality = false },
+            anchor = qualityAnchor,
+            anchorContent = { Text(levelLabels[level], color = MiuixTheme.colorScheme.onSurface) },
+            entries = choiceEntries(levelLabels, level) { index ->
+                showQuality = false
+                val resolve = track.resolveQuality
+                if (resolve != null && index != level) {
+                    switching = true
+                    scope.launch {
+                        try {
+                            val next = resolve(levels[index])
+                            // The song may have changed while the address was asked for.
+                            if (next != null && playback.currentTrack?.id == next.id) {
+                                playback.replaceCurrent(next, playback.positionMs)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            onMessage(e.message ?: switchFailed)
+                        } finally {
+                            switching = false
+                        }
+                    }
+                }
             },
             backdrop = backdrop,
             visuals = visuals,
