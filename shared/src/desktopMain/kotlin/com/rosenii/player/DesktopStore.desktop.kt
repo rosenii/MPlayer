@@ -1,15 +1,37 @@
 package com.rosenii.player
 
 import androidx.compose.runtime.Composable
+import com.rosenii.player.desktop.CoalescingWriter
+import com.rosenii.player.desktop.readRecovering
+import com.rosenii.player.desktop.writeAtomically
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Properties
 
 /** Settings in %APPDATA%\MPlayer\settings.properties. */
 internal object DesktopStore : KeyValueStore {
     private val file = File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "MPlayer/settings.properties")
+    /** Set when the file was damaged at start; logged once the log is installed. */
+    var recoveredFromBackup = false
+        private set
+
     private val values = Properties().apply {
-        runCatching { if (file.isFile) file.inputStream().use { load(it) } }
+        // A power cut can leave a file of the right length holding only zeros.
+        val loaded = readRecovering(file) { bytes -> bytes.any { it != 0.toByte() } }
+        recoveredFromBackup = loaded.recovered
+        loaded.bytes?.let { runCatching { load(it.inputStream()) } }
     }
+
+    // Playback saves its position every few seconds: the disk is not touched on the UI thread.
+    private val writer = CoalescingWriter(::writeToDisk) { AppLog.other("settings.properties", it) }
+
+    private fun writeToDisk() {
+        val bytes = synchronized(values) { ByteArrayOutputStream().also { values.store(it, null) }.toByteArray() }
+        writeAtomically(file, bytes)
+    }
+
+    /** Waits until changes are on disk; false when they could not be written. */
+    fun flush(): Boolean = writer.flush()
 
     private fun get(key: String): String? = synchronized(values) { values.getProperty(key) }
 
@@ -42,11 +64,8 @@ internal object DesktopStore : KeyValueStore {
         override fun apply() {
             synchronized(values) {
                 changes.forEach { (key, value) -> if (value == null) values.remove(key) else values.setProperty(key, value) }
-                runCatching {
-                    file.parentFile.mkdirs()
-                    file.outputStream().use { values.store(it, null) }
-                }
             }
+            writer.schedule()
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.rosenii.player.desktop
 
+import com.rosenii.player.AppLog
+import kotlinx.serialization.json.Json
 import androidx.compose.runtime.*
 import com.rosenii.player.DesktopStore
 import com.rosenii.player.network.*
@@ -49,14 +51,15 @@ internal object DpapiCipher : CredentialCipher {
 private object DesktopSubscriptionRepository : SubscriptionRepository {
     private val file get() = File(dataDir, "subscriptions.json")
 
-    override fun load(): List<Subscription> =
-        runCatching { SubscriptionJson.decode(file.readText()) }.getOrDefault(emptyList())
+    override fun load(): List<Subscription> {
+        val loaded = readRecovering(file) { Json.parseToJsonElement(it.decodeToString()); true }
+        if (loaded.recovered) AppLog.other("subscriptions.json", "Damaged file set aside as .corrupt")
+        return runCatching { SubscriptionJson.decode(loaded.bytes!!.decodeToString()) }.getOrDefault(emptyList())
+    }
 
     override fun save(list: List<Subscription>) {
-        runCatching {
-            file.parentFile.mkdirs()
-            file.writeText(SubscriptionJson.encode(list))
-        }
+        runCatching { writeAtomically(file, SubscriptionJson.encode(list).toByteArray()) }
+            .onFailure { AppLog.other("subscriptions.json", it) }
         ConfigNetwork.apply(list)
     }
 }

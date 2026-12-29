@@ -1,5 +1,6 @@
 package com.rosenii.player.desktop
 
+import com.rosenii.player.AppLog
 import com.rosenii.player.network.MpvFileCache
 import com.rosenii.player.network.MpvStreamProxy
 import com.rosenii.player.network.NetworkAuthRegistry
@@ -49,12 +50,25 @@ private class DesktopMpvBackend(private val canvas: Canvas) : MpvBackend {
     private var handle: Pointer? = null
 
     override fun create(): Boolean {
+        preloadVulkanLoader()
         val loaded = runCatching {
             Native.load("libmpv-2", LibMpv::class.java, mapOf(Library.OPTION_STRING_ENCODING to "UTF-8"))
         }.getOrNull() ?: return false
         library = loaded
         handle = loaded.mpv_create()
         return handle != null
+    }
+
+    /** libmpv imports vulkan-1.dll; where Windows has none, the bundled loader is put in memory first. */
+    private fun preloadVulkanLoader() {
+        val windows = System.getenv("SystemRoot") ?: return
+        if (File(windows, "System32/vulkan-1.dll").isFile) return
+        val resources = System.getProperty("compose.application.resources.dir") ?: return
+        val bundled = File(resources, "vulkan-1.dll")
+        if (bundled.isFile) {
+            runCatching { System.load(bundled.absolutePath) }
+                .onFailure { AppLog.other("vulkan-1.dll", it) }
+        }
     }
 
     override fun setOption(name: String, value: String) {

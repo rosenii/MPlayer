@@ -14,13 +14,36 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
+import androidx.compose.ui.window.WindowExceptionHandler
+import androidx.compose.ui.window.WindowExceptionHandlerFactory
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import com.rosenii.player.AppLog
+import com.rosenii.player.ui.pages.DebugScreen
+import com.rosenii.player.ui.pages.FavoritesScreen
+import com.rosenii.player.ui.pages.HomeSearchResults
+import com.rosenii.player.ui.pages.ListenHistoryScreen
+import com.rosenii.player.ui.ShellSearchOverlay
+import com.rosenii.player.ui.ViewPage
+import com.rosenii.player.ui.rememberShellSearchState
+import com.rosenii.player.library.RecentPlay
+import com.rosenii.player.library.toListenRecord
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import java.awt.EventQueue
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import com.rosenii.player.AppInfo
 import com.rosenii.player.AppLanguage
 import com.rosenii.player.DesktopStore
@@ -108,29 +131,80 @@ private const val KEY_FOLDER = "library_folder"
 internal const val KEY_CHANNEL_MODE = "audio_channel_mode"
 internal const val KEY_SKIP = "skip_intro_outro"
 
-private enum class Page { Shell, Library, Glass, Mpv, Backup, About, Licenses }
+private enum class Page { Shell, Library, Favorites, History, Glass, Mpv, Backup, Debug, About, Licenses }
 
 private val systemLocale: Locale = Locale.getDefault()
 
 private fun applyLocale(language: AppLanguage) =
     Locale.setDefault(if (language == AppLanguage.System) systemLocale else Locale.forLanguageTag(language.tag))
 
+@OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    val local = System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home")
+    val instance = SingleInstance(File(local, "MPlayer"))
+    // Before anything reads or writes the data the other instance owns.
+    if (!instance.acquire()) return
+    installLog()
+    Runtime.getRuntime().addShutdownHook(Thread { DesktopStore.flush() })
     // A staged restore is written before anything reads (and could write back) the old data.
     BackupManager.applyPending(DesktopBackupStorage())
     AppGlass.load(DesktopStore)
     MpvUserConfig.load(DesktopStore)
     applyLocale(AppLanguage.fromTag(DesktopStore.getString(KEY_LANGUAGE, null)))
-    application {
-        val windowState = rememberWindowState(size = DpSize(960.dp, 720.dp))
-        Window(
-            onCloseRequest = ::exitApplication,
-            title = "MPlayer",
-            icon = rememberAppIcon(),
-            state = windowState,
-        ) {
-            DesktopApp(windowState)
+    // Errors on the UI thread never reach the default handler on their own.
+    val logUiErrors = WindowExceptionHandlerFactory {
+        WindowExceptionHandler { error ->
+            AppLog.crash("ui", error)
+            throw error
         }
+    }
+    application {
+        val windowState = remember { loadWindowState(DesktopStore) }
+        CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides logUiErrors) {
+            Window(
+                onCloseRequest = {
+                    saveWindowState(DesktopStore, windowState)
+                    exitApplication()
+                },
+                title = "MPlayer",
+                icon = rememberAppIcon(),
+                state = windowState,
+            ) {
+                LaunchedEffect(Unit) {
+                    instance.onActivate {
+                        EventQueue.invokeLater {
+                            windowState.isMinimized = false
+                            // Windows only lets a background app flash; this gets the window on top.
+                            window.isAlwaysOnTop = true
+                            window.toFront()
+                            window.isAlwaysOnTop = false
+                            window.requestFocus()
+                        }
+                    }
+                }
+                LaunchedEffect(windowState) {
+                    snapshotFlow { Triple(windowState.size, windowState.position, windowState.placement) }
+                        .collectLatest {
+                            delay(500)
+                            saveWindowState(DesktopStore, windowState)
+                        }
+                }
+                DesktopApp(windowState)
+            }
+        }
+    }
+}
+
+private fun installLog() {
+    val data = System.getenv("APPDATA") ?: System.getProperty("user.home")
+    AppLog.install(DesktopLogStorage(File(data, "MPlayer/app-log.jsonl"), DesktopStore))
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+        AppLog.crash(thread.name, error)
+        previous?.uncaughtException(thread, error) ?: error.printStackTrace()
+    }
+    if (DesktopStore.recoveredFromBackup) {
+        AppLog.other("settings.properties", "Damaged file set aside as .corrupt, backup restored")
     }
 }
 
@@ -271,6 +345,40 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
         }
         item.kind != FavoriteKind.LocalFolder && item.kind != FavoriteKind.LocalMedia
     }
+    // The page a full page returns to, and the tab it opens on.
+    var returnPage by remember { mutableStateOf(Page.Shell) }
+    var pageTab by remember { mutableStateOf(0) }
+    val openPage: (Page, Int) -> Unit = { target, tab ->
+        returnPage = page
+        pageTab = tab
+        page = target
+    }
+    val playRecent: (RecentPlay) -> Unit = { entry ->
+        player.loadPlayMode(DesktopStore, music = !entry.isVideo)
+        showMusic = !entry.isVideo
+        player.playQueue(
+            listOf(PlayerItem(entry.uri, entry.uri, entry.title, isVideo = entry.isVideo)),
+            startMs = entry.positionMs,
+        )
+    }
+    val showFavorite: (FavoriteItem) -> Unit = { item ->
+        if (openFavorite(item)) {
+            Unit
+        } else if (item.isFolder) {
+            libraryKind = LibraryKind.Folders
+            folders = listOf(item.target)
+            page = Page.Library
+        } else if (item.isVideo) {
+            playAddress(item.target)
+        } else {
+            player.loadPlayMode(DesktopStore, music = true)
+            showMusic = true
+            player.playQueue(listOf(PlayerItem(item.target, item.target, item.name, isVideo = false)))
+        }
+    }
+    val search = rememberShellSearchState()
+    val searchList = rememberLazyListState()
+
     // Emby sources are told what is playing and how far it got.
     val playing = player.currentTrack
     LaunchedEffect(playing?.embySourceId, playing?.embyItemId) {
@@ -336,6 +444,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                     val nowPlaying = player.currentTrack
                         ?.takeIf { !it.isVideo && player.status != PlayStatus.Idle }
                         ?.let { NowPlaying(it.url, isVideo = false, spinning = player.status == PlayStatus.Playing) }
+                    val searchable = current == Destination.Home || current == Destination.Browse
                     val sortAnchor = rememberGlassPopupAnchor()
                     ShellHost(modifier = Modifier.fillMaxSize()) {
                     Scaffold(
@@ -381,6 +490,17 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                 TopAppBar(
                                     title = stringResource(current.label),
                                     scrollBehavior = scrollBehaviors[current.ordinal],
+                                    // While audio plays the bottom button is the cover, so search moves up here.
+                                    actions = {
+                                        if (searchable && nowPlaying != null) {
+                                            IconButton(onClick = { search.open(current, null) }) {
+                                                Icon(
+                                                    imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                                                    contentDescription = stringResource(Res.string.search_label),
+                                                )
+                                            }
+                                        }
+                                    },
                                 )
                             }
                         },
@@ -391,10 +511,10 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                 selected = current,
                                 onSelect = tabs::select,
                                 nowPlaying = nowPlaying,
-                                searchAvailable = false,
-                                showTrailing = nowPlaying != null,
+                                searchAvailable = searchable,
+                                showTrailing = searchable || nowPlaying != null,
                                 onOpenPlayer = { showMusic = true },
-                                onOpenSearch = {},
+                                onOpenSearch = { search.open(current, null) },
                                 homeSwitchEnabled = false,
                                 onSwitchHome = {},
                             ) {
@@ -428,34 +548,13 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                         hasMediaPermission = root != null,
                                         onRequestPermission = pickFolder,
                                         onOpenLibrary = openLibrary,
-                                        onPlayRecent = { entry ->
-                                            player.loadPlayMode(DesktopStore, music = !entry.isVideo)
-                                            showMusic = !entry.isVideo
-                                            player.playQueue(
-                                                listOf(PlayerItem(entry.uri, entry.uri, entry.title, isVideo = entry.isVideo)),
-                                                startMs = entry.positionMs,
-                                            )
-                                        },
+                                        onPlayRecent = playRecent,
                                         onRemoveRecent = { history.remove(it.uri) },
                                         onPlayMedia = play,
                                         favorites = favorites.items,
-                                        onOpenFavorite = { item ->
-                                            if (openFavorite(item)) {
-                                                Unit
-                                            } else if (item.isFolder) {
-                                                libraryKind = LibraryKind.Folders
-                                                folders = listOf(item.target)
-                                                page = Page.Library
-                                            } else if (item.isVideo) {
-                                                playAddress(item.target)
-                                            } else {
-                                                player.loadPlayMode(DesktopStore, music = true)
-                                                showMusic = true
-                                                player.playQueue(
-                                                    listOf(PlayerItem(item.target, item.target, item.name, isVideo = false)),
-                                                )
-                                            }
-                                        },
+                                        onOpenFavorite = showFavorite,
+                                        onOpenAllFavorites = { openPage(Page.Favorites, 0) },
+                                        onOpenPlayHistory = { openPage(Page.History, 0) },
                                         // Long press removes the favorite.
                                         onManageFavorite = { favorites.remove(it.key) },
                                     )
@@ -528,6 +627,11 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                                         summary = stringResource(Res.string.mpv_entry_summary),
                                                         onClick = { page = Page.Mpv },
                                                     )
+                                                    ArrowPreference(
+                                                        title = stringResource(Res.string.debug_title),
+                                                        summary = stringResource(Res.string.debug_record_summary),
+                                                        onClick = { page = Page.Debug },
+                                                    )
                                                 }
                                             }
                                         },
@@ -535,6 +639,37 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                                 }
                             }
                         }
+                    }
+                    ShellSearchOverlay(
+                        expanded = search.expanded,
+                        onDismissRequest = search::close,
+                        target = search.target,
+                        kind = search.kind,
+                        list = searchList,
+                        blurEnabled = isRuntimeShaderSupported(),
+                    ) { query ->
+                        HomeSearchResults(
+                            query = query,
+                            state = searchList,
+                            layout = layout,
+                            library = library,
+                            recent = history.entries,
+                            favorites = favorites.items,
+                            hasMediaPermission = root != null,
+                            onPlayRecent = {
+                                search.close()
+                                playRecent(it)
+                            },
+                            onRemoveRecent = { history.remove(it.uri) },
+                            onOpenFavorite = {
+                                search.close()
+                                showFavorite(it)
+                            },
+                            onPlayMedia = {
+                                search.close()
+                                play(it)
+                            },
+                        )
                     }
                     if (current == Destination.Network) {
                         NetworkMoreMenu(
@@ -587,11 +722,71 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                     onSetFavorite = favorites::setFavorite,
                     privateKeys = emptySet(),
                     onSetPrivate = { _, _ -> },
+                    favoriteMusicCount = favorites.items.count { it.kind == FavoriteKind.LocalMedia && !it.isVideo },
+                    onOpenFavoriteMusic = { openPage(Page.Favorites, 0) },
+                    listenHistoryCount = history.entries.count { !it.isVideo },
+                    onOpenListenHistory = { openPage(Page.History, 0) },
+                )
+
+                Page.Favorites -> FavoritesScreen(
+                    favorites = favorites.items,
+                    library = library,
+                    fileLayout = layout.layoutFor(ViewPage.Home),
+                    privateKeys = emptySet(),
+                    onBack = { page = returnPage },
+                    onOpenFavorite = showFavorite,
+                    onPlayMusicQueue = { queue, start ->
+                        val songs = queue.filter { it.kind == FavoriteKind.LocalMedia && !it.isVideo }
+                        val index = songs.indexOfFirst { it.key == start.key }
+                        if (index < 0) {
+                            showFavorite(start)
+                        } else {
+                            val tracks = songs.map { PlayerItem(it.target, it.target, it.name, isVideo = false) }
+                            playTracks(tracks, index, 0L)
+                        }
+                    },
+                    onSetFavorite = favorites::setFavorite,
+                    initialTab = pageTab,
+                    showMusicSubTabs = false,
+                )
+
+                Page.History -> ListenHistoryScreen(
+                    records = history.entries.map { it.toListenRecord() },
+                    library = library,
+                    fileLayout = layout.layoutFor(ViewPage.ListenHistory),
+                    view = layout.view(ViewPage.ListenHistory),
+                    onViewChange = {
+                        layout = layout.withView(ViewPage.ListenHistory, it)
+                        LayoutSettings.write(DesktopStore, layout)
+                    },
+                    onBack = { page = returnPage },
+                    onPlay = { entry ->
+                        playTracks(listOf(entry.toPlayerItem()), 0, history.positionFor(entry.uri))
+                    },
+                    onPlayMusicQueue = { queue, start ->
+                        val index = queue.indexOfFirst { it.uri == start.uri }.coerceAtLeast(0)
+                        playTracks(queue.map { it.toPlayerItem() }, index, 0L)
+                    },
+                    onRemove = { history.remove(it) },
+                    onClear = { videos ->
+                        history.entries.filter { it.isVideo == videos }.forEach { history.remove(it.uri) }
+                    },
+                    initialTab = pageTab,
                 )
 
                 Page.Glass -> GlassAppearanceScreen(onBack = { page = Page.Shell })
                 Page.Mpv -> MpvConfigScreen(onBack = { page = Page.Shell })
                 Page.Backup -> BackupScreen(remember { DesktopBackupPlatform() }, onBack = { page = Page.Shell })
+                Page.Debug -> DebugScreen(
+                    onBack = { page = Page.Shell },
+                    onCopy = { text ->
+                        runCatching {
+                            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+                        }.onSuccess {
+                            scope.launch { network.message = getString(Res.string.debug_copied) }
+                        }
+                    },
+                )
                 Page.About -> AboutScreen(
                     info = info,
                     onBack = { page = Page.Shell },
@@ -605,6 +800,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState) {
                 )
             }
         }
+        if (page == Page.Debug) Box(Modifier.fillMaxSize()) { DesktopMessage(network) }
         if (showMusic && player.status != PlayStatus.Idle && player.currentTrack?.isVideo == false) {
             DesktopMusicScreen(player, favorites, layout.musicEffects) { showMusic = false }
         }

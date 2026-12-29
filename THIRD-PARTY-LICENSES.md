@@ -21,6 +21,7 @@ MPlayer 自身以 [PolyForm Noncommercial License 1.0.0](LICENSE) 发布。下�
 | AndroidHiddenApiBypass（`org.lsposed.hiddenapibypass:hiddenapibypass`） | 6.2 | Apache-2.0 | 订阅源净化的 Toast 拦截需要替换 `Toast.sService`，该字段对 targetSdk ≥ 29 的应用被隐藏 API 限制挡住。<https://github.com/LSPosed/AndroidHiddenApiBypass> |
 | QuickJS Android wrapper（`wang.harlon.quickjs:wrapper-android`） | 3.2.3 | **待核实**（上游仓库根目录未找到 LICENSE 文件）；其封装的 QuickJS 引擎为 MIT | 运行 MusicFree 插件。<https://github.com/HarlonWang/quickjs-android> |
 | crypto-js / qs / dayjs / he / cheerio / core-js-pure | 4.2.0 / 6.13.0 / 1.11.13 / 1.2.0 / 1.0.0 / 3.39.0 | MIT（qs 为 BSD-3-Clause） | 打包在 `app/src/main/resources/musicfree/`，供 MusicFree 插件 `require` |
+| Vulkan Loader（`vulkan-1.dll`，仅 Windows 包） | 1.4.357 | Apache-2.0 | libmpv 的加载依赖。<https://github.com/KhronosGroup/Vulkan-Loader> |
 | big-integer | 1.6.52 | Unlicense | 同上 |
 
 ## iOS 播放内核（MPVKit 1.1.1，LGPL 构建）

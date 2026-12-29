@@ -35,8 +35,24 @@ jobs:
 
   windows:
     needs: miuix
-    name: Windows zip and MSI
-    runs-on: windows-latest
+    name: Windows zip and MSI (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            jdk: temurin
+            java-arch: x64
+            cmake: x64
+            mpv: 'mpv-dev-x86_64-2*.7z'
+          - arch: arm64
+            runner: windows-11-arm
+            jdk: microsoft
+            java-arch: aarch64
+            cmake: ARM64
+            mpv: 'mpv-dev-aarch64-2*.7z'
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
       MIUIX_REF: ${{ needs.miuix.outputs.sha }}
@@ -49,10 +65,16 @@ jobs:
 
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: ${{ matrix.jdk }}
           java-version: 21
+          architecture: ${{ matrix.java-arch }}
 
       - uses: gradle/actions/setup-gradle@v4
+
+      # The ARM64 runner image may come without an Android SDK.
+      - name: Set up Android SDK
+        if: matrix.arch == 'arm64'
+        uses: android-actions/setup-android@v3
 
       # :shared and the Miuix build also declare Android targets, so the SDK licenses are needed here too.
       - name: Accept Android SDK licenses
@@ -63,7 +85,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/top/yukonga
-          key: miuix-desktop-${{ env.MIUIX_VERSION }}-${{ env.MIUIX_REF }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'gradle/libs.versions.toml') }}
+          key: miuix-desktop-${{ matrix.arch }}-${{ env.MIUIX_VERSION }}-${{ env.MIUIX_REF }}-${{ hashFiles('scripts/publish-miuix-main.sh', 'gradle/libs.versions.toml') }}
 
       - name: Publish Miuix for desktop
         if: steps.miuix-cache.outputs.cache-hit != 'true'
@@ -74,24 +96,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release download --repo shinchiro/mpv-winbuild-cmake --pattern 'mpv-dev-x86_64-2*.7z' --dir libmpv
+          gh release download --repo shinchiro/mpv-winbuild-cmake --pattern '${{ matrix.mpv }}' --dir libmpv
           7z e libmpv/*.7z libmpv-2.dll -olibmpv
-          mkdir -p desktop-resources/windows-x64
-          cp libmpv/libmpv-2.dll desktop-resources/windows-x64/
+          mkdir -p desktop-resources/windows-${{ matrix.arch }}
+          cp libmpv/libmpv-2.dll desktop-resources/windows-${{ matrix.arch }}/
+
+      - name: Build the Vulkan loader
+        run: bash scripts/build-vulkan-loader.sh ${{ matrix.cmake }} desktop-resources/windows-${{ matrix.arch }}
+
+      - name: Check the native libraries' architecture
+        run: python scripts/check-pe-arch.py ${{ matrix.arch }} desktop-resources/windows-${{ matrix.arch }}/*.dll
 
       - name: Build the app folder and the MSI installer
         run: ./gradlew :shared:createDistributable :shared:packageMsi --no-daemon
 
+      - name: Check the packaged architecture
+        run: |
+          app=shared/build/compose/binaries/main/app/MPlayer
+          python scripts/check-pe-arch.py ${{ matrix.arch }} "$app/MPlayer.exe" "$app/runtime/bin/server/jvm.dll"
+
       - name: Upload Windows build
         uses: actions/upload-artifact@v7
         with:
-          name: MPlayer-windows-x64
+          name: MPlayer-windows-${{ matrix.arch }}
           path: shared/build/compose/binaries/main/app/
           if-no-files-found: error
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v7
         with:
-          name: MPlayer-windows-x64-msi
+          name: MPlayer-windows-${{ matrix.arch }}-msi
           path: shared/build/compose/binaries/main/msi/*.msi
           if-no-files-found: error

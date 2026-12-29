@@ -42,6 +42,10 @@ val generateSharedBuildInfo = tasks.register("generateSharedBuildInfo") {
     }
 }
 
+// Windows packages are built for the architecture of the JDK running Gradle: jpackage bundles that JDK and cannot
+// cross-build. An ARM64 JDK gives the ARM64 app, an x64 one the x64 app.
+val windowsArch = if (System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")) "arm64" else "x64"
+
 kotlin {
     androidLibrary {
         namespace = "com.rosenii.player.shared"
@@ -92,7 +96,7 @@ kotlin {
         named("desktopMain") {
             kotlin.srcDir("src/jvmCommon/kotlin")
             dependencies {
-                implementation("org.jetbrains.compose.desktop:desktop-jvm-windows-x64:${libs.versions.compose.multiplatform.get()}")
+                implementation("org.jetbrains.compose.desktop:desktop-jvm-windows-$windowsArch:${libs.versions.compose.multiplatform.get()}")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
                 // Part of the platform on Android, a library on the desktop JVM.
                 implementation("org.json:json:20250517")
@@ -139,7 +143,7 @@ compose.desktop {
         mainClass = "com.rosenii.player.desktop.MainKt"
         jvmArgs += "-Dmplayer.version=$appVersion"
         jvmArgs += "-Dmplayer.versionCode=$appVersionCode"
-        // libmpv-2.dll: the Windows job puts it in desktop-resources/windows-x64/, which is packaged as app/resources.
+        // libmpv-2.dll: the Windows job puts it in desktop-resources/windows-<arch>/, which is packaged as app/resources.
         jvmArgs += "-Djna.library.path=\$APPDIR/resources"
         nativeDistributions {
             packageName = "MPlayer"

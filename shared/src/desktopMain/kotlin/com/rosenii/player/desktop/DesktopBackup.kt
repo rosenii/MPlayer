@@ -25,7 +25,7 @@ internal class DesktopBackupStorage : BackupStorage {
 
     override fun settings(): Map<String, BackupValue> {
         val all = DesktopStore.snapshot()
-        return all.filterKeys { !it.startsWith("type.") }.mapValues { (key, value) ->
+        return all.filterKeys { !it.startsWith("type.") && !it.startsWith(WINDOW_KEY_PREFIX) }.mapValues { (key, value) ->
             BackupValue(all["type.$key"]?.firstOrNull() ?: guess(key, value), value)
         }
     }
@@ -58,22 +58,21 @@ internal class DesktopBackupStorage : BackupStorage {
         if (key != null) {
             DesktopStore.edit().putString(key, value).apply()
         } else {
-            dir.mkdirs()
-            file(slot).writeText(value)
+            writeAtomically(file(slot), value.toByteArray())
         }
     }
 
     private val pending get() = File(dir, "restore-pending.json")
 
     override fun writePending(text: String) {
-        dir.mkdirs()
-        pending.writeText(text)
+        writeAtomically(pending, text.toByteArray())
     }
 
     override fun readPending(): String? = pending.takeIf { it.isFile }?.readText()
 
     override fun deletePending() {
-        pending.delete()
+        // The restored settings must be on disk before the staged copy goes.
+        if (DesktopStore.flush()) pending.delete()
     }
 }
 
@@ -92,7 +91,7 @@ internal class DesktopBackupPlatform : BackupPlatform {
 
     override fun exportFile(name: String, text: String, done: (Boolean) -> Unit) {
         val target = choose(FileDialog.SAVE, name) ?: return
-        done(runCatching { target.writeText(text) }.isSuccess)
+        done(runCatching { writeAtomically(target, text.toByteArray()) }.isSuccess)
     }
 
     override fun pickFile(done: (String?) -> Unit) {
