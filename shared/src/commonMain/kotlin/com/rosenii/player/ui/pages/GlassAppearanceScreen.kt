@@ -59,10 +59,10 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Settings
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -474,8 +474,8 @@ private fun GlassPreview(isDark: Boolean, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(MiuixIcons.Symbol.HomeScreen.toImageVector(), null, tint = onSurface, modifier = Modifier.size(26.dp))
-            Icon(MiuixIcons.Symbol.Music1.toImageVector(), null, tint = onSurface, modifier = Modifier.size(26.dp))
+            Icon(MiuixIcons.Symbol.HomeFill.toImageVector(), null, tint = onSurface, modifier = Modifier.size(26.dp))
+            Icon(MiuixIcons.Symbol.Music.toImageVector(), null, tint = onSurface, modifier = Modifier.size(26.dp))
             Icon(MiuixIcons.Symbol.Settings.toImageVector(), null, tint = onSurface, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.size(0.dp))

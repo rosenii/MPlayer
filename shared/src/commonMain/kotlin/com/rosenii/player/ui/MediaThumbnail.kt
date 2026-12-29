@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -96,7 +96,7 @@ fun MediaArtwork(
             loader.Render(data, Modifier.fillMaxSize())
         } else {
             Icon(
-                imageVector = (if (isVideo) MiuixIcons.Symbol.Video else MiuixIcons.Symbol.Music1).toImageVector(),
+                imageVector = (if (isVideo) MiuixIcons.Symbol.Video else MiuixIcons.Symbol.Music).toImageVector(),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.size(iconSize),

@@ -15,7 +15,7 @@ import com.rosenii.player.ui.pages.SearchResultsTopGap
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -61,6 +61,6 @@ fun ShellSearchOverlay(
         blurEnabled = blurEnabled,
         style = AppGlass.style(MiuixTheme.colorScheme.background.luminance() < 0.5f),
         searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
-        closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+        closeIcon = MiuixIcons.Symbol.Close.toImageVector(),
     ) { query -> content(query) }
 }

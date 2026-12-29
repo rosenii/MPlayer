@@ -99,7 +99,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Sort
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -446,7 +446,7 @@ fun RemoteBrowserPage(
                             ),
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                imageVector = MiuixIcons.Symbol.Sort.toImageVector(),
                                 contentDescription = stringResource(Res.string.sort_title),
                                 modifier = Modifier.size(28.dp).glassPopupAnchorContent(sortAnchor),
                                 tint = MiuixTheme.colorScheme.onSurface,

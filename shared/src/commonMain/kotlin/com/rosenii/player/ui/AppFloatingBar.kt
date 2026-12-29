@@ -64,7 +64,7 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Playlist
@@ -308,7 +308,7 @@ fun AppFloatingBar(
             shape = AppGlass.shape(buttonSize / 2),
         ) {
             Icon(
-                imageVector = (if (searching || closeInstead) MiuixIcons.Symbol.Close1 else MiuixIcons.Symbol.Search).toImageVector(),
+                imageVector = (if (searching || closeInstead) MiuixIcons.Symbol.Close else MiuixIcons.Symbol.Search).toImageVector(),
                 contentDescription = stringResource(Res.string.action_search),
                 modifier = Modifier.size(28.dp),
                 tint = onSurface,

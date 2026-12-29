@@ -43,7 +43,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.File
 import top.yukonga.miuix.kmp.icon.symbol.Folder
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.icon.symbol.Wlan
@@ -117,7 +117,7 @@ fun BrowsePage(
                     LibraryArrow(
                         title = stringResource(Res.string.browse_music),
                         summary = pluralStringResource(Res.plurals.media_count_music, library.music.size, library.music.size),
-                        icon = MiuixIcons.Symbol.Music1,
+                        icon = MiuixIcons.Symbol.Music,
                         onClick = { onOpenLibrary(LibraryKind.Music) },
                     )
                     LibraryArrow(

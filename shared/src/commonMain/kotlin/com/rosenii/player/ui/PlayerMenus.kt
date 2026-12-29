@@ -11,7 +11,7 @@ import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.DisplayBrightness
+import top.yukonga.miuix.kmp.icon.symbol.SunFill
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Sleep
@@ -291,7 +291,7 @@ fun musicMoreEntries(labels: PlayerMenuLabels, menu: MusicMoreMenu): List<Dropdo
                 DropdownItem(
                     text = labels.keepScreenOn,
                     selected = it.checked,
-                    icon = playerMenuIcon(MiuixIcons.Symbol.DisplayBrightness),
+                    icon = playerMenuIcon(MiuixIcons.Symbol.SunFill),
                     onClick = it.onClick,
                 )
             },

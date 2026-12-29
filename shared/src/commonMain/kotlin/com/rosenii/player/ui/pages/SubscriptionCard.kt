@@ -104,7 +104,7 @@ fun SharedSubscriptionCard(
                 Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = (if (audio) MiuixIcons.Symbol.Music1 else if (iptv) MiuixIcons.Symbol.Tv else MiuixIcons.Symbol.ShortVideo).toImageVector(),
+                            imageVector = (if (audio) MiuixIcons.Symbol.Music else if (iptv) MiuixIcons.Symbol.Tv else MiuixIcons.Symbol.ShortVideo).toImageVector(),
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 1f else 0.5f),
                             modifier = Modifier.padding(start = 4.dp).size(28.dp),

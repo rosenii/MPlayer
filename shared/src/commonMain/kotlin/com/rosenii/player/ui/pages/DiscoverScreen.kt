@@ -1,6 +1,6 @@
 package com.rosenii.player.ui.pages
 
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import com.rosenii.player.ui.AppGlass
 import com.rosenii.player.rememberSettingsStore
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -126,7 +126,7 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -573,7 +573,7 @@ fun DiscoverCover(url: String?, modifier: Modifier, cornerRadius: Dp = 0.dp, ico
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                imageVector = MiuixIcons.Symbol.Music.toImageVector(),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(iconSize),
@@ -702,7 +702,7 @@ private fun DiscoverSearchOverlay(
         blurEnabled = blurEnabled,
         style = style,
         searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
-        closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+        closeIcon = MiuixIcons.Symbol.Close.toImageVector(),
     ) { query ->
         val trimmed = query.trim()
         val network = LocalMusicNetworkSearch.current

@@ -85,7 +85,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Community
 import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.PlaybackSpeed
@@ -1214,7 +1214,7 @@ private fun MusicCover(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                        imageVector = MiuixIcons.Symbol.Music.toImageVector(),
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.55f),
                         modifier = Modifier.size(96.dp),
@@ -1292,7 +1292,7 @@ private fun QueueMiniArtwork(artwork: ImageBitmap?, accent: Color, modifier: Mod
             )
         } else {
             Icon(
-                imageVector = MiuixIcons.Symbol.Music1.toImageVector(),
+                imageVector = MiuixIcons.Symbol.Music.toImageVector(),
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.55f),
                 modifier = Modifier.size(32.dp),

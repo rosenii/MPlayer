@@ -19,7 +19,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Sort
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -126,7 +126,7 @@ fun BoxScope.PageViewMenu(
         anchor = anchor,
         anchorContent = {
             Icon(
-                imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                imageVector = MiuixIcons.Symbol.Sort.toImageVector(),
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.size(26.dp),
@@ -149,7 +149,7 @@ fun PageSortButton(sortAnchor: GlassPopupAnchor, onClick: () -> Unit) {
         ),
     ) {
         Icon(
-            imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+            imageVector = MiuixIcons.Symbol.Sort.toImageVector(),
             contentDescription = stringResource(Res.string.sort_title),
             modifier = Modifier
                 .size(28.dp)

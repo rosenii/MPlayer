@@ -3,7 +3,7 @@ package com.rosenii.player.ui
 import androidx.compose.ui.graphics.vector.ImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.GlobalVpn
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.HomeFill
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -19,7 +19,7 @@ enum class Destination(
     val label: StringResource,
     val icon: ImageVector,
 ) {
-    Home(Res.string.nav_home, MiuixIcons.Symbol.HomeScreen.toImageVector()),
+    Home(Res.string.nav_home, MiuixIcons.Symbol.HomeFill.toImageVector()),
     Browse(Res.string.nav_media, MiuixIcons.Symbol.Video.toImageVector()),
     Network(Res.string.nav_network, MiuixIcons.Symbol.GlobalVpn.toImageVector()),
     Settings(Res.string.nav_settings, MiuixIcons.Symbol.Settings.toImageVector()),

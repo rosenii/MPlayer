@@ -96,10 +96,10 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Sort
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -227,7 +227,7 @@ fun ArtistDirectoryScreen(
             blurEnabled = blurEnabled,
             style = style,
             searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
-            closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+            closeIcon = MiuixIcons.Symbol.Close.toImageVector(),
         ) { query ->
             val trimmed = query.trim()
             val current = source

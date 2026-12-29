@@ -96,7 +96,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Sort
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -301,7 +301,7 @@ fun PrivateSpaceScreen(
                             ),
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                imageVector = MiuixIcons.Symbol.Sort.toImageVector(),
                                 contentDescription = stringResource(R.string.sort_title),
                                 modifier = Modifier
                                     .size(28.dp)

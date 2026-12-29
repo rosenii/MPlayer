@@ -13,7 +13,7 @@ import com.rosenii.player.ui.pages.SearchResultsTopGap
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -45,7 +45,7 @@ fun EmbySearchOverlay(
             blurEnabled = isRuntimeShaderSupported(),
             style = AppGlass.style(dark),
             searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
-            closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+            closeIcon = MiuixIcons.Symbol.Close.toImageVector(),
         ) { query ->
             EmbySearchResults(
                 provider = provider,

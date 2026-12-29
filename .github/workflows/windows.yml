@@ -75,6 +75,8 @@ jobs:
       - name: Set up Android SDK
         if: matrix.arch == 'arm64'
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       # :shared and the Miuix build also declare Android targets, so the SDK licenses are needed here too.
       - name: Accept Android SDK licenses

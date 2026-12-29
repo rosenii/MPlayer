@@ -90,10 +90,10 @@ import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Sort
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -231,7 +231,7 @@ fun CacheDownloadsScreen(
                             ),
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                imageVector = MiuixIcons.Symbol.Sort.toImageVector(),
                                 contentDescription = stringResource(Res.string.sort_title),
                                 modifier = Modifier.size(28.dp).glassPopupAnchorContent(sortAnchor),
                                 tint = MiuixTheme.colorScheme.onSurface,
@@ -335,7 +335,7 @@ fun CacheDownloadsScreen(
             blurEnabled = blurEnabled,
             style = style,
             searchIcon = MiuixIcons.Symbol.Search.toImageVector(),
-            closeIcon = MiuixIcons.Symbol.Close1.toImageVector(),
+            closeIcon = MiuixIcons.Symbol.Close.toImageVector(),
         ) { query ->
             if (query.isBlank()) return@GlassSearchOverlay
             val dismissInput = {

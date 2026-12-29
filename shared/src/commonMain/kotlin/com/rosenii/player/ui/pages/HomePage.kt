@@ -79,9 +79,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Folder
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -266,7 +266,7 @@ fun HomePage(
                             LibraryArrow(
                                 title = stringResource(Res.string.browse_music),
                                 summary = pluralStringResource(Res.plurals.media_count_music, library.music.size, library.music.size),
-                                icon = MiuixIcons.Symbol.Music1,
+                                icon = MiuixIcons.Symbol.Music,
                                 onClick = { onOpenLibrary(LibraryKind.Music) },
                             )
                             LibraryArrow(
@@ -512,7 +512,7 @@ private fun RecentGridCard(
                         .background(Color.Black.copy(alpha = 0.35f), CircleShape),
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
+                        imageVector = MiuixIcons.Symbol.Close.toImageVector(),
                         contentDescription = stringResource(Res.string.home_recent_remove),
                         tint = Color.White,
                         modifier = Modifier.size(16.dp),
@@ -606,7 +606,7 @@ private fun RecentRow(
             }
             IconButton(onClick = onRemove) {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
+                    imageVector = MiuixIcons.Symbol.Close.toImageVector(),
                     contentDescription = stringResource(Res.string.home_recent_remove),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                     modifier = Modifier.size(20.dp),
