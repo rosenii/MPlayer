@@ -24,6 +24,7 @@ chmod +x "$DIR/gradlew"
   cd "$DIR"
   modules=(core squircle icons-symbol material blur ui nav preference glass)
   tasks=()
+  flags=()
   for module in "${modules[@]}"; do
     if [[ $(uname -s) == Darwin ]]; then
       # Upstream uses KOTLIN_ARCHIVE. Emit distinct Native publications for mavenLocal.
@@ -35,10 +36,13 @@ chmod +x "$DIR/gradlew"
       for target in KotlinMultiplatform Desktop; do
         tasks+=(":miuix-${module}:publish${target}PublicationToMavenLocal")
       done
+      # Kotlin/Native does not run on Windows ARM64, which turns off the KotlinMultiplatform publication that the
+      # desktop one is resolved through. Nothing native is published here.
+      flags=(-Pkotlin.internal.mpp.allowMultiplatformPublicationsOnUnsupportedHost=true)
     else
       tasks+=(":miuix-${module}:publishToMavenLocal")
     fi
   done
   ./gradlew --no-daemon --no-configuration-cache --stacktrace -Palpha=-main \
-    -Pkotlin.publicationFormat=LEGACY_MULTIPLE_PUBLICATIONS "${tasks[@]}"
+    -Pkotlin.publicationFormat=LEGACY_MULTIPLE_PUBLICATIONS ${flags[@]+"${flags[@]}"} "${tasks[@]}"
 )
