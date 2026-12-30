@@ -1,5 +1,20 @@
 package com.rosenii.player.desktop
 
+import com.rosenii.player.player.DragPreviewSetting
+import androidx.compose.runtime.CompositionLocalProvider
+import com.rosenii.player.ui.LocalScrubThumbnailSource
+import androidx.compose.foundation.layout.size
+import top.yukonga.miuix.kmp.basic.Icon
+import com.rosenii.player.ui.ButtonIconSize
+import com.rosenii.player.ui.ButtonSize
+import com.rosenii.player.ui.PlayerIconButton
+import com.rosenii.player.ui.AppGlass
+import com.rosenii.player.network.VideoDownloadState
+import com.rosenii.player.resources.share_download
+import com.rosenii.player.resources.share_download_done
+import com.rosenii.player.resources.share_download_started
+import com.rosenii.player.ui.DownloadIcon
+import com.rosenii.player.ui.videoShareUrl
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -204,6 +219,11 @@ private fun DesktopVideoPage(
     val listeningText = stringResource(Res.string.player_listening)
     val listenOnly = playback.videoTrackDisabled
     var showCast by remember { mutableStateOf(false) }
+    val downloadLabel = stringResource(Res.string.share_download)
+    val downloadStartedLabel = stringResource(Res.string.share_download_started)
+    val downloadDoneLabel = stringResource(Res.string.share_download_done)
+    // Live channels never end and local files are here already: neither has anything to download.
+    val downloadUrl = if (track.live == null) videoShareUrl(playback.loadedAddress ?: track.url) else null
     // A mouse has no screen brightness side, pinch or centre swipe.
     val gestureSettings = remember {
         GestureSettings.read(DesktopStore)
@@ -224,87 +244,122 @@ private fun DesktopVideoPage(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val lift = if (page.controlsVisible) 88.dp / maxHeight else 0f
             LaunchedEffect(lift, track.id) { desktop.core.setSubtitleLift(lift) }
-            SharedVideoPlayerPage(
-                playback = playback,
-                track = track,
-                gestureState = gestureState,
-                gestureSettings = gestureSettings,
-                gestureHost = gestureHost,
-                page = page,
-                landscape = maxWidth > maxHeight,
-                // The page's rotate button is the desktop's fullscreen button.
-                onRotate = onFullscreen,
-                onBack = onBack,
-                playlist = playlist,
-                onPlaylistSelect = { entry -> entry.key.toIntOrNull()?.let(playback::playIndex) },
-                videoSurface = { aspect ->
-                    if (listenOnly) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(listeningText, color = Color.White)
+            val frames = remember(playback, track.id) {
+                DesktopScrubThumbnails(track.headers) { playback.loadedAddress }
+            }
+            CompositionLocalProvider(LocalScrubThumbnailSource provides frames) {
+                SharedVideoPlayerPage(
+                    playback = playback,
+                    track = track,
+                    // Changed in the settings page, which cannot be open over the player.
+                    dragPreview = remember(track.id) { DragPreviewSetting.read(DesktopStore) },
+                    gestureState = gestureState,
+                    gestureSettings = gestureSettings,
+                    gestureHost = gestureHost,
+                    page = page,
+                    landscape = maxWidth > maxHeight,
+                    // The page's rotate button is the desktop's fullscreen button.
+                    onRotate = onFullscreen,
+                    onBack = onBack,
+                    playlist = playlist,
+                    onPlaylistSelect = { entry -> entry.key.toIntOrNull()?.let(playback::playIndex) },
+                    videoSurface = { aspect ->
+                        if (listenOnly) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(listeningText, color = Color.White)
+                            }
                         }
-                    }
-                    LaunchedEffect(aspect, track.id) {
-                        desktop.core.setAspect(aspect.gravity)
-                        desktop.setAspectRatio(aspect.ratio)
-                    }
-                },
-                // Fully transparent pixels of a see-through window let clicks fall through on Windows.
-                // Listening only, the page covers the picture the video window last drew.
-                background = if (listenOnly) Color.Black else Color.Black.copy(alpha = 0.01f),
-                audioOnly = listenOnly,
-                onListenOnly = { want ->
-                    if (want && !proUnlocked) notice = proLockedText else desktop.setListenOnly(want)
-                },
-                solidButtons = true,
-                layerModifier = Modifier.pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            if (awaitPointerEvent().type == PointerEventType.Move) page.touch()
+                        LaunchedEffect(aspect, track.id) {
+                            desktop.core.setAspect(aspect.gravity)
+                            desktop.setAspectRatio(aspect.ratio)
                         }
-                    }
-                },
-                defaultAspect = DesktopStore.getInt(PREF_ASPECT_MODE, 0),
-                proUnlocked = proUnlocked,
-                onProLocked = { notice = proLockedText },
-                extraTopActions = {
-                    ControlButton(
-                        solid = true,
-                        icon = MiuixIcons.Symbol.SmallWindow,
-                        description = miniLabel,
-                        backdrop = null,
-                        tint = if (MiniWindow.active) MiuixTheme.colorScheme.primary else Color.White,
-                        onClick = {
-                            page.touch()
-                            onMini()
-                        },
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    ControlButton(
-                        solid = true,
-                        icon = MiuixIcons.Symbol.ScreenCasting,
-                        description = castLabel,
-                        backdrop = null,
-                        onClick = {
-                            page.touch()
-                            showCast = true
-                        },
-                    )
-                },
-                info = PlayerInfo(title = track.title),
-                onSaveChannelMode = { DesktopStore.edit().putInt(KEY_CHANNEL_MODE, it).apply() },
-                onSaveSkipSwitch = { DesktopStore.edit().putBoolean(KEY_SKIP, it).apply() },
-                onSaveSubtitleStyle = { it.save(DesktopStore) },
-                onSaveVideoColor = { it.save(DesktopStore) },
-                onSavePlayMode = { PlaybackModes.writeVideo(DesktopStore, it) },
-                danmakuSettings = danmaku,
-                onSaveDanmakuSettings = {
-                    danmaku = it
-                    it.save(DesktopStore)
-                },
-                videoRatio = playback.videoInfo?.let {
-                    if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else null
-                } ?: (16f / 9f),
-            )
+                    },
+                    // Fully transparent pixels of a see-through window let clicks fall through on Windows.
+                    // Listening only, the page covers the picture the video window last drew.
+                    background = if (listenOnly) Color.Black else Color.Black.copy(alpha = 0.01f),
+                    audioOnly = listenOnly,
+                    onListenOnly = { want ->
+                        if (want && !proUnlocked) notice = proLockedText else desktop.setListenOnly(want)
+                    },
+                    solidButtons = true,
+                    layerModifier = Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                if (awaitPointerEvent().type == PointerEventType.Move) page.touch()
+                            }
+                        }
+                    },
+                    defaultAspect = DesktopStore.getInt(PREF_ASPECT_MODE, 0),
+                    proUnlocked = proUnlocked,
+                    onProLocked = { notice = proLockedText },
+                    extraTopActions = {
+                        ControlButton(
+                            solid = true,
+                            icon = MiuixIcons.Symbol.SmallWindow,
+                            description = miniLabel,
+                            backdrop = null,
+                            tint = if (MiniWindow.active) MiuixTheme.colorScheme.primary else Color.White,
+                            onClick = {
+                                page.touch()
+                                onMini()
+                            },
+                        )
+                        if (downloadUrl != null) {
+                            Spacer(Modifier.width(8.dp))
+                            val task = DesktopVideoDownloads.taskFor(downloadUrl)
+                            PlayerIconButton(
+                                solid = true,
+                                backdrop = null,
+                                size = ButtonSize,
+                                style = AppGlass.style(true),
+                                onClick = {
+                                    page.touch()
+                                    notice = when (task?.state) {
+                                        VideoDownloadState.Done -> downloadDoneLabel
+                                        VideoDownloadState.Downloading -> downloadStartedLabel
+                                        else -> {
+                                            DesktopVideoDownloads.start(downloadUrl, track.title, track.headers)
+                                            downloadStartedLabel
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = DownloadIcon,
+                                    contentDescription = downloadLabel,
+                                    tint = if (task?.state == VideoDownloadState.Downloading) MiuixTheme.colorScheme.primary else Color.White,
+                                    modifier = Modifier.size(ButtonIconSize),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        ControlButton(
+                            solid = true,
+                            icon = MiuixIcons.Symbol.ScreenCasting,
+                            description = castLabel,
+                            backdrop = null,
+                            onClick = {
+                                page.touch()
+                                showCast = true
+                            },
+                        )
+                    },
+                    info = PlayerInfo(title = track.title),
+                    onSaveChannelMode = { DesktopStore.edit().putInt(KEY_CHANNEL_MODE, it).apply() },
+                    onSaveSkipSwitch = { DesktopStore.edit().putBoolean(KEY_SKIP, it).apply() },
+                    onSaveSubtitleStyle = { it.save(DesktopStore) },
+                    onSaveVideoColor = { it.save(DesktopStore) },
+                    onSavePlayMode = { PlaybackModes.writeVideo(DesktopStore, it) },
+                    danmakuSettings = danmaku,
+                    onSaveDanmakuSettings = {
+                        danmaku = it
+                        it.save(DesktopStore)
+                    },
+                    videoRatio = playback.videoInfo?.let {
+                        if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else null
+                    } ?: (16f / 9f),
+                )
+            }
             DesktopCastSheet(playback, track, showCast, { showCast = false }, { notice = it })
             notice?.let { text ->
                 Card(Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp)) {

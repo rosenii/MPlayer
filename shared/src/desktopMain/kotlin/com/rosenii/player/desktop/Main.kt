@@ -100,6 +100,12 @@ import com.rosenii.player.ui.pages.CommonAboutLibs
 import com.rosenii.player.ui.pages.GlassAppearanceScreen
 import com.rosenii.player.ui.pages.HomePage
 import com.rosenii.player.ui.pages.LibraryScreenCore
+import com.rosenii.player.ui.pages.CacheDownloadsScreen
+import com.rosenii.player.ui.LocalVideoDownloads
+import com.rosenii.player.ui.pages.SubscriptionOverlays
+import com.rosenii.player.ui.pages.LibraryMusicHost
+import com.rosenii.player.ui.MusicBindSheet
+import com.rosenii.player.backup.BackupSlot
 import com.rosenii.player.ui.pages.NetworkAddMenu
 import com.rosenii.player.ui.pages.NetworkMoreMenu
 import com.rosenii.player.ui.pages.NetworkSelectionActions
@@ -163,7 +169,7 @@ internal const val KEY_SKIP = "skip_intro_outro"
 internal const val KEY_RESUME = "resume_playback"
 internal const val KEY_FILTER_SHORT = "filter_short_audio"
 
-internal enum class Page { Shell, Library, Favorites, History, Playlists, PlaylistDetail, Folders, Images, Pro, Glass, Mpv, Backup, Debug, About, Licenses, Discover }
+internal enum class Page { Shell, Library, Favorites, History, Playlists, PlaylistDetail, Folders, Images, Pro, Glass, Mpv, Backup, Debug, About, Licenses, Discover, Downloads }
 
 private val systemLocale: Locale = Locale.getDefault()
 
@@ -416,6 +422,14 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
         }
     }
     val discover = remember { DesktopDiscoverNav() }
+    val searchPlayback = remember(player) { DesktopSearchPlayback(scope, player) }
+    val musicBinding = remember { DesktopShelfBinding(BackupSlot.MusicBinding) }
+    var boundMusicSites by remember { mutableStateOf(emptySet<String>()) }
+    var showMusicBind by remember { mutableStateOf(false) }
+    // Read again on each visit to the music page: a restored backup rewrites the file.
+    LaunchedEffect(page, libraryKind) {
+        if (page == Page.Library && libraryKind == LibraryKind.Music) boundMusicSites = musicBinding.bound()
+    }
     val songMeta = remember { desktopSongMetaFetcher { networkState.subscriptions } }
     val openFavorite: (FavoriteItem) -> Boolean = { item ->
         val source = networkState.sources.firstOrNull { it.id == item.sourceId }
@@ -820,6 +834,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                             onOpenFolders = { openPage(Page.Folders, 0) },
                                             onOpenMpvConfig = { page = Page.Mpv },
                                             onOpenDebug = { page = Page.Debug },
+                                            onOpenDownloads = { page = Page.Downloads },
                                         )
                                     }
                                 }
@@ -923,6 +938,63 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                         }
                     } else {
                         null
+                    },
+                    musicHost = if (libraryKind == LibraryKind.Music) {
+                        object : LibraryMusicHost {
+                            override val boundKeyCount: Int get() = boundMusicSites.size
+                            override fun openBindSheet() {
+                                showMusicBind = true
+                            }
+                            override fun openSubscriptionAdd() {
+                                // Saved as a music source subscription.
+                                networkState.subTab = 2
+                                networkState.openSubscriptionAdd()
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onProLocked = proLocked,
+                    searchContent = if (libraryKind == LibraryKind.Music) {
+                        { query, listState, dismissInput, _ ->
+                            DesktopMusicSearchResults(
+                                query = query,
+                                listState = listState,
+                                layout = layout.fileLayout,
+                                library = library.scopedTo(LibraryKind.Music),
+                                hasMediaPermission = roots.isNotEmpty(),
+                                unlocked = pro.unlocked,
+                                boundKeys = boundMusicSites,
+                                subscriptions = networkState.subscriptions,
+                                playback = searchPlayback,
+                                play = { tracks, start -> playTracks(tracks, start, 0L) },
+                                onMessage = { network.message = it },
+                                onPlayLocal = {
+                                    dismissInput()
+                                    play(it)
+                                },
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    overlays = { overlayBackdrop ->
+                        if (libraryKind == LibraryKind.Music) {
+                            SubscriptionOverlays(networkState.subscriptionController, overlayBackdrop, scope, ::pickSubscriptionText)
+                            MusicBindSheet(
+                                show = showMusicBind,
+                                onDismiss = { showMusicBind = false },
+                                backdrop = overlayBackdrop,
+                                boundKeys = boundMusicSites,
+                                onConfirm = { keys ->
+                                    boundMusicSites = keys
+                                    musicBinding.save(keys, null)
+                                    showMusicBind = false
+                                },
+                                subscriptions = { networkState.subscriptions },
+                                onMessage = { network.message = it },
+                            )
+                        }
                     },
                 )
 
@@ -1162,6 +1234,17 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                 )
                 Page.Mpv -> MpvConfigScreen(onBack = { page = Page.Shell })
                 Page.Backup -> BackupScreen(remember { DesktopBackupPlatform() }, onBack = { page = Page.Shell })
+                Page.Downloads -> CompositionLocalProvider(LocalVideoDownloads provides DesktopVideoDownloads) {
+                    CacheDownloadsScreen(
+                        onBack = { page = Page.Shell },
+                        onPlayDownload = { uri, title ->
+                            playTracks(listOf(PlayerItem(uri, uri, title, isVideo = true)), 0, 0L)
+                        },
+                        onPlayCached = {},
+                        onMessage = { network.message = it },
+                    )
+                }
+
                 Page.Debug -> DebugScreen(
                     onBack = { page = Page.Shell },
                     onCopy = { text ->
@@ -1186,7 +1269,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                 )
             }
         }
-        if (page == Page.Discover || page == Page.Debug || page == Page.PlaylistDetail || page == Page.Favorites || page == Page.Playlists) Box(Modifier.fillMaxSize()) { DesktopMessage(network) }
+        if (page == Page.Downloads || page == Page.Library || page == Page.Discover || page == Page.Debug || page == Page.PlaylistDetail || page == Page.Favorites || page == Page.Playlists) Box(Modifier.fillMaxSize()) { DesktopMessage(network) }
         if (showMusic && player.status != PlayStatus.Idle && player.currentTrack?.isVideo == false) {
             DesktopMusicScreen(player, favorites, layout.musicEffects, songMeta, pro.unlocked, songSaver, onMessage = { network.message = it }) {
                 showMusic = false

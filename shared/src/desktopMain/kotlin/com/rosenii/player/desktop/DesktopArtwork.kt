@@ -62,7 +62,7 @@ internal fun scaled(image: ImageBitmap, size: Int): BufferedImage {
     return result
 }
 
-/** Covers for the shared rows, queue and bottom bar. Video frames are not made on Windows yet. */
+/** Covers for the shared rows, queue and bottom bar. Videos show a frame of their own. */
 internal object DesktopArtworkLoader : MediaArtworkLoader {
     private val cache: MutableMap<String, ImageBitmap> = Collections.synchronizedMap(
         object : LinkedHashMap<String, ImageBitmap>(16, 0.75f, true) {
@@ -71,8 +71,13 @@ internal object DesktopArtworkLoader : MediaArtworkLoader {
     )
 
     override suspend fun load(uri: String, isVideo: Boolean): Any? {
-        if (isVideo) return null
-        return cache[uri] ?: withContext(Dispatchers.IO) {
+        cache[uri]?.let { return it }
+        if (isVideo) {
+            // Network videos are not fetched just to draw a row.
+            val file = withContext(Dispatchers.IO) { localFile(uri) } ?: return null
+            return DesktopVideoThumbnails.load(file)?.also { cache[uri] = it }
+        }
+        return withContext(Dispatchers.IO) {
             localFile(uri)?.let(::songCover)
                 ?.let { scaled(it, THUMBNAIL_SIZE).toComposeImageBitmap() }
                 ?.also { cache[uri] = it }

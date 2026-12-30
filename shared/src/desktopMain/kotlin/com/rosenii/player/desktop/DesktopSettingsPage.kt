@@ -1,5 +1,6 @@
 package com.rosenii.player.desktop
 
+import com.rosenii.player.player.DragPreviewSetting
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -57,7 +58,7 @@ private val DesktopSettingsCapabilities = SettingsCapabilities(
     musicSearchQueueMode = false,
     netMusicQuality = false,
     netMusicCache = true,
-    cacheDownloads = false,
+    cacheDownloads = true,
     spiderPopup = false,
     customDns = false,
     privateSpace = false,
@@ -66,13 +67,14 @@ private val DesktopSettingsCapabilities = SettingsCapabilities(
     media3 = false,
     mpvConfig = true,
     debug = true,
-    dragPreview = false,
+    dragPreview = true,
 )
 
 private fun readChoices() = SettingsChoices(
     defaultAspect = DesktopStore.getInt(PREF_ASPECT_MODE, 0).coerceIn(0, 2),
     defaultChannel = DesktopStore.getInt(KEY_CHANNEL_MODE, 0).coerceIn(0, 2),
     netMusicCacheMb = netMusicCacheMb(),
+    dragPreview = DesktopStore.getInt(DragPreviewSetting.KEY, 0).coerceIn(0, 2),
     autoFetchSongMeta = DesktopStore.getBoolean(SettingsKeys.AUTO_FETCH_SONG_META, true),
 )
 
@@ -102,6 +104,7 @@ internal fun DesktopSettingsPage(
     onOpenFolders: () -> Unit,
     onOpenMpvConfig: () -> Unit,
     onOpenDebug: () -> Unit,
+    onOpenDownloads: () -> Unit,
 ) {
     var choices by remember { mutableStateOf(readChoices()) }
     var resume by remember { mutableStateOf(DesktopStore.getBoolean(KEY_RESUME, true)) }
@@ -126,6 +129,7 @@ internal fun DesktopSettingsPage(
             editor.putInt(KEY_CHANNEL_MODE, next.defaultChannel)
             player.setChannelMode(next.defaultChannel)
         }
+        if (next.dragPreview != old.dragPreview) editor.putInt(DragPreviewSetting.KEY, next.dragPreview)
         if (next.netMusicCacheMb != old.netMusicCacheMb) editor.putInt(SettingsKeys.NET_MUSIC_CACHE_MB, next.netMusicCacheMb)
         if (next.autoFetchSongMeta != old.autoFetchSongMeta) {
             editor.putBoolean(SettingsKeys.AUTO_FETCH_SONG_META, next.autoFetchSongMeta)
@@ -162,6 +166,7 @@ internal fun DesktopSettingsPage(
         }
         override fun onOpenMpvConfig() = onOpenMpvConfig.invoke()
         override fun onOpenDebug() = onOpenDebug.invoke()
+        override fun onOpenCacheDownloads() = onOpenDownloads.invoke()
     }
 
     CompositionLocalProvider(LocalOpenBackup provides onOpenBackup) {

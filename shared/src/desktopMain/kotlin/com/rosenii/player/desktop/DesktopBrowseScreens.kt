@@ -342,22 +342,12 @@ private fun IptvPage(route: Route.Iptv, network: DesktopNetwork, state: NetworkP
                     emptyList()
                 }
                 val index = itemId.removePrefix("ch:").toIntOrNull() ?: -1
-                if (index !in channels.indices) {
+                val queue = liveQueue(entry.name, channels, index)
+                if (queue == null) {
                     host.toast(playFailed)
                     return@launch
                 }
-                val session = LiveSession(entry.name, channels, index)
-                val tracks = channels.mapIndexed { i, channel ->
-                    PlayerItem(
-                        id = channel.urls.first(),
-                        url = channel.urls.first(),
-                        title = channel.name,
-                        isVideo = true,
-                        remote = true,
-                        live = session.copy(index = i, sourceIndex = 0),
-                    )
-                }
-                actions.play(tracks, index, 0L)
+                actions.play(queue.first, queue.second, 0L)
             }
         },
         initialPath = route.path,

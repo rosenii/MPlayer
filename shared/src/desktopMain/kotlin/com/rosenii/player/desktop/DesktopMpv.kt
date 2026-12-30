@@ -40,6 +40,19 @@ internal interface LibMpv : Library {
     fun mpv_error_string(code: Int): String
     fun mpv_wait_event(handle: Pointer, timeout: Double): Pointer
     fun mpv_free(data: Pointer)
+    fun mpv_terminate_destroy(handle: Pointer)
+}
+
+/** libmpv imports vulkan-1.dll; where Windows has none, the bundled loader is put in memory first. */
+internal fun preloadVulkanLoader() {
+    val windows = System.getenv("SystemRoot") ?: return
+    if (File(windows, "System32/vulkan-1.dll").isFile) return
+    val resources = System.getProperty("compose.application.resources.dir") ?: return
+    val bundled = File(resources, "vulkan-1.dll")
+    if (bundled.isFile) {
+        runCatching { System.load(bundled.absolutePath) }
+            .onFailure { AppLog.other("vulkan-1.dll", it) }
+    }
 }
 
 /**
@@ -59,18 +72,6 @@ private class DesktopMpvBackend(private val canvas: Canvas) : MpvBackend {
         library = loaded
         handle = loaded.mpv_create()
         return handle != null
-    }
-
-    /** libmpv imports vulkan-1.dll; where Windows has none, the bundled loader is put in memory first. */
-    private fun preloadVulkanLoader() {
-        val windows = System.getenv("SystemRoot") ?: return
-        if (File(windows, "System32/vulkan-1.dll").isFile) return
-        val resources = System.getProperty("compose.application.resources.dir") ?: return
-        val bundled = File(resources, "vulkan-1.dll")
-        if (bundled.isFile) {
-            runCatching { System.load(bundled.absolutePath) }
-                .onFailure { AppLog.other("vulkan-1.dll", it) }
-        }
     }
 
     override fun setOption(name: String, value: String) {

@@ -6,9 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import com.rosenii.player.DesktopStore
+import com.rosenii.player.backup.BackupSlot
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.FavoritesStore
@@ -19,22 +22,32 @@ import com.rosenii.player.network.PluginSheet
 import com.rosenii.player.network.Subscription
 import com.rosenii.player.network.audioSiteKeyOf
 import com.rosenii.player.player.PlayerController
+import com.rosenii.player.resources.Res
+import com.rosenii.player.resources.discover_radio
+import com.rosenii.player.resources.discover_videos
+import com.rosenii.player.resources.remote_play_failed
 import com.rosenii.player.player.PlayerItem
 import com.rosenii.player.player.QueueMode
 import com.rosenii.player.ui.DiscoverBarHost
 import com.rosenii.player.ui.DiscoverFloatingBar
 import com.rosenii.player.ui.LocalDiscoverBarHost
 import com.rosenii.player.ui.LocalMusicNetworkSearch
+import com.rosenii.player.ui.LocalProUnlocked
 import com.rosenii.player.ui.MusicNetworkSearch
 import com.rosenii.player.ui.Route
 import com.rosenii.player.ui.pages.ArtistDirectoryScreen
 import com.rosenii.player.ui.pages.DiscoverListScreen
 import com.rosenii.player.ui.pages.DiscoverScreen
+import com.rosenii.player.ui.pages.VodShelfKind
+import com.rosenii.player.ui.pages.VodShelfPopups
+import com.rosenii.player.ui.pages.rememberVodShelf
+import com.rosenii.player.ui.pages.vodShelfItem
 import com.rosenii.player.ui.pages.toDiscoverFavorite
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
 /** Stops a plugin that never says its list has ended. */
 private const val QUEUE_MAX_PAGES = 100
@@ -182,6 +195,21 @@ internal fun DesktopDiscover(
                 bottomBar = { backdrop, onSearch -> DiscoverFloatingBar(backdrop = backdrop, onSearch = onSearch) },
             )
         } else {
+            val unlocked = LocalProUnlocked.current
+            // Lives as long as the page, so a channel still loading is dropped when the page is left.
+            val pageScope = rememberCoroutineScope()
+            val storedSubscriptions: suspend () -> List<Subscription> = { latestSubscriptions() }
+            val videoShelf = rememberVodShelf(
+                VodShelfKind.Videos, unlocked, remember { DesktopShelfBinding(BackupSlot.VideoBinding) },
+                DesktopSourcePlatform, storedSubscriptions, onMessage,
+            )
+            val radioShelf = rememberVodShelf(
+                VodShelfKind.Radio, unlocked, remember { DesktopShelfBinding(BackupSlot.RadioBinding) },
+                DesktopSourcePlatform, storedSubscriptions, onMessage,
+            )
+            // The phones' widest column; a desktop window shows several side by side.
+            val columnWidth = 480.dp * 0.86f
+            val toggleFavorite: (FavoriteItem) -> Unit = { favorites.setFavorite(it, !favorites.isFavorite(it.key)) }
             DiscoverScreen(
                 onBack = onExit,
                 onOpenPlaylists = openPlaylists,
@@ -189,12 +217,49 @@ internal fun DesktopDiscover(
                 onOpenArtists = { nav.artists = true },
                 onOpenVod = { site, path -> openRoute(Route.Vod(site.name, path)) },
                 isFavorite = favorites::isFavorite,
-                onToggleFavorite = { favorites.setFavorite(it, !favorites.isFavorite(it.key)) },
+                onToggleFavorite = toggleFavorite,
                 onOpenIptv = { entry, path -> openRoute(Route.Iptv(entry.listKey, path)) },
                 onPlayAudio = { song, siblings -> network.playAudio(song, siblings) },
                 loadSources = loadSources,
                 bottomBar = { backdrop, onSearch, onPlaylists ->
                     DiscoverFloatingBar(backdrop = backdrop, onSearch = onSearch, onPlaylists = onPlaylists)
+                },
+                vodRows = {
+                    vodShelfItem(
+                        videoShelf, "videos", Res.string.discover_videos, unlocked, columnWidth,
+                        favorites::isFavorite, toggleFavorite,
+                        { site, path -> openRoute(Route.Vod(site.name, path)) },
+                    )
+                    vodShelfItem(
+                        radioShelf, "radio", Res.string.discover_radio, unlocked, columnWidth,
+                        favorites::isFavorite, toggleFavorite,
+                        { site, path -> openRoute(Route.Vod(site.name, path)) },
+                        { entry, path -> openRoute(Route.Iptv(entry.listKey, path)) },
+                        { entry, provider, itemId ->
+                            pageScope.launch {
+                                val channels = try {
+                                    provider.channels()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    emptyList()
+                                }
+                                val index = itemId.removePrefix("ch:").toIntOrNull() ?: -1
+                                val queue = liveQueue(entry.name, channels, index)
+                                if (queue == null) {
+                                    onMessage(getString(Res.string.remote_play_failed))
+                                } else {
+                                    latestPlay(queue.first, queue.second)
+                                }
+                            }
+                        },
+                        { song, siblings -> network.playAudio(song, siblings) },
+                        { nav.sheet = it },
+                    )
+                },
+                vodOverlays = { backdrop ->
+                    VodShelfPopups(videoShelf, unlocked, backdrop, storedSubscriptions, onMessage)
+                    VodShelfPopups(radioShelf, unlocked, backdrop, storedSubscriptions, onMessage)
                 },
             )
         }

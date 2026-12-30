@@ -29,7 +29,7 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 
-private fun pickSubscriptionText(onPicked: (String?) -> Unit) {
+internal fun pickSubscriptionText(onPicked: (String?) -> Unit) {
     val dialog = FileDialog(null as Frame?)
     dialog.isVisible = true
     val name = dialog.file ?: return
