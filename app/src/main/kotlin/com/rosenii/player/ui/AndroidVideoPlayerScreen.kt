@@ -170,7 +170,7 @@ fun AndroidVideoPlayerScreen(
         androidx.compose.ui.res.stringResource(R.string.player_decoder_software),
     )
     val showSurface = hasVideo && !audioOnly
-    val solidButtons = (renderMode != RenderMode.Texture || VideoBackend.mpvActive) && showSurface
+    val solidButtons = renderMode != RenderMode.Texture && showSurface
     // As on the original Android video page: a SurfaceView is not part of the recorded layer, so draw a solid grey
     // underlay for the glass (menus, dialogs, buttons) instead of letting it sample the page behind the video.
     SideEffect { solidBackdrop = solidButtons }

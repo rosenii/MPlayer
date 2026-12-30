@@ -26,12 +26,16 @@ import dev.jdtech.mpv.MPVLib.MpvEvent
 import dev.jdtech.mpv.MPVLib.MpvFormat as NativeFormat
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 // Same as PlaybackService's: many VOD / CDN hosts refuse a player's own User-Agent.
 private const val USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
 private const val HWDEC = "mediacodec,mediacodec-copy"
+
+private const val DETACH_TIMEOUT_MS = 2_000L
 
 private const val AUDIO_OUTPUTS = "audiotrack,opensles"
 // Only AAudio can be told which device to play on; the others stay as fallbacks if it cannot open.
@@ -108,6 +112,16 @@ internal object MpvCore {
             if (surface === value) unbind() // a newer surface may already have replaced it
             released()
         }
+    }
+
+    /**
+     * For a SurfaceView, on the main thread: blocks until mpv has let go of [value]. The wait is capped, so a busy
+     * mpv thread cannot turn into an "app not responding".
+     */
+    fun detachAndWait(value: Surface) {
+        val done = CountDownLatch(1)
+        detach(value) { done.countDown() }
+        if (!done.await(DETACH_TIMEOUT_MS, TimeUnit.MILLISECONDS)) Log.w("MpvCore", "surface not released in time")
     }
 
     private fun bind(value: Surface) {

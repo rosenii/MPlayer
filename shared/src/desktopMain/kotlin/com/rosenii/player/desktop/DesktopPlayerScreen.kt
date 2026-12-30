@@ -39,7 +39,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowExceptionHandler
 import androidx.compose.ui.window.WindowPlacement
+import com.rosenii.player.AppLog
 import androidx.compose.ui.window.WindowState
 import com.rosenii.player.DesktopStore
 import com.rosenii.player.resources.Res
@@ -155,6 +157,8 @@ internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desk
         dialog.addWindowListener(object : WindowAdapter() {
             override fun windowClosing(e: WindowEvent) = close()
         })
+        // Errors in the controls would otherwise leave an empty, see-through dialog with no trace.
+        dialog.exceptionHandler = WindowExceptionHandler { AppLog.crash("player overlay", it) }
         dialog.setContent(onKeyEvent = ::onKey) {
             MiuixTheme(controller = rememberThemeController(theme)) {
                 Box(Modifier.fillMaxSize().fileDrop { drop(it) }) {
@@ -181,6 +185,7 @@ internal fun PlayerOverlay(window: ComposeWindow, windowState: WindowState, desk
         follow()
         dialog.isVisible = true
         dialog.requestFocus()
+        AppLog.other("player overlay", "showing=${dialog.isShowing} bounds=${dialog.bounds} render=${dialog.renderApi}")
         onDispose {
             // Playback ended or moved on to a song.
             MiniWindow.exit()

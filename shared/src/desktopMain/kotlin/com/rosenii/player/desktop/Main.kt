@@ -177,8 +177,22 @@ private val systemLocale: Locale = Locale.getDefault()
 private fun applyLocale(language: AppLanguage) =
     Locale.setDefault(if (language == AppLanguage.System) systemLocale else Locale.forLanguageTag(language.tag))
 
+/**
+ * The video controls are a see-through window over mpv's picture ([PlayerOverlay]). Skiko's default on Windows,
+ * Direct3D, makes such a window in a different way from its other renderers; the controls not showing is put down to that.
+ * Skiko reads this once, so it is set before the first window and holds for every window. SKIKO_RENDER_API or
+ * -Dskiko.renderApi still override it.
+ */
+private fun chooseRenderer() {
+    if (System.getProperty("skiko.renderApi") != null) return
+    // Skiko has no OpenGL on Windows ARM64. Where OpenGL cannot start, it falls back to software by itself.
+    val arm = System.getProperty("os.arch") == "aarch64"
+    System.setProperty("skiko.renderApi", if (arm) "SOFTWARE_FAST" else "OPENGL")
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
+    chooseRenderer()
     // Explorer's "Open with" hands the files over as arguments.
     val opened = args.filter { File(it).exists() }.map { File(it).absolutePath }
     // Filled by this launch and by later ones; read by the window.
@@ -211,7 +225,11 @@ fun main(args: Array<String>) {
             Window(
                 onCloseRequest = {
                     saveWindowState(DesktopStore, windowState)
-                    exitApplication()
+                    DesktopStore.flush()
+                    DesktopPlaylistStorage.flush()
+                    // mpv is still drawing into a child of this window: tearing that down in order can hang, and a
+                    // hung process keeps the single-instance lock. Everything is on disk, so end the process here.
+                    Runtime.getRuntime().halt(0)
                 },
                 title = "MPlayer",
                 icon = rememberAppIcon(),

@@ -6,9 +6,12 @@ import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.TextureView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -83,40 +86,55 @@ object VideoBackend {
     /** "Listen only" needs nothing here: the page removes the surface and the controller keeps the state. */
     fun setVideoDisabled(@Suppress("UNUSED_PARAMETER") disabled: Boolean) = Unit
 
+    /** [texture] follows the "video rendering" setting: a TextureView, otherwise a SurfaceView. */
     @Composable
-    fun Surface(modifier: Modifier, @Suppress("UNUSED_PARAMETER") texture: Boolean) {
-        // A TextureView, not a SurfaceView: the app decides when its texture dies, so nothing has to wait for
-        // mpv on the main thread, and the picture follows the page transition.
-        AndroidView(
-            modifier = modifier,
-            factory = { context ->
-                TextureView(context).apply {
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        private var surface: android.view.Surface? = null
+    fun Surface(modifier: Modifier, texture: Boolean) {
+        // The factory runs once per view, so another setting needs another view.
+        key(texture) {
+            AndroidView(
+                modifier = modifier,
+                factory = { context -> if (texture) mpvTextureView(context) else mpvSurfaceView(context) },
+            )
+        }
+    }
 
-                        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                            surface = android.view.Surface(texture).also(MpvCore::attach)
-                            MpvCore.resize(width, height)
-                        }
+    private fun mpvSurfaceView(context: Context) = SurfaceView(context).apply {
+        holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = MpvCore.attach(holder.surface)
 
-                        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) =
-                            MpvCore.resize(width, height)
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
+                MpvCore.resize(width, height)
 
-                        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                            val old = surface ?: return true
-                            surface = null
-                            MpvCore.detach(old) {
-                                old.release()
-                                texture.release()
-                            }
-                            return false // released above, once mpv is done with it
-                        }
+            // The system takes the surface back as soon as this returns, so mpv has to let go of it first.
+            override fun surfaceDestroyed(holder: SurfaceHolder) = MpvCore.detachAndWait(holder.surface)
+        })
+    }
 
-                        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
-                    }
+    // Its texture dies when the app says so: nothing has to wait for mpv on the main thread.
+    private fun mpvTextureView(context: Context) = TextureView(context).apply {
+        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            private var surface: android.view.Surface? = null
+
+            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                surface = android.view.Surface(texture).also(MpvCore::attach)
+                MpvCore.resize(width, height)
+            }
+
+            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) =
+                MpvCore.resize(width, height)
+
+            override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                val old = surface ?: return true
+                surface = null
+                MpvCore.detach(old) {
+                    old.release()
+                    texture.release()
                 }
-            },
-        )
+                return false // released above, once mpv is done with it
+            }
+
+            override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+        }
     }
 }
 
