@@ -1,5 +1,6 @@
 package com.rosenii.player.ui.pages
 
+import com.rosenii.player.network.SynologySessions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -373,9 +374,9 @@ fun RemoteBrowserPage(
     // Opens the viewer on the folder's pictures at [file]; a picture whose address is unknown is left out.
     val openImage: (RemoteEntry) -> Unit = { file ->
         val shown = imageFiles.mapNotNull { image ->
-            (provider.immediatePlaybackUrl(image) ?: image.url)?.let { ViewerImage(image.name, it) }
+            (provider.immediatePlaybackUrl(image) ?: image.url)?.let { ViewerImage(image.name, SynologySessions.signed(it)) }
         }
-        val tapped = (provider.immediatePlaybackUrl(file) ?: file.url)
+        val tapped = (provider.immediatePlaybackUrl(file) ?: file.url)?.let(SynologySessions::signed)
         val index = shown.indexOfFirst { it.source == tapped }
         if (index >= 0) onViewImages?.invoke(shown, index)
     }
@@ -618,7 +619,7 @@ fun RemoteBrowserPage(
                                     items(imageFiles, key = { "image-file-${it.path}" }) { file ->
                                         Card(modifier = Modifier.padding(horizontal = PageHorizontalPadding).padding(bottom = 8.dp)) {
                                             // The row's preview: the picture itself, fetched with the source's credentials.
-                                            val thumbSource = provider.immediatePlaybackUrl(file) ?: file.url
+                                            val thumbSource = (provider.immediatePlaybackUrl(file) ?: file.url)?.let(SynologySessions::signed)
                                             BasicComponent(
                                                 title = file.name,
                                                 summary = listOfNotNull(

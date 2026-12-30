@@ -887,4 +887,10 @@
     <string name="media_folders_hint">폴더를 제거해도 라이브러리에서만 빠지며 파일은 남습니다.</string>
     <string name="media_folders_missing">사용할 수 없음</string>
     <string name="music_cast_this_pc">이 PC</string>
+    <string name="network_hint_synology">Synology DSM 주소(예: http://192.168.1.2:5000)와 DSM 계정을 입력하세요. 루트 디렉터리는 File Station 폴더(예: /video)입니다.</string>
+    <string name="nas_scan">NAS 검색</string>
+    <string name="nas_scanning">로컬 네트워크 검색 중…</string>
+    <string name="nas_scan_done">기기를 탭하면 추가됩니다.</string>
+    <string name="nas_scan_empty">찾은 기기가 없습니다. 이 기기와 NAS가 같은 네트워크에 있는지 확인하세요.</string>
+    <string name="nas_scan_offline">로컬 네트워크에 연결되어 있지 않습니다.</string>
 </resources>

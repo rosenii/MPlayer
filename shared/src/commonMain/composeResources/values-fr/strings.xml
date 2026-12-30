@@ -898,4 +898,10 @@
     <string name="media_folders_hint">Retirer un dossier l’enlève seulement de la médiathèque. Les fichiers sont conservés.</string>
     <string name="media_folders_missing">Indisponible</string>
     <string name="music_cast_this_pc">Ce PC</string>
+    <string name="network_hint_synology">Adresse de Synology DSM, par exemple http://192.168.1.2:5000, avec votre compte DSM. Le répertoire racine est un dossier de File Station, comme /video.</string>
+    <string name="nas_scan">Rechercher un NAS</string>
+    <string name="nas_scanning">Recherche sur le réseau local…</string>
+    <string name="nas_scan_done">Touchez un appareil pour l’ajouter.</string>
+    <string name="nas_scan_empty">Aucun résultat. Vérifiez que cet appareil et le NAS sont sur le même réseau.</string>
+    <string name="nas_scan_offline">Aucun réseau local connecté.</string>
 </resources>

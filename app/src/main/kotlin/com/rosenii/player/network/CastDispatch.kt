@@ -16,7 +16,8 @@ import kotlinx.coroutines.withContext
 object CastDispatch {
     suspend fun send(context: Context, device: CastDevice, uri: Uri, title: String, audio: Boolean = false): Boolean {
         // A queued song that is not resolved yet is a placeholder (see LazySong); the renderer needs its real stream.
-        val link = LazySong.streamOf(uri).toString()
+        // Synology files are stored without their session id; the renderer needs it.
+        val link = SynologySessions.signed(LazySong.streamOf(uri).toString())
         if (uri.scheme == "content" || uri.scheme == "file") {
             val url = withContext(Dispatchers.IO) { CastMediaServer.publish(context, uri) } ?: return false
             return DlnaCast.play(device, url, title, CastMediaServer.mime, audio)

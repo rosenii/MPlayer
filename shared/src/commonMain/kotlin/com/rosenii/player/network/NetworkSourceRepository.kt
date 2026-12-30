@@ -42,7 +42,7 @@ class NetworkSourceRepository(
                     rootPath = o.str("rootPath").ifBlank { "/" },
                 )
             }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()).also(SynologySessions::update)
     }
 
     fun save(sources: List<NetworkSource>) {
@@ -67,5 +67,6 @@ class NetworkSourceRepository(
             },
         )
         store.edit().putString(storeKey, array.toString()).apply()
+        SynologySessions.update(sources)
     }
 }

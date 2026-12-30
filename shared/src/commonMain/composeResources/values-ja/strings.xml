@@ -887,4 +887,10 @@
     <string name="media_folders_hint">削除してもライブラリから外れるだけで、ファイルは残ります。</string>
     <string name="media_folders_missing">利用できません</string>
     <string name="music_cast_this_pc">このPC</string>
+    <string name="network_hint_synology">Synology DSM のアドレス（例: http://192.168.1.2:5000）と DSM アカウントを入力します。ルートディレクトリは File Station のフォルダー（例: /video）です。</string>
+    <string name="nas_scan">NAS を検索</string>
+    <string name="nas_scanning">ローカルネットワークを検索中…</string>
+    <string name="nas_scan_done">デバイスをタップすると追加できます。</string>
+    <string name="nas_scan_empty">見つかりませんでした。この端末と NAS が同じネットワークにあるか確認してください。</string>
+    <string name="nas_scan_offline">ローカルネットワークに接続していません。</string>
 </resources>

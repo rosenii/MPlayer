@@ -1,6 +1,7 @@
 package com.rosenii.player.network
 
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import java.util.concurrent.ConcurrentHashMap
 
@@ -89,6 +90,12 @@ object NetworkAuthRegistry {
                     Rule(endpoint.base, endpoint.base.encodedPath.trimEnd('/'), null, endpoint.certSha256)
                 }
 
+                // Signed in with a session id (see SynologySessions); the rule carries the pinned certificate.
+                NetworkSourceType.Synology -> {
+                    val base = normalizeSynologyAddress(source.address).toHttpUrlOrNull() ?: return@mapNotNull null
+                    Rule(base, base.encodedPath.trimEnd('/'), null, CertFingerprint.normalize(source.trustedCertSha256))
+                }
+
                 NetworkSourceType.Emby -> {
                     val base = runCatching { EmbyEndpoint.baseUrl(source.address) }.getOrNull() ?: return@mapNotNull null
                     Rule(base, base.encodedPath.trimEnd('/'), null, CertFingerprint.normalize(source.trustedCertSha256))
@@ -156,6 +163,14 @@ object NetworkAuthRegistry {
                 chain.proceed(request.newBuilder().header(EMBY_TOKEN_HEADER, token).build())
             }
         }
+    }
+
+    /** Adds the session id to reads of Synology files (artwork, downloads, playback through OkHttp). */
+    val synologyInterceptor: Interceptor = Interceptor { chain ->
+        val request = chain.request()
+        val url = request.url.toString()
+        val signed = SynologySessions.signed(url)
+        chain.proceed(if (signed == url) request else request.newBuilder().url(signed).build())
     }
 
     private fun embyKey(base: HttpUrl): String =

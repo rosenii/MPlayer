@@ -15,6 +15,7 @@ internal class IosRemoteProvider(private val source: IosNetworkSource) : RemoteB
     private val shared: RemoteBrowser? = when (source.type) {
         IosNetworkType.WebDav -> webDavBrowser(source)
         IosNetworkType.OpenList -> openListBrowser(source)
+        IosNetworkType.Synology -> com.rosenii.player.network.SynologyBrowser(source)
         else -> null
     }
 
@@ -54,7 +55,7 @@ internal class IosRemoteProvider(private val source: IosNetworkSource) : RemoteB
 
     override fun immediatePlaybackUrl(entry: RemoteEntry): String? = entry.url
 
-    override val supportsUpload: Boolean get() = shared != null
+    override val supportsUpload: Boolean get() = shared != null && source.type != IosNetworkType.Synology
 
     override suspend fun createFolder(directory: String, name: String) {
         val path = if (directory.isEmpty()) name else "$directory/$name"

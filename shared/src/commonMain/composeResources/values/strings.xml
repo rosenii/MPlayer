@@ -1463,4 +1463,10 @@
     <string name="media_folders_hint">Removing a folder only takes it out of the library. Its files stay on disk.</string>
     <string name="media_folders_missing">Unavailable</string>
     <string name="music_cast_this_pc">This PC</string>
+    <string name="network_hint_synology">Synology DSM address, for example http://192.168.1.2:5000, with your DSM account. The root directory is a File Station folder such as /video.</string>
+    <string name="nas_scan">Scan for NAS</string>
+    <string name="nas_scanning">Scanning the local network…</string>
+    <string name="nas_scan_done">Tap a device to add it.</string>
+    <string name="nas_scan_empty">Nothing found. Check that this device and the NAS are on the same network.</string>
+    <string name="nas_scan_offline">Not connected to a local network.</string>
 </resources>

@@ -911,6 +911,10 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                 networkState.showAddMenu = false
                                 networkState.openConfig(it)
                             },
+                            onScan = {
+                                networkState.showAddMenu = false
+                                networkState.showDiscovery = true
+                            },
                         )
                     }
                     DesktopMessage(network)

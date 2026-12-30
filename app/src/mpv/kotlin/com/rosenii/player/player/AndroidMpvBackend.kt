@@ -1,5 +1,7 @@
 package com.rosenii.player.player
 
+import kotlinx.coroutines.runBlocking
+import com.rosenii.player.network.SynologySessions
 import android.util.Log
 import android.os.SystemClock
 import com.rosenii.player.network.MpvFileCache
@@ -360,6 +362,9 @@ class AndroidMpvBackend(private val context: Context) : MpvBackend, MPVLib.Event
             return MpvSource("fd://${fd.fd}", media.headers, null)
         }
         var url = media.url
+        // A Synology file resumed from history needs a sign-in first (this is the mpv thread: it may wait).
+        // If that fails, mpv fails to open the file and reports it like any other source error.
+        SynologySessions.resolverFor(url)?.let { signIn -> runCatching { url = runBlocking { signIn() } } }
         val headers = ArrayList<String>()
         url.toHttpUrlOrNull()?.let { http ->
             // What OkHttp's interceptors add for Media3. The Emby token goes into the query, not a header,

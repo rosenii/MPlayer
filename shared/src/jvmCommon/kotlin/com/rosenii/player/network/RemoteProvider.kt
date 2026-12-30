@@ -106,7 +106,7 @@ fun createRemoteProvider(source: NetworkSource): RemoteProvider? = when (source.
         FailedProvider(e)
     }
 
-    else -> null
+    NetworkSourceType.Synology -> SynologyProvider(source)
 }
 
 /** Shows a configuration error (for example an invalid address) through the normal error UI. */

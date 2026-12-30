@@ -1454,4 +1454,10 @@
     <string name="media_folders_hint">移除只会从媒体库中去掉，磁盘上的文件不会删除。</string>
     <string name="media_folders_missing">当前不可用</string>
     <string name="music_cast_this_pc">此电脑</string>
+    <string name="network_hint_synology">填写群晖 DSM 地址，例如 http://192.168.1.2:5000，账号密码为 DSM 账号。根目录是 File Station 内的文件夹，如 /video。</string>
+    <string name="nas_scan">扫描局域网 NAS</string>
+    <string name="nas_scanning">正在扫描局域网…</string>
+    <string name="nas_scan_done">点选设备即可添加。</string>
+    <string name="nas_scan_empty">没有发现设备。请确认本机与 NAS 在同一网络。</string>
+    <string name="nas_scan_offline">当前未连接局域网。</string>
 </resources>

@@ -45,8 +45,10 @@ fun NetworkAddButton(anchor: GlassPopupAnchor, onClick: () -> Unit) {
 
 @Composable
 fun BoxScope.NetworkAddMenu(anchor: GlassPopupAnchor, backdrop: Backdrop, show: Boolean,
-                            types: List<NetworkSourceType>, onDismiss: () -> Unit, onChoose: (NetworkSourceType) -> Unit) {
-    val addEntries = remember(types, onChoose) {
+                            types: List<NetworkSourceType>, onDismiss: () -> Unit, onChoose: (NetworkSourceType) -> Unit,
+                            onScan: () -> Unit) {
+    val scanLabel = stringResource(Res.string.nas_scan)
+    val addEntries = remember(types, onChoose, scanLabel, onScan) {
         listOf(
             DropdownEntry(
                 types.map { type ->
@@ -59,6 +61,7 @@ fun BoxScope.NetworkAddMenu(anchor: GlassPopupAnchor, backdrop: Backdrop, show: 
                     )
                 },
             ),
+            DropdownEntry(listOf(DropdownItem(text = scanLabel, onClick = onScan))),
         )
     }
     GlassIconDropdownMenu(

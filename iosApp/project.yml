@@ -73,7 +73,7 @@ targets:
         NSFaceIDUsageDescription: "MPlayer verifies it is you before opening the private space."
         NSPhotoLibraryUsageDescription: "MPlayer shows the pictures of your Photos library on the Images & Photos page."
         NSPhotoLibraryAddUsageDescription: "MPlayer hides and removes pictures you choose on the Images & Photos page."
-        NSLocalNetworkUsageDescription: "MPlayer connects to WebDAV, Emby, OpenList, SMB and FTP servers on your local network."
+        NSLocalNetworkUsageDescription: "MPlayer finds and connects to NAS, WebDAV, Emby, OpenList, SMB and FTP servers on your local network."
     settings:
       base:
         PRODUCT_NAME: $(TARGET_NAME)

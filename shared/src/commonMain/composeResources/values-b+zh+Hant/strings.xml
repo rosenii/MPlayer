@@ -1282,4 +1282,10 @@
     <string name="media_folders_hint">移除只會從媒體庫中去掉，磁碟上的檔案不會刪除。</string>
     <string name="media_folders_missing">目前無法使用</string>
     <string name="music_cast_this_pc">此電腦</string>
+    <string name="network_hint_synology">填寫 Synology DSM 位址，例如 http://192.168.1.2:5000，帳號密碼為 DSM 帳號。根目錄是 File Station 內的資料夾，如 /video。</string>
+    <string name="nas_scan">掃描區域網路 NAS</string>
+    <string name="nas_scanning">正在掃描區域網路…</string>
+    <string name="nas_scan_done">點選裝置即可新增。</string>
+    <string name="nas_scan_empty">沒有找到裝置。請確認本機與 NAS 在同一網路。</string>
+    <string name="nas_scan_offline">目前未連接區域網路。</string>
 </resources>

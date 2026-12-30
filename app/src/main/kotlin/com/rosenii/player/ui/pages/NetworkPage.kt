@@ -1,5 +1,9 @@
 package com.rosenii.player.ui.pages
 
+import com.rosenii.player.ui.LOCAL_NETWORK_PERMISSION
+import androidx.core.content.ContextCompat
+import android.os.Build
+import android.content.pm.PackageManager
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.rosenii.player.ui.AppGlass
 import android.content.Context
@@ -302,8 +306,23 @@ fun BoxScope.NetworkPageOverlays(
     state: NetworkPageState,
     backdrop: Backdrop,
 ) {
+    val context = LocalContext.current
+    val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) state.showDiscovery = true
+    }
     NetworkAddMenu(state.addAnchor, backdrop, state.showAddMenu, NetworkSourceType.entries,
-        onDismiss = { state.showAddMenu = false }, onChoose = state::openConfig)
+        onDismiss = { state.showAddMenu = false }, onChoose = state::openConfig,
+        onScan = {
+            state.showAddMenu = false
+            // Android 17 keeps apps off the local network until the user allows it.
+            if (Build.VERSION.SDK_INT >= 37 &&
+                ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) != PackageManager.PERMISSION_GRANTED
+            ) {
+                localNetwork.launch(LOCAL_NETWORK_PERMISSION)
+            } else {
+                state.showDiscovery = true
+            }
+        })
     NetworkMoreMenu(state.moreAnchor, backdrop, state.showMoreMenu, state.tab, state.selectionMode,
         state.hideInvalid, state.groupSites, state.hideNonMedia, { state.showMoreMenu = false },
         state::toggleHideInvalid, state::toggleGroupSites, state::toggleHideNonMedia,

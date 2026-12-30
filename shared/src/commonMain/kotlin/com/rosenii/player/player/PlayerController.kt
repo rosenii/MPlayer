@@ -1,5 +1,6 @@
 package com.rosenii.player.player
 
+import com.rosenii.player.network.SynologySessions
 import com.rosenii.player.AppLog
 import kotlin.jvm.JvmName
 import androidx.compose.runtime.getValue
@@ -374,6 +375,10 @@ class PlayerController(
         }
     }
 
+    /** The item's own lookup, or the sign-in a Synology file needs before it can be read. */
+    private fun PlayerItem.resolverForLoad(): (suspend () -> String)? =
+        resolve ?: if (localPath == null) SynologySessions.resolverFor(url) else null
+
     private fun loadCurrent(autoplay: Boolean, startMs: Long = 0L, resolvedUrl: String? = null) {
         val track = currentTrack ?: return
         resolveJob?.cancel()
@@ -395,7 +400,7 @@ class PlayerController(
         outroHandled = false
         cancelFade()
         fadeLevel = 1f
-        val resolve = track.resolve
+        val resolve = track.resolverForLoad()
         if (resolve != null && resolvedUrl == null) {
             val alreadyResolved = prefetchedUrl?.takeIf { prefetchId == track.id }
             if (alreadyResolved != null) {
@@ -503,7 +508,7 @@ class PlayerController(
         ) ?: return
         if (targetIndex == currentIndex || targetIndex !in queue.indices) return
         val next = queue[targetIndex]
-        val resolve = next.resolve
+        val resolve = next.resolverForLoad()
         if (resolve == null) {
             onPrefetchNext?.invoke(next)
             return

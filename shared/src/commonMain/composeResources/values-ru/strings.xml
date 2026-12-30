@@ -905,4 +905,10 @@
     <string name="media_folders_hint">Папка удаляется только из медиатеки. Файлы остаются на диске.</string>
     <string name="media_folders_missing">Недоступно</string>
     <string name="music_cast_this_pc">Этот компьютер</string>
+    <string name="network_hint_synology">Адрес Synology DSM, например http://192.168.1.2:5000, и учётная запись DSM. Корневая папка — это папка File Station, например /video.</string>
+    <string name="nas_scan">Найти NAS</string>
+    <string name="nas_scanning">Поиск в локальной сети…</string>
+    <string name="nas_scan_done">Нажмите на устройство, чтобы добавить его.</string>
+    <string name="nas_scan_empty">Ничего не найдено. Убедитесь, что это устройство и NAS в одной сети.</string>
+    <string name="nas_scan_offline">Нет подключения к локальной сети.</string>
 </resources>

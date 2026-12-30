@@ -70,6 +70,12 @@ object MpvStreamProxy {
      * goes through here while [cache] is on.
      */
     fun urlFor(url: String, cacheKey: String? = null, cache: MpvFileCache? = null): String? {
+        // mpv reads plain addresses itself, so a Synology file gets its session id here.
+        val signed = SynologySessions.signed(url)
+        return proxied(signed, cacheKey, cache) ?: signed.takeIf { it != url }
+    }
+
+    private fun proxied(url: String, cacheKey: String?, cache: MpvFileCache?): String? {
         val scheme = url.substringBefore("://", "").lowercase()
         val http = url.toHttpUrlOrNull()
         val caching = http != null && !cacheKey.isNullOrEmpty() && cache?.enabled == true &&

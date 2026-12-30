@@ -60,6 +60,7 @@ object HttpClients {
             // Basic/Digest authentication for configured sources; shared by derived (pinned) clients.
             .addInterceptor(SourceAuth.interceptor)
             .addInterceptor(NetworkAuthRegistry.embyTokenInterceptor)
+            .addInterceptor(NetworkAuthRegistry.synologyInterceptor)
             .authenticator(SourceAuth.authenticator)
             .build()
     }

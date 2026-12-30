@@ -47,7 +47,7 @@ Android 原生 · Kotlin + Jetpack Compose · Media3 / ExoPlayer · Miuix 玻璃
 
 MPlayer 是一款面向 Android 的本地 / 网络媒体播放器。它想解决的事情很具体：**视频、音乐、局域网共享和订阅源，不要分装在三四个 App 里**。
 
-- **一个播放器覆盖三类内容**：设备上的视频与音乐、NAS / 网盘上的文件（OpenList、WebDAV、SMB、FTP）、媒体服务器与订阅源（Emby、TVBox 兼容的站点订阅、IPTV、MusicFree 音源插件）。
+- **一个播放器覆盖三类内容**：设备上的视频与音乐、NAS / 网盘上的文件（群晖 DSM、OpenList、WebDAV、SMB、FTP）、媒体服务器与订阅源（Emby、TVBox 兼容的站点订阅、IPTV、MusicFree 音源插件）。
 - **视频与音乐共用同一套播放器**：同一个全屏页会根据内容切换成视频布局或音乐布局；长视频可以只当音乐听（「只听」）。
 - **播放与界面解耦**：播放由前台 `MediaSessionService` 持有；音频（音乐或「只听」）在退出播放页、锁屏、切后台时都不中断，视频是否继续由「后台播放」设置决定。同时接入系统媒体通知、锁屏与蓝牙控制。
 - **本地优先**：没有账号体系、没有统计 SDK、没有云端同步；收藏、历史、设置都只留在本机。
@@ -104,7 +104,7 @@ MPlayer 是一款面向 Android 的本地 / 网络媒体播放器。它想解决
 
 ### 网络来源
 
-- 支持的协议：**OpenList、WebDAV、SMB（SMB2/3）、FTP / FTPS / FTPES、Emby**。
+- 支持的协议：**群晖 DSM、OpenList、WebDAV、SMB（SMB2/3）、FTP / FTPS / FTPES、Emby**。
 - 统一的浏览体验：逐级进入文件夹、排序与视图、收藏、直接播放（`smb://`、`ftp(s)://` 由自定义 DataSource 交给 ExoPlayer）。
 - **自签名证书**：首次连接时展示证书主体、签发者、有效期与 SHA-256 指纹，由用户决定是否信任；指纹变化会再次确认。
 - OpenList 支持**访客浏览**、**文件夹密码**与**二步验证**登录。
@@ -149,7 +149,7 @@ MPlayer 是一款面向 Android 的本地 / 网络媒体播放器。它想解决
 | --- | --- |
 | 首页 | 最近播放、收藏、最近添加、媒体库入口；下拉进入隐私空间；长按页签切换自定义首页 |
 | 媒体 | 视频 / 音乐 / 文件夹、重新扫描、打开文件、网络串流（HTTP / HLS / DASH） |
-| 网络 | 「网络源」添加 OpenList / WebDAV / SMB / FTP / Emby；「订阅源」管理站点、IPTV 与音源 |
+| 网络 | 「网络源」添加群晖 / OpenList / WebDAV / SMB / FTP / Emby，或扫描局域网发现 NAS；「订阅源」管理站点、IPTV 与音源 |
 | 设置 | M Pro、外观、布局、视频播放、音乐播放、高级（订阅源净化、Media3、调试）、关于（版本、项目地址 [github.com/rosenii/mplayer](https://github.com/rosenii/mplayer)、许可证、第三方组件与版本） |
 | 全屏播放器 | 从被点击的卡片展开；视频与音乐按内容切换布局；返回时收回到卡片 |
 | 搜索 | 顶栏搜索覆盖层，按页面范围搜索 |
@@ -176,7 +176,7 @@ MPlayer 是一款面向 Android 的本地 / 网络媒体播放器。它想解决
 1. 安装 APK（发布产物按 CPU 架构拆分；不确定就用 `universal`）。文件名以 `-mpv` 结尾的是 libmpv 内核版（仅 arm64，Android 8.0+），与默认的 Media3 版包名相同，安装时互相覆盖。
 2. 首次打开时授予**媒体读取权限**，等待媒体库扫描。
 3. 首页 / 媒体页即可浏览本地视频与音乐；点开条目进入全屏播放器。
-4. 需要 NAS 或网盘时，到 **网络 → 网络源 → 添加**，选 OpenList / WebDAV / SMB / FTP / Emby 并填写地址与账号。
+4. 需要 NAS 或网盘时，到 **网络 → 网络源 → 添加**，选群晖 / OpenList / WebDAV / SMB / FTP / Emby 并填写地址与账号，也可以选「扫描局域网 NAS」自动填好地址。
 5. 需要在线内容时，到 **网络 → 订阅源** 添加订阅地址（TVBox 配置、IPTV 列表或 MusicFree 插件）。
 6. 想解锁 Pro 功能时，到 **设置 → M Pro**。
 

@@ -43,6 +43,7 @@ private fun NetworkSourceType.symbol(): VariableSymbol? = when (this) {
     NetworkSourceType.WebDav -> MiuixIcons.Symbol.CloudFill
     NetworkSourceType.Smb -> MiuixIcons.Symbol.Computer
     NetworkSourceType.Ftp -> MiuixIcons.Symbol.Router
+    NetworkSourceType.Synology -> MiuixIcons.Symbol.Computer
     else -> null
 }
 

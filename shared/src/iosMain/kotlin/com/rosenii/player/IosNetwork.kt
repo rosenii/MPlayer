@@ -180,6 +180,7 @@ class IosNetworkStore(private val store: KeyValueStore) {
         var address = raw.trim().trimEnd('/')
         if (type == IosNetworkType.Ftp) return if ("://" in address) address else "ftp://$address"
         if (type == IosNetworkType.Smb) return if (address.startsWith("smb://", true)) address else "smb://$address"
+        if (type == IosNetworkType.Synology) return com.rosenii.player.network.normalizeSynologyAddress(address)
         if (type == IosNetworkType.WebDav) return WebDavListing.normalizeAddress(address, "http")
         if (!address.startsWith("http://", ignoreCase = true) && !address.startsWith("https://", ignoreCase = true)) {
             address = "http://$address"
@@ -346,8 +347,10 @@ internal suspend fun iosHttp(
     decodeText: Boolean = true,
     auth: SourceCredentials? = null,
 ): IosHttpResponse {
+    // Reads of Synology files (artwork, downloads) need the session id.
+    val address = com.rosenii.player.network.SynologySessions.signed(url)
     suspend fun send(all: Map<String, String>) =
-        iosHttpOnce(url, method, all, body, timeoutSeconds, data, decodeText)
+        iosHttpOnce(address, method, all, body, timeoutSeconds, data, decodeText)
 
     val explicit = headers["Authorization"]?.let(HttpAuth::basicCredentials)
     val credentials = auth ?: explicit?.takeIf { IosHttpAuth.usesDigest(url, it) } ?: return send(headers)
@@ -608,7 +611,7 @@ internal fun openListBrowser(source: IosNetworkSource): OpenListBrowser {
 /** SMB and FTP listings. WebDAV and OpenList use the shared browsers, Emby the shared [com.rosenii.player.network.EmbyClient]. */
 suspend fun listNetworkDirectory(source: IosNetworkSource, path: String): List<IosRemoteEntry> = when (source.type) {
     IosNetworkType.Smb, IosNetworkType.Ftp -> listLan(source, path)
-    IosNetworkType.WebDav, IosNetworkType.OpenList, IosNetworkType.Emby -> error("Not a LAN source")
+    IosNetworkType.WebDav, IosNetworkType.OpenList, IosNetworkType.Emby, IosNetworkType.Synology -> error("Not a LAN source")
 }
 
 suspend fun embySkipMarkers(source: IosNetworkSource, itemId: String): SkipMarkers? =

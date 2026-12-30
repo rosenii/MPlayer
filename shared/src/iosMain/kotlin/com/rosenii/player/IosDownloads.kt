@@ -311,7 +311,7 @@ object IosVideoDownloads : VideoDownloads {
     private class DirectDownload(val path: String?, val isHls: Boolean = false)
 
     private suspend fun downloadDirect(id: String, url: String, title: String, headers: List<String>, keepName: Boolean = false): DirectDownload {
-        val nsUrl = iosUrl(url) ?: error("Invalid URL")
+        val nsUrl = iosUrl(com.rosenii.player.network.SynologySessions.signed(url)) ?: error("Invalid URL")
         val request = platform.Foundation.NSMutableURLRequest.requestWithURL(nsUrl)
         request.setHTTPMethod("GET")
         request.setTimeoutInterval(120.0)

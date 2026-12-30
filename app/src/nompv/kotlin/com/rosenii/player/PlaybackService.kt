@@ -1,5 +1,9 @@
 package com.rosenii.player
 
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import com.rosenii.player.network.RemoteException
+import com.rosenii.player.network.SynologySessions
 import com.rosenii.player.ui.read
 import android.app.PendingIntent
 import android.content.Context
@@ -260,11 +264,20 @@ class PlaybackService : MediaSessionService() {
         // stream is asked of the song's plugin / site here, when the player opens it, i.e. when it is about to play.
         val appContext = applicationContext
         val dataSources = ResolvingDataSource.Factory(cachingSources) { spec: DataSpec ->
-            if (LazySong.isLazy(spec.uri)) {
+            val resolved = if (LazySong.isLazy(spec.uri)) {
                 spec.withUri(Uri.parse(LazySong.resolveBlocking(appContext, spec.uri.toString())))
             } else {
                 spec
             }
+            // A Synology file resumed from history needs a sign-in first; OkHttp then adds the session id.
+            SynologySessions.resolverFor(resolved.uri.toString())?.let { signIn ->
+                try {
+                    runBlocking { signIn() }
+                } catch (e: RemoteException) {
+                    throw IOException(e.message, e)
+                }
+            }
+            resolved
         }
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSources)
         if (custom) mediaSourceFactory.setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(s.loadRetries))

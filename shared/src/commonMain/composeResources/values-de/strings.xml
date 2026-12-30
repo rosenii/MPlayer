@@ -893,4 +893,10 @@
     <string name="media_folders_hint">Das Entfernen nimmt den Ordner nur aus der Mediathek. Die Dateien bleiben erhalten.</string>
     <string name="media_folders_missing">Nicht verfügbar</string>
     <string name="music_cast_this_pc">Dieser PC</string>
+    <string name="network_hint_synology">Adresse von Synology DSM, zum Beispiel http://192.168.1.2:5000, mit dem DSM-Konto. Das Stammverzeichnis ist ein Ordner der File Station, etwa /video.</string>
+    <string name="nas_scan">Nach NAS suchen</string>
+    <string name="nas_scanning">Lokales Netzwerk wird durchsucht…</string>
+    <string name="nas_scan_done">Zum Hinzufügen ein Gerät antippen.</string>
+    <string name="nas_scan_empty">Nichts gefunden. Prüfe, ob dieses Gerät und das NAS im selben Netzwerk sind.</string>
+    <string name="nas_scan_offline">Mit keinem lokalen Netzwerk verbunden.</string>
 </resources>
