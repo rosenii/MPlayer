@@ -85,11 +85,11 @@ private class FrameGrabber(private val mpv: LibMpv, private val handle: Pointer)
                 Native.load("libmpv-2", LibMpv::class.java, mapOf(Library.OPTION_STRING_ENCODING to "UTF-8"))
             }.getOrNull() ?: return null
             val handle = mpv.mpv_create() ?: return null
-            listOf(
+            (mapOf(
                 "vo" to "null", "ao" to "null", "aid" to "no", "sid" to "no", "pause" to "yes",
-                "hr-seek" to "no", "keep-open" to "yes", "idle" to "yes", "load-scripts" to "no",
+                "hr-seek" to "no", "keep-open" to "yes", "idle" to "yes",
                 "vf" to "lavfi=[scale=$width:-2]",
-            ).forEach { (name, value) -> mpv.mpv_set_option_string(handle, name, value) }
+            ) + mpvWithoutScripts).forEach { (name, value) -> mpv.mpv_set_option_string(handle, name, value) }
             if (mpv.mpv_initialize(handle) < 0) {
                 mpv.mpv_terminate_destroy(handle)
                 return null

@@ -43,6 +43,15 @@ internal interface LibMpv : Library {
     fun mpv_terminate_destroy(handle: Pointer)
 }
 
+/**
+ * mpv's built-in Lua scripts, all off: the app draws its own controls, and on Windows ARM64 a LuaJIT error
+ * (exception 0xE24C4A02) takes the whole process down. An mpv that does not know a name ignores it.
+ */
+internal val mpvWithoutScripts = listOf(
+    "load-scripts", "osc", "ytdl", "load-stats-overlay", "load-console", "load-osd-console", "load-auto-profiles",
+    "load-select", "load-positioning", "load-commands", "load-context-menu",
+).associateWith { "no" }
+
 /** libmpv imports vulkan-1.dll; where Windows has none, the bundled loader is put in memory first. */
 internal fun preloadVulkanLoader() {
     val windows = System.getenv("SystemRoot") ?: return
@@ -85,6 +94,9 @@ private class DesktopMpvBackend(private val canvas: Canvas) : MpvBackend {
         // Without a native window there is nowhere to draw; failing here beats mpv opening a window of its own.
         if (!canvas.isDisplayable) return false
         mpv.mpv_set_option_string(h, "wid", Native.getComponentID(canvas).toString())
+        // Windows' media panel (title, play/pause, progress). Off by default in libmpv; older builds ignore it.
+        // Its previous/next stay greyed out: the queue is the app's, mpv only ever holds one file.
+        mpv.mpv_set_option_string(h, "media-controls", "yes")
         if (mpv.mpv_initialize(h) < 0) return false
         thread(name = "mpv-events", isDaemon = true) { readEvents(mpv, h) }
         return true
@@ -148,6 +160,9 @@ private class DesktopMpvBackend(private val canvas: Canvas) : MpvBackend {
     override fun errorText(code: Int): String = library?.mpv_error_string(code) ?: "libmpv-2.dll"
 
     override fun resolve(media: PlayerMedia): MpvSource {
+        // Without this the media panel would show the address, which may carry a token.
+        val title = listOfNotNull(media.title, media.artist).filter { it.isNotBlank() }.joinToString(" - ")
+        setProperty("force-media-title", title.ifEmpty { "MPlayer" })
         val url = if (media.url.startsWith("file:")) File(URI(media.url)).absolutePath else media.url
         if (media.url.startsWith("file:")) return MpvSource(url, media.headers, null)
         var address = url
@@ -239,13 +254,12 @@ internal fun createDesktopPlayer(): DesktopPlayer {
             "vo" to "gpu",
             "hwdec" to "auto-safe",
             // All input belongs to the shared page.
-            "osc" to "no",
             "input-default-bindings" to "no",
             "input-vo-keyboard" to "no",
             "input-cursor" to "no",
             // Music is drawn by the shared page; keeps mpv from showing cover art in the video surface.
             "audio-display" to "no",
-        ),
+        ) + mpvWithoutScripts,
         hardwareDecoder = "auto-safe",
         softwareDecoder = "no",
         userAgent = null,

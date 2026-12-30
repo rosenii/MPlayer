@@ -1,5 +1,6 @@
 package com.rosenii.player.desktop
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -742,100 +743,103 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                             },
                         ) { padding ->
                             Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                                ShellPager(tabs) { destination ->
-                                    val state = listStates[destination.ordinal]
-                                    val scrollBehavior = scrollBehaviors[destination.ordinal]
-                                    when (destination) {
-                                        Destination.Home -> HomePage(
-                                            state = state,
-                                            scrollBehavior = scrollBehavior,
-                                            contentPadding = padding,
-                                            layout = layout,
-                                            recent = history.entries,
-                                            library = library,
-                                            libraryLoading = loading,
-                                            hasMediaPermission = roots.isNotEmpty(),
-                                            onRequestPermission = pickFolder,
-                                            onOpenLibrary = openLibrary,
-                                            onPlayRecent = playRecent,
-                                            onRemoveRecent = { history.remove(it.uri) },
-                                            onPlayMedia = play,
-                                            favorites = favorites.items,
-                                            onOpenFavorite = showFavorite,
-                                            onOpenAllFavorites = { openPage(Page.Favorites, 0) },
-                                            onOpenPlayHistory = { openPage(Page.History, 0) },
-                                            // Long press removes the favorite.
-                                            onManageFavorite = { favorites.remove(it.key) },
-                                        )
+                                // The glass samples this layer, so it needs an opaque page behind the cards.
+                                Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+                                    ShellPager(tabs) { destination ->
+                                        val state = listStates[destination.ordinal]
+                                        val scrollBehavior = scrollBehaviors[destination.ordinal]
+                                        when (destination) {
+                                            Destination.Home -> HomePage(
+                                                state = state,
+                                                scrollBehavior = scrollBehavior,
+                                                contentPadding = padding,
+                                                layout = layout,
+                                                recent = history.entries,
+                                                library = library,
+                                                libraryLoading = loading,
+                                                hasMediaPermission = roots.isNotEmpty(),
+                                                onRequestPermission = pickFolder,
+                                                onOpenLibrary = openLibrary,
+                                                onPlayRecent = playRecent,
+                                                onRemoveRecent = { history.remove(it.uri) },
+                                                onPlayMedia = play,
+                                                favorites = favorites.items,
+                                                onOpenFavorite = showFavorite,
+                                                onOpenAllFavorites = { openPage(Page.Favorites, 0) },
+                                                onOpenPlayHistory = { openPage(Page.History, 0) },
+                                                // Long press removes the favorite.
+                                                onManageFavorite = { favorites.remove(it.key) },
+                                            )
 
-                                        Destination.Browse -> BrowsePage(
-                                            state = state,
-                                            scrollBehavior = scrollBehavior,
-                                            contentPadding = padding,
-                                            library = library,
-                                            libraryLoading = loading,
-                                            hasMediaPermission = roots.isNotEmpty(),
-                                            onRequestPermission = pickFolder,
-                                            // The page's refresh is also the way to manage the folders.
-                                            onRefreshLibrary = { openPage(Page.Folders, 0) },
-                                            onOpenLibrary = openLibrary,
-                                            onOpenImages = { openPage(Page.Images, 0) },
-                                            onOpenFile = { chooseFile()?.let { playAddress(it.toURI().toString()) } },
-                                            onPlayStream = playAddress,
-                                        )
+                                            Destination.Browse -> BrowsePage(
+                                                state = state,
+                                                scrollBehavior = scrollBehavior,
+                                                contentPadding = padding,
+                                                library = library,
+                                                libraryLoading = loading,
+                                                hasMediaPermission = roots.isNotEmpty(),
+                                                onRequestPermission = pickFolder,
+                                                // The page's refresh is also the way to manage the folders.
+                                                onRefreshLibrary = { openPage(Page.Folders, 0) },
+                                                onOpenLibrary = openLibrary,
+                                                onOpenImages = { openPage(Page.Images, 0) },
+                                                onOpenFile = { chooseFile()?.let { playAddress(it.toURI().toString()) } },
+                                                onPlayStream = playAddress,
+                                            )
 
-                                        Destination.Network -> Box(Modifier.fillMaxSize()) {
-                                            DesktopNetworkPage(
-                                                network = networkState,
-                                                listState = state,
+                                            Destination.Network -> Box(Modifier.fillMaxSize()) {
+                                                DesktopNetworkPage(
+                                                    network = networkState,
+                                                    listState = state,
+                                                    scrollBehavior = scrollBehavior,
+                                                    contentPadding = padding,
+                                                    backdrop = backdrop,
+                                                    layout = layout,
+                                                    favorites = favorites,
+                                                    open = { routes.add(it) },
+                                                )
+                                            }
+
+                                            Destination.Settings -> DesktopSettingsPage(
+                                                state = state,
                                                 scrollBehavior = scrollBehavior,
                                                 contentPadding = padding,
                                                 backdrop = backdrop,
                                                 layout = layout,
-                                                favorites = favorites,
-                                                open = { routes.add(it) },
+                                                onLayoutChange = {
+                                                    layout = it
+                                                    LayoutSettings.write(DesktopStore, it)
+                                                },
+                                                themeMode = themeMode,
+                                                onThemeModeChange = {
+                                                    themeMode = it
+                                                    DesktopStore.edit().putInt(KEY_THEME, it).apply()
+                                                },
+                                                language = language,
+                                                onLanguageChange = {
+                                                    applyLocale(it)
+                                                    language = it
+                                                    DesktopStore.edit().putString(KEY_LANGUAGE, it.tag).apply()
+                                                },
+                                                versionName = info.versionName,
+                                                player = player,
+                                                proUnlocked = pro.unlocked,
+                                                onOpenPro = { page = Page.Pro },
+                                                onProLocked = proLocked,
+                                                filterShortAudio = filterShortAudio,
+                                                onFilterShortAudioChange = {
+                                                    filterShortAudio = it
+                                                    DesktopStore.edit().putBoolean(KEY_FILTER_SHORT, it).apply()
+                                                },
+                                                onOpenGlassAppearance = { page = Page.Glass },
+                                                onOpenAbout = { page = Page.About },
+                                                onOpenBackup = { page = Page.Backup },
+                                                onOpenFolders = { openPage(Page.Folders, 0) },
+                                                onOpenMpvConfig = { page = Page.Mpv },
+                                                onOpenDebug = { page = Page.Debug },
+                                                onOpenDownloads = { page = Page.Downloads },
                                             )
                                         }
-
-                                        Destination.Settings -> DesktopSettingsPage(
-                                            state = state,
-                                            scrollBehavior = scrollBehavior,
-                                            contentPadding = padding,
-                                            backdrop = backdrop,
-                                            layout = layout,
-                                            onLayoutChange = {
-                                                layout = it
-                                                LayoutSettings.write(DesktopStore, it)
-                                            },
-                                            themeMode = themeMode,
-                                            onThemeModeChange = {
-                                                themeMode = it
-                                                DesktopStore.edit().putInt(KEY_THEME, it).apply()
-                                            },
-                                            language = language,
-                                            onLanguageChange = {
-                                                applyLocale(it)
-                                                language = it
-                                                DesktopStore.edit().putString(KEY_LANGUAGE, it.tag).apply()
-                                            },
-                                            versionName = info.versionName,
-                                            player = player,
-                                            proUnlocked = pro.unlocked,
-                                            onOpenPro = { page = Page.Pro },
-                                            onProLocked = proLocked,
-                                            filterShortAudio = filterShortAudio,
-                                            onFilterShortAudioChange = {
-                                                filterShortAudio = it
-                                                DesktopStore.edit().putBoolean(KEY_FILTER_SHORT, it).apply()
-                                            },
-                                            onOpenGlassAppearance = { page = Page.Glass },
-                                            onOpenAbout = { page = Page.About },
-                                            onOpenBackup = { page = Page.Backup },
-                                            onOpenFolders = { openPage(Page.Folders, 0) },
-                                            onOpenMpvConfig = { page = Page.Mpv },
-                                            onOpenDebug = { page = Page.Debug },
-                                            onOpenDownloads = { page = Page.Downloads },
-                                        )
                                     }
                                 }
                             }
