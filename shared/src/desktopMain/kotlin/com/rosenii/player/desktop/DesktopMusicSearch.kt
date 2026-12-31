@@ -1,5 +1,6 @@
 package com.rosenii.player.desktop
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -73,6 +74,7 @@ internal fun DesktopMusicSearchResults(
     play: (List<PlayerItem>, Int) -> Unit,
     onMessage: (String) -> Unit,
     onPlayLocal: (MediaEntry) -> Unit,
+    bottomPadding: Dp = 24.dp,
 ) {
     val latestSubscriptions by rememberUpdatedState(subscriptions)
     val latestPlay by rememberUpdatedState(play)
@@ -102,6 +104,7 @@ internal fun DesktopMusicSearchResults(
         library = library,
         hasMediaPermission = hasMediaPermission,
         data = data,
+        bottomPadding = bottomPadding,
         onPlayLocal = onPlayLocal,
     )
 }

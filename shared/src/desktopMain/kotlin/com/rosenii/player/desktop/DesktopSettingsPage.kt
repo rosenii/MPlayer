@@ -1,6 +1,5 @@
 package com.rosenii.player.desktop
 
-import com.rosenii.player.player.DragPreviewSetting
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -18,16 +17,21 @@ import com.rosenii.player.AppLanguage
 import com.rosenii.player.AppLog
 import com.rosenii.player.DesktopStore
 import com.rosenii.player.SettingsKeys
+import com.rosenii.player.library.LibraryKind
+import com.rosenii.player.player.AudioEffectSettings
+import com.rosenii.player.player.DragPreviewSetting
+import com.rosenii.player.player.MpvEngineCore
 import com.rosenii.player.player.PREF_ASPECT_MODE
 import com.rosenii.player.player.PlayerController
 import com.rosenii.player.player.SkipSettings
 import com.rosenii.player.player.SubtitleStyle
 import com.rosenii.player.resources.*
+import com.rosenii.player.ui.AudioEffectsDialog
 import com.rosenii.player.ui.LayoutSettings
-import com.rosenii.player.ui.pages.LocalOpenBackup
 import com.rosenii.player.ui.PageHorizontalPadding
 import com.rosenii.player.ui.SkipSettingsDialog
 import com.rosenii.player.ui.SubtitleStyleDialog
+import com.rosenii.player.ui.pages.LocalOpenBackup
 import com.rosenii.player.ui.pages.SettingsCapabilities
 import com.rosenii.player.ui.pages.SettingsChoices
 import com.rosenii.player.ui.pages.SharedSettingsActions
@@ -43,9 +47,14 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 
+/** The pages that can stand in for Home here. */
+internal val desktopHomeKinds =
+    listOf(LibraryKind.Music, LibraryKind.Videos, LibraryKind.Folders, LibraryKind.Images, LibraryKind.Aggregate, LibraryKind.Emby)
+
 /** Only the rows whose feature exists on Windows. */
 private val DesktopSettingsCapabilities = SettingsCapabilities(
-    customHome = false,
+    customHome = true,
+    homeKinds = desktopHomeKinds,
     backgroundPlayback = false,
     renderMode = false,
     autoPip = false,
@@ -63,7 +72,7 @@ private val DesktopSettingsCapabilities = SettingsCapabilities(
     customDns = false,
     privateSpace = false,
     privateHideMode = false,
-    audioOutput = false,
+    audioOutput = true,
     media3 = false,
     mpvConfig = true,
     debug = true,
@@ -93,6 +102,9 @@ internal fun DesktopSettingsPage(
     onLanguageChange: (AppLanguage) -> Unit,
     versionName: String,
     player: PlayerController,
+    audioEngine: MpvEngineCore,
+    activeHome: LibraryKind?,
+    onPickAppHome: (LibraryKind?) -> Unit,
     proUnlocked: Boolean,
     onOpenPro: () -> Unit,
     onProLocked: () -> Unit,
@@ -112,6 +124,7 @@ internal fun DesktopSettingsPage(
     var skip by remember { mutableStateOf(SkipSettings.read(DesktopStore)) }
     var showSubtitleStyle by remember { mutableStateOf(false) }
     var showSkip by remember { mutableStateOf(false) }
+    var showAudioEffects by remember { mutableStateOf(false) }
     var cacheSongs by remember { mutableStateOf<Int?>(null) }
     var cacheRevision by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -164,6 +177,10 @@ internal fun DesktopSettingsPage(
                 cacheRevision++
             }
         }
+        override fun onPickAppHome(kind: LibraryKind?) = requirePro { onPickAppHome.invoke(kind) }
+        override fun onOpenAudioOutput() {
+            showAudioEffects = true
+        }
         override fun onOpenMpvConfig() = onOpenMpvConfig.invoke()
         override fun onOpenDebug() = onOpenDebug.invoke()
         override fun onOpenCacheDownloads() = onOpenDownloads.invoke()
@@ -174,7 +191,7 @@ internal fun DesktopSettingsPage(
             state = settingsUiState(
                 choices = choices,
                 proUnlocked = proUnlocked,
-                activeHome = null,
+                activeHome = activeHome,
                 renderMode = 0,
                 resumePlayback = resume,
                 backgroundPlayback = false,
@@ -207,6 +224,17 @@ internal fun DesktopSettingsPage(
                 }
             },
             dialogs = {
+                AudioEffectsDialog(
+                    show = showAudioEffects,
+                    onDismiss = { showAudioEffects = false },
+                    backdrop = backdrop,
+                    audioFilters = audioEngine.audioFilters,
+                    settings = AudioEffectSettings.read(DesktopStore),
+                    onChange = {
+                        it.save(DesktopStore)
+                        audioEngine.setAudioEffects(it.dsp(), it.replayGain)
+                    },
+                )
                 SubtitleStyleDialog(
                     show = showSubtitleStyle,
                     onDismiss = { showSubtitleStyle = false },

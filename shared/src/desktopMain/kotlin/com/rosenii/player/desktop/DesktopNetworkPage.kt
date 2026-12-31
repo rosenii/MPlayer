@@ -57,11 +57,12 @@ internal fun BoxScope.DesktopNetworkPage(
     LaunchedEffect(network.tab, network.subTab) { listState.scrollToItem(0) }
     SubscriptionOverlays(model, backdrop, scope, ::pickSubscriptionText)
     val columns = windowGridColumns()
+    val pro = com.rosenii.player.ui.LocalProUnlocked.current
     var managing by remember { mutableStateOf<FavoriteItem?>(null) }
     val groupDrag = rememberSiteGroupDrag(network, listState)
     val view = layout.view(ViewPage.Network)
-    val shownSites = network.shownSites(view, emptySet())
-    val shownLives = network.shownLives(view, emptySet())
+    val shownSites = network.shownSites(view, HiddenSites.keys)
+    val shownLives = network.shownLives(view, HiddenSites.keys)
     SharedNetworkPage(
         listState, scrollBehavior, contentPadding, network.tab, network.sources,
         view, layout.layoutFor(ViewPage.Network),
@@ -73,6 +74,11 @@ internal fun BoxScope.DesktopNetworkPage(
         selectedIds = network.selectedIds,
         toggleSelection = { network.toggleSelection(it) },
     ) {
+        if (network.tab == 1 && network.subTab != SUBTAB_SUBSCRIPTIONS && !network.selectionMode) {
+            item(key = "aggregate-${network.subTab}") {
+                DesktopAggregateCard(network, live = network.subTab == 1, open = open)
+            }
+        }
         if (network.tab == 1) {
             item(key = "subscription-title") {
                 SmallTitle(
@@ -102,6 +108,7 @@ internal fun BoxScope.DesktopNetworkPage(
             )
         }
     }
+    DesktopAggregateMenu(network, backdrop)
     val managed = managing
     ManageDialog(
         show = managed != null,
@@ -110,6 +117,15 @@ internal fun BoxScope.DesktopNetworkPage(
         name = managed?.name,
         favorite = managed != null && favorites.isFavorite(managed.key),
         onFavoriteChange = { checked -> if (managed != null) favorites.setFavorite(managed, checked) },
+        privateSpace = false,
+        onPrivateChange = if (pro && managed != null && (managed.kind == FavoriteKind.VodSite || managed.kind == FavoriteKind.VodLive)) {
+            { checked ->
+                HiddenSites.set(managed, checked)
+                managing = null
+            }
+        } else {
+            null
+        },
         onDisabledChange = if (managed != null && (managed.kind == FavoriteKind.VodSite || managed.kind == FavoriteKind.VodLive)) {
             { disabled ->
                 if (disabled) {

@@ -1469,4 +1469,12 @@
     <string name="nas_scan_done">Tap a device to add it.</string>
     <string name="nas_scan_empty">Nothing found. Check that this device and the NAS are on the same network.</string>
     <string name="nas_scan_offline">Not connected to a local network.</string>
+    <string name="private_password">Password</string>
+    <string name="private_password_new">New password (4+ characters)</string>
+    <string name="private_password_repeat">Repeat password</string>
+    <string name="private_password_wrong">Wrong password</string>
+    <string name="private_password_mismatch">At least 4 characters, entered twice the same</string>
+    <string name="private_hello">Verify with Windows Hello</string>
+    <string name="private_hello_failed">Windows Hello did not verify you</string>
+    <string name="private_password_reset">Forgot password (reset with Windows Hello)</string>
 </resources>

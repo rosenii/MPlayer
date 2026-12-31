@@ -7,6 +7,7 @@ import com.rosenii.player.network.MpvFileCache
 import com.rosenii.player.network.MpvStreamProxy
 import com.rosenii.player.network.NetworkAuthRegistry
 import com.rosenii.player.network.PlayHeaders
+import com.rosenii.player.player.AudioEffectSettings
 import com.rosenii.player.player.MpvBackend
 import com.rosenii.player.player.MpvEngineCore
 import com.rosenii.player.player.MpvFormat
@@ -176,6 +177,7 @@ private class DesktopMpvBackend(private val canvas: Canvas) : MpvBackend {
             PlayHeaders.headersFor(http.host).forEach { (name, value) -> headers.add("$name: $value") }
         }
         // SMB, FTP, sources needing the app's login or pinned certificate, and cached songs are served locally.
+        media.cacheKey?.takeIf { it.isNotEmpty() }?.let { rememberCachedSong(it, media.title, media.artist) }
         val cache = media.cacheKey?.takeIf { it.isNotEmpty() }?.let { desktopMusicCache }
         MpvStreamProxy.urlFor(address, media.cacheKey, cache)?.let { address = it }
         return MpvSource(address, headers + media.headers, null)
@@ -205,7 +207,7 @@ internal fun netMusicCacheMb(): Int = DesktopStore.getInt(SettingsKeys.NET_MUSIC
 
 /** One instance for the player and the settings page: creating it removes unfinished downloads. */
 internal val desktopMusicCache by lazy {
-    MpvFileCache(File(desktopCacheDir, "net_music"), { netMusicCacheMb() * (1L shl 20) }, {})
+    MpvFileCache(File(desktopCacheDir, "net_music"), { netMusicCacheMb() * (1L shl 20) }, ::forgetCachedSong)
 }
 
 /** Windows has no audio session to take; system media controls come later. */
@@ -272,8 +274,12 @@ internal fun createDesktopPlayer(): DesktopPlayer {
             secondarySubtitles = true,
         ),
         selectAddedSubtitle = true,
+        // The full FFmpeg of the Windows libmpv builds has all of these.
+        audioFilters = setOf("volume", "equalizer", "aecho", "acompressor"),
     )
     val core = MpvEngineCore(backend, platform)
     backend.core = core
+    val effects = AudioEffectSettings.read(DesktopStore)
+    core.setAudioEffects(effects.dsp(), effects.replayGain)
     return DesktopPlayer(PlayerController(core, DesktopPlayerSystem), core, canvas, backend)
 }

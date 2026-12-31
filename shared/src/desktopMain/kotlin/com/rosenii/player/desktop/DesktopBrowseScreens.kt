@@ -1,5 +1,14 @@
 package com.rosenii.player.desktop
 
+import androidx.compose.foundation.layout.Box
+import com.rosenii.player.resources.aggregate_none
+import com.rosenii.player.ui.pages.SiteSwitcher
+import com.rosenii.player.ui.pages.resolve
+import com.rosenii.player.ui.pages.AggregateSelection
+import com.rosenii.player.ui.pages.AggregateKind
+import androidx.compose.runtime.key
+import androidx.compose.ui.unit.Dp
+import com.rosenii.player.ui.pages.AppHomeAction
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
@@ -42,6 +51,9 @@ internal fun DesktopBrowsePage(
     layout: LayoutSettings,
     onLayoutChange: (LayoutSettings) -> Unit,
     actions: BrowseActions,
+    /** For an Emby source's home page: its「设为应用首页」menu entry. */
+    embyHomeAction: ((sourceId: Long) -> AppHomeAction)? = null,
+    aggregateHomeAction: AppHomeAction? = null,
 ) {
     when (route) {
         is Route.Remote -> {
@@ -49,11 +61,17 @@ internal fun DesktopBrowsePage(
             val provider = source?.let { network.provider(it) }
             when {
                 source == null || provider == null -> MissingSource(actions.back)
-                provider is EmbyProvider -> EmbyPage(source, provider, route.path, network, favorites, actions)
+                provider is EmbyProvider -> EmbyPage(
+                    source, provider, route.path, network, favorites, actions,
+                    appHome = if (route.path.isEmpty()) embyHomeAction?.invoke(source.id) else null,
+                )
                 else -> RemotePage(source, provider, route.path, network, state, favorites, layout, onLayoutChange, actions)
             }
         }
-        is Route.Vod -> VodPage(route, network, state, favorites, actions)
+        is Route.Vod -> VodPage(
+            route, network, state, favorites, actions,
+            appHome = if (route.path.isBlank()) aggregateHomeAction else null,
+        )
         is Route.Iptv -> IptvPage(route, network, state, actions)
         else -> MissingSource(actions.back)
     }
@@ -145,6 +163,9 @@ private fun EmbyPage(
     network: DesktopNetwork,
     favorites: FavoritesStore,
     actions: BrowseActions,
+    embedded: Boolean = false,
+    bottomPadding: Dp = 0.dp,
+    appHome: AppHomeAction? = null,
 ) {
     val scope = rememberCoroutineScope()
     val host = remember(network) { DesktopBrowseHost(network) }
@@ -227,7 +248,53 @@ private fun EmbyPage(
         favoriteOf = ::favorite,
         isFavorite = favorites::isFavorite,
         onToggleFavorite = { favorites.setFavorite(it, !favorites.isFavorite(it.key)) },
+        embedded = embedded,
+        bottomPadding = bottomPadding,
+        appHome = appHome,
     )
+}
+
+/** An Emby source's home page as the Home tab. */
+@Composable
+internal fun DesktopEmbyHome(
+    source: NetworkSource,
+    network: DesktopNetwork,
+    favorites: FavoritesStore,
+    actions: BrowseActions,
+    bottomPadding: Dp,
+    appHome: AppHomeAction,
+) {
+    val provider = network.provider(source) as? EmbyProvider
+    if (provider == null) {
+        MissingSource(actions.back)
+        return
+    }
+    key(source.id) {
+        EmbyPage(source, provider, "", network, favorites, actions, true, bottomPadding, appHome)
+    }
+}
+
+/** 聚合 as the Home tab: the home page of the site the 聚合 card shows. */
+@Composable
+internal fun DesktopAggregateHome(
+    network: DesktopNetwork,
+    state: NetworkPageState,
+    favorites: FavoritesStore,
+    actions: BrowseActions,
+    bottomPadding: Dp,
+    appHome: AppHomeAction,
+) {
+    val groups = aggregateGroups(state.subscriptionController, live = false)
+    val choice = groups.resolve(AggregateSelection.get(DesktopStore, AggregateKind.Site))
+    if (choice == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(stringResource(Res.string.aggregate_none))
+        }
+    } else {
+        key(choice.key) {
+            VodPage(Route.Vod(choice.key), network, state, favorites, actions, true, bottomPadding, appHome)
+        }
+    }
 }
 
 @Composable
@@ -237,6 +304,9 @@ private fun VodPage(
     state: NetworkPageState,
     favorites: FavoritesStore,
     actions: BrowseActions,
+    embedded: Boolean = false,
+    bottomPadding: Dp = 0.dp,
+    appHome: AppHomeAction? = null,
 ) {
     val entry = remember(state.subscriptions, route.site) {
         VodAggregate.sites(state.subscriptions).firstOrNull { it.name == route.site }
@@ -289,7 +359,24 @@ private fun VodPage(
         actions.play(tracks, index.coerceAtLeast(0), if (saved > 0L) saved else startMs)
     }
 
+    val siteSwitcher = if (route.path.isBlank()) {
+        SiteSwitcher(aggregateGroups(state.subscriptionController, live = false), entry.name) { choice ->
+            AggregateSelection.set(DesktopStore, AggregateKind.Site, choice.key)
+            // The Home tab follows the saved choice by itself; a pushed page is replaced by the new site's.
+            if (choice.key != entry.name && !embedded) {
+                actions.back()
+                actions.open(Route.Vod(choice.key))
+            }
+        }
+    } else {
+        null
+    }
+
     EmbyBrowseScreen(
+        siteSwitcher = siteSwitcher,
+        embedded = embedded,
+        bottomPadding = bottomPadding,
+        appHome = appHome,
         host = host,
         title = entry.name,
         provider = provider,

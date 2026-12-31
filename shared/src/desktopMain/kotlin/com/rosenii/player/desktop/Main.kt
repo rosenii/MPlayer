@@ -1,5 +1,11 @@
 package com.rosenii.player.desktop
 
+import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.ui.Alignment
+import com.rosenii.player.ui.pages.AppHomeAction
+import androidx.compose.ui.unit.Dp
+import com.rosenii.player.ui.HomeSwitcherSheet
+import com.rosenii.player.ui.HomePages
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +44,12 @@ import com.rosenii.player.ui.DiscoverBarTrack
 import com.rosenii.player.ui.DiscoverBarSearch
 import com.rosenii.player.ui.DiscoverBarHost
 import com.rosenii.player.ui.DiscoverFloatingBar
+import com.rosenii.player.ui.rememberShellMusicBar
+import com.rosenii.player.ui.SearchResultsWithFloatingBar
+import com.rosenii.player.ui.LocalMusicHomeBar
+import com.rosenii.player.ui.FloatingBarClearance
+import com.rosenii.player.ui.AiSearchHelpSheet
+import com.rosenii.player.ui.LocalMusicCache
 import com.rosenii.player.ui.PlaylistAddSheet
 import com.rosenii.player.ui.pages.PlaylistDetailScreen
 import com.rosenii.player.ui.pages.PlaylistsScreen
@@ -67,7 +79,13 @@ import com.rosenii.player.AppInfo
 import com.rosenii.player.AppLanguage
 import com.rosenii.player.DesktopStore
 import com.rosenii.player.SharedBuildInfo
+import com.rosenii.player.library.HiddenMedia
+import com.rosenii.player.library.PrivateHideStore
+import com.rosenii.player.ui.pages.HiddenPrivatePage
+import com.rosenii.player.ui.pages.HiddenRow
+import com.rosenii.player.resources.private_title
 import com.rosenii.player.library.LibraryKind
+import top.yukonga.miuix.kmp.basic.TextButton
 import com.rosenii.player.library.AppHistoryState
 import com.rosenii.player.backup.BackupManager
 import com.rosenii.player.library.FavoritesStore
@@ -160,6 +178,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+private const val KEY_HOME_EMBY_SOURCE = "home_emby_source"
 private const val KEY_LANGUAGE = "language"
 private const val KEY_THEME = "theme_mode"
 
@@ -170,7 +189,7 @@ internal const val KEY_SKIP = "skip_intro_outro"
 internal const val KEY_RESUME = "resume_playback"
 internal const val KEY_FILTER_SHORT = "filter_short_audio"
 
-internal enum class Page { Shell, Library, Favorites, History, Playlists, PlaylistDetail, Folders, Images, Pro, Glass, Mpv, Backup, Debug, About, Licenses, Discover, Downloads }
+internal enum class Page { Shell, Library, Favorites, History, Playlists, PlaylistDetail, Folders, Images, Pro, Glass, Mpv, Backup, Debug, About, Licenses, Discover, Downloads, Private }
 
 private val systemLocale: Locale = Locale.getDefault()
 
@@ -295,13 +314,18 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
         )
     }
     var revision by remember { mutableStateOf(0) }
-    var library by remember { mutableStateOf(MediaLibrary()) }
+    var scanned by remember { mutableStateOf(MediaLibrary()) }
+    // 私密空间 on Windows is "hide in this app only": nothing is moved or encrypted.
+    val hideStore = remember { PrivateHideStore(DesktopStore) }
+    var hidden by remember { mutableStateOf(hideStore.read()) }
+    val library = remember(scanned, hidden) { scanned.without(hidden) }
+    var privateUnlocked by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var filterShortAudio by remember { mutableStateOf(DesktopStore.getBoolean(KEY_FILTER_SHORT, false)) }
     LaunchedEffect(roots, revision, filterShortAudio) {
         loading = true
         try {
-            library = withContext(Dispatchers.IO) {
+            scanned = withContext(Dispatchers.IO) {
                 scanLibrary(roots.filter { it.isDirectory }, filterShortAudio) { ensureActive() }
             }
         } catch (e: CancellationException) {
@@ -418,10 +442,21 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
     var libraryKind by remember { mutableStateOf(LibraryKind.Videos) }
     var folders by remember { mutableStateOf(emptyList<String>()) }
     var view by remember { mutableStateOf(PageView()) }
+    var showAiSearchHelp by remember { mutableStateOf(false) }
+    var homePages by remember { mutableStateOf(HomePages.read(DesktopStore)) }
+    var showHomeSwitcher by remember { mutableStateOf(false) }
+    var homeEmbySource by remember { mutableStateOf(DesktopStore.getLong(KEY_HOME_EMBY_SOURCE, -1L)) }
+    // Set while a folder or picture was opened from a page shown as the Home tab, so that back returns there.
+    var openedFromHome by remember { mutableStateOf(false) }
+    val saveHomePages: (HomePages) -> Unit = {
+        homePages = it
+        it.write(DesktopStore)
+    }
     val openLibrary: (LibraryKind) -> Unit = {
         if (it != LibraryKind.Images) {
             libraryKind = it
             folders = emptyList()
+            openedFromHome = false
             page = Page.Library
         }
     }
@@ -446,8 +481,8 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
     var boundMusicSites by remember { mutableStateOf(emptySet<String>()) }
     var showMusicBind by remember { mutableStateOf(false) }
     // Read again on each visit to the music page: a restored backup rewrites the file.
-    LaunchedEffect(page, libraryKind) {
-        if (page == Page.Library && libraryKind == LibraryKind.Music) boundMusicSites = musicBinding.bound()
+    LaunchedEffect(page, libraryKind, homePages) {
+        if ((page == Page.Library && libraryKind == LibraryKind.Music) || homePages.active == LibraryKind.Music) boundMusicSites = musicBinding.bound()
     }
     val songMeta = remember { desktopSongMetaFetcher { networkState.subscriptions } }
     val openFavorite: (FavoriteItem) -> Boolean = { item ->
@@ -493,6 +528,22 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
     val proLocked: () -> Unit = {
         scope.launch { network.message = getString(Res.string.pro_locked_toast) }
     }
+    LaunchedEffect(page) { if (page != Page.Private) privateUnlocked = false }
+    fun saveHidden(next: HiddenMedia) {
+        hidden = next
+        hideStore.write(next)
+    }
+    val setPrivate: (FavoriteItem, Boolean) -> Unit = { item, private ->
+        if (private && !pro.unlocked) {
+            proLocked()
+        } else if (item.kind == FavoriteKind.LocalFolder) {
+            saveHidden(if (private) hidden.hideFolder(item.target) else hidden.unhideFolder(item.target))
+        } else if (item.kind == FavoriteKind.VodSite || item.kind == FavoriteKind.VodLive) {
+            HiddenSites.set(item, private)
+        } else if (item.kind == FavoriteKind.LocalMedia) {
+            saveHidden(if (private) hidden.copy(files = hidden.files + item.target) else hidden.unhideFile(item.target))
+        }
+    }
     val showFavorite: (FavoriteItem) -> Unit = { item ->
         val needsPro = item.kind == FavoriteKind.VodSite || item.kind == FavoriteKind.VodTitle ||
             item.kind == FavoriteKind.VodLive || item.kind == FavoriteKind.NetworkSong ||
@@ -515,6 +566,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
         } else if (item.isFolder) {
             libraryKind = LibraryKind.Folders
             folders = listOf(item.target)
+            openedFromHome = false
             page = Page.Library
         } else if (item.isVideo) {
             playAddress(item.target)
@@ -550,6 +602,39 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
     var playlistId by remember { mutableStateOf(0L) }
     var viewer by remember { mutableStateOf<ImageViewerRequest?>(null) }
     val search = rememberShellSearchState()
+    val homeSetToast = stringResource(Res.string.home_page_set_toast)
+    val homeUnsetToast = stringResource(Res.string.home_page_unset_toast)
+    fun toggleHome(kind: LibraryKind) {
+        val isHome = homePages.active == kind
+        if (!isHome && !pro.unlocked) {
+            proLocked()
+            return
+        }
+        saveHomePages(if (isHome) homePages.unset(kind) else homePages.set(kind))
+        network.message = if (isHome) homeUnsetToast else homeSetToast
+    }
+    // Only one Emby source is the Home at a time: picking another one moves it over.
+    fun toggleEmbyHome(sourceId: Long) {
+        val wasEmby = homePages.active == LibraryKind.Emby
+        val moving = wasEmby && homeEmbySource != sourceId
+        if (!wasEmby && !pro.unlocked) {
+            proLocked()
+            return
+        }
+        if (moving || !wasEmby) {
+            homeEmbySource = sourceId
+            DesktopStore.edit().putLong(KEY_HOME_EMBY_SOURCE, sourceId).apply()
+        }
+        if (moving) network.message = homeSetToast else toggleHome(LibraryKind.Emby)
+    }
+    fun aggregateHomeAction() = AppHomeAction(
+        isAppHome = homePages.active == LibraryKind.Aggregate,
+        onToggle = { toggleHome(LibraryKind.Aggregate) },
+    )
+    fun embyHomeAction(sourceId: Long) = AppHomeAction(
+        isAppHome = homePages.active == LibraryKind.Emby && homeEmbySource == sourceId,
+        onToggle = { toggleEmbyHome(sourceId) },
+    )
     val searchList = rememberLazyListState()
 
     // No sleep while something plays here or is served to a cast device; the screen stays on for video.
@@ -624,6 +709,194 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
     }
 
     MiuixTheme(controller = rememberThemeController(themeMode)) {
+    @Composable
+    fun libraryContent(kind: LibraryKind, embedded: Boolean, bottomPadding: Dp) {
+                // The Music page opened on its own has the floating player bar (歌单 / now playing / search), as on Android.
+                CompositionLocalProvider(LocalDiscoverBarHost provides barHost) {
+                LibraryScreenCore(
+                    floatingBar = { barBackdrop, openSearch ->
+                        DiscoverFloatingBar(backdrop = barBackdrop, onSearch = openSearch, onPlaylists = {
+                            playlistsReturn = Page.Library
+                            openPage(Page.Playlists, 0)
+                        })
+                    },
+                    kind = kind,
+                    embedded = embedded,
+                    bottomPadding = bottomPadding,
+                    showSearchButton = !embedded || (player.currentTrack?.isVideo == false && !LocalMusicHomeBar.current),
+                    onOpenSearch = { search.open(Destination.Home, null) },
+                    isHomePage = homePages.active == kind,
+                    onToggleHomePage = if (embedded || folders.isEmpty()) ({ toggleHome(kind) }) else null,
+                    initialFolderPath = if (embedded) null else folders.lastOrNull(),
+                    library = library,
+                    fileLayout = layout.fileLayout,
+                    view = view,
+                    onViewChange = { view = it },
+                    onPlayAll = playAll,
+                    onPlayAllNext = { list -> player.playNext(list.map { it.toPlayerItem() }) },
+                    loading = loading,
+                    hasMediaPermission = roots.isNotEmpty(),
+                    onRequestPermission = pickFolder,
+                    onRefreshLibrary = { revision++ },
+                    onBack = {
+                        if (folders.isEmpty() || (openedFromHome && folders.size == 1)) page = Page.Shell
+                        else folders = folders.dropLast(1)
+                    },
+                    onOpenFolder = {
+                        if (embedded) {
+                            libraryKind = kind
+                            folders = listOf(it)
+                            openedFromHome = true
+                            page = Page.Library
+                        } else {
+                            folders = folders + it
+                        }
+                    },
+                    onPlay = play,
+                    onRenameMedia = { entry, name ->
+                        rename(entry, name)
+                        revision++
+                    },
+                    onDeleteMedia = {
+                        trash(it)
+                        revision++
+                    },
+                    favorites = favorites.items.filterNot { hidden.hidesFavorite(it) },
+                    onSetFavorite = favorites::setFavorite,
+                    privateKeys = emptySet(),
+                    onSetPrivate = setPrivate,
+                    favoriteMusicCount = favorites.items.count { it.kind == FavoriteKind.LocalMedia && !it.isVideo && !hidden.hidesUri(it.target) },
+                    onOpenFavoriteMusic = { openPage(Page.Favorites, 0) },
+                    listenHistoryCount = history.entries.count { !it.isVideo && !hidden.hidesUri(it.uri) },
+                    onOpenListenHistory = { openPage(Page.History, 0) },
+                    onOpenPlaylists = {
+                        playlistsReturn = if (embedded) Page.Shell else Page.Library
+                        openPage(Page.Playlists, 0)
+                    },
+                    onOpenDiscover = if (kind == LibraryKind.Music) {
+                        {
+                            discover.reset()
+                            page = Page.Discover
+                        }
+                    } else {
+                        null
+                    },
+                    musicHost = if (kind == LibraryKind.Music) {
+                        object : LibraryMusicHost {
+                            override val boundKeyCount: Int get() = boundMusicSites.size
+                            override fun openBindSheet() {
+                                showMusicBind = true
+                            }
+                            override fun openSubscriptionAdd() {
+                                // Saved as a music source subscription.
+                                networkState.subTab = 2
+                                networkState.openSubscriptionAdd()
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onProLocked = proLocked,
+                    searchContent = if (kind == LibraryKind.Music) {
+                        { query, listState, dismissInput, closeSearch ->
+                            val results: @Composable () -> Unit = {
+                            DesktopMusicSearchResults(
+                                bottomPadding = if (embedded) 24.dp else FloatingBarClearance,
+                                query = query,
+                                listState = listState,
+                                layout = layout.fileLayout,
+                                library = library.scopedTo(LibraryKind.Music),
+                                hasMediaPermission = roots.isNotEmpty(),
+                                unlocked = pro.unlocked,
+                                boundKeys = boundMusicSites,
+                                subscriptions = networkState.subscriptions,
+                                playback = searchPlayback,
+                                play = { tracks, start -> playTracks(tracks, start, 0L) },
+                                onMessage = { network.message = it },
+                                onPlayLocal = {
+                                    dismissInput()
+                                    play(it)
+                                },
+                            )
+                            }
+                            if (embedded) {
+                                results()
+                            } else {
+                                SearchResultsWithFloatingBar(
+                                    onClose = closeSearch,
+                                    onPlaylists = {
+                                        playlistsReturn = Page.Library
+                                        openPage(Page.Playlists, 0)
+                                    },
+                                    content = results,
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    overlays = { overlayBackdrop ->
+                        if (kind == LibraryKind.Music) {
+                            SubscriptionOverlays(networkState.subscriptionController, overlayBackdrop, scope, ::pickSubscriptionText)
+                            MusicBindSheet(
+                                show = showMusicBind,
+                                onDismiss = { showMusicBind = false },
+                                backdrop = overlayBackdrop,
+                                boundKeys = boundMusicSites,
+                                onConfirm = { keys ->
+                                    boundMusicSites = keys
+                                    musicBinding.save(keys, null)
+                                    showMusicBind = false
+                                },
+                                subscriptions = { networkState.subscriptions },
+                                onMessage = { network.message = it },
+                            )
+                        }
+                    },
+                )
+                }
+    }
+
+    @Composable
+    fun imagesContent(embedded: Boolean, bottomPadding: Dp) {
+                    val dates = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withZone(ZoneId.systemDefault())
+                    ImagesScreen(
+                        library = library,
+                        loading = loading,
+                        hasPermission = roots.isNotEmpty(),
+                        onRequestPermission = pickFolder,
+                        onRefreshLibrary = { revision++ },
+                        onBack = { page = returnPage },
+                        embedded = embedded,
+                        bottomPadding = bottomPadding,
+                        isHomePage = homePages.active == LibraryKind.Images,
+                        onToggleHomePage = { toggleHome(LibraryKind.Images) },
+                        onOpenImage = { images, index ->
+                            viewer = ImageViewerRequest(images, index)
+                            openedFromHome = embedded
+                            if (embedded) {
+                                returnPage = Page.Shell
+                                page = Page.Images
+                            }
+                        },
+                        formatDate = { dates.format(Instant.ofEpochMilli(it)) },
+                        privateEnabled = true,
+                        onSetPrivate = setPrivate,
+                        onRenameMedia = { entry, name ->
+                            rename(entry, name)
+                            revision++
+                        },
+                        onDeleteMedia = {
+                            trash(it)
+                            revision++
+                        },
+                        onDeleteMediaMany = { list ->
+                            list.forEach(::trash)
+                            revision++
+                        },
+                    )
+    }
+
         CompositionLocalProvider(
             LocalMediaArtworkLoader provides DesktopArtworkLoader,
             LocalMediaImageLoader provides DesktopImageLoader,
@@ -654,6 +927,8 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                 back = { routes.removeAt(routes.lastIndex) },
                                 play = playTracks,
                             ),
+                            embyHomeAction = ::embyHomeAction,
+                            aggregateHomeAction = aggregateHomeAction(),
                         )
                         DesktopMessage(network)
                     }
@@ -664,13 +939,19 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                     val scrollBehaviors = Destination.entries.map { key(it) { MiuixScrollBehavior() } }
                     val listStates = Destination.entries.map { key(it) { rememberLazyListState() } }
                     val current = tabs.destination
+                    val homeKind = homePages.active?.takeIf { pro.unlocked && it in desktopHomeKinds }
                     val nowPlaying = player.currentTrack
                         ?.takeIf { !it.isVideo && player.status != PlayStatus.Idle }
                         ?.let { NowPlaying(it.url, isVideo = false, spinning = player.status == PlayStatus.Playing) }
                     val searchable = current == Destination.Home || current == Destination.Browse
                     val sortAnchor = rememberGlassPopupAnchor()
+                    // As on Android: the Music page as the Home tab shows the floating player bar while audio plays.
+                    val musicHomeBar = current == Destination.Home && homeKind == LibraryKind.Music && nowPlaying != null
                     ShellHost(modifier = Modifier.fillMaxSize()) {
                     AdaptiveNavigation(Destination.entries, current, tabs::select, backdrop) {
+                        val wide = LocalWideNav.current != null
+                        // Folding needs the cover button of the bottom navigation bar; wide windows keep the bar open.
+                        val musicBar = rememberShellMusicBar(musicHomeBar && !wide)
                         Scaffold(
                             topBar = {
                                 if (current == Destination.Network) {
@@ -684,6 +965,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                         sortAnchor = sortAnchor,
                                         onSort = null,
                                         onOpenSearch = null,
+                                        onNetworkHelp = { showAiSearchHelp = true },
                                         network = ShellNetworkActions(
                                             addAnchor = networkState.addAnchor,
                                             onAdd = {
@@ -714,12 +996,20 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                             )
                                         },
                                     )
-                                } else {
+                                } else if (current != Destination.Home || homeKind == null) {
+                                    // A page shown as the Home tab brings its own top bar.
                                     TopAppBar(
                                         title = if (LocalWideNav.current == WideNav.Capsule) "" else stringResource(current.label),
                                         scrollBehavior = scrollBehaviors[current.ordinal],
                                         // While audio plays the bottom button is the cover, so search moves up here.
                                         actions = {
+                                            // Stays reachable without Pro while something is hidden, to bring it back.
+                                            if (current == Destination.Home && (pro.unlocked || hidden.files.isNotEmpty() || hidden.folders.isNotEmpty() || HiddenSites.items.isNotEmpty())) {
+                                                TextButton(
+                                                    text = stringResource(Res.string.private_title),
+                                                    onClick = { openPage(Page.Private, 0) },
+                                                )
+                                            }
                                             if (searchable && nowPlaying != null) {
                                                 IconButton(onClick = { search.open(current, null) }) {
                                                     Icon(
@@ -740,11 +1030,11 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                     onSelect = tabs::select,
                                     nowPlaying = nowPlaying,
                                     searchAvailable = searchable,
-                                    showTrailing = searchable || nowPlaying != null,
+                                    showTrailing = if (musicHomeBar) !wide && musicBar.coverInNavBar else searchable || nowPlaying != null,
                                     onOpenPlayer = { showMusic = true },
                                     onOpenSearch = { search.open(current, null) },
-                                    homeSwitchEnabled = false,
-                                    onSwitchHome = {},
+                                    homeSwitchEnabled = pro.unlocked && homePages.pages.isNotEmpty(),
+                                    onSwitchHome = { showHomeSwitcher = true },
                                 ) {
                                     if (current == Destination.Network) {
                                         NetworkSelectionActions(
@@ -757,22 +1047,62 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                             },
                                         )
                                     }
+                                    if (musicHomeBar) {
+                                        CompositionLocalProvider(LocalDiscoverBarHost provides barHost) {
+                                            DiscoverFloatingBar(
+                                                backdrop = backdrop,
+                                                onSearch = { search.open(current, homeKind) },
+                                                onPlaylists = {
+                                                    playlistsReturn = Page.Shell
+                                                    openPage(Page.Playlists, 0)
+                                                },
+                                                stacked = true,
+                                                modifier = musicBar.barModifier,
+                                            )
+                                        }
+                                    }
                                 }
                             },
                         ) { padding ->
-                            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                            Box(Modifier.fillMaxSize().then(musicBar.contentModifier).layerBackdrop(backdrop)) {
                                 // The glass samples this layer, so it needs an opaque page behind the cards.
                                 Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
                                     ShellPager(tabs) { destination ->
                                         val state = listStates[destination.ordinal]
                                         val scrollBehavior = scrollBehaviors[destination.ordinal]
                                         when (destination) {
-                                            Destination.Home -> HomePage(
+                                            Destination.Home -> if (homeKind == LibraryKind.Images) {
+                                                imagesContent(true, padding.calculateBottomPadding())
+                                            } else if (homeKind == LibraryKind.Aggregate) {
+                                                DesktopAggregateHome(
+                                                    network, networkState, favorites,
+                                                    BrowseActions(open = { routes.add(it) }, back = {}, play = playTracks),
+                                                    padding.calculateBottomPadding(), aggregateHomeAction(),
+                                                )
+                                            } else if (homeKind == LibraryKind.Emby) {
+                                                val emby = networkState.sources.filter { it.type == NetworkSourceType.Emby }
+                                                val source = emby.firstOrNull { it.id == homeEmbySource } ?: emby.firstOrNull()
+                                                if (source != null) {
+                                                    DesktopEmbyHome(
+                                                        source, network, favorites,
+                                                        BrowseActions(open = { routes.add(it) }, back = {}, play = playTracks),
+                                                        padding.calculateBottomPadding(), embyHomeAction(source.id),
+                                                    )
+                                                } else {
+                                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                        Text(stringResource(Res.string.settings_custom_home_no_emby))
+                                                    }
+                                                }
+                                            } else if (homeKind != null) {
+                                                CompositionLocalProvider(LocalMusicHomeBar provides musicHomeBar) {
+                                                    libraryContent(homeKind, true, padding.calculateBottomPadding())
+                                                }
+                                            } else HomePage(
                                                 state = state,
                                                 scrollBehavior = scrollBehavior,
                                                 contentPadding = padding,
                                                 layout = layout,
-                                                recent = history.entries,
+                                                recent = history.entries.filterNot { hidden.hidesUri(it.uri) },
                                                 library = library,
                                                 libraryLoading = loading,
                                                 hasMediaPermission = roots.isNotEmpty(),
@@ -781,7 +1111,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                                 onPlayRecent = playRecent,
                                                 onRemoveRecent = { history.remove(it.uri) },
                                                 onPlayMedia = play,
-                                                favorites = favorites.items,
+                                                favorites = favorites.items.filterNot { hidden.hidesFavorite(it) },
                                                 onOpenFavorite = showFavorite,
                                                 onOpenAllFavorites = { openPage(Page.Favorites, 0) },
                                                 onOpenPlayHistory = { openPage(Page.History, 0) },
@@ -841,6 +1171,11 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                                 },
                                                 versionName = info.versionName,
                                                 player = player,
+                                                audioEngine = desktop.core,
+                                                activeHome = homePages.active,
+                                                onPickAppHome = {
+                                                    saveHomePages(if (it == null) homePages.select(null) else homePages.set(it))
+                                                },
                                                 proUnlocked = pro.unlocked,
                                                 onOpenPro = { page = Page.Pro },
                                                 onProLocked = proLocked,
@@ -876,8 +1211,8 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                             state = searchList,
                             layout = layout,
                             library = library,
-                            recent = history.entries,
-                            favorites = favorites.items,
+                            recent = history.entries.filterNot { hidden.hidesUri(it.uri) },
+                            favorites = favorites.items.filterNot { hidden.hidesFavorite(it) },
                             hasMediaPermission = roots.isNotEmpty(),
                             onPlayRecent = {
                                 search.close()
@@ -894,6 +1229,18 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                             },
                         )
                     }
+                    HomeSwitcherSheet(
+                        show = showHomeSwitcher,
+                        onDismissRequest = { showHomeSwitcher = false },
+                        backdrop = backdrop,
+                        pages = homePages.pages.filter { it in desktopHomeKinds },
+                        current = homeKind,
+                        onSelect = {
+                            showHomeSwitcher = false
+                            saveHomePages(homePages.select(it))
+                            tabs.select(Destination.Home)
+                        },
+                    )
                     if (current == Destination.Network) {
                         NetworkMoreMenu(
                             networkState.moreAnchor, backdrop, networkState.showMoreMenu, networkState.tab,
@@ -903,6 +1250,18 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                             networkState::toggleHideNonMedia,
                             toggleSelectionMode = networkState::toggleSelectionMode,
                             refresh = networkState::refresh,
+                        )
+                        AiSearchHelpSheet(
+                            show = showAiSearchHelp,
+                            onDismiss = { showAiSearchHelp = false },
+                            backdrop = backdrop,
+                            onCopy = { prompt ->
+                                runCatching {
+                                    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(prompt), null)
+                                }.onSuccess {
+                                    scope.launch { network.message = getString(Res.string.ai_search_copied) }
+                                }
+                            },
                         )
                         NetworkAddMenu(
                             networkState.addAnchor, backdrop, networkState.showAddMenu, NetworkSourceType.entries,
@@ -921,108 +1280,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                     }
                 }
 
-                Page.Library -> LibraryScreenCore(
-                    kind = libraryKind,
-                    initialFolderPath = folders.lastOrNull(),
-                    library = library,
-                    fileLayout = layout.fileLayout,
-                    view = view,
-                    onViewChange = { view = it },
-                    onPlayAll = playAll,
-                    onPlayAllNext = { list -> player.playNext(list.map { it.toPlayerItem() }) },
-                    loading = loading,
-                    hasMediaPermission = roots.isNotEmpty(),
-                    onRequestPermission = pickFolder,
-                    onRefreshLibrary = { revision++ },
-                    onBack = { if (folders.isEmpty()) page = Page.Shell else folders = folders.dropLast(1) },
-                    onOpenFolder = { folders = folders + it },
-                    onPlay = play,
-                    onRenameMedia = { entry, name ->
-                        rename(entry, name)
-                        revision++
-                    },
-                    onDeleteMedia = {
-                        trash(it)
-                        revision++
-                    },
-                    favorites = favorites.items,
-                    onSetFavorite = favorites::setFavorite,
-                    privateKeys = emptySet(),
-                    onSetPrivate = { _, _ -> },
-                    favoriteMusicCount = favorites.items.count { it.kind == FavoriteKind.LocalMedia && !it.isVideo },
-                    onOpenFavoriteMusic = { openPage(Page.Favorites, 0) },
-                    listenHistoryCount = history.entries.count { !it.isVideo },
-                    onOpenListenHistory = { openPage(Page.History, 0) },
-                    onOpenPlaylists = {
-                        playlistsReturn = Page.Library
-                        openPage(Page.Playlists, 0)
-                    },
-                    onOpenDiscover = if (libraryKind == LibraryKind.Music) {
-                        {
-                            discover.reset()
-                            page = Page.Discover
-                        }
-                    } else {
-                        null
-                    },
-                    musicHost = if (libraryKind == LibraryKind.Music) {
-                        object : LibraryMusicHost {
-                            override val boundKeyCount: Int get() = boundMusicSites.size
-                            override fun openBindSheet() {
-                                showMusicBind = true
-                            }
-                            override fun openSubscriptionAdd() {
-                                // Saved as a music source subscription.
-                                networkState.subTab = 2
-                                networkState.openSubscriptionAdd()
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    onProLocked = proLocked,
-                    searchContent = if (libraryKind == LibraryKind.Music) {
-                        { query, listState, dismissInput, _ ->
-                            DesktopMusicSearchResults(
-                                query = query,
-                                listState = listState,
-                                layout = layout.fileLayout,
-                                library = library.scopedTo(LibraryKind.Music),
-                                hasMediaPermission = roots.isNotEmpty(),
-                                unlocked = pro.unlocked,
-                                boundKeys = boundMusicSites,
-                                subscriptions = networkState.subscriptions,
-                                playback = searchPlayback,
-                                play = { tracks, start -> playTracks(tracks, start, 0L) },
-                                onMessage = { network.message = it },
-                                onPlayLocal = {
-                                    dismissInput()
-                                    play(it)
-                                },
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    overlays = { overlayBackdrop ->
-                        if (libraryKind == LibraryKind.Music) {
-                            SubscriptionOverlays(networkState.subscriptionController, overlayBackdrop, scope, ::pickSubscriptionText)
-                            MusicBindSheet(
-                                show = showMusicBind,
-                                onDismiss = { showMusicBind = false },
-                                backdrop = overlayBackdrop,
-                                boundKeys = boundMusicSites,
-                                onConfirm = { keys ->
-                                    boundMusicSites = keys
-                                    musicBinding.save(keys, null)
-                                    showMusicBind = false
-                                },
-                                subscriptions = { networkState.subscriptions },
-                                onMessage = { network.message = it },
-                            )
-                        }
-                    },
-                )
+                Page.Library -> libraryContent(libraryKind, false, 0.dp)
 
                 Page.Playlists -> {
                     val defaultName = stringResource(Res.string.playlist_import_default_name)
@@ -1030,7 +1288,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                         DesktopPlaylistImport({ networkState.subscriptions }, defaultName)
                     }
                     PlaylistsScreen(
-                    playlists = playlists.playlists,
+                    playlists = playlists.playlists.map { it.without(hidden) },
                     fileLayout = layout.layoutFor(ViewPage.Playlists),
                     view = layout.view(ViewPage.Playlists),
                     onViewChange = {
@@ -1095,7 +1353,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                 )
 
                 Page.PlaylistDetail -> {
-                    val playlist = playlists.get(playlistId)
+                    val playlist = playlists.get(playlistId)?.without(hidden)
                     val local = library.items.associateBy { it.uri }
                     fun track(item: FavoriteItem): PlayerItem? =
                         if (item.kind == FavoriteKind.LocalMedia && (item.target in local || File(item.target).isFile)) {
@@ -1124,8 +1382,8 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                             onNewQueue = { queue ->
                                 queue.firstOrNull { track(it) != null }?.let { playSongs(queue, it) }
                             },
-                            onPlayNext = {},
-                            canPlayNext = { false },
+                            onPlayNext = { item -> track(item)?.let { player.playNext(listOf(it)) } },
+                            canPlayNext = { it.kind == FavoriteKind.NetworkSong && pro.unlocked },
                             onRemoveSong = { playlists.removeSong(playlistId, it) },
                             importSheet = { show, backdrop, dismiss ->
                                 val songs = playlist?.songs.orEmpty()
@@ -1134,8 +1392,10 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                     onDismiss = dismiss,
                                     backdrop = backdrop,
                                     library = library,
-                                    favorites = favorites.items,
-                                    sources = emptyList(),
+                                    favorites = favorites.items.filterNot { hidden.hidesFavorite(it) },
+                                    sources = remember(networkState.subscriptions) {
+                                        AudioSources.list(networkState.subscriptions)
+                                    },
                                     existingKeys = songs.mapTo(HashSet()) { it.key },
                                     onAdd = { picked ->
                                         dismiss()
@@ -1169,11 +1429,45 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                     }
                 }
 
+                Page.Private -> if (!privateUnlocked) {
+                    DesktopPrivateGate(onUnlock = { privateUnlocked = true }, onBack = { page = Page.Shell })
+                } else HiddenPrivatePage(
+                    rows = hidden.folders.map { HiddenRow(it, File(it).name, it, isFolder = true) } +
+                        hidden.files.map { uri ->
+                            val file = runCatching { File(java.net.URI(uri)) }.getOrNull()
+                            HiddenRow(uri, file?.name ?: uri, file?.parent.orEmpty(), isFolder = false)
+                        } +
+                        HiddenSites.items.map { HiddenRow(it.key, it.name, it.target, isFolder = false) },
+                    onOpen = { row ->
+                        val image = scanned.images.firstOrNull { it.uri == row.key }
+                        val media = scanned.items.firstOrNull { it.uri == row.key }
+                        val site = HiddenSites.items.firstOrNull { it.key == row.key }
+                        when {
+                            site != null -> showFavorite(site.item())
+                            // A hidden folder opens in Explorer.
+                            row.isFolder -> runCatching { java.awt.Desktop.getDesktop().open(File(row.key)) }
+                            image != null -> viewer = ImageViewerRequest(listOf(image), 0)
+                            media != null -> play(media)
+                        }
+                    },
+                    onRestore = { row ->
+                        if (row.key in HiddenSites.keys) HiddenSites.remove(row.key)
+                        else saveHidden(if (row.isFolder) hidden.unhideFolder(row.key) else hidden.unhideFile(row.key))
+                    },
+                    onBack = { page = Page.Shell },
+                )
+
                 Page.Favorites -> FavoritesScreen(
-                    favorites = favorites.items,
+                    favorites = favorites.items.filterNot { hidden.hidesFavorite(it) },
                     library = library,
                     fileLayout = layout.layoutFor(ViewPage.Home),
                     privateKeys = emptySet(),
+                    onSetPrivate = setPrivate,
+                    // Only what Windows can hide gets the switch.
+                    canSetPrivate = {
+                        it.kind == FavoriteKind.LocalFolder || it.kind == FavoriteKind.LocalMedia ||
+                            it.kind == FavoriteKind.VodSite || it.kind == FavoriteKind.VodLive
+                    },
                     onBack = { page = returnPage },
                     onOpenFavorite = showFavorite,
                     onPlayMusicQueue = { queue, start ->
@@ -1192,7 +1486,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                 )
 
                 Page.History -> ListenHistoryScreen(
-                    records = history.entries.map { it.toListenRecord() },
+                    records = history.entries.filterNot { hidden.hidesUri(it.uri) }.map { it.toListenRecord() },
                     library = library,
                     fileLayout = layout.layoutFor(ViewPage.ListenHistory),
                     view = layout.view(ViewPage.ListenHistory),
@@ -1210,7 +1504,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                     },
                     onRemove = { history.remove(it) },
                     onClear = { videos ->
-                        history.entries.filter { it.isVideo == videos }.forEach { history.remove(it.uri) }
+                        history.entries.filter { it.isVideo == videos && !hidden.hidesUri(it.uri) }.forEach { history.remove(it.uri) }
                     },
                     initialTab = pageTab,
                 )
@@ -1225,32 +1519,17 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                 )
                 Page.Glass -> GlassAppearanceScreen(onBack = { page = Page.Shell })
                 Page.Images -> Box(Modifier.fillMaxSize()) {
-                    val dates = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withZone(ZoneId.systemDefault())
-                    ImagesScreen(
-                        library = library,
-                        loading = loading,
-                        hasPermission = roots.isNotEmpty(),
-                        onRequestPermission = pickFolder,
-                        onRefreshLibrary = { revision++ },
-                        onBack = { page = returnPage },
-                        onOpenImage = { images, index -> viewer = ImageViewerRequest(images, index) },
-                        formatDate = { dates.format(Instant.ofEpochMilli(it)) },
-                        privateEnabled = false,
-                        onRenameMedia = { entry, name ->
-                            rename(entry, name)
-                            revision++
-                        },
-                        onDeleteMedia = {
-                            trash(it)
-                            revision++
-                        },
-                        onDeleteMediaMany = { list ->
-                            list.forEach(::trash)
-                            revision++
-                        },
-                    )
+                    imagesContent(false, 0.dp)
                     // Drawn over the grid, which keeps its scroll position underneath.
-                    viewer?.let { ImageViewerScreen(it, onBack = { viewer = null }) }
+                    viewer?.let {
+                        ImageViewerScreen(it, onBack = {
+                            viewer = null
+                            if (openedFromHome) {
+                                openedFromHome = false
+                                page = Page.Shell
+                            }
+                        })
+                    }
                 }
                 Page.Folders -> DesktopFoldersPage(
                     folders = roots,
@@ -1260,13 +1539,21 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                 )
                 Page.Mpv -> MpvConfigScreen(onBack = { page = Page.Shell })
                 Page.Backup -> BackupScreen(remember { DesktopBackupPlatform() }, onBack = { page = Page.Shell })
-                Page.Downloads -> CompositionLocalProvider(LocalVideoDownloads provides DesktopVideoDownloads) {
+                Page.Downloads -> CompositionLocalProvider(
+                    LocalVideoDownloads provides DesktopVideoDownloads,
+                    LocalMusicCache provides DesktopMusicCacheList,
+                ) {
                     CacheDownloadsScreen(
                         onBack = { page = Page.Shell },
                         onPlayDownload = { uri, title ->
                             playTracks(listOf(PlayerItem(uri, uri, title, isVideo = true)), 0, 0L)
                         },
-                        onPlayCached = {},
+                        onPlayCached = { song ->
+                            song.streamUrl?.let { url ->
+                                val item = PlayerItem(song.key, url, song.title, artist = song.artist, isVideo = false)
+                                playTracks(listOf(item), 0, 0L)
+                            }
+                        },
                         onMessage = { network.message = it },
                     )
                 }
