@@ -1,5 +1,7 @@
 package com.rosenii.player.desktop
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
@@ -63,52 +65,55 @@ internal fun BoxScope.DesktopNetworkPage(
     val view = layout.view(ViewPage.Network)
     val shownSites = network.shownSites(view, HiddenSites.keys)
     val shownLives = network.shownLives(view, HiddenSites.keys)
-    SharedNetworkPage(
-        listState, scrollBehavior, contentPadding, network.tab, network.sources,
-        view, layout.layoutFor(ViewPage.Network),
-        openSource = { source ->
-            if (network.selectionMode) network.toggleSelection(source.id) else open(Route.Remote(source.id))
-        },
-        openEdit = { if (network.selectionMode) network.toggleSelection(it.id) else network.openEdit(it) },
-        refreshing = network.refreshing, statuses = network.statuses, selectionMode = network.selectionMode,
-        selectedIds = network.selectedIds,
-        toggleSelection = { network.toggleSelection(it) },
-    ) {
-        if (network.tab == 1 && network.subTab != SUBTAB_SUBSCRIPTIONS && !network.selectionMode) {
-            item(key = "aggregate-${network.subTab}") {
-                DesktopAggregateCard(network, live = network.subTab == 1, open = open)
-            }
-        }
-        if (network.tab == 1) {
-            item(key = "subscription-title") {
-                SmallTitle(
-                    text = stringResource(
-                        when (network.subTab) {
-                            0 -> Res.string.network_subtab_sites
-                            1 -> Res.string.network_subtab_iptv
-                            else -> Res.string.network_subtab_subscriptions
-                        },
-                    ),
-                )
-            }
-            val result = model.collectionResult
-            if (network.subTab == SUBTAB_SUBSCRIPTIONS && result != null) {
-                item(key = "collection-result") {
-                    SmallTitle(text = stringResource(Res.string.subscription_collection_added, result.first, result.second))
+    // The 聚合 menu has to share a root box with the capsule that anchors it.
+    Box(Modifier.fillMaxSize()) {
+        SharedNetworkPage(
+            listState, scrollBehavior, contentPadding, network.tab, network.sources,
+            view, layout.layoutFor(ViewPage.Network),
+            openSource = { source ->
+                if (network.selectionMode) network.toggleSelection(source.id) else open(Route.Remote(source.id))
+            },
+            openEdit = { if (network.selectionMode) network.toggleSelection(it.id) else network.openEdit(it) },
+            refreshing = network.refreshing, statuses = network.statuses, selectionMode = network.selectionMode,
+            selectedIds = network.selectedIds,
+            toggleSelection = { network.toggleSelection(it) },
+        ) {
+            if (network.tab == 1 && network.subTab != SUBTAB_SUBSCRIPTIONS && !network.selectionMode) {
+                item(key = "aggregate-${network.subTab}") {
+                    DesktopAggregateCard(network, live = network.subTab == 1, open = open)
                 }
             }
-            subscriptionList(
-                network, groupDrag, shownSites, shownLives, view,
-                grid = layout.layoutFor(ViewPage.Network) == FileLayout.Grid,
-                columns = columns,
-                onOpenSite = { open(Route.Vod(it.name)) },
-                onOpenLive = { open(Route.Iptv(it.listKey)) },
-                onLongPressSite = { entry -> managing = siteFavorite(entry) },
-                onLongPressLive = { entry -> managing = liveFavorite(entry) },
-            )
+            if (network.tab == 1) {
+                item(key = "subscription-title") {
+                    SmallTitle(
+                        text = stringResource(
+                            when (network.subTab) {
+                                0 -> Res.string.network_subtab_sites
+                                1 -> Res.string.network_subtab_iptv
+                                else -> Res.string.network_subtab_subscriptions
+                            },
+                        ),
+                    )
+                }
+                val result = model.collectionResult
+                if (network.subTab == SUBTAB_SUBSCRIPTIONS && result != null) {
+                    item(key = "collection-result") {
+                        SmallTitle(text = stringResource(Res.string.subscription_collection_added, result.first, result.second))
+                    }
+                }
+                subscriptionList(
+                    network, groupDrag, shownSites, shownLives, view,
+                    grid = layout.layoutFor(ViewPage.Network) == FileLayout.Grid,
+                    columns = columns,
+                    onOpenSite = { open(Route.Vod(it.name)) },
+                    onOpenLive = { open(Route.Iptv(it.listKey)) },
+                    onLongPressSite = { entry -> managing = siteFavorite(entry) },
+                    onLongPressLive = { entry -> managing = liveFavorite(entry) },
+                )
+            }
         }
+        DesktopAggregateMenu(network, backdrop)
     }
-    DesktopAggregateMenu(network, backdrop)
     val managed = managing
     ManageDialog(
         show = managed != null,

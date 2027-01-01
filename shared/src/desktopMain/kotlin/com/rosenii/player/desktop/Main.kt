@@ -38,6 +38,7 @@ import com.rosenii.player.ui.pages.ImagesScreen
 import com.rosenii.player.ui.LocalMediaImageLoader
 import com.rosenii.player.ui.ImageViewerScreen
 import com.rosenii.player.ui.ImageViewerRequest
+import com.rosenii.player.ui.ViewerImage
 import com.rosenii.player.ui.LocalPlayNext
 import com.rosenii.player.ui.LocalDiscoverBarHost
 import com.rosenii.player.ui.DiscoverBarTrack
@@ -1446,7 +1447,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                             site != null -> showFavorite(site.item())
                             // A hidden folder opens in Explorer.
                             row.isFolder -> runCatching { java.awt.Desktop.getDesktop().open(File(row.key)) }
-                            image != null -> viewer = ImageViewerRequest(listOf(image), 0)
+                            image != null -> viewer = ImageViewerRequest(listOf(ViewerImage(image.fileName, image.uri)), 0)
                             media != null -> play(media)
                         }
                     },

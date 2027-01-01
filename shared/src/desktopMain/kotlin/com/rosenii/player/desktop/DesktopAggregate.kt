@@ -1,5 +1,6 @@
 package com.rosenii.player.desktop
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,7 @@ import com.rosenii.player.network.IptvProvider
 import com.rosenii.player.network.VodAggregate
 import com.rosenii.player.network.VodLabels
 import com.rosenii.player.network.VodProvider
+import com.rosenii.player.network.toggleId
 import com.rosenii.player.resources.Res
 import com.rosenii.player.resources.iptv_ungrouped
 import com.rosenii.player.ui.Route
@@ -84,7 +86,7 @@ internal fun DesktopAggregateCard(network: NetworkPageState, live: Boolean, open
 
 /** The card's「选择站点」menu. */
 @Composable
-internal fun DesktopAggregateMenu(network: NetworkPageState, backdrop: Backdrop) {
+internal fun BoxScope.DesktopAggregateMenu(network: NetworkPageState, backdrop: Backdrop) {
     // The kind is kept while the menu folds away, so its rows do not change mid-animation.
     var kind by remember { mutableStateOf(AggregateKind.Site) }
     network.aggregateMenu?.let { kind = it }
