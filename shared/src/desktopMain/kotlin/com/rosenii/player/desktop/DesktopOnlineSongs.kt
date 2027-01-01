@@ -149,6 +149,11 @@ private suspend fun commentsOf(item: FavoriteItem, sources: List<AudioSource>, p
     return musicClient.comments(musicClient.load(source), Json.parseToJsonElement(song.raw).jsonObject, page)
 }
 
+/** 设置 → 网络音乐默认音质, stored as the level's name. */
+internal fun preferredNetQuality(): String =
+    DesktopStore.getString(SettingsKeys.NET_MUSIC_QUALITY, null)?.takeIf { it in SettingsKeys.QUALITY_LEVELS }
+        ?: SettingsKeys.DEFAULT_QUALITY
+
 /** The quality level a queued online song was asked for. */
 internal fun PlayerItem.onlineLevel(): String = cacheKey?.substringAfterLast('|', "standard") ?: "standard"
 
@@ -173,7 +178,8 @@ internal fun onlineTrack(item: FavoriteItem, subscriptions: () -> List<Subscript
         PlayHeaders.register(media.url, media.headers)
         return media.url
     }
-    return track("standard") { stream(SettingsKeys.qualityFallbackOrder("standard")) }.copy(
+    val preferred = preferredNetQuality()
+    return track(preferred) { stream(SettingsKeys.qualityFallbackOrder(preferred)) }.copy(
         resolveQuality = { level ->
             // Asked for now, so that a failure leaves the playing stream alone.
             val url = stream(listOf(level))

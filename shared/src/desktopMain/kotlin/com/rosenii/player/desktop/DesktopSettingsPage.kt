@@ -64,8 +64,8 @@ private val DesktopSettingsCapabilities = SettingsCapabilities(
     filterShortAudio = true,
     musicEffects = true,
     autoFetchSongMeta = true,
-    musicSearchQueueMode = false,
-    netMusicQuality = false,
+    musicSearchQueueMode = true,
+    netMusicQuality = true,
     netMusicCache = true,
     cacheDownloads = true,
     spiderPopup = false,
@@ -83,6 +83,8 @@ private fun readChoices() = SettingsChoices(
     defaultAspect = DesktopStore.getInt(PREF_ASPECT_MODE, 0).coerceIn(0, 2),
     defaultChannel = DesktopStore.getInt(KEY_CHANNEL_MODE, 0).coerceIn(0, 2),
     netMusicCacheMb = netMusicCacheMb(),
+    searchQueueMode = searchQueueMode(),
+    netMusicQuality = SettingsKeys.QUALITY_LEVELS.indexOf(preferredNetQuality()),
     dragPreview = DesktopStore.getInt(DragPreviewSetting.KEY, 0).coerceIn(0, 2),
     autoFetchSongMeta = DesktopStore.getBoolean(SettingsKeys.AUTO_FETCH_SONG_META, true),
 )
@@ -147,6 +149,10 @@ internal fun DesktopSettingsPage(
         if (next.autoFetchSongMeta != old.autoFetchSongMeta) {
             editor.putBoolean(SettingsKeys.AUTO_FETCH_SONG_META, next.autoFetchSongMeta)
         }
+        if (next.netMusicQuality != old.netMusicQuality) {
+            editor.putString(SettingsKeys.NET_MUSIC_QUALITY, SettingsKeys.qualityAt(next.netMusicQuality))
+        }
+        if (next.searchQueueMode != old.searchQueueMode) editor.putInt(KEY_SEARCH_QUEUE, next.searchQueueMode)
         editor.apply()
         // A smaller limit (or "off") frees the space at once.
         if (next.netMusicCacheMb < old.netMusicCacheMb) {

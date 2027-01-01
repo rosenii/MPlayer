@@ -1,5 +1,7 @@
 package com.rosenii.player.desktop
 
+import com.rosenii.player.player.PlayStatus
+import com.rosenii.player.DesktopStore
 import com.rosenii.player.ui.pages.siteFavorite
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyListState
@@ -48,6 +50,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
+
+internal const val KEY_SEARCH_QUEUE = "search_queue_mode"
+private const val SEARCH_QUEUE_LOADED = 1
+private const val SEARCH_QUEUE_NEW_LIST = 2
+
+internal fun searchQueueMode(): Int = DesktopStore.getInt(KEY_SEARCH_QUEUE, 0).coerceIn(0, 2)
 
 /** Starting a searched song outlives the search page; the next pick replaces one still being resolved. */
 internal class DesktopSearchPlayback(
@@ -187,6 +195,32 @@ private class DesktopMusicSearchData(
         }
     }
 
+    /**
+     * Starts a tapped song as 设置 → 点击搜索结果时的播放队列 says: it joins the current queue (0), brings the other
+     * loaded results along (1), or they become a new list (2).
+     */
+    private fun start(list: List<PlayerItem>, at: Int) {
+        val player = playback.player
+        val track = list[at]
+        val followers = list.drop(at + 1) + list.take(at)
+        val mode = searchQueueMode()
+        if (mode == SEARCH_QUEUE_NEW_LIST) {
+            if (!player.continueIfLoaded(track)) play(list, at)
+            return
+        }
+        val rest = if (mode == SEARCH_QUEUE_LOADED) followers else emptyList()
+        val current = player.currentTrack
+        val joinable = current != null && !current.isVideo && current.live == null &&
+            player.status != PlayStatus.Idle && player.status != PlayStatus.Ended && player.status != PlayStatus.Failed
+        if (!joinable) {
+            play(listOf(track) + rest, 0)
+            return
+        }
+        player.playJoined(track)
+        val known = player.queue.mapTo(HashSet()) { it.id }
+        player.append(rest.filter { known.add(it.id) })
+    }
+
     override fun startSite(song: NetworkSong, siblings: List<NetworkSong>) {
         val at = siblings.indexOfFirst { it === song }.coerceAtLeast(0)
         val followers = siblings.drop(at + 1) + siblings.take(at)
@@ -194,7 +228,7 @@ private class DesktopMusicSearchData(
         playback.job = launchReporting {
             val (provider, url) = siteStream(song) ?: return@launchReporting onMessage(getString(Res.string.remote_play_failed))
             if (provider.isAudioUrl(url)) {
-                play(listOf(siteTrack(song, url)) + followers.map(::lazySiteTrack), 0)
+                start(listOf(siteTrack(song, url)) + followers.map(::lazySiteTrack), 0)
             } else {
                 // Not a music site after all: what it hands out plays like any other video.
                 play(listOf(siteTrack(song, url, isVideo = true)), 0)
@@ -205,7 +239,7 @@ private class DesktopMusicSearchData(
     override fun startAudio(song: AudioSong, siblings: List<AudioSong>) {
         playback.job?.cancel()
         val list = siblings.ifEmpty { listOf(song) }
-        play(list.map(::audioTrack), list.indexOfFirst { it === song }.coerceAtLeast(0))
+        start(list.map(::audioTrack), list.indexOfFirst { it === song }.coerceAtLeast(0))
     }
 
     override fun queueSite(song: NetworkSong) {
