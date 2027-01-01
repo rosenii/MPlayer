@@ -29,14 +29,18 @@ object BackupManager {
     private const val APP = "mplayer"
     private const val VERSION = 1
     private const val MAX_HISTORY = 500
+    private const val MAX_SETTING_CHARS = 64 * 1024
     /** Cipher id of the passwords of a staged restore; no network source can have it. */
     private const val PENDING_CIPHER_ID = -79L
 
     /** The text of a backup of everything on this device. */
     fun create(storage: BackupStorage, includePasswords: Boolean): String {
         val sources = storage.sources.load().map { if (includePasswords) it else it.copy(password = "") }
-        val slots = BackupSlot.entries.mapNotNull { slot -> storage.read(slot)?.let { slot.key to it } }.toMap()
-        val settings = storage.settings().filterKeys(::isPortable)
+        val slots = BackupSlot.entries.mapNotNull { slot ->
+            storage.read(slot)?.let { slot.key to if (slot == BackupSlot.Subscriptions) strip(it) else it }
+        }.toMap()
+        // An oversized value is a cache rather than a setting.
+        val settings = storage.settings().filter { (key, v) -> isPortable(key) && v.value.length <= MAX_SETTING_CHARS }
         return encode(storage.platform, sources, slots, settings)
     }
 
@@ -121,6 +125,9 @@ object BackupManager {
 
         val incoming = backup.slots.toMutableMap()
         adaptHistory(storage, incoming)
+        incoming[BackupSlot.Subscriptions.key]?.let {
+            incoming[BackupSlot.Subscriptions.key] = refill(it, storage.read(BackupSlot.Subscriptions))
+        }
         for (slot in BackupSlot.entries) {
             val theirs = incoming[slot.key] ?: continue
             val mine = storage.read(slot)
@@ -137,7 +144,42 @@ object BackupManager {
             val present = storage.settings().keys
             settings = settings.filterKeys { it !in present }
         }
-        storage.writeSettings(settings)
+        // Platforms differ in how they type numbers; a value this device already has keeps its local type.
+        val local = storage.settings()
+        storage.writeSettings(settings.mapValues { (key, v) -> retype(v, local[key]?.type) })
+    }
+
+    private fun remote(address: String) = address.startsWith("http", ignoreCase = true)
+
+    /** Leaves out what a remote subscription's address gives again; the switched-off sets stay. */
+    private fun strip(raw: String): String = runCatching {
+        SubscriptionJson.encode(
+            SubscriptionJson.decode(raw).map {
+                if (remote(it.address)) it.copy(sites = emptyList(), lives = emptyList(), plugins = emptyList()) else it
+            },
+        )
+    }.getOrDefault(raw)
+
+    /** Gives stripped subscriptions the lists this device already has; the rest are loaded after the restart. */
+    private fun refill(incoming: String, mine: String?): String = runCatching {
+        val local = SubscriptionJson.decode(mine.orEmpty().ifBlank { "[]" }).associateBy { it.address }
+        SubscriptionJson.encode(
+            SubscriptionJson.decode(incoming).map { sub ->
+                val old = local[sub.address]
+                if (old != null && remote(sub.address) && sub.sites.isEmpty() && sub.lives.isEmpty() && sub.plugins.isEmpty()) {
+                    sub.copy(sites = old.sites, lives = old.lives, plugins = old.plugins)
+                } else {
+                    sub
+                }
+            },
+        )
+    }.getOrDefault(incoming)
+
+    private fun retype(value: BackupValue, local: Char?): BackupValue {
+        if (local == null || local == value.type || local !in "ilf" || value.type !in "ilf") return value
+        val number = value.value.toDoubleOrNull() ?: return value
+        val text = if (local == 'f') number.toFloat().toString() else number.toLong().toString()
+        return BackupValue(local, text)
     }
 
     /** Moves history entries to the stores this platform reads. */

@@ -1,5 +1,12 @@
 package com.rosenii.player.desktop
 
+import com.rosenii.player.ui.pages.SourceStatus
+import com.rosenii.player.ui.pages.NetworkKey
+import com.rosenii.player.ui.pages.subscriptionSearchGroups
+import com.rosenii.player.ui.pages.SubscriptionSearchResults
+import com.rosenii.player.network.toggleId
+import com.rosenii.player.network.VodSiteStatus
+import com.rosenii.player.network.VodProvider
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.ui.Alignment
 import com.rosenii.player.ui.pages.AppHomeAction
@@ -849,7 +856,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                                     musicBinding.save(keys, null)
                                     showMusicBind = false
                                 },
-                                subscriptions = { networkState.subscriptions },
+                                subscriptions = { networkState.subscriptions.withoutHiddenSites() },
                                 onMessage = { network.message = it },
                             )
                         }
@@ -944,7 +951,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                     val nowPlaying = player.currentTrack
                         ?.takeIf { !it.isVideo && player.status != PlayStatus.Idle }
                         ?.let { NowPlaying(it.url, isVideo = false, spinning = player.status == PlayStatus.Playing) }
-                    val searchable = current == Destination.Home || current == Destination.Browse
+                    val searchable = current == Destination.Home || current == Destination.Browse || current == Destination.Network
                     val sortAnchor = rememberGlassPopupAnchor()
                     // As on Android: the Music page as the Home tab shows the floating player bar while audio plays.
                     val musicHomeBar = current == Destination.Home && homeKind == LibraryKind.Music && nowPlaying != null
@@ -1206,7 +1213,36 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                         kind = search.kind,
                         list = searchList,
                         blurEnabled = isRuntimeShaderSupported(),
+                        tabbed = search.target == Destination.Network,
                     ) { query ->
+                        if (search.target == Destination.Network) {
+                            // 订阅源 search: the sites that passed the health check, minus those in the private space.
+                            val model = networkState.subscriptionController
+                            SubscriptionSearchResults(
+                                query = query,
+                                state = searchList,
+                                groups = subscriptionSearchGroups(
+                                    subscriptions = model.entries,
+                                    siteStatus = { site ->
+                                        model.siteHealth[NetworkKey(site.subscriptionId, site.site.toggleId)]?.let { status ->
+                                            when (status) {
+                                                SourceStatus.Connected -> VodSiteStatus.Available
+                                                SourceStatus.Failed -> VodSiteStatus.Unavailable
+                                            }
+                                        }
+                                    },
+                                    privateKeys = HiddenSites.keys,
+                                ),
+                                providerFor = { site, labels ->
+                                    VodProvider(DesktopSourcePlatform, site.site, site.spider, labels)
+                                },
+                                onOpen = { site, item ->
+                                    search.close()
+                                    routes.add(Route.Vod(site.name, item.id))
+                                },
+                            )
+                            return@ShellSearchOverlay
+                        }
                         HomeSearchResults(
                             query = query,
                             state = searchList,
@@ -1341,7 +1377,7 @@ private fun FrameWindowScope.DesktopApp(windowState: WindowState, openRequests: 
                     player = player,
                     favorites = favorites,
                     scope = scope,
-                    subscriptions = { networkState.subscriptions },
+                    subscriptions = { networkState.subscriptions.withoutHiddenSites() },
                     play = { tracks, start -> playTracks(tracks, start, 0L) },
                     openRoute = { routes.add(it) },
                     openPlaylists = {

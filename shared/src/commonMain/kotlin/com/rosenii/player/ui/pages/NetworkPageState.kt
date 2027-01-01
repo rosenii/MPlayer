@@ -1,5 +1,7 @@
 package com.rosenii.player.ui.pages
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -125,6 +127,18 @@ class NetworkPageState(
             platform.showCollectionToast(added, skipped)
         }
         controller.onLoadedExternal = { platform.onSubscriptionsChanged(controller.entries) }
+    }
+
+    // A restored backup carries remote subscriptions without their lists: load those once they are read.
+    init {
+        scope.launch {
+            snapshotFlow { subscriptionController.entries }.first { it.isNotEmpty() }
+                .filter {
+                    it.address.startsWith("http", ignoreCase = true) &&
+                        it.sites.isEmpty() && it.lives.isEmpty() && it.plugins.isEmpty()
+                }
+                .forEach { subscriptionController.reload(scope, it) }
+        }
     }
 
     var sources by mutableStateOf(if (platform.deferSourceLoad) emptyList() else platform.currentSources())

@@ -4,6 +4,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rosenii.player.DesktopStore
+import com.rosenii.player.ui.pages.liveFavorite
+import com.rosenii.player.ui.pages.siteFavorite
+import com.rosenii.player.network.toggleId
+import com.rosenii.player.network.VodAggregate
+import com.rosenii.player.network.Subscription
 import com.rosenii.player.library.FavoriteItem
 import com.rosenii.player.library.FavoriteKind
 import com.rosenii.player.library.HiddenMedia
@@ -22,6 +27,8 @@ internal fun HiddenMedia.hidesFavorite(item: FavoriteItem): Boolean = when (item
     FavoriteKind.LocalMedia -> hidesUri(item.target)
     FavoriteKind.LocalFolder -> hidesFolder(item.target)
     FavoriteKind.VodSite, FavoriteKind.VodLive -> item.key in HiddenSites.keys
+    // A favorite title goes with its site (siteKey is the site's name).
+    FavoriteKind.VodTitle -> HiddenSites.items.any { it.kind == FavoriteKind.VodSite && it.target == item.siteKey }
     else -> false
 }
 
@@ -74,5 +81,22 @@ internal object HiddenSites {
         val parts = line.split('\t')
         val kind = FavoriteKind.entries.firstOrNull { it.name == parts.getOrNull(1) }
         if (parts.size == 4 && kind != null) HiddenSite(parts[0], kind, parts[2], parts[3]) else null
+    }
+}
+
+/**
+ * The subscriptions with the private space's sites and live lists switched off, for pages that list everything.
+ * Names are assigned before filtering, so the remaining sites keep theirs.
+ */
+internal fun List<Subscription>.withoutHiddenSites(): List<Subscription> {
+    val keys = HiddenSites.keys
+    if (keys.isEmpty()) return this
+    val sites = VodAggregate.sites(this).filter { siteFavorite(it).key in keys }
+    val lives = VodAggregate.lives(this).filter { liveFavorite(it).key in keys }
+    return map { subscription ->
+        var result = subscription
+        sites.filter { it.subscriptionId == subscription.id }.forEach { result = result.withSite(it.site, false) }
+        lives.filter { it.subscriptionId == subscription.id }.forEach { result = result.withLive(it.live, false) }
+        result
     }
 }

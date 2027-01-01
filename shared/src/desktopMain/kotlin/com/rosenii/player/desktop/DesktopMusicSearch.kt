@@ -1,5 +1,6 @@
 package com.rosenii.player.desktop
 
+import com.rosenii.player.ui.pages.siteFavorite
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -83,7 +84,7 @@ internal fun DesktopMusicSearchResults(
         value = if (!unlocked) {
             emptyList()
         } else {
-            withContext(Dispatchers.Default) { VodAggregate.sites(subscriptions).filter { it.bindKey in boundKeys } }
+            withContext(Dispatchers.Default) { VodAggregate.sites(subscriptions).filter { it.bindKey in boundKeys && siteFavorite(it).key !in HiddenSites.keys } }
         }
     }
     val sources by produceState<List<AudioSource>?>(null, subscriptions, unlocked) {
