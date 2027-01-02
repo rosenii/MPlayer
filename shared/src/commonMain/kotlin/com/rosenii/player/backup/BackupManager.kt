@@ -145,8 +145,8 @@ object BackupManager {
             settings = settings.filterKeys { it !in present }
         }
         // Platforms differ in how they type numbers; a value this device already has keeps its local type.
-        val local = storage.settings()
-        storage.writeSettings(settings.mapValues { (key, v) -> retype(v, local[key]?.type) })
+        val current = storage.settings()
+        storage.writeSettings(settings.mapValues { (key, v) -> retype(v, current[key]?.type) })
     }
 
     private fun remote(address: String) = address.startsWith("http", ignoreCase = true)
